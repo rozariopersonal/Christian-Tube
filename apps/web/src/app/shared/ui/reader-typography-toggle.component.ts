@@ -59,17 +59,18 @@ import {
                     title="List all installed system fonts from your device"
                     (click)="appearance.scanLocalSystemFonts()"
                   >
-                    <span class="material-symbols-rounded">computer</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">computer</span>
                     <span>{{ appearance.scanningSystemFonts() ? 'Scanning...' : 'System Fonts' }}</span>
                   </button>
                 }
               </div>
 
-              <div class="lang-filter-row" role="tablist" aria-label="Filter fonts by language">
+              <div class="lang-filter-row" role="group" aria-label="Filter fonts by language">
                 <button
                   type="button"
                   class="lang-chip"
                   [class.active]="selectedLang() === 'all'"
+                  [attr.aria-pressed]="selectedLang() === 'all'"
                   (click)="selectedLang.set('all')"
                 >
                   All
@@ -79,6 +80,7 @@ import {
                     type="button"
                     class="lang-chip"
                     [class.active]="selectedLang() === grp.code"
+                    [attr.aria-pressed]="selectedLang() === grp.code"
                     (click)="selectedLang.set(grp.code)"
                   >
                     {{ grp.code === 'en' ? 'EN' : grp.nativeLabel }}
@@ -86,12 +88,13 @@ import {
                 }
               </div>
 
-              <div class="style-filter-row" role="tablist" aria-label="Filter fonts by style">
+              <div class="style-filter-row" role="group" aria-label="Filter fonts by style">
                 @for (cat of categoryChips; track cat.id) {
                   <button
                     type="button"
                     class="style-chip"
                     [class.active]="selectedCategory() === cat.id"
+                    [attr.aria-pressed]="selectedCategory() === cat.id"
                     (click)="selectedCategory.set(cat.id)"
                   >
                     {{ cat.label }}
@@ -117,7 +120,7 @@ import {
                           title="Download all {{ grp.label }} reading fonts for offline/instant use"
                           (click)="downloadGroup(grp.code, $event)"
                         >
-                          <span class="material-symbols-rounded">download</span>
+                          <span class="material-symbols-rounded" aria-hidden="true">download</span>
                           <span>
                             {{
                               appearance.isLanguageDownloading(grp.code)
@@ -269,12 +272,13 @@ import {
                     </button>
                   </div>
                 </div>
-                <div class="preset-row">
+                <div class="preset-row" role="group" aria-label="Line spacing presets">
                   @for (p of linePresets; track p.id) {
                     <button
                       type="button"
                       class="preset-chip"
                       [class.active]="Math.abs(appearance.lineHeight() - p.value) < 0.03"
+                      [attr.aria-pressed]="Math.abs(appearance.lineHeight() - p.value) < 0.03"
                       (click)="appearance.setLineHeight(p.value)"
                     >
                       {{ p.label }}
@@ -321,12 +325,13 @@ import {
                     </button>
                   </div>
                 </div>
-                <div class="preset-row">
+                <div class="preset-row" role="group" aria-label="Letter spacing presets">
                   @for (p of letterPresets; track p.id) {
                     <button
                       type="button"
                       class="preset-chip"
                       [class.active]="Math.abs(appearance.letterSpacing() - p.value) < 0.005"
+                      [attr.aria-pressed]="Math.abs(appearance.letterSpacing() - p.value) < 0.005"
                       (click)="appearance.setLetterSpacing(p.value)"
                     >
                       {{ p.label }}
@@ -352,21 +357,34 @@ import {
   `,
   styles: [
     `
+      :host {
+        min-inline-size: 0;
+        max-inline-size: 100%;
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .reader-typography-seg {
         position: relative;
         display: inline-flex;
         align-items: center;
+        min-inline-size: 0;
+        max-inline-size: 100%;
       }
 
       .typo-pill {
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        height: 32px;
-        padding: 0 4px;
+        height: var(--control-sm);
+        padding: 0 var(--space-1);
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
       }
 
       .popover-anchor {
@@ -382,11 +400,13 @@ import {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        transition: background-color 140ms ease, color 140ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .typo-btn:hover:not(:disabled) {
-        background-color: color-mix(in srgb, var(--on-surface) 8%, transparent);
+        background-color: var(--surface-hover);
         color: var(--on-surface);
       }
 
@@ -396,16 +416,16 @@ import {
       }
 
       .font-trigger-btn {
-        padding: 0 6px 0 6px;
-        gap: 4px;
-        font-size: 12px;
+        padding: 0 6px;
+        gap: var(--space-1);
+        font-size: var(--text-label-md);
         font-weight: 600;
         color: var(--on-surface);
       }
 
       .font-trigger-btn.active {
-        background-color: color-mix(in srgb, var(--accent) 15%, transparent);
-        color: var(--accent);
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
       }
 
       .typo-icon {
@@ -455,7 +475,7 @@ import {
       }
 
       .size-val {
-        font-size: 11.5px;
+        font-size: var(--text-label-sm);
         font-weight: 700;
         min-width: 18px;
         text-align: center;
@@ -481,15 +501,15 @@ import {
       /* Font Selection Popover */
       .font-menu-popover {
         position: absolute;
-        top: calc(100% + 8px);
+        top: calc(100% + var(--space-2));
         right: 0;
         width: min(320px, calc(100vw - 24px));
-        padding: 8px;
+        padding: var(--space-2);
         border-radius: var(--radius-md);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
-        z-index: 60;
+        border: var(--border-hairline) solid var(--surface-border);
+        box-shadow: var(--shadow-3);
+        z-index: var(--z-popover);
         display: flex;
         flex-direction: column;
         gap: 6px;
@@ -499,12 +519,12 @@ import {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        padding: 2px 4px 0;
+        gap: var(--space-2);
+        padding: 2px var(--space-1) 0;
       }
 
       .popover-title {
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.05em;
@@ -514,19 +534,27 @@ import {
       .scan-sys-btn {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        padding: 3px 8px;
+        gap: var(--space-1);
+        padding: 3px var(--space-2);
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-        font-size: 10.5px;
+        border: var(--border-hairline) solid var(--surface-border);
+        font-size: var(--text-label-sm);
         font-weight: 600;
         color: var(--on-surface);
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .scan-sys-btn:hover:not(:disabled) {
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      .scan-sys-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
       }
 
       .scan-sys-btn .material-symbols-rounded {
@@ -536,11 +564,11 @@ import {
       .lang-filter-row {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         overflow-x: auto;
         scrollbar-width: none;
-        padding: 2px 2px 4px;
-        border-bottom: 1px solid var(--surface-border);
+        padding: 2px 2px var(--space-1);
+        border-bottom: var(--border-hairline) solid var(--surface-border);
       }
 
       .lang-filter-row::-webkit-scrollbar {
@@ -549,15 +577,24 @@ import {
 
       .lang-chip {
         height: 24px;
-        padding: 0 8px;
+        padding: 0 var(--space-2);
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-        font-size: 11px;
+        border: var(--border-hairline) solid var(--surface-border);
+        font-size: var(--text-label-sm);
         font-weight: 600;
         color: var(--on-surface-muted);
         white-space: nowrap;
         flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .lang-chip:hover {
+        border-color: var(--accent);
+        color: var(--on-surface);
       }
 
       .lang-chip.active {
@@ -572,7 +609,7 @@ import {
         scrollbar-width: thin;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
         padding-right: 2px;
       }
 
@@ -587,18 +624,18 @@ import {
         align-items: center;
         justify-content: space-between;
         gap: 6px;
-        padding: 4px 8px 2px;
+        padding: var(--space-1) var(--space-2) 2px;
       }
 
       .font-group-title {
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         font-weight: 700;
         color: var(--on-surface-muted);
       }
 
       .font-group-native {
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .group-dl-btn {
@@ -608,10 +645,11 @@ import {
         padding: 2px 7px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-        font-size: 10px;
+        border: var(--border-hairline) solid var(--surface-border);
+        font-size: var(--text-label-sm);
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .group-dl-btn:hover:not(:disabled) {
@@ -626,23 +664,25 @@ import {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
         padding: 7px 10px;
         border-radius: var(--radius-sm);
-        font-size: 13.5px;
+        font-size: var(--text-body-sm);
         color: var(--on-surface);
         text-align: left;
         width: 100%;
-        transition: background-color 140ms ease, color 140ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .font-menu-item:hover {
-        background-color: var(--surface-variant);
+        background-color: var(--surface-hover);
       }
 
       .font-menu-item.active {
-        background-color: color-mix(in srgb, var(--accent) 12%, transparent);
-        color: var(--accent);
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
         font-weight: 700;
       }
 
@@ -660,8 +700,8 @@ import {
       }
 
       .font-subtitle {
-        font-family: 'Inter', system-ui, sans-serif;
-        font-size: 10.5px;
+        font-family: var(--font-sans);
+        font-size: var(--text-label-sm);
         font-weight: 500;
         color: var(--on-surface-muted);
       }
@@ -669,13 +709,13 @@ import {
       .font-item-meta {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         flex-shrink: 0;
       }
 
       .check-icon {
         font-size: 16px;
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
@@ -685,8 +725,8 @@ import {
       }
 
       .font-source-tag {
-        font-family: 'Inter', system-ui, sans-serif;
-        font-size: 9.5px;
+        font-family: var(--font-sans);
+        font-size: var(--text-label-sm);
         font-weight: 600;
         padding: 1px 6px;
         border-radius: var(--radius-pill);
@@ -697,15 +737,15 @@ import {
       /* Spacing Popover */
       .spacing-popover {
         position: absolute;
-        top: calc(100% + 8px);
+        top: calc(100% + var(--space-2));
         right: 0;
         width: min(286px, calc(100vw - 24px));
-        padding: 12px;
+        padding: var(--space-3);
         border-radius: var(--radius-md);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
-        z-index: 60;
+        border: var(--border-hairline) solid var(--surface-border);
+        box-shadow: var(--shadow-3);
+        z-index: var(--z-popover);
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -714,7 +754,7 @@ import {
       .spacing-block {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
         padding: 10px;
         border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
@@ -724,11 +764,11 @@ import {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .spacing-title {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 700;
         color: var(--on-surface);
       }
@@ -736,11 +776,11 @@ import {
       .spacing-controls {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
       }
 
       .spacing-val {
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         font-weight: 600;
         color: var(--on-surface-muted);
         font-variant-numeric: tabular-nums;
@@ -751,18 +791,21 @@ import {
         width: 22px;
         height: 22px;
         border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         background-color: var(--surface);
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 700;
         display: grid;
         place-items: center;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .step-mini-btn:hover:not(:disabled) {
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .step-mini-btn:disabled {
@@ -772,19 +815,26 @@ import {
 
       .preset-row {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;
       }
 
       .preset-chip {
         height: 26px;
         border-radius: var(--radius-sm);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         background-color: var(--surface);
         color: var(--on-surface);
-        font-size: 11.5px;
+        font-size: var(--text-label-sm);
         font-weight: 600;
-        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .preset-chip:hover {
+        border-color: var(--accent);
       }
 
       .preset-chip.active {
@@ -801,7 +851,7 @@ import {
       .font-sample {
         display: block;
         margin-top: 3px;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         line-height: 1.35;
         color: var(--on-surface-muted);
         white-space: nowrap;
@@ -812,26 +862,61 @@ import {
       .style-filter-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
-        padding: 4px 10px 6px;
-        border-bottom: 1px solid var(--surface-border);
+        gap: var(--space-1);
+        padding: var(--space-1) 10px 6px;
+        border-bottom: var(--border-hairline) solid var(--surface-border);
       }
 
       .style-chip {
-        padding: 3px 8px;
-        border-radius: 999px;
-        border: 1px solid var(--surface-border);
+        padding: 3px var(--space-2);
+        border-radius: var(--radius-pill);
+        border: var(--border-hairline) solid var(--surface-border);
         background: var(--surface);
         color: var(--on-surface-muted);
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         font-weight: 600;
         cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .style-chip:hover {
+        border-color: var(--accent);
+        color: var(--on-surface);
       }
 
       .style-chip.active {
         background: var(--accent);
         border-color: var(--accent);
         color: var(--on-accent);
+      }
+
+      @media (pointer: coarse) {
+        .typo-pill {
+          height: auto;
+          min-height: var(--control-md);
+          padding-block: 2px;
+        }
+
+        .typo-btn,
+        .size-step-btn,
+        .spacing-trigger-btn {
+          min-width: 36px;
+          min-height: 36px;
+        }
+
+        .step-mini-btn,
+        .preset-chip,
+        .lang-chip,
+        .style-chip {
+          min-height: 36px;
+        }
+
+        .step-mini-btn {
+          min-width: 36px;
+        }
       }
     `,
   ],

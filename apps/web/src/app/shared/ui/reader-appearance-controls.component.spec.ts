@@ -44,6 +44,10 @@ describe('Reader appearance sheets', () => {
       fixture.detectChanges();
       expect(appearance.paperTheme()).toBe('sepia');
       expect(button('Sepia').getAttribute('aria-pressed')).toBe('true');
+      expect(host.querySelector('.paper-grid')?.getAttribute('role')).toBe('group');
+      button('Bold').click();
+      fixture.detectChanges();
+      expect(button('Bold').getAttribute('aria-pressed')).toBe('true');
       expect(localStorage.getItem('reader_font_size')).toBe('24');
       expect(localStorage.getItem('reader_line_height')).toBe('1.7');
       expect(localStorage.getItem('reader_letter_spacing')).toBe('0.01');
