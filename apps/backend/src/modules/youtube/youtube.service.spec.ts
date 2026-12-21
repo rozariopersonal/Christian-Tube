@@ -17,18 +17,18 @@ describe('public WebSub verification fallback', () => {
   const date = new Date('2026-01-01T00:00:00Z');
   beforeEach(() => jest.clearAllMocks());
 
-  it('requires membership in the channel feed and a matching public player', async () => {
+  it('verifies a signed event with the public player even when RSS omits the video', async () => {
     const service = makeYoutubeService();
-    jest.spyOn(service, 'scrapeRssFeed').mockResolvedValue([
-      { videoId: id, publishedAt: date, title: 'Video', thumbnail: '', videoType: 'VIDEO' },
-    ]);
+    const feed = jest.spyOn(service, 'scrapeRssFeed').mockResolvedValue([]);
     const player = { playabilityStatus: { status: 'OK' }, microformat: { playerMicroformatRenderer: { isUnlisted: false } },
       videoDetails: { videoId: id, channelId: channel, isPrivate: false, isLiveContent: false, lengthSeconds: '60', title: 'Video' } };
     mockedAxios.get.mockResolvedValueOnce({ data: 'ytInitialPlayerResponse = ' + JSON.stringify(player) } as any);
-    await expect(service.fetchPublicWebSubVideo(id, channel)).resolves.toMatchObject({ id, snippet: { channelId: channel } });
+    await expect(service.fetchPublicWebSubVideo(id, channel, date)).resolves.toMatchObject({ id, snippet: { channelId: channel } });
+    expect(feed).not.toHaveBeenCalled();
     expect(mockedAxios.get).toHaveBeenCalledWith(`https://www.youtube.com/watch?v=${id}`, expect.any(Object));
-    await expect(service.fetchPublicWebSubVideo('12345678901', channel)).resolves.toBeNull();
-    await expect(service.fetchPublicWebSubVideo(id, 'invalid')).resolves.toBeNull();
+    await expect(service.fetchPublicWebSubVideo('invalid', channel, date)).resolves.toBeNull();
+    await expect(service.fetchPublicWebSubVideo(id, 'invalid', date)).resolves.toBeNull();
+    await expect(service.fetchPublicWebSubVideo(id, channel, new Date('invalid'))).resolves.toBeNull();
   });
 
   it('keeps the event pending when the public page cannot be verified', async () => {
@@ -39,7 +39,7 @@ describe('public WebSub verification fallback', () => {
     const warn = jest.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined);
     jest.spyOn(service, 'scrapeChannelVideosTab').mockResolvedValue({ videos: [], exhausted: false, stoppedEarly: false, batchesProcessed: 0 });
     mockedAxios.get.mockRejectedValueOnce({ response: { status: 429 }, code: 'ERR_BAD_REQUEST', message: 'sensitive URL' });
-    await expect(service.fetchPublicWebSubVideo(id, channel)).resolves.toBeNull();
+    await expect(service.fetchPublicWebSubVideo(id, channel, date)).resolves.toBeNull();
     expect(warn).toHaveBeenCalledWith('Public WebSub video verification failed (status=429, code=ERR_BAD_REQUEST)');
   });
 
@@ -54,7 +54,7 @@ describe('public WebSub verification fallback', () => {
       videos: [{ videoId: id, title: 'Video', thumbnail: 'thumb', durationSeconds: 120, isLiveOrUpcoming: false, videoType: 'VIDEO' }],
       exhausted: false, stoppedEarly: false, batchesProcessed: 1,
     });
-    await expect(service.fetchPublicWebSubVideo(id, channel)).resolves.toMatchObject({
+    await expect(service.fetchPublicWebSubVideo(id, channel, date)).resolves.toMatchObject({
       id, snippet: { channelId: channel }, contentDetails: { duration: 'PT2M0S' }, status: { privacyStatus: 'public' },
     });
     expect(listing).toHaveBeenCalledWith(channel, { maxBatches: 1 });
