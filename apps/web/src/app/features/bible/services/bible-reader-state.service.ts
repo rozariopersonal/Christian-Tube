@@ -5,6 +5,7 @@ import {
   verseSelectionText,
 } from '../models/bible-verse-selection';
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { contrastColorFor } from '../../../shared/ui/highlight-palette';
 import { BIBLE_VERSIONS, BibleVerse } from '../models/bible.model';
 import { BibleService } from './bible.service';
 
@@ -67,12 +68,27 @@ export class BibleReaderStateService {
     this.selection.set([]);
   }
 
-  highlightFor(verseNum: number, location = this.bible.verseLocation()): string {
-    const color =
+  highlightColorFor(verseNum: number, location = this.bible.verseLocation()): string | null {
+    return (
       this.bible.highlights()[
         this.bible.verseKeyFor(location.bookNumber, location.chapter, verseNum)
-      ];
+      ] ?? null
+    );
+  }
+
+  highlightFor(verseNum: number, location = this.bible.verseLocation()): string {
+    const color = this.highlightColorFor(verseNum, location);
     return color ? `${color}55` : 'transparent';
+  }
+
+  highlightForegroundFor(verseNum: number, location = this.bible.verseLocation()): string | null {
+    const color = this.highlightColorFor(verseNum, location);
+    return color ? contrastColorFor(color) : null;
+  }
+
+  isBookmarked(verseNum: number, location = this.bible.verseLocation()): boolean {
+    const key = this.bible.verseKeyFor(location.bookNumber, location.chapter, verseNum);
+    return this.bible.bookmarks().some((b) => b.key === key);
   }
 
   noteFor(verseNum: number, location = this.bible.verseLocation()): string | undefined {
