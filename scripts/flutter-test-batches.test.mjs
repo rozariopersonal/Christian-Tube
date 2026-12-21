@@ -92,6 +92,15 @@ test('requires a native coverage crash and rejects mixed and unclassified failur
   ];
   const json = (xs) => xs.map((x) => JSON.stringify(x)).join('\n');
   assert.ok(isCoverageVmCrash(log, json(events)));
+  const disposedLog = log.replace('(112) Service has disappeared', '(-32000) Service connection disposed');
+  const disposedEvents = [...events, {
+    type: 'error', testID: 2, error: 'getSourceReport: (-32000) Service connection disposed',
+  }];
+  assert.ok(isCoverageVmCrash(disposedLog, json(disposedEvents)));
+  assert.equal(isCoverageVmCrash(disposedLog, json([...disposedEvents, {
+    type: 'error', testID: 3, error: 'Expected true; Actual false',
+  }])), false);
+  assert.equal(isCoverageVmCrash('getSourceReport: (-32000) Service connection disposed', json(disposedEvents)), false);
   const finalization = [
     'unhandled error during finalization of test:',
     'Shell subprocess crashed with segmentation fault.',
@@ -203,10 +212,11 @@ test('isolates the native-teardown suite without changing other batches or makin
   }), /Missing or incomplete line coverage/);
 });
 
-test('keeps native-crash Bible suites independently covered', () => {
+test('keeps native-crash suites independently covered', () => {
   const isolated = [
     path.join('test', 'bible_passage_navigator_test.dart'),
     path.join('test', 'bible_version_pill_test.dart'),
+    path.join('test', 'audio_track_list_tile_test.dart'),
   ];
   const files = [...isolated, ...Array.from({ length: 40 }, (_, i) => `test/${i}_test.dart`)];
   const groups = groupBatches(files, SHARDS, BATCHES_PER_SHARD);
