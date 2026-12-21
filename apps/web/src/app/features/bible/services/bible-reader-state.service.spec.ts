@@ -158,4 +158,19 @@ describe('Bible reader cross-chapter actions', () => {
     await expect(state.loadVersesForChapter(1, 1)).resolves.toEqual([first]);
     expect(fetchVerses).toHaveBeenCalledWith('bibles/kjv/1/1.json');
   });
+
+  it('computes contrast-safe foreground color and cross-chapter bookmark state', () => {
+    expect(state.highlightForegroundFor(1, first)).toBeNull();
+    expect(state.isBookmarked(1, first)).toBe(false);
+
+    bible.setHighlight(1, '#111827', first);
+    bible.setHighlight(1, '#FEF08A');
+    bible.toggleBookmark(first, first);
+
+    expect(state.highlightColorFor(1, first)).toBe('#111827');
+    expect(state.highlightForegroundFor(1, first)).toBe('#FFFFFF');
+    expect(state.highlightForegroundFor(1)).toBe('#111827');
+    expect(state.isBookmarked(1, first)).toBe(true);
+    expect(state.isBookmarked(1)).toBe(false);
+  });
 });
