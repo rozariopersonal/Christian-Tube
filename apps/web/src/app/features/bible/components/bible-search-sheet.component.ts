@@ -1,7 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  computed,
+  DestroyRef,
   inject,
   input,
   output,
@@ -36,14 +36,25 @@ export interface BibleSearchHit {
     <app-modal-sheet title="Search Bible" (closed)="closed.emit()">
       <form class="search-form" (submit)="runSearch($event)">
         <div class="sheet-search">
-          <span class="material-symbols-rounded">search</span>
+          <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
           <input
             type="search"
             placeholder="Search words or reference (e.g. John 3:16)..."
+            aria-label="Search Bible verses or reference"
             [ngModel]="query()"
             name="q"
             (ngModelChange)="query.set($event)"
           />
+          @if (query()) {
+            <button
+              type="button"
+              class="clear-btn"
+              aria-label="Clear search"
+              (click)="clearSearch()"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">close</span>
+            </button>
+          }
         </div>
         <app-bible-version-picker
           contextKey="bible-search"
@@ -54,16 +65,52 @@ export interface BibleSearchHit {
         <button type="submit" class="pill-chip active">Search</button>
       </form>
 
+      @if (hintMessage()) {
+        <p class="hint-msg" role="status">{{ hintMessage() }}</p>
+      }
+
       @if (searching()) {
-        <p class="status-msg">Searching Bible...</p>
+        <div class="status-state" role="status" aria-busy="true">
+          <span class="spinner" aria-hidden="true"></span>
+          <p class="status-msg">Searching Bible...</p>
+        </div>
+      } @else if (searchError()) {
+        <div class="status-state" role="alert">
+          <span class="material-symbols-rounded empty-icon" aria-hidden="true">error_outline</span>
+          <p class="status-msg">{{ searchError() }}</p>
+        </div>
       } @else if (searched() && results().length === 0) {
-        <p class="status-msg">No verses matched "{{ query().trim() }}".</p>
-      } @else {
-        <div class="results-list">
+        <div class="status-state" role="status">
+          <span class="material-symbols-rounded empty-icon" aria-hidden="true">search_off</span>
+          <p class="status-msg">No verses matched "{{ lastQuery() }}".</p>
+        </div>
+      } @else if (results().length > 0) {
+        <div class="results-meta">
+          <span class="results-count" role="status">
+            {{ results().length }} {{ results().length === 1 ? 'result' : 'results' }}
+            @if (offlineFallback()) {
+              <span>in {{ currentBook().name }}</span>
+            }
+          </span>
+          @if (translating()) {
+            <span class="translating-badge" role="status" aria-busy="true">
+              <span class="spinner small" aria-hidden="true"></span>
+              Updating version...
+            </span>
+          }
+        </div>
+        @if (offlineFallback()) {
+          <p class="fallback-notice" role="status">
+            Offline mode — showing matches in {{ currentBook().name }} only.
+          </p>
+        }
+        <div class="results-list" role="list" aria-label="Bible search results">
           @for (r of results(); track $index) {
             <button
               type="button"
               class="result-row"
+              role="listitem"
+              [attr.aria-label]="(r.reference || (r.bookName + ' ' + r.chapter + ':' + r.verse)) + ': ' + r.text"
               (click)="jumpTo.emit({ bookNumber: r.bookNumber, chapter: r.chapter, verse: r.verse })"
             >
               <div class="res-head">
@@ -78,10 +125,10 @@ export interface BibleSearchHit {
             </button>
           }
         </div>
-        @if (results().length > 0 && query().trim().length >= 2) {
+        @if (query().trim().length >= 2) {
           <button type="button" class="full-results-btn" (click)="openFullResults()">
             Open full results screen
-            <span class="material-symbols-rounded">arrow_forward</span>
+            <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
           </button>
         }
       }
@@ -101,12 +148,22 @@ export interface BibleSearchHit {
         min-width: 0;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         height: 40px;
-        padding: 0 12px;
+        padding: 0 10px 0 12px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+      }
+
+      .sheet-search:focus-within {
+        border-color: var(--accent);
+      }
+
+      .search-icon {
+        font-size: 18px;
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
       }
 
       .sheet-search input {
@@ -114,12 +171,104 @@ export interface BibleSearchHit {
         border: none;
         outline: none;
         background: transparent;
+        color: var(--on-surface);
+        font-size: 14px;
         min-width: 0;
       }
 
+      .sheet-search input::placeholder {
+        color: var(--on-surface-muted);
+      }
+
+      .clear-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+
+      .clear-btn .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .clear-btn:hover {
+        background-color: var(--surface);
+        color: var(--on-surface);
+      }
+
+      .hint-msg {
+        margin: 0;
+        font-size: 12px;
+        color: var(--on-surface-muted);
+      }
+
+      .status-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 24px 12px;
+      }
+
+      .empty-icon {
+        font-size: 36px;
+        color: var(--on-surface-muted);
+      }
+
       .status-msg {
-        padding: 20px 0;
+        margin: 0;
         text-align: center;
+        font-size: 14px;
+        color: var(--on-surface-muted);
+      }
+
+      .spinner {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 2px solid var(--surface-border);
+        border-top-color: var(--accent);
+        animation: ct-spin 700ms linear infinite;
+      }
+
+      .spinner.small {
+        width: 14px;
+        height: 14px;
+      }
+
+      @keyframes ct-spin {
+        to { transform: rotate(360deg); }
+      }
+
+      .results-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--on-surface-muted);
+      }
+
+      .translating-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      .fallback-notice {
+        margin: 0;
+        padding: 6px 10px;
+        border-radius: var(--radius-sm);
+        background-color: var(--surface-variant);
+        border: 1px solid var(--surface-border);
+        font-size: 12px;
         color: var(--on-surface-muted);
       }
 
@@ -136,7 +285,21 @@ export interface BibleSearchHit {
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+        color: var(--on-surface);
         text-align: left;
+        transition: border-color 140ms ease;
+      }
+
+      .result-row:hover {
+        border-color: var(--accent);
+      }
+
+      .result-row:focus-visible,
+      .full-results-btn:focus-visible,
+      .clear-btn:focus-visible,
+      .pill-chip:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .res-head {
@@ -168,10 +331,11 @@ export interface BibleSearchHit {
         margin: 0;
         font-size: 13px;
         line-height: 1.45;
+        color: var(--on-surface);
       }
 
       .full-results-btn {
-        margin-top: 10px;
+        margin-top: 6px;
         width: 100%;
         display: inline-flex;
         align-items: center;
@@ -192,6 +356,7 @@ export class BibleSearchSheetComponent {
   private readonly bible = inject(BibleService);
   private readonly router = inject(Router);
   private readonly parser = inject(ScriptureRefParserService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly version = input.required<string>();
   readonly currentBook = input.required<BibleBook>();
@@ -199,23 +364,66 @@ export class BibleSearchSheetComponent {
   readonly closed = output<void>();
 
   readonly query = signal<string>('');
+  readonly lastQuery = signal<string>('');
+  readonly hintMessage = signal<string>('');
   readonly searching = signal<boolean>(false);
+  readonly translating = signal<boolean>(false);
   readonly searched = signal<boolean>(false);
+  readonly offlineFallback = signal<boolean>(false);
+  readonly searchError = signal<string>('');
   readonly results = signal<BibleSearchHit[]>([]);
+
   private rawResults: BibleSearchHit[] = [];
+  private searchRunId = 0;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.searchRunId++;
+    });
+  }
+
+  clearSearch(): void {
+    this.searchRunId++;
+    this.query.set('');
+    this.lastQuery.set('');
+    this.hintMessage.set('');
+    this.searching.set(false);
+    this.translating.set(false);
+    this.searched.set(false);
+    this.offlineFallback.set(false);
+    this.searchError.set('');
+    this.rawResults = [];
+    this.results.set([]);
+  }
 
   async onVersionChange(versionId: string): Promise<void> {
-    await this.bible.loadVersion(
-      versionId,
-      this.bible.bookNumber(),
-      this.bible.chapter(),
-    );
+    const runId = this.searchRunId;
     if (this.rawResults.length > 0) {
-      const resolved = await this.bible.resolveSearchHitsInVersion(
-        this.rawResults,
-        this.bible.version(),
+      this.translating.set(true);
+    }
+    try {
+      await this.bible.loadVersion(
+        versionId,
+        this.bible.bookNumber(),
+        this.bible.chapter(),
       );
-      this.results.set(resolved);
+      if (this.rawResults.length > 0) {
+        const resolved = await this.bible.resolveSearchHitsInVersion(
+          this.rawResults,
+          this.bible.version(),
+        );
+        if (runId === this.searchRunId) {
+          this.results.set(resolved);
+        }
+      }
+    } catch {
+      if (runId === this.searchRunId) {
+        this.searchError.set('Unable to switch Bible version right now.');
+      }
+    } finally {
+      if (runId === this.searchRunId) {
+        this.translating.set(false);
+      }
     }
   }
 
@@ -230,7 +438,14 @@ export class BibleSearchSheetComponent {
   async runSearch(event: Event): Promise<void> {
     event.preventDefault();
     const raw = this.query().trim();
-    if (raw.length < 2) return;
+    if (raw.length < 2) {
+      this.hintMessage.set('Enter at least 2 characters to search.');
+      return;
+    }
+
+    this.hintMessage.set('');
+    this.searchError.set('');
+    this.offlineFallback.set(false);
 
     // 1. Check if the query is a direct scripture reference (e.g. "John 3:16" or "mathew 6:33")
     const parsed = this.parser.parseSearchQuery(raw);
@@ -243,13 +458,17 @@ export class BibleSearchSheetComponent {
       return;
     }
 
+    const runId = ++this.searchRunId;
+    this.lastQuery.set(raw);
     this.searching.set(true);
     this.searched.set(true);
+    this.results.set([]);
     this.rawResults = [];
 
     // 2. Semantic + hybrid passage search via backend
     try {
       const remote = await this.bible.searchSemantic(raw, 25);
+      if (runId !== this.searchRunId) return;
       const mapped: BibleSearchHit[] = [];
       for (const item of remote.results || []) {
         if (item.bookNumber == null || item.chapter == null || item.verse == null) {
@@ -271,6 +490,7 @@ export class BibleSearchSheetComponent {
         mapped,
         this.bible.version(),
       );
+      if (runId !== this.searchRunId) return;
       this.results.set(localized);
       this.searching.set(false);
       return;
@@ -278,13 +498,16 @@ export class BibleSearchSheetComponent {
       // Fall through to current-book local scan if offline
     }
 
+    if (runId !== this.searchRunId) return;
+
     // 3. Fallback: search all chapters of the current book
     const q = raw.toLowerCase();
     const book = this.currentBook();
     const hits: BibleSearchHit[] = [];
+    let chapterReadFailures = 0;
 
     for (let ch = 1; ch <= book.chapters; ch++) {
-      if (hits.length >= 40) break;
+      if (runId !== this.searchRunId || hits.length >= 40) break;
       try {
         const verses = await this.releases.getJson<BibleVerse[]>(
           `bibles/${this.version()}/${book.bookNumber}/${ch}.json`,
@@ -302,11 +525,17 @@ export class BibleSearchSheetComponent {
           }
         }
       } catch {
-        // skip chapter if unavailable
+        chapterReadFailures++;
       }
     }
 
-    this.results.set(hits);
+    if (runId !== this.searchRunId) return;
+    if (hits.length === 0 && book.chapters > 0 && chapterReadFailures >= book.chapters) {
+      this.searchError.set('Unable to search right now. Check your connection and try again.');
+    } else {
+      this.offlineFallback.set(true);
+      this.results.set(hits);
+    }
     this.searching.set(false);
   }
 }
