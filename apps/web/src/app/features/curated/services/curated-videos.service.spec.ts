@@ -132,9 +132,9 @@ describe('CuratedVideosService', () => {
 
   it('renders GroupAvatarComponent, standalone VideoCard groupName, and VideoService group filters', async () => {
     const avatarFixture = TestBed.createComponent(GroupAvatarComponent);
-    avatarFixture.componentInstance.iconName = 'church';
-    avatarFixture.componentInstance.iconColor = 'accent';
-    avatarFixture.componentInstance.label = 'Church';
+    avatarFixture.componentRef.setInput('iconName', 'church');
+    avatarFixture.componentRef.setInput('iconColor', 'accent');
+    avatarFixture.componentRef.setInput('label', 'Church');
     avatarFixture.detectChanges();
     expect(avatarFixture.nativeElement.textContent?.trim()).toBe('church');
 
