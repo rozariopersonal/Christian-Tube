@@ -12,6 +12,7 @@ import { firstValueFrom } from 'rxjs';
 import { authInterceptor } from '../api/auth.interceptor';
 import { AppConfig } from '../config/app-config';
 import { UserSyncService } from '../services/user-sync.service';
+import { ToastService } from '../../shared/ui/toast.service';
 import {
   AuthTokenStore,
   KEY_ACCESS_TOKEN,
@@ -327,5 +328,192 @@ describe('Web Auth, Interceptor & Sync Gating', () => {
     expect(localStorage.getItem('ct_web_sync_pending_v2_guest_999')).toBeNull();
     expect(localStorage.getItem('selected_languages')).toBe('["ta"]');
     expect(localStorage.getItem('onboarding_completed')).toBe('true');
+  });
+
+  it('switchAccount disables auto-select, cancels stale prompt, opens chooser, and sets switching state', () => {
+    const disableAutoSelect = vi.fn();
+    const cancel = vi.fn();
+    const prompt = vi.fn();
+    const initialize = vi.fn();
+    window.google = {
+      accounts: {
+        id: {
+          initialize,
+          prompt,
+          renderButton: vi.fn(),
+          disableAutoSelect,
+          cancel,
+        },
+      },
+    };
+
+    try {
+      const started = auth.switchAccount();
+      expect(started).toBe(true);
+      expect(auth.isSwitchingAccount()).toBe(true);
+      expect(disableAutoSelect).toHaveBeenCalledTimes(1);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(prompt).toHaveBeenCalledTimes(1);
+
+      // Re-entry is guarded while switching is already in progress.
+      expect(auth.switchAccount()).toBe(false);
+    } finally {
+      delete window.google;
+    }
+  });
+
+  it('switchAccount shows an error toast when Google Sign-In is unavailable', () => {
+    delete window.google;
+    const toast = TestBed.inject(ToastService);
+
+    const started = auth.switchAccount();
+    expect(started).toBe(false);
+    expect(auth.isSwitchingAccount()).toBe(false);
+    expect(auth.lastError()).toContain('Google Sign-In');
+    expect(toast.toasts().some((t) => t.tone === 'error')).toBe(true);
+  });
+
+  it('runs registered sign-out cleanups and isolates throwing handlers', () => {
+    const cleaned = vi.fn();
+    const failing = vi.fn(() => {
+      throw new Error('cleanup failure');
+    });
+    const unsub1 = auth.registerSignOutCleanup(failing);
+    const unsub2 = auth.registerSignOutCleanup(cleaned);
+
+    auth.signOut({ silent: true });
+    expect(failing).toHaveBeenCalledTimes(1);
+    expect(cleaned).toHaveBeenCalledTimes(1);
+
+    unsub1();
+    unsub2();
+    auth.signOut({ silent: true });
+    expect(cleaned).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancelling account switch disables auto-select and keeps the existing session', async () => {
+    const disableAutoSelect = vi.fn();
+    window.google = {
+      accounts: {
+        id: {
+          initialize: vi.fn(),
+          prompt: vi.fn(),
+          renderButton: vi.fn(),
+          disableAutoSelect,
+        },
+      },
+    };
+
+    try {
+      tokenStore.saveSession({
+        user: {
+          id: 'sub_old',
+          email: 'old@example.com',
+          displayName: 'Old User',
+        },
+        accessToken: 'tok-old',
+        refreshToken: 'ref-old',
+        sessionId: 'sid-old',
+      });
+      auth.currentUser.set(tokenStore.readUser());
+      auth.isSwitchingAccount.set(true);
+
+      const newJwt = makeFakeJwt({
+        sub: 'sub_new',
+        email: 'new@example.com',
+        name: 'New User',
+      });
+
+      const credPromise = auth.handleGoogleCredential(newJwt);
+      await tick();
+
+      expect(auth.pendingAccountSwitch()).not.toBeNull();
+      auth.resolveAccountSwitch(false);
+      await credPromise;
+
+      expect(auth.currentUser()?.id).toBe('sub_old');
+      expect(auth.isSwitchingAccount()).toBe(false);
+      expect(disableAutoSelect).toHaveBeenCalledTimes(1);
+    } finally {
+      delete window.google;
+    }
+  });
+
+  it('signOut resolves any pending account switch confirmation with false', async () => {
+    auth.currentUser.set({
+      id: 'sub_old',
+      email: 'old@example.com',
+      displayName: 'Old User',
+    });
+
+    const newJwt = makeFakeJwt({
+      sub: 'sub_new',
+      email: 'new@example.com',
+      name: 'New User',
+    });
+    const credPromise = auth.handleGoogleCredential(newJwt);
+    await tick();
+
+    expect(auth.pendingAccountSwitch()).not.toBeNull();
+    auth.signOut({ silent: true });
+    await credPromise;
+
+    expect(auth.pendingAccountSwitch()).toBeNull();
+    expect(auth.currentUser()).toBeNull();
+  });
+
+  it('shows a success toast after confirming an account switch', async () => {
+    const toast = TestBed.inject(ToastService);
+    tokenStore.saveSession({
+      user: {
+        id: 'sub_old',
+        email: 'old@example.com',
+        displayName: 'Old User',
+      },
+      accessToken: 'tok-old',
+      refreshToken: 'ref-old',
+      sessionId: 'sid-old',
+    });
+    auth.currentUser.set(tokenStore.readUser());
+
+    const newJwt = makeFakeJwt({
+      sub: 'sub_new',
+      email: 'new@example.com',
+      name: 'New User',
+    });
+
+    const credPromise = auth.handleGoogleCredential(newJwt);
+    await tick();
+    auth.resolveAccountSwitch(true);
+    await tick();
+
+    httpMock
+      .match(`${AppConfig.apiBaseUrl}/api/auth/logout`)
+      .forEach((r) => r.flush({ ok: true }));
+
+    const googleReq = httpMock.expectOne(`${AppConfig.apiBaseUrl}/api/auth/google`);
+    googleReq.flush({
+      accessToken: 'tok-new',
+      refreshToken: 'ref-new',
+      sessionId: 'sid-new',
+      expiresIn: 900,
+      user: {
+        id: 'sub_new',
+        email: 'new@example.com',
+        displayName: 'New User',
+        photoUrl: null,
+      },
+    });
+    await tick();
+
+    httpMock.match(`${AppConfig.apiBaseUrl}/api/users/sync`).forEach((r) => r.flush({}));
+    await tick();
+    httpMock
+      .match((r) => r.url.includes('/channels/check-admin'))
+      .forEach((r) => r.flush({ isAdmin: false }));
+
+    await credPromise;
+    expect(toast.toasts().some((t) => t.message === 'Switched to New User' && t.tone === 'success')).toBe(true);
+    expect(localStorage.getItem(KEY_SESSION_ID)).toBe('sid-new');
   });
 });

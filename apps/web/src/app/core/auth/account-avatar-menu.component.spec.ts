@@ -84,4 +84,86 @@ describe('AccountAvatarMenuComponent', () => {
     });
   }
 
+  it('does not duplicate Settings link when signed out', () => {
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('.avatar-trigger')!.click();
+    fixture.detectChanges();
+
+    const settingsLinks = root.querySelectorAll<HTMLAnchorElement>('a[href="/settings"]');
+    expect(settingsLinks.length).toBe(1);
+  });
+
+  it('renders Switch account action for signed-in users and triggers switchAccount', () => {
+    const switchSpy = vi.spyOn(auth, 'switchAccount').mockReturnValue(true);
+    auth.currentUser.set({
+      id: 'u1',
+      email: 'believer@example.com',
+      displayName: 'Believer',
+    });
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('.avatar-trigger')!.click();
+    fixture.detectChanges();
+
+    const switchBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Switch account'),
+    );
+    expect(switchBtn).toBeTruthy();
+    switchBtn!.click();
+    fixture.detectChanges();
+
+    expect(switchSpy).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.account-popover')).toBeNull();
+  });
+
+  it('disables Switch account and shows switching status while chooser is opening', () => {
+    auth.currentUser.set({
+      id: 'u1',
+      email: 'believer@example.com',
+      displayName: 'Believer',
+    });
+    auth.isSwitchingAccount.set(true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('.avatar-trigger')!.click();
+    fixture.detectChanges();
+
+    const status = root.querySelector('[role="status"]');
+    expect(status?.textContent).toContain('Opening Google account chooser');
+    const switchBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Opening account chooser'),
+    );
+    expect(switchBtn?.disabled).toBe(true);
+    expect(switchBtn?.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('renders switch confirmation alertdialog with ARIA semantics and handles cancel/confirm', () => {
+    const resolve = vi.fn();
+    auth.pendingAccountSwitch.set({
+      currentUser: { id: 'u1', email: 'old@example.com', displayName: 'Old' },
+      nextUser: { id: 'u2', email: 'new@example.com', displayName: 'New' },
+      resolve,
+    });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const dialog = root.querySelector<HTMLElement>('[role="alertdialog"]');
+    expect(dialog).toBeTruthy();
+    expect(dialog?.getAttribute('aria-modal')).toBe('true');
+    expect(dialog?.getAttribute('aria-labelledby')).toBe('switch-title');
+    expect(dialog?.getAttribute('aria-describedby')).toBe('switch-desc');
+    expect(dialog?.textContent).toContain('new@example.com');
+    expect(dialog?.textContent).toContain('old@example.com');
+
+    const confirmBtn = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('Switch account'),
+    );
+    confirmBtn!.click();
+    fixture.detectChanges();
+
+    expect(resolve).toHaveBeenCalledWith(true);
+    expect(root.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
 });

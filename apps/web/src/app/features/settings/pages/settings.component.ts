@@ -6,6 +6,7 @@ import { ApiService } from '../../../core/api/api.service';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { GoogleSignInButtonComponent } from '../../../core/auth/google-sign-in-button.component';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import {
   READER_FONTS,
   ReaderAppearanceService,
@@ -74,13 +75,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       <section class="settings-card">
         <h2>Appearance</h2>
         <div class="field-group">
-          <span class="label">Theme Mode</span>
-          <div class="chip-wrap">
+          <span class="label" id="theme-mode-label">Theme Mode</span>
+          <div class="chip-wrap" role="group" aria-labelledby="theme-mode-label">
             @for (mode of ['system', 'light', 'dark']; track mode) {
               <button
                 type="button"
                 class="pill-chip"
                 [class.active]="theme.themeMode() === mode"
+                [attr.aria-pressed]="theme.themeMode() === mode"
                 (click)="theme.setThemeMode($any(mode))"
               >
                 {{ mode[0].toUpperCase() + mode.slice(1) }}
@@ -90,6 +92,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
               type="button"
               class="pill-chip"
               [class.active]="theme.isAmoled()"
+              [attr.aria-pressed]="theme.isAmoled()"
               (click)="theme.setAmoled(!theme.isAmoled())"
             >
               AMOLED Black
@@ -98,14 +101,15 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <span class="label">Accent Color</span>
-          <div class="swatch-row">
+          <span class="label" id="accent-color-label">Accent Color</span>
+          <div class="swatch-row" role="group" aria-labelledby="accent-color-label">
             @for (c of colorThemes; track c.id) {
               <button
                 type="button"
                 class="swatch"
                 [style.background-color]="c.color"
                 [class.selected]="theme.colorTheme().id === c.id"
+                [attr.aria-pressed]="theme.colorTheme().id === c.id"
                 [attr.aria-label]="c.name"
                 [title]="c.name"
                 (click)="theme.setColorTheme(c.id)"
@@ -115,13 +119,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <span class="label">App Font Family</span>
-          <div class="chip-wrap">
+          <span class="label" id="app-font-label">App Font Family</span>
+          <div class="chip-wrap" role="group" aria-labelledby="app-font-label">
             @for (f of appFonts; track f) {
               <button
                 type="button"
                 class="pill-chip"
                 [class.active]="theme.appFont() === f"
+                [attr.aria-pressed]="theme.appFont() === f"
                 (click)="theme.setAppFont(f)"
               >
                 {{ f }}
@@ -134,13 +139,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       <section class="settings-card">
         <h2>Default Page on Open</h2>
         <div class="field-group">
-          <span class="label">Choose which page opens first when you launch the app</span>
-          <div class="chip-wrap">
+          <span class="label" id="default-page-label">Choose which page opens first when you launch the app</span>
+          <div class="chip-wrap" role="group" aria-labelledby="default-page-label">
             @for (opt of defaultPageOptions; track opt.id) {
               <button
                 type="button"
                 class="pill-chip"
                 [class.active]="prefs.defaultPage() === opt.id"
+                [attr.aria-pressed]="prefs.defaultPage() === opt.id"
                 (click)="prefs.setDefaultPage(opt.id)"
               >
                 {{ opt.label }}
@@ -153,13 +159,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       <section class="settings-card">
         <h2>Content &amp; Languages</h2>
         <div class="field-group">
-          <span class="label">Preferred Content Languages</span>
-          <div class="chip-wrap">
+          <span class="label" id="preferred-languages-label">Preferred Content Languages</span>
+          <div class="chip-wrap" role="group" aria-labelledby="preferred-languages-label">
             @for (lang of languages; track lang.code) {
               <button
                 type="button"
                 class="pill-chip"
                 [class.active]="prefs.preferredLanguages().includes(lang.code)"
+                [attr.aria-pressed]="prefs.preferredLanguages().includes(lang.code)"
                 (click)="prefs.toggleLanguage(lang.code)"
               >
                 {{ lang.englishName }}
@@ -193,6 +200,19 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       </section>
 
       <section class="settings-card">
+        <div class="account-row">
+          <div>
+            <h2>Ask AI</h2>
+            <p class="muted">{{ askAiSummary() }}</p>
+          </div>
+          <a class="pill-chip" routerLink="/profile/ask-ai">
+            <span class="material-symbols-rounded btn-icon" aria-hidden="true">auto_awesome</span>
+            Configure Ask AI
+          </a>
+        </div>
+      </section>
+
+      <section class="settings-card">
         <h2>Playback</h2>
         <label class="toggle-row">
           <div>
@@ -210,7 +230,15 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       </section>
 
       <section class="settings-card">
-        <h2>Reader Typography</h2>
+        <div class="account-row">
+          <h2>Reader Typography</h2>
+          <button type="button" class="pill-chip" (click)="resetReaderTypography()">
+            Reset Defaults
+          </button>
+        </div>
+        @if (typographyStatus()) {
+          <p class="status-text" role="status" aria-live="polite">{{ typographyStatus() }}</p>
+        }
         <div class="field-group">
           <div class="account-row">
             <span class="label">Reader Fonts (Grouped by Language)</span>
@@ -257,6 +285,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
                     type="button"
                     class="pill-chip"
                     [class.active]="appearance.fontId() === f.id"
+                    [attr.aria-pressed]="appearance.fontId() === f.id"
                     [style.font-family]="f.cssFamily"
                     (click)="appearance.setFont(f.id)"
                   >
@@ -269,8 +298,9 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <label class="label">Font Size: {{ appearance.fontSize() }}px</label>
+          <label class="label" for="font-size-slider">Font Size: {{ appearance.fontSize() }}px</label>
           <input
+            id="font-size-slider"
             type="range"
             min="13"
             max="28"
@@ -280,8 +310,9 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <label class="label">Line Spacing: {{ appearance.lineHeight() }}</label>
+          <label class="label" for="line-height-slider">Line Spacing: {{ appearance.lineHeight() }}</label>
           <input
+            id="line-height-slider"
             type="range"
             min="1.3"
             max="2.2"
@@ -292,10 +323,11 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <label class="label">
+          <label class="label" for="letter-spacing-slider">
             Letter Spacing: {{ appearance.formatLetterSpacing() }}
           </label>
           <input
+            id="letter-spacing-slider"
             type="range"
             min="-0.04"
             max="0.12"
@@ -332,28 +364,52 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
             Clear Cached Data
           </button>
         </div>
+        @if (actionStatus()) {
+          <p class="status-text" [class.error]="actionStatusIsError()" role="status" aria-live="polite">
+            {{ actionStatus() }}
+          </p>
+        }
         @if (releases.revision()) {
           <p class="muted">Dataset Revision: {{ releases.revision() }}</p>
         }
       </section>
 
       @if (feedbackOpen()) {
-        <div class="modal-backdrop" (click)="feedbackOpen.set(false)">
-          <div class="modal-card" (click)="$event.stopPropagation()">
+        <div
+          class="modal-backdrop"
+          (click)="closeFeedbackModal()"
+          (keydown.escape)="closeFeedbackModal()"
+        >
+          <div
+            class="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="feedback-modal-title"
+            (click)="$event.stopPropagation()"
+          >
             <div class="modal-head">
-              <h3>Send Feedback &amp; Bug Report</h3>
-              <button type="button" class="icon-btn" (click)="feedbackOpen.set(false)">
-                <span class="material-symbols-rounded">close</span>
+              <h3 id="feedback-modal-title">Send Feedback &amp; Bug Report</h3>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Close feedback dialog"
+                (click)="closeFeedbackModal()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
               </button>
             </div>
+            <label class="label" for="feedback-title-input">Summary</label>
             <input
+              id="feedback-title-input"
               type="text"
               class="text-input"
               placeholder="Summary title..."
               [ngModel]="feedbackTitle()"
               (ngModelChange)="feedbackTitle.set($event)"
             />
+            <label class="label" for="feedback-body-input">Details</label>
             <textarea
+              id="feedback-body-input"
               rows="4"
               class="text-input"
               placeholder="Describe your feedback or issue..."
@@ -361,10 +417,10 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
               (ngModelChange)="feedbackBody.set($event)"
             ></textarea>
             @if (feedbackStatus()) {
-              <p class="muted">{{ feedbackStatus() }}</p>
+              <p class="status-text error" role="alert">{{ feedbackStatus() }}</p>
             }
             <div class="modal-actions">
-              <button type="button" class="pill-chip" (click)="feedbackOpen.set(false)">
+              <button type="button" class="pill-chip" (click)="closeFeedbackModal()">
                 Cancel
               </button>
               <button
@@ -517,14 +573,33 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         border: 1px solid var(--surface-border);
       }
 
+      .status-text {
+        margin: 0;
+        font-size: 13px;
+        color: var(--success);
+      }
+
+      .status-text.error {
+        color: var(--error);
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .modal-backdrop {
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.55);
+        background: var(--barrier);
         display: grid;
         place-items: center;
         padding: 16px;
-        z-index: 80;
+        z-index: var(--z-modal-backdrop, 80);
       }
 
       .modal-card {
@@ -556,6 +631,8 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         border-radius: var(--radius-sm);
         border: 1px solid var(--surface-border);
         background: var(--bg);
+        color: var(--on-surface);
+        font: inherit;
         font-size: 14px;
       }
 
@@ -575,6 +652,16 @@ export class SettingsComponent {
   readonly releases = inject(ReleaseDataService);
   readonly library = inject(VideoLibraryService);
   readonly prefs = inject(ContentPreferencesService);
+  private readonly aiLauncher = inject(AiSearchLauncherService);
+
+  readonly askAiSummary = computed(() => {
+    const selected = this.aiLauncher.askLanguageSelection();
+    const lang = selected === 'source' ? 'Match the source' : selected || 'Not set';
+    const modes = this.aiLauncher.preferences().modes;
+    const verse = modes.verse === 'quick' ? 'Quick' : 'Detailed';
+    const moments = modes.moments === 'quick' ? 'Quick' : 'Detailed';
+    return `Language: ${lang} · Verse: ${verse} · Moments: ${moments}`;
+  });
 
   readonly colorThemes = APP_COLOR_THEMES;
   readonly appFonts = APP_FONT_FAMILIES;
@@ -604,37 +691,71 @@ export class SettingsComponent {
   );
 
   readonly shareCopied = signal<boolean>(false);
+  readonly typographyStatus = signal<string | null>(null);
+  readonly actionStatus = signal<string | null>(null);
+  readonly actionStatusIsError = signal<boolean>(false);
   readonly feedbackOpen = signal<boolean>(false);
   readonly feedbackTitle = signal<string>('');
   readonly feedbackBody = signal<string>('');
   readonly feedbackSending = signal<boolean>(false);
   readonly feedbackStatus = signal<string | null>(null);
 
-  shareApp(): void {
+  resetReaderTypography(): void {
+    this.appearance.setFont('system');
+    this.appearance.setFontSize(17);
+    this.appearance.setLineHeight(1.65);
+    this.appearance.setLetterSpacing(0);
+    this.typographyStatus.set('Reader typography reset to defaults.');
+  }
+
+  closeFeedbackModal(): void {
+    this.feedbackOpen.set(false);
+    this.feedbackStatus.set(null);
+  }
+
+  async shareApp(): Promise<void> {
     const url = window.location.origin;
     if (navigator.share) {
-      void navigator.share({ title: 'ChristianApp', url });
-    } else if (navigator.clipboard) {
-      void navigator.clipboard.writeText(url);
-      this.shareCopied.set(true);
-      setTimeout(() => this.shareCopied.set(false), 2000);
+      try {
+        await navigator.share({ title: 'ChristianApp', url });
+      } catch {
+        // User cancelled or share failed; stay quiet.
+      }
+    } else if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url);
+        this.shareCopied.set(true);
+        this.setActionStatus('App link copied to clipboard.');
+        setTimeout(() => this.shareCopied.set(false), 2000);
+      } catch {
+        this.setActionStatus('Unable to copy link.', true);
+      }
+    } else {
+      this.setActionStatus('Sharing is not supported in this browser.', true);
     }
   }
 
   async submitFeedback(): Promise<void> {
+    const title = this.feedbackTitle().trim();
+    const body = this.feedbackBody().trim();
+    if (!title || !body) {
+      this.feedbackStatus.set('Please enter both a summary title and details.');
+      return;
+    }
     this.feedbackSending.set(true);
     this.feedbackStatus.set(null);
     try {
       await firstValueFrom(
         this.api.post('/api/feedback', {
-          title: this.feedbackTitle().trim(),
-          body: this.feedbackBody().trim(),
+          title,
+          body,
           route: '/settings',
         }),
       );
       this.feedbackTitle.set('');
       this.feedbackBody.set('');
       this.feedbackOpen.set(false);
+      this.setActionStatus('Feedback submitted. Thank you!');
     } catch {
       this.feedbackStatus.set('Unable to submit feedback right now.');
     } finally {
@@ -645,5 +766,11 @@ export class SettingsComponent {
   clearCache(): void {
     this.releases.clearCache();
     void this.releases.refreshRevision();
+    this.setActionStatus('Cached data cleared.');
+  }
+
+  private setActionStatus(message: string, isError = false): void {
+    this.actionStatus.set(message);
+    this.actionStatusIsError.set(isError);
   }
 }
