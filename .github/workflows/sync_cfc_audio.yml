@@ -7,6 +7,11 @@ on:
     # Run at 17:10 UTC (10:40 PM IST)
     - cron: '10 17 * * *'
   workflow_dispatch:
+    inputs:
+      probe_sources:
+        description: Check CFC source access without publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -17,6 +22,7 @@ concurrency:
 
 jobs:
   sync-content:
+    if: github.event_name != 'workflow_dispatch' || !inputs.probe_sources
     name: Sync CFC Audio and Articles
     runs-on: ubuntu-latest
     outputs:
@@ -140,6 +146,24 @@ jobs:
             echo "No data changes detected. Everything is up to date."
             echo "Data in releases/ is up to date. Zero changes." >> $GITHUB_STEP_SUMMARY
           fi
+
+  probe-sources:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe_sources
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test UTF-8 decoding
+        run: node --test tool/test/utf8_stream.test.js
+      - name: Check CFC article and book catalogs
+        run: node tool/probe_cfc_sources.js
 
   signal-alpha-articles:
     if: |

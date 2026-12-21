@@ -33,6 +33,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const zlib = require('zlib');
+const { readUtf8Stream } = require('./lib/utf8_stream');
 
 const LANGUAGE_MANIFEST_PATH = path.join(__dirname, 'cfc_languages.json');
 const LANGUAGE_MANIFEST = JSON.parse(fs.readFileSync(LANGUAGE_MANIFEST_PATH, 'utf8')).languages;
@@ -114,9 +115,7 @@ function fetch(url, retries = 3) {
         if (retries > 0) return setTimeout(() => resolve(fetch(url, retries - 1)), 1000);
         return reject(new Error(`HTTP ${res.statusCode} for ${url}`));
       }
-      let d = '';
-      res.on('data', c => d += c);
-      res.on('end', () => resolve(d));
+      readUtf8Stream(res).then(resolve, reject);
     });
     req.on('error', (err) => {
       if (retries > 0) return setTimeout(() => resolve(fetch(url, retries - 1)), 1500);
