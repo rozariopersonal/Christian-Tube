@@ -3,9 +3,12 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
+import { AuthService } from '../../../core/auth/auth.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { FeedbackModalService } from '../../../shared/ui/feedback/feedback-modal.service';
+import { ChannelService } from '../../channels/services/channel.service';
 import { SettingsComponent } from './settings.component';
 
 describe('SettingsComponent', () => {
@@ -92,6 +95,10 @@ describe('SettingsComponent', () => {
     expect(root.querySelector('input#font-size-slider')).not.toBeNull();
     expect(root.querySelector('label[for="line-height-slider"]')).not.toBeNull();
     expect(root.querySelector('label[for="letter-spacing-slider"]')).not.toBeNull();
+    expect(root.querySelectorAll('.font-lang-group [role="group"][aria-label]').length).toBeGreaterThan(0);
+    const icons = [...root.querySelectorAll('.btn-icon')];
+    expect(icons.length).toBeGreaterThan(0);
+    expect(icons.every((icon) => icon.getAttribute('aria-hidden') === 'true')).toBe(true);
 
     const sendBtn = [...root.querySelectorAll<HTMLButtonElement>('button')]
       .find((b) => b.textContent?.includes('Send Feedback'))!;
@@ -129,5 +136,106 @@ describe('SettingsComponent', () => {
     fixture.detectChanges();
     expect(writeText).toHaveBeenCalledWith(window.location.origin);
     expect(root.textContent).toContain('App link copied to clipboard.');
+  });
+
+  it('shows Switch Account and requires confirmation before signing out when signed in', () => {
+    const dialogProto = HTMLDialogElement.prototype as HTMLDialogElement & {
+      showModal?: () => void;
+      close?: () => void;
+    };
+    const origShowModal = dialogProto.showModal;
+    const origClose = dialogProto.close;
+    dialogProto.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    dialogProto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+
+    try {
+      const auth = TestBed.inject(AuthService);
+      auth.currentUser.set({
+        id: 'u1',
+        email: 'grace@example.com',
+        displayName: 'Grace User',
+      });
+      const switchSpy = vi.spyOn(auth, 'switchAccount').mockReturnValue(true);
+      const signOutSpy = vi.spyOn(auth, 'signOut').mockImplementation(() => {});
+
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+
+      const switchBtn = [...root.querySelectorAll<HTMLButtonElement>('button')]
+        .find((b) => b.textContent?.includes('Switch Account'))!;
+      expect(switchBtn).toBeDefined();
+      switchBtn.click();
+      expect(switchSpy).toHaveBeenCalledTimes(1);
+
+      const signOutBtn = [...root.querySelectorAll<HTMLButtonElement>('button')]
+        .find((b) => b.textContent?.includes('Sign Out'))!;
+      expect(signOutBtn).toBeDefined();
+      signOutBtn.click();
+      fixture.detectChanges();
+
+      expect(signOutSpy).not.toHaveBeenCalled();
+      const dialog = root.querySelector('dialog.ca-sheet-panel');
+      expect(dialog).not.toBeNull();
+      expect(dialog?.textContent).toContain('Sign out?');
+
+      const cancelBtn = [...dialog!.querySelectorAll<HTMLButtonElement>('button')]
+        .find((b) => b.textContent?.trim() === 'Cancel')!;
+      cancelBtn.click();
+      fixture.detectChanges();
+      expect(signOutSpy).not.toHaveBeenCalled();
+      expect(root.querySelector('dialog.ca-sheet-panel')).toBeNull();
+
+      signOutBtn.click();
+      fixture.detectChanges();
+      const confirmBtn = root.querySelector<HTMLButtonElement>('dialog.ca-sheet-panel .danger-btn')!;
+      confirmBtn.click();
+      fixture.detectChanges();
+      expect(signOutSpy).toHaveBeenCalledTimes(1);
+      expect(root.querySelector('dialog.ca-sheet-panel')).toBeNull();
+    } finally {
+      dialogProto.showModal = origShowModal;
+      dialogProto.close = origClose;
+    }
+  });
+
+  it('shows Followed Channels count with links to /subscriptions and /channels', () => {
+    const channels = TestBed.inject(ChannelService);
+    fixture.detectChanges();
+    channels.subscribedIds.set(['c1', 'c2', 'c3']);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('Followed Channels');
+    expect(root.textContent).toContain('3 channels followed');
+    expect(root.querySelector('a[href="/subscriptions"]')).not.toBeNull();
+    expect(root.querySelector('a[href="/channels"]')).not.toBeNull();
+
+    channels.subscribedIds.set(['c1']);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('1 channel followed');
+  });
+
+  it('labels the library default page as Library with matching Material icons on chips', () => {
+    const prefs = TestBed.inject(ContentPreferencesService);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const group = root.querySelector('[role="group"][aria-labelledby="default-page-label"]')!;
+    const buttons = [...group.querySelectorAll<HTMLButtonElement>('button')];
+
+    expect(buttons.length).toBe(7);
+    expect(buttons.every((b) => b.querySelector('.material-symbols-rounded') !== null)).toBe(true);
+
+    const libraryBtn = buttons.find((b) => b.textContent?.includes('Library'));
+    expect(libraryBtn).toBeDefined();
+    expect(buttons.some((b) => b.textContent?.includes('Books'))).toBe(false);
+
+    libraryBtn!.click();
+    fixture.detectChanges();
+    expect(prefs.defaultPage()).toBe('library');
   });
 });

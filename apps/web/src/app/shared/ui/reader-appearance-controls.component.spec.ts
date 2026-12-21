@@ -68,6 +68,11 @@ describe('Reader appearance sheets', () => {
       fixture.detectChanges();
       expect(host.querySelector('.font-browser')).not.toBeNull();
       expect(host.querySelector('input[aria-label="Font size"]')).toBeNull();
+      const search = host.querySelector<HTMLInputElement>('input[aria-label="Search fonts"]')!;
+      search.value = 'no-such-font-xyz';
+      search.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(host.querySelector('.empty-state')?.getAttribute('role')).toBe('status');
       button('Back to appearance settings').click();
       fixture.detectChanges();
       await fixture.whenStable();

@@ -70,6 +70,16 @@ export class BibleReaderStateService {
     return map;
   });
 
+  readonly crossRefCountMap = computed(() => {
+    const map = new Map<number, number>();
+    for (const entry of this.bible.crossRefs()) {
+      if (entry.v && entry.refs?.length) {
+        map.set(entry.v, entry.refs.length);
+      }
+    }
+    return map;
+  });
+
   toggleSelectVerse(v: SelectedBibleVerse): void {
     this.selection.update((selection) => toggleVerse(selection, v));
   }

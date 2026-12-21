@@ -90,4 +90,33 @@ describe('SongsLibraryComponent', () => {
     expect(comp.searchingFullCatalog()).toBe(false);
     expect(root.querySelector('.search-hint')).toBeNull();
   });
+
+  it('renders Refresh songs button disabled while loading and reloads catalog on click', () => {
+    const loadSpy = vi.spyOn(songsService, 'loadCatalog').mockResolvedValue([]);
+    const root = fixture.nativeElement as HTMLElement;
+    const refreshBtn = root.querySelector(
+      'button[aria-label="Refresh songs"]',
+    ) as HTMLButtonElement;
+    expect(refreshBtn).toBeTruthy();
+    expect(refreshBtn.disabled).toBe(false);
+
+    refreshBtn.click();
+    expect(loadSpy).toHaveBeenCalledWith(true);
+
+    songsService.loading.set(true);
+    fixture.detectChanges();
+    expect(refreshBtn.disabled).toBe(true);
+  });
+
+  it('shows query-specific empty message when search returns no matches', () => {
+    const comp = fixture.componentInstance;
+    const root = fixture.nativeElement as HTMLElement;
+
+    comp.onSearchChange('zzz-nonexistent');
+    fixture.detectChanges();
+
+    expect(root.querySelector('.state-card h3')?.textContent?.trim()).toBe(
+      'No songs found for "zzz-nonexistent".',
+    );
+  });
 });

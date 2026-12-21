@@ -53,7 +53,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .is-disabled {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -70,8 +70,10 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
           border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .ca-switch-row:hover:not(.is-disabled) .switch-track:not(.is-checked) {
-        border-color: var(--accent);
+      @media (hover: hover) {
+        .ca-switch-row:hover:not(.is-disabled) .switch-track:not(.is-checked) {
+          border-color: var(--accent);
+        }
       }
 
       .switch-track:focus-visible {

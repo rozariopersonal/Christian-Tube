@@ -2,7 +2,14 @@ import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } fro
 
 export type CaImageRadius = 'none' | 'xs' | 'sm' | 'md' | 'lg';
 
-const BOOK_FALLBACK_BG = ['#1E3A5F', '#3B2F4A', '#1F4B3F', '#5C3A21', '#2B3A42', '#4A2535'];
+const BOOK_FALLBACK_BG = [
+  'color-mix(in srgb, var(--info) 38%, var(--scrim))',
+  'color-mix(in srgb, var(--favourite) 32%, var(--scrim))',
+  'color-mix(in srgb, var(--success) 34%, var(--scrim))',
+  'color-mix(in srgb, var(--warning) 34%, var(--scrim))',
+  'color-mix(in srgb, var(--accent) 30%, var(--scrim))',
+  'color-mix(in srgb, var(--error) 32%, var(--scrim))',
+];
 
 @Component({
   selector: 'ca-image',
@@ -31,8 +38,14 @@ const BOOK_FALLBACK_BG = ['#1E3A5F', '#3B2F4A', '#1F4B3F', '#5C3A21', '#2B3A42',
           (error)="errored.set(true)"
         />
       } @else {
-        <div class="ca-image-fallback" [class.has-seed-bg]="!!fallbackBg()" aria-hidden="true">
-          <span class="material-symbols-rounded">{{ fallbackIcon() }}</span>
+        <div
+          class="ca-image-fallback"
+          [class.has-seed-bg]="!!fallbackBg()"
+          [attr.role]="alt() ? 'img' : null"
+          [attr.aria-label]="alt() || null"
+          [attr.aria-hidden]="alt() ? null : 'true'"
+        >
+          <span class="material-symbols-rounded" aria-hidden="true">{{ fallbackIcon() }}</span>
         </div>
       }
       <ng-content />

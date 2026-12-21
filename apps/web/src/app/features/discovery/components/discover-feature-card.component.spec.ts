@@ -212,6 +212,9 @@ describe('DiscoverFeatureCardComponent & FeatureDiscoveryService', () => {
       '.dismiss-btn',
     ) as HTMLButtonElement | null;
     expect(dismissBtn).toBeTruthy();
+    expect(
+      dismissBtn!.querySelector('.material-symbols-rounded')?.getAttribute('aria-hidden'),
+    ).toBe('true');
     dismissBtn!.click();
     fixture.detectChanges();
 
@@ -406,6 +409,9 @@ describe('DiscoverFeatureCardComponent & FeatureDiscoveryService', () => {
       '.dismiss-btn',
     ) as HTMLButtonElement | null;
     expect(dismissBtn).toBeTruthy();
+    expect(
+      dismissBtn!.querySelector('.material-symbols-rounded')?.getAttribute('aria-hidden'),
+    ).toBe('true');
     dismissBtn!.click();
     fixture.detectChanges();
 

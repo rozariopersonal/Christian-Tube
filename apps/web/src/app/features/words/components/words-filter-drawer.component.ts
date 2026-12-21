@@ -27,9 +27,9 @@ const ORDER_OPTIONS: readonly { id: ReadingOrder; label: string; icon: string }[
 ];
 
 const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'ot', label: 'Old Testament' },
-  { id: 'nt', label: 'New Testament' },
+  { id: 'all', label: 'All (66)' },
+  { id: 'ot', label: 'Old Testament (39)' },
+  { id: 'nt', label: 'New Testament (27)' },
 ];
 
 @Component({
@@ -42,15 +42,16 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
       <div class="filter-scroll">
         <section class="filter-section">
           <h3 class="sec-title">Reading Order</h3>
-          <div class="order-grid">
+          <div class="order-grid" role="group" aria-label="Reading order">
             @for (opt of orderOptions; track opt.id) {
               <button
                 type="button"
                 class="order-card"
                 [class.active]="readingOrder() === opt.id"
+                [attr.aria-pressed]="readingOrder() === opt.id"
                 (click)="readingOrder.set(opt.id)"
               >
-                <span class="material-symbols-rounded order-icon">{{ opt.icon }}</span>
+                <span class="material-symbols-rounded order-icon" aria-hidden="true">{{ opt.icon }}</span>
                 <span>{{ opt.label }}</span>
               </button>
             }
@@ -59,12 +60,13 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
 
         <section class="filter-section">
           <h3 class="sec-title">Testament</h3>
-          <div class="seg-row">
+          <div class="seg-row" role="group" aria-label="Testament filter">
             @for (t of testamentOptions; track t.id) {
               <button
                 type="button"
                 class="seg-btn"
                 [class.active]="testamentFilter() === t.id"
+                [attr.aria-pressed]="testamentFilter() === t.id"
                 (click)="setTestament(t.id)"
               >
                 {{ t.label }}
@@ -95,11 +97,12 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
             [value]="bookQuery()"
             (valueChange)="bookQuery.set($event)"
           />
-          <div class="book-grid">
+          <div class="book-grid" role="group" aria-label="Bible book filter">
             <button
               type="button"
               class="book-cell"
               [class.active]="bookNumberFilter() === null"
+              [attr.aria-pressed]="bookNumberFilter() === null"
               (click)="bookNumberFilter.set(null)"
             >
               All Books
@@ -109,10 +112,15 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
                 type="button"
                 class="book-cell"
                 [class.active]="bookNumberFilter() === b.bookNumber"
+                [attr.aria-pressed]="bookNumberFilter() === b.bookNumber"
                 (click)="bookNumberFilter.set(b.bookNumber)"
               >
                 {{ b.name }}
               </button>
+            } @empty {
+              <p class="book-empty" role="status" aria-live="polite">
+                No books match “{{ bookQuery().trim() }}”.
+              </p>
             }
           </div>
         </section>
@@ -130,15 +138,16 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
               </button>
             }
           </div>
-          <div class="chip-grid">
+          <div class="chip-grid" role="group" aria-label="Categories">
             @for (c of categories; track c.id) {
               <button
                 type="button"
                 class="choice-chip"
                 [class.active]="selectedCategories().includes(c.id)"
+                [attr.aria-pressed]="selectedCategories().includes(c.id)"
                 (click)="toggleCategory(c.id)"
               >
-                <span class="material-symbols-rounded chip-icon">{{ c.icon }}</span>
+                <span class="material-symbols-rounded chip-icon" aria-hidden="true">{{ c.icon }}</span>
                 <span>{{ c.label }}</span>
               </button>
             }
@@ -158,12 +167,13 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
               </button>
             }
           </div>
-          <div class="chip-grid">
+          <div class="chip-grid" role="group" aria-label="Tags">
             @for (tag of tags; track tag) {
               <button
                 type="button"
                 class="choice-chip"
                 [class.active]="selectedTags().includes(tag)"
+                [attr.aria-pressed]="selectedTags().includes(tag)"
                 (click)="toggleTag(tag)"
               >
                 {{ formatTag(tag) }}
@@ -206,7 +216,7 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
 
       .filter-scroll::-webkit-scrollbar-thumb,
       .book-grid::-webkit-scrollbar-thumb {
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--surface-border);
       }
 
@@ -247,17 +257,31 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         font-size: 12px;
         font-weight: 600;
         color: var(--accent-text);
+        border-radius: var(--radius-xs);
+        padding: 2px 4px;
+        transition:
+          color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .link-btn:active {
+        background-color: var(--accent-soft);
+      }
+
+      .link-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .order-grid {
         display: grid;
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
       }
 
       @media (min-width: 520px) {
         .order-grid {
-          grid-template-columns: repeat(4, 1fr);
+          grid-template-columns: repeat(4, minmax(0, 1fr));
         }
       }
 
@@ -274,10 +298,14 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         color: var(--on-surface);
         font-size: 12.5px;
         font-weight: 600;
-        transition: background-color 140ms ease, border-color 140ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
-      .order-card:hover {
+      .order-card:active {
+        background-color: var(--accent-soft);
         border-color: var(--accent);
       }
 
@@ -326,37 +354,16 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
           color var(--dur-fast) var(--ease-standard);
       }
 
+      .seg-btn:active {
+        background-color: var(--surface);
+        color: var(--on-surface);
+      }
+
       .seg-btn.active {
         background-color: var(--surface);
         color: var(--on-surface);
         font-weight: 600;
         box-shadow: var(--shadow-1);
-      }
-
-      .book-search {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 38px;
-        padding: 0 12px;
-        border-radius: var(--radius-pill);
-        background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-      }
-
-      .search-ico {
-        font-size: 18px;
-        color: var(--on-surface-muted);
-      }
-
-      .book-search input {
-        flex: 1;
-        border: none;
-        outline: none;
-        background: transparent;
-        color: var(--on-surface);
-        font-size: 13px;
-        min-width: 0;
       }
 
       .book-grid {
@@ -383,6 +390,15 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .book-cell:active {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
       }
 
       .book-cell.active {
@@ -390,6 +406,13 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         border-color: var(--accent);
         color: var(--accent-text);
         font-weight: 600;
+      }
+
+      .book-empty {
+        grid-column: 1 / -1;
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        color: var(--on-surface-muted);
       }
 
       .chip-grid {
@@ -411,10 +434,14 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         font-size: 12.5px;
         font-weight: 500;
         white-space: nowrap;
-        transition: background-color 140ms ease, border-color 140ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
-      .choice-chip:hover {
+      .choice-chip:active {
+        background-color: var(--accent-soft);
         border-color: var(--accent);
       }
 
@@ -447,9 +474,10 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         color: var(--on-surface);
         font-size: 13px;
         font-weight: 600;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .btn-secondary:hover {
+      .btn-secondary:active {
         background-color: var(--surface-variant);
       }
 
@@ -466,6 +494,11 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         align-items: center;
         justify-content: center;
         gap: 8px;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .btn-primary:active {
+        background-color: var(--accent-pressed);
       }
 
       .count-pill {
@@ -474,6 +507,42 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         background-color: color-mix(in srgb, var(--on-accent) 24%, transparent);
         font-size: 12px;
         font-weight: 700;
+      }
+
+      @media (hover: hover) {
+        .link-btn:hover {
+          background-color: var(--accent-soft);
+        }
+
+        .order-card:hover:not(.active),
+        .book-cell:hover:not(.active),
+        .choice-chip:hover:not(.active) {
+          border-color: var(--accent);
+        }
+
+        .seg-btn:hover:not(.active) {
+          color: var(--on-surface);
+          background-color: var(--surface-hover);
+        }
+
+        .btn-secondary:hover {
+          background-color: var(--surface-variant);
+        }
+
+        .btn-primary:hover {
+          background-color: var(--accent-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .link-btn,
+        .seg-btn,
+        .book-cell,
+        .choice-chip,
+        .btn-secondary,
+        .btn-primary {
+          min-height: 44px;
+        }
       }
     `,
   ],

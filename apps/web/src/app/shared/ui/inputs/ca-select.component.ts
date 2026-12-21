@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, ViewChild, computed, input, output, signal } from '@angular/core';
 
 let nextSelectId = 0;
 
@@ -21,6 +21,7 @@ export interface CaSelectOption<T = string> {
       }
 
       <button
+        #triggerBtn
         type="button"
         class="select-trigger"
         [class.is-open]="open()"
@@ -33,7 +34,7 @@ export interface CaSelectOption<T = string> {
         [attr.aria-invalid]="errorText() ? 'true' : null"
         [attr.aria-describedby]="errorText() ? errorId : null"
         (click)="toggle()"
-        (keydown.escape)="open.set(false)"
+        (keydown)="onTriggerKeydown($event)"
       >
         <span class="trigger-text" [class.is-placeholder]="!selectedOption()">
           {{ selectedOption()?.label ?? placeholder() }}
@@ -45,7 +46,7 @@ export interface CaSelectOption<T = string> {
 
       @if (open()) {
         <div class="select-backdrop" (click)="open.set(false)"></div>
-        <div class="select-menu" role="listbox" [id]="menuId">
+        <div class="select-menu" role="listbox" [id]="menuId" (keydown)="onMenuKeydown($event)">
           @for (opt of options(); track opt.value) {
             <button
               type="button"
@@ -116,8 +117,10 @@ export interface CaSelectOption<T = string> {
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .select-trigger:hover:not(:disabled):not(.is-open) {
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .select-trigger:hover:not(:disabled):not(.is-open) {
+          border-color: var(--surface-border-strong);
+        }
       }
 
       .select-trigger.is-open {
@@ -131,8 +134,13 @@ export interface CaSelectOption<T = string> {
         box-shadow: inset 0 0 0 1px var(--error);
       }
 
+      .select-trigger:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .select-trigger:disabled {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -190,8 +198,10 @@ export interface CaSelectOption<T = string> {
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .select-option:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .select-option:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .select-option.is-selected {
@@ -199,8 +209,13 @@ export interface CaSelectOption<T = string> {
         color: var(--accent-text);
       }
 
+      .select-option:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
+      }
+
       .select-option:disabled {
-        opacity: 0.4;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -267,6 +282,8 @@ export class CaSelectComponent<T = string> {
 
   readonly valueChange = output<T>();
 
+  @ViewChild('triggerBtn') private triggerBtn?: ElementRef<HTMLButtonElement>;
+
   protected readonly open = signal(false);
 
   protected readonly selectedOption = computed(() =>
@@ -278,9 +295,62 @@ export class CaSelectComponent<T = string> {
     this.open.set(!this.open());
   }
 
+  protected closeMenu(): void {
+    this.open.set(false);
+    this.triggerBtn?.nativeElement.focus();
+  }
+
+  protected onTriggerKeydown(event: KeyboardEvent): void {
+    if (this.disabled()) return;
+    if (event.key === 'Escape' && this.open()) {
+      event.preventDefault();
+      this.closeMenu();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!this.open()) {
+        this.open.set(true);
+      }
+      queueMicrotask(() => {
+        const host = this.triggerBtn?.nativeElement.closest('.ca-select-wrap');
+        const options = Array.from(
+          host?.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)') ?? [],
+        );
+        if (!options.length) return;
+        const selected = options.find((el) => el.getAttribute('aria-selected') === 'true');
+        (selected ?? options[event.key === 'ArrowUp' ? options.length - 1 : 0]).focus();
+      });
+    }
+  }
+
+  protected onMenuKeydown(event: KeyboardEvent): void {
+    const menu = event.currentTarget as HTMLElement;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeMenu();
+      return;
+    }
+    const options = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)'));
+    if (!options.length) return;
+    const current = options.indexOf(event.target as HTMLButtonElement);
+    let next = -1;
+    if (event.key === 'ArrowDown') {
+      next = (current + 1) % options.length;
+    } else if (event.key === 'ArrowUp') {
+      next = (current - 1 + options.length) % options.length;
+    } else if (event.key === 'Home') {
+      next = 0;
+    } else if (event.key === 'End') {
+      next = options.length - 1;
+    }
+    if (next >= 0) {
+      event.preventDefault();
+      options[next].focus();
+    }
+  }
+
   protected pick(opt: CaSelectOption<T>): void {
     if (opt.disabled) return;
     this.valueChange.emit(opt.value);
-    this.open.set(false);
+    this.closeMenu();
   }
 }

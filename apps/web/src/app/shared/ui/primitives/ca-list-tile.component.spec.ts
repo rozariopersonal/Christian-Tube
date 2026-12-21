@@ -38,11 +38,20 @@ describe('CaListTileComponent', () => {
 
     const tile = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.ca-list-tile')!;
     expect(tile.getAttribute('tabindex')).toBeNull();
+    expect(tile.getAttribute('aria-disabled')).toBe('true');
 
     let clicks = 0;
     fixture.componentInstance.clicked.subscribe(() => clicks++);
     tile.click();
     tile.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
     expect(clicks).toBe(0);
+  });
+
+  it('exposes aria-pressed when interactive and selected', () => {
+    fixture.componentRef.setInput('selected', true);
+    fixture.detectChanges();
+
+    const tile = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.ca-list-tile')!;
+    expect(tile.getAttribute('aria-pressed')).toBe('true');
   });
 });

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { UserSyncService } from '../../core/services/user-sync.service';
 import {
@@ -7,6 +7,7 @@ import {
   formatViewCount,
 } from '../../features/videos/models/video.model';
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
+import { WatchQueueService } from '../../features/videos/services/watch-queue.service';
 import { SaveToPlaylistModalService } from './save-to-playlist-modal.service';
 import { ToastService } from './toast.service';
 import { CaAvatarComponent } from './primitives/ca-avatar.component';
@@ -17,6 +18,7 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
   selector: 'app-video-card',
   standalone: true,
   imports: [RouterLink, VideoWatchedOverlaysComponent, CaAvatarComponent, CaBadgeComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <article class="video-card" (mouseleave)="dismissActionsOnPointerExit($event)">
       <a class="thumb-wrap" [routerLink]="['/watch', video().id]">
@@ -135,7 +137,15 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
               </button>
 
               @if (menuOpen()) {
-                <div class="card-menu" role="menu" (click)="$event.stopPropagation()">
+                <div class="card-menu" role="menu" aria-label="Video actions" (click)="$event.stopPropagation()">
+                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); playNow()">
+                    <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                    Play now
+                  </button>
+                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); playNext()">
+                    <span class="material-symbols-rounded" aria-hidden="true">queue_play_next</span>
+                    Play next
+                  </button>
                   <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); addToQueue()">
                     <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
                     Add to queue
@@ -198,10 +208,15 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         height: 100%;
         object-fit: cover;
         display: block;
-        transition: transform 220ms ease;
+        transition: transform var(--dur-normal) var(--ease-standard);
       }
 
-      .video-card:hover .thumb,
+      @media (hover: hover) {
+        .video-card:hover .thumb {
+          transform: scale(1.03);
+        }
+      }
+
       .thumb-wrap:focus-visible .thumb {
         transform: scale(1.03);
       }
@@ -267,12 +282,14 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         text-overflow: ellipsis;
       }
 
-      .channel-link:hover {
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .channel-link:hover {
+          color: var(--on-surface);
+        }
       }
 
       .watched-status {
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -290,8 +307,8 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
       .quick-btn,
       .more-btn {
-        width: var(--control-sm, 32px);
-        height: var(--control-sm, 32px);
+        width: var(--control-sm);
+        height: var(--control-sm);
         border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
@@ -310,20 +327,28 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         opacity: 1;
       }
 
-      .quick-btn:hover,
-      .more-btn:hover {
-        background-color: var(--surface-variant);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .quick-btn:hover,
+        .more-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+          opacity: 1;
+        }
+      }
+
+      .quick-btn:active,
+      .more-btn:active {
+        background-color: var(--surface-hover);
         opacity: 1;
       }
 
       .favourite-btn.active {
-        color: var(--error);
+        color: var(--favourite);
         opacity: 1;
       }
 
       .watch-later-btn.active {
-        color: var(--accent);
+        color: var(--watch-later);
         opacity: 1;
       }
 
@@ -343,25 +368,27 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         top: 32px;
         min-width: 200px;
         background-color: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
-        padding: 6px;
+        padding: var(--space-1);
         box-shadow: var(--shadow-2);
         z-index: var(--z-dropdown);
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
       }
 
       .card-menu-item {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: var(--space-2);
         min-height: 36px;
-        padding: 8px 10px;
+        padding: var(--space-2) var(--space-3);
         border-radius: var(--radius-sm);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
+        color: var(--on-surface);
         text-align: start;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .card-menu-item:focus-visible {
@@ -369,13 +396,31 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         outline-offset: -2px;
       }
 
-      .card-menu-item:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .card-menu-item:hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      .card-menu-item:active {
+        background-color: var(--surface-hover);
       }
 
       .card-menu-item .material-symbols-rounded {
         font-size: 18px;
         color: var(--on-surface-muted);
+      }
+
+      @media (pointer: coarse) {
+        .quick-btn,
+        .more-btn {
+          width: var(--touch-desktop);
+          height: var(--touch-desktop);
+        }
+
+        .card-menu-item {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],
@@ -384,6 +429,7 @@ export class VideoCardComponent {
   readonly video = input.required<Video>();
   readonly showActions = input<boolean>(true);
   private readonly library = inject(VideoLibraryService);
+  private readonly watchQueue = inject(WatchQueueService);
   private readonly userSync = inject(UserSyncService);
   private readonly saveModal = inject(SaveToPlaylistModalService);
   private readonly toast = inject(ToastService);
@@ -397,14 +443,19 @@ export class VideoCardComponent {
       : false,
   );
   readonly isFavourite = computed(() => {
-    this.userSync.remoteState();
-    this.userSync.pendingOps();
+    const remote = this.userSync.remoteState();
+    const pendingOps = this.userSync.pendingOps();
     const id = this.video().id;
     const localFav =
       typeof this.library.isFavourite === 'function'
         ? this.library.isFavourite(id)
         : false;
-    return this.userSync.isFavourite('favourite_video', id) || localFav;
+    const pendingOp = pendingOps[`favourite_video:${id}`];
+    if (pendingOp?.kind === 'watch_item' && pendingOp.isDeleted === true) {
+      return false;
+    }
+    const tombstoned = Boolean(remote?.favouriteVideoTombstones?.[id]);
+    return this.userSync.isFavourite('favourite_video', id) || (!tombstoned && localFav);
   });
   readonly watchStatus = computed(() => this.library.watchStatus(this.video().id));
   readonly isWatched = computed(() => this.watchStatus() === 'watched');
@@ -440,6 +491,19 @@ export class VideoCardComponent {
     }
   }
 
+  playNow(): void {
+    const v = this.video();
+    this.menuOpen.set(false);
+    this.watchQueue.setCurrentVideo(v.id);
+    void this.router.navigate(['/watch', v.id]);
+  }
+
+  playNext(): void {
+    this.watchQueue.playNext(this.video());
+    this.toast.show('Playing next', 'success');
+    this.menuOpen.set(false);
+  }
+
   addToQueue(): void {
     this.library.addToQueue(this.video());
     this.toast.show('Added to queue', 'success');
@@ -468,6 +532,12 @@ export class VideoCardComponent {
       },
     });
     if (!synced) {
+      this.library.toggleFavourite(v.id);
+    } else if (
+      !nextFavourite &&
+      typeof this.library.isFavourite === 'function' &&
+      this.library.isFavourite(v.id)
+    ) {
       this.library.toggleFavourite(v.id);
     }
     this.toast.show(

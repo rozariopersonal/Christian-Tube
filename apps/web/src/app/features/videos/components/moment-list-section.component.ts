@@ -57,18 +57,18 @@ import { formatMomentTime } from '../services/moment-ranker';
         display: flex;
         align-items: baseline;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .list-title {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--text-title-sm);
         font-weight: 600;
         color: var(--on-surface);
       }
 
       .list-count {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         font-variant-numeric: tabular-nums;
       }
@@ -84,15 +84,20 @@ import { formatMomentTime } from '../services/moment-ranker';
         padding: 10px;
         border-radius: var(--radius-md);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         display: flex;
         align-items: flex-start;
         gap: 10px;
         text-align: left;
+        cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .moment-row:hover {
+      .moment-row:not(.active):active {
         background-color: var(--surface-variant);
+        border-color: var(--surface-border-strong);
       }
 
       .moment-row.active {
@@ -100,14 +105,25 @@ import { formatMomentTime } from '../services/moment-ranker';
         border-color: var(--accent);
       }
 
+      .moment-row:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (hover: hover) {
+        .moment-row:not(.active):hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
       .ts-badge {
         flex-shrink: 0;
         margin-top: 2px;
-        padding: 3px 8px;
-        border-radius: 6px;
+        padding: 3px var(--space-2);
+        border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
         color: var(--on-surface);
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 600;
         font-variant-numeric: tabular-nums;
         display: inline-flex;
@@ -121,7 +137,7 @@ import { formatMomentTime } from '../services/moment-ranker';
       }
 
       .ts-badge .material-symbols-rounded {
-        font-size: 14px;
+        font-size: var(--icon-xs);
       }
 
       .row-text {
@@ -133,7 +149,7 @@ import { formatMomentTime } from '../services/moment-ranker';
       }
 
       .row-title {
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
         color: var(--on-surface);
         display: -webkit-box;
@@ -143,11 +159,11 @@ import { formatMomentTime } from '../services/moment-ranker';
       }
 
       .moment-row.active .row-title {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .row-quote {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         display: -webkit-box;
         -webkit-line-clamp: 2;

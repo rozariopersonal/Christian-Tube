@@ -26,6 +26,9 @@ describe('NoteEditorModalComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
+    const dialog = el.querySelector('dialog.note-dialog');
+    expect(dialog?.getAttribute('aria-labelledby')).toBe('note-editor-title');
+    expect(el.querySelector('#note-editor-title')?.textContent?.trim()).toBe('Genesis 1:3');
     expect(el.querySelector('.note-context')?.textContent?.trim()).toBe(
       'And God said, Let there be light.',
     );

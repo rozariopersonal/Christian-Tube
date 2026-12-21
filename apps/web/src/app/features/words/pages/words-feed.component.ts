@@ -72,10 +72,10 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
             [disabled]="activeIndex() <= 0 || transitionPhase() !== 'idle'"
             (click)="prev()"
           >
-            <span class="material-symbols-rounded">keyboard_arrow_up</span>
+            <span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_up</span>
           </button>
           @if (words.items().length > 0) {
-            <span class="tb-counter">
+            <span class="tb-counter" aria-live="polite">
               {{ activeIndex() + 1 }} / {{ words.items().length }}
             </span>
           }
@@ -87,7 +87,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
             [disabled]="!canGoNext() || transitionPhase() !== 'idle'"
             (click)="next()"
           >
-            <span class="material-symbols-rounded">keyboard_arrow_down</span>
+            <span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_down</span>
           </button>
         </div>
       </div>
@@ -103,7 +103,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           [disabled]="cardAppearance().fontSizeScale <= 0.8"
           (click)="stepFont(-0.1)"
         >
-          <span class="material-symbols-rounded">remove</span>
+          <span class="material-symbols-rounded" aria-hidden="true">remove</span>
         </button>
         <button
           type="button"
@@ -131,7 +131,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           [disabled]="cardAppearance().fontSizeScale >= 1.5"
           (click)="stepFont(0.1)"
         >
-          <span class="material-symbols-rounded">add</span>
+          <span class="material-symbols-rounded" aria-hidden="true">add</span>
         </button>
 
         @if (currentItem(); as item) {
@@ -139,11 +139,12 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
             type="button"
             class="tb-action-btn"
             [class.active-icon]="item.isSaved"
+            [attr.aria-pressed]="item.isSaved"
             [title]="item.isSaved ? 'Remove Bookmark' : 'Save Verse'"
             aria-label="Toggle Bookmark"
             (click)="toggleSave(item)"
           >
-            <span class="material-symbols-rounded">
+            <span class="material-symbols-rounded" aria-hidden="true">
               {{ item.isSaved ? 'bookmark' : 'bookmark_border' }}
             </span>
           </button>
@@ -154,7 +155,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
             aria-label="Download Image Card"
             (click)="exportImage(item)"
           >
-            <span class="material-symbols-rounded">image</span>
+            <span class="material-symbols-rounded" aria-hidden="true">image</span>
           </button>
           <button
             type="button"
@@ -163,7 +164,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
             aria-label="Copy Verse"
             (click)="copyWord(item)"
           >
-            <span class="material-symbols-rounded">content_copy</span>
+            <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>
           </button>
           <button
             type="button"
@@ -172,7 +173,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
             aria-label="Share"
             (click)="shareWord(item)"
           >
-            <span class="material-symbols-rounded">share</span>
+            <span class="material-symbols-rounded" aria-hidden="true">share</span>
           </button>
         }
 
@@ -183,7 +184,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           aria-label="Shuffle Random Deck"
           (click)="selectRandomDeck()"
         >
-          <span class="material-symbols-rounded">shuffle</span>
+          <span class="material-symbols-rounded" aria-hidden="true">shuffle</span>
         </button>
 
         <button
@@ -191,12 +192,12 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           class="tb-action-btn"
           [class.active-icon]="prefs.savedCards().length > 0"
           title="Saved Verses"
-          aria-label="Saved Verses"
+          [attr.aria-label]="prefs.savedCards().length > 0 ? 'Saved Verses (' + prefs.savedCards().length + ')' : 'Saved Verses'"
           (click)="activeModal.set('saved')"
         >
-          <span class="material-symbols-rounded">bookmarks</span>
+          <span class="material-symbols-rounded" aria-hidden="true">bookmarks</span>
           @if (prefs.savedCards().length > 0) {
-            <span class="filter-count">{{ prefs.savedCards().length }}</span>
+            <span class="filter-count" aria-hidden="true">{{ prefs.savedCards().length }}</span>
           }
         </button>
 
@@ -205,12 +206,12 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           class="tb-action-btn"
           [class.active-icon]="activeFilterCount() > 0"
           title="Feed Filters & Order"
-          aria-label="Feed Filters"
+          [attr.aria-label]="activeFilterCount() > 0 ? 'Feed Filters (' + activeFilterCount() + ' active)' : 'Feed Filters'"
           (click)="activeModal.set('filter')"
         >
-          <span class="material-symbols-rounded">tune</span>
+          <span class="material-symbols-rounded" aria-hidden="true">tune</span>
           @if (activeFilterCount() > 0) {
-            <span class="filter-count">{{ activeFilterCount() }}</span>
+            <span class="filter-count" aria-hidden="true">{{ activeFilterCount() }}</span>
           }
         </button>
       </div>
@@ -237,6 +238,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
             type="button"
             class="topic-chip"
             [class.active]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === 'daily'"
+            [attr.aria-pressed]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === 'daily'"
             (click)="selectTopic('daily')"
           >
             Daily
@@ -246,6 +248,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
               type="button"
               class="topic-chip"
               [class.active]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === topic.slug"
+              [attr.aria-pressed]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === topic.slug"
               (click)="selectTopic(topic.slug)"
             >
               <span>{{ topic.name }}</span>
@@ -259,9 +262,9 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
       <div class="stage-body">
         @if (words.loading() && words.items().length === 0) {
-          <p class="status-msg">Loading scripture...</p>
+          <p class="status-msg" role="status" aria-live="polite">Loading scripture...</p>
         } @else if (words.error()) {
-          <div class="status-msg">
+          <div class="status-msg" role="alert">
             <p>{{ words.error() }}</p>
             <button
               type="button"
@@ -276,6 +279,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           @let isComparing = comparisons.length > 0;
           <article
             class="word-spotlight"
+            [attr.aria-label]="item.referenceLabel"
             [class.comparing]="isComparing"
             [class.transition-exit-next]="transitionPhase() === 'exit' && transitionDirection() === 'next'"
             [class.transition-exit-prev]="transitionPhase() === 'exit' && transitionDirection() === 'prev'"
@@ -358,13 +362,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
                 class="read-btn"
                 (click)="openInBible(item)"
               >
-                <span class="material-symbols-rounded">menu_book</span>
+                <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
                 Open in Bible
               </button>
             </footer>
           </article>
         } @else {
-          <div class="status-msg">
+          <div class="status-msg" role="status" aria-live="polite">
             @if (words.filterState().readingOrder === 'bookmarked') {
               <p>No saved verses yet. Tap the bookmark icon in the top bar to save verses here.</p>
               <button
@@ -389,7 +393,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       </div>
 
       @if (toastMessage(); as msg) {
-        <div class="toast-pill">{{ msg }}</div>
+        <div class="toast-pill" role="status" aria-live="polite">{{ msg }}</div>
       }
     </div>
 
@@ -462,8 +466,9 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .tb-action-btn:hover:not(:disabled) {
+      .tb-action-btn:active:not(:disabled) {
         background-color: var(--surface-hover);
+        opacity: 0.82;
       }
 
       .tb-action-btn:focus-visible {
@@ -472,7 +477,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       }
 
       .tb-action-btn:disabled {
-        opacity: 0.35;
+        opacity: var(--opacity-disabled-fg);
         cursor: default;
       }
 
@@ -536,7 +541,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         flex-direction: column;
         padding: 16px;
         gap: 10px;
-        transition: background 320ms ease;
+        transition: background var(--dur-sheet-enter) var(--ease-standard);
         overflow: hidden;
       }
 
@@ -597,8 +602,8 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .topic-chip:hover {
-        background-color: color-mix(in srgb, var(--on-scrim) 18%, transparent);
+      .topic-chip:active {
+        background-color: color-mix(in srgb, var(--on-scrim) 24%, transparent);
       }
 
       .topic-chip:focus-visible {
@@ -624,7 +629,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         color: var(--on-surface);
       }
 
-      .light-stage .topic-chip:hover {
+      .light-stage .topic-chip:active {
         background-color: var(--surface);
       }
 
@@ -742,7 +747,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         display: flex;
         flex-direction: column;
         scrollbar-width: thin;
-        scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+        scrollbar-color: color-mix(in srgb, var(--on-scrim) 28%, transparent) transparent;
       }
 
       .verse-scroll > .verse-quote,
@@ -760,24 +765,16 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       }
 
       .verse-scroll::-webkit-scrollbar-thumb {
-        border-radius: 999px;
-        background-color: rgba(255, 255, 255, 0.26);
-      }
-
-      .verse-scroll::-webkit-scrollbar-thumb:hover {
-        background-color: rgba(255, 255, 255, 0.42);
+        border-radius: var(--radius-pill);
+        background-color: color-mix(in srgb, var(--on-scrim) 26%, transparent);
       }
 
       .light-stage .verse-scroll {
-        scrollbar-color: rgba(15, 23, 42, 0.22) transparent;
+        scrollbar-color: color-mix(in srgb, var(--on-surface) 22%, transparent) transparent;
       }
 
       .light-stage .verse-scroll::-webkit-scrollbar-thumb {
-        background-color: rgba(15, 23, 42, 0.2);
-      }
-
-      .light-stage .verse-scroll::-webkit-scrollbar-thumb:hover {
-        background-color: rgba(15, 23, 42, 0.35);
+        background-color: color-mix(in srgb, var(--on-surface) 20%, transparent);
       }
 
       .meta-badges {
@@ -795,12 +792,12 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         letter-spacing: 0.05em;
         padding: 4px 10px;
         border-radius: var(--radius-pill);
-        background-color: rgba(255, 255, 255, 0.16);
+        background-color: color-mix(in srgb, var(--on-scrim) 16%, transparent);
       }
 
       .light-stage .theme-pill,
       .light-stage .order-pill {
-        background-color: rgba(15, 23, 42, 0.08);
+        background-color: color-mix(in srgb, var(--on-surface) 8%, transparent);
       }
 
       .ver-tag {
@@ -812,7 +809,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       .verse-quote {
         margin: 0;
         line-height: 1.55;
-        transition: font-size 160ms ease;
+        transition: font-size var(--dur-fast) var(--ease-standard);
       }
 
       .compare-grid {
@@ -830,17 +827,17 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
       .compare-col-secondary {
         padding-top: 14px;
-        border-top: 1px dashed rgba(255, 255, 255, 0.22);
+        border-top: 1px dashed color-mix(in srgb, var(--on-scrim) 22%, transparent);
       }
 
       .light-stage .compare-col-secondary {
-        border-top-color: rgba(15, 23, 42, 0.16);
+        border-top-color: color-mix(in srgb, var(--on-surface) 16%, transparent);
       }
 
       @media (min-width: 600px) {
         .compare-grid.cols-2,
         .compare-grid.cols-3 {
-          grid-template-columns: repeat(2, 1fr);
+          grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 24px;
           align-items: start;
         }
@@ -849,17 +846,17 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           padding-top: 0;
           padding-left: 24px;
           border-top: none;
-          border-left: 1px dashed rgba(255, 255, 255, 0.22);
+          border-left: 1px dashed color-mix(in srgb, var(--on-scrim) 22%, transparent);
         }
 
         .light-stage .compare-col-secondary {
-          border-left-color: rgba(15, 23, 42, 0.16);
+          border-left-color: color-mix(in srgb, var(--on-surface) 16%, transparent);
         }
       }
 
       @media (min-width: 960px) {
         .compare-grid.cols-3 {
-          grid-template-columns: repeat(3, 1fr);
+          grid-template-columns: repeat(3, minmax(0, 1fr));
         }
       }
 
@@ -921,8 +918,9 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           transform var(--dur-fast) var(--ease-standard);
       }
 
-      .read-btn:hover {
-        opacity: 0.92;
+      .read-btn:active {
+        opacity: 0.84;
+        transform: scale(0.98);
       }
 
       .read-btn:focus-visible {
@@ -972,6 +970,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         color: var(--scrim);
         font-size: 13px;
         font-weight: 600;
+        transition:
+          opacity var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .action-pill-btn:active {
+        opacity: 0.84;
       }
 
       .action-pill-btn:focus-visible {
@@ -984,8 +989,62 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         color: var(--on-accent);
       }
 
+      .light-stage .action-pill-btn:active {
+        background-color: var(--accent-pressed);
+      }
+
       .light-stage .action-pill-btn:focus-visible {
         outline-color: var(--accent);
+      }
+
+      @media (hover: hover) {
+        .tb-action-btn:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
+
+        .topic-chip:hover:not(.active) {
+          background-color: color-mix(in srgb, var(--on-scrim) 18%, transparent);
+        }
+
+        .light-stage .topic-chip:hover:not(.active) {
+          background-color: var(--surface);
+        }
+
+        .verse-scroll::-webkit-scrollbar-thumb:hover {
+          background-color: color-mix(in srgb, var(--on-scrim) 42%, transparent);
+        }
+
+        .light-stage .verse-scroll::-webkit-scrollbar-thumb:hover {
+          background-color: color-mix(in srgb, var(--on-surface) 35%, transparent);
+        }
+
+        .read-btn:hover,
+        .action-pill-btn:hover {
+          opacity: 0.92;
+        }
+
+        .light-stage .action-pill-btn:hover {
+          opacity: 1;
+          background-color: var(--accent-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .tb-actions-pill {
+          height: auto;
+          min-height: 44px;
+        }
+
+        .tb-action-btn {
+          min-width: 44px;
+          min-height: 44px;
+        }
+
+        .topic-chip,
+        .read-btn,
+        .action-pill-btn {
+          min-height: 44px;
+        }
       }
 
       .toast-pill {

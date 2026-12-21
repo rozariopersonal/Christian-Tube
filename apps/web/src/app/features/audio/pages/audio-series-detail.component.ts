@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   OnDestroy,
@@ -9,6 +10,9 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import { AudioSeries, AudioTrack, formatDuration } from '../models/audio.model';
 import { AudioLibraryService } from '../services/audio-library.service';
 import { AudioPlayerService } from '../services/audio-player.service';
@@ -19,38 +23,55 @@ const MAX_BG_PAGES = 20;
 @Component({
   selector: 'app-audio-series-detail',
   standalone: true,
-  imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    FormsModule,
+    CaEmptyStateComponent,
+    CaErrorStateComponent,
+    CaSkeletonComponent,
+  ],
   template: `
     <div class="series-detail max-width-box">
       @if (loading()) {
-        <p class="status-msg">Loading series...</p>
+        <div class="series-skeleton" role="status" aria-label="Loading series">
+          <div class="hero-skeleton">
+            <ca-skeleton preset="rect" width="140px" height="140px" />
+            <div class="hero-skeleton-meta">
+              <ca-skeleton preset="text" />
+            </div>
+          </div>
+          <div class="tracks-skeleton">
+            @for (n of skeletonItems; track n) {
+              <ca-skeleton preset="listTile" />
+            }
+          </div>
+        </div>
       } @else if (error()) {
-        <div class="error-state" role="alert">
-          <span class="material-symbols-rounded">error_outline</span>
-          <p>{{ error() }}</p>
-          <button
-            type="button"
-            class="pill-chip active"
-            (click)="retryLoad()"
-          >
-            Retry
-          </button>
-        </div>
+        <ca-error-state
+          title="Could not load series"
+          [message]="error() ?? ''"
+          (retry)="retryLoad()"
+        />
       } @else if (!series()) {
-        <div class="error-state">
-          <p>Audio series not found.</p>
-          <button
-            type="button"
-            class="pill-chip"
-            (click)="retryLoad()"
-          >
-            Retry
-          </button>
-        </div>
+        <ca-empty-state
+          icon="album"
+          title="Audio series not found."
+          actionLabel="Retry"
+          (actionClick)="retryLoad()"
+        />
       } @else {
         <header class="series-hero">
-          @if (heroCover(); as img) {
-            <img class="hero-cover" [src]="img" [alt]="series()!.title" />
+          @if (heroCover() && !heroCoverFailed()) {
+            <img
+              class="hero-cover"
+              [src]="heroCover()"
+              [alt]="series()!.title"
+              (error)="heroCoverFailed.set(true)"
+            />
+          } @else {
+            <div class="hero-cover hero-cover-fallback" aria-hidden="true">
+              <span class="material-symbols-rounded">album</span>
+            </div>
           }
           <div class="hero-meta">
             <h1 class="font-display">{{ series()!.title }}</h1>
@@ -68,6 +89,7 @@ const MAX_BG_PAGES = 20;
                 <button
                   type="button"
                   class="desc-toggle"
+                  [attr.aria-expanded]="descExpanded()"
                   (click)="descExpanded.set(!descExpanded())"
                 >
                   {{ descExpanded() ? 'Show less' : 'Show more' }}
@@ -81,7 +103,7 @@ const MAX_BG_PAGES = 20;
                   class="pill-chip active"
                   (click)="playAll()"
                 >
-                  <span class="material-symbols-rounded filled">play_arrow</span>
+                  <span class="material-symbols-rounded filled" aria-hidden="true">play_arrow</span>
                   Play All
                 </button>
               }
@@ -90,7 +112,7 @@ const MAX_BG_PAGES = 20;
                 class="pill-chip share-btn"
                 (click)="shareSeries()"
               >
-                <span class="material-symbols-rounded">share</span>
+                <span class="material-symbols-rounded" aria-hidden="true">share</span>
                 {{ shareSeriesLabel() }}
               </button>
             </div>
@@ -99,9 +121,10 @@ const MAX_BG_PAGES = 20;
 
         <div class="series-toolbar">
           <div class="search-box">
-            <span class="material-symbols-rounded">search</span>
+            <span class="material-symbols-rounded" aria-hidden="true">search</span>
             <input
               type="search"
+              aria-label="Search tracks"
               placeholder="Search tracks..."
               [ngModel]="searchQuery()"
               (ngModelChange)="onSearchChange($event)"
@@ -119,106 +142,138 @@ const MAX_BG_PAGES = 20;
           </select>
         </div>
 
-        <div class="tracks-list">
-          @for (track of series()!.tracks; track track.id; let i = $index) {
-            <div
-              class="track-row"
-              [class.active]="player.currentTrack()?.id === track.id"
-            >
-              <button
-                type="button"
-                class="track-main"
-                (click)="playTrack(track)"
+        @if (series()!.tracks.length === 0) {
+          @if (searchQuery().trim()) {
+            <ca-empty-state
+              icon="search_off"
+              title="No matching tracks"
+              [description]="'No tracks match &quot;' + searchQuery().trim() + '&quot;.'"
+            />
+          } @else {
+            <ca-empty-state
+              icon="queue_music"
+              title="No tracks in this series yet."
+            />
+          }
+        } @else {
+          <div class="tracks-list">
+            @for (track of series()!.tracks; track track.id; let i = $index) {
+              <div
+                class="track-row"
+                [class.active]="player.currentTrack()?.id === track.id"
               >
-                @if (track.thumbnailUrl || track.coverUrl; as thumb) {
-                  <img
-                    class="track-thumb"
-                    [src]="thumb"
-                    [alt]="track.title"
-                    loading="lazy"
-                  />
-                } @else {
-                  <span class="track-num">{{ i + 1 }}</span>
-                }
-                <div class="track-info">
-                  <span class="track-title">{{ track.title }}</span>
-                  <span class="track-sub">
-                    @if (formatDate(track.publishedAt); as pub) {
-                      <span>{{ pub }}</span>
-                      <span> · </span>
-                    }
-                    @if (player.getSavedPosition(track.id) > 0 && track.durationSeconds > 0) {
-                      <span class="track-remaining">
-                        {{ formatTime(player.getRemainingSeconds(track.id, track.durationSeconds)) }} left
-                      </span>
-                    } @else {
-                      <span>{{ formatTime(track.durationSeconds) }}</span>
-                    }
+                <button
+                  type="button"
+                  class="track-main"
+                  [attr.aria-current]="player.currentTrack()?.id === track.id ? 'true' : null"
+                  (click)="playTrack(track)"
+                >
+                  @if (track.thumbnailUrl || track.coverUrl; as thumb) {
+                    <img
+                      class="track-thumb"
+                      [src]="thumb"
+                      [alt]="track.title"
+                      loading="lazy"
+                    />
+                  } @else {
+                    <span class="track-num">{{ i + 1 }}</span>
+                  }
+                  <div class="track-info">
+                    <span class="track-title">{{ track.title }}</span>
+                    <span class="track-sub">
+                      @if (formatDate(track.publishedAt); as pub) {
+                        <span>{{ pub }}</span>
+                        @if (track.durationSeconds > 0) {
+                          <span> · </span>
+                        }
+                      }
+                      @if (track.durationSeconds > 0) {
+                        <span class="track-duration-badge">
+                          <span class="material-symbols-rounded" aria-hidden="true">schedule</span>
+                          @if (player.getSavedPosition(track.id) > 0) {
+                            <span class="track-remaining">
+                              {{ formatTime(player.getRemainingSeconds(track.id, track.durationSeconds)) }} left
+                            </span>
+                          } @else {
+                            <span>{{ formatTime(track.durationSeconds) }}</span>
+                          }
+                        </span>
+                      }
+                    </span>
+                  </div>
+                  <span class="material-symbols-rounded filled play-icon" aria-hidden="true">
+                    {{
+                      player.currentTrack()?.id === track.id
+                        ? player.isPlaying()
+                          ? 'pause_circle'
+                          : 'equalizer'
+                        : 'play_circle'
+                    }}
                   </span>
-                </div>
-                <span class="material-symbols-rounded filled play-icon">
-                  {{
-                    player.currentTrack()?.id === track.id
-                      ? player.isPlaying()
-                        ? 'pause_circle'
-                        : 'equalizer'
-                      : 'play_circle'
-                  }}
-                </span>
-              </button>
+                </button>
 
-              <div class="track-actions">
-                <button
-                  type="button"
-                  class="icon-btn row-action-btn"
-                  title="Play Next"
-                  aria-label="Play Next"
-                  (click)="playNext(track)"
-                >
-                  <span class="material-symbols-rounded">playlist_play</span>
-                </button>
-                <button
-                  type="button"
-                  class="icon-btn row-action-btn"
-                  title="Add to Queue"
-                  aria-label="Add to Queue"
-                  (click)="addToQueue(track)"
-                >
-                  <span class="material-symbols-rounded">queue_music</span>
-                </button>
-                @if (track.youtubeVideoId) {
+                <div class="track-actions">
                   <button
                     type="button"
                     class="icon-btn row-action-btn"
-                    title="Watch Video"
-                    aria-label="Watch Video"
-                    (click)="watchVideo(track)"
+                    title="Play Now"
+                    [attr.aria-label]="'Play Now: ' + track.title"
+                    (click)="playNow(track)"
                   >
-                    <span class="material-symbols-rounded">smart_display</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">bolt</span>
                   </button>
-                }
-                <button
-                  type="button"
-                  class="icon-btn row-action-btn"
-                  title="Share"
-                  aria-label="Share track"
-                  (click)="shareTrack(track)"
-                >
-                  <span class="material-symbols-rounded">share</span>
-                </button>
-              </div>
-
-              @if (player.getTrackProgress(track.id, track.durationSeconds) > 0) {
-                <div class="resume-bar-track">
-                  <div
-                    class="resume-bar-fill"
-                    [style.width.%]="player.getTrackProgress(track.id, track.durationSeconds)"
-                  ></div>
+                  <button
+                    type="button"
+                    class="icon-btn row-action-btn"
+                    title="Play Next"
+                    [attr.aria-label]="'Play Next: ' + track.title"
+                    (click)="playNext(track)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">playlist_play</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn row-action-btn"
+                    title="Add to Queue"
+                    [attr.aria-label]="'Add to Queue: ' + track.title"
+                    (click)="addToQueue(track)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
+                  </button>
+                  @if (track.youtubeVideoId) {
+                    <button
+                      type="button"
+                      class="icon-btn row-action-btn"
+                      title="Watch Video"
+                      [attr.aria-label]="'Watch Video: ' + track.title"
+                      (click)="watchVideo(track)"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">smart_display</span>
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="icon-btn row-action-btn"
+                    title="Share"
+                    [attr.aria-label]="'Share: ' + track.title"
+                    (click)="shareTrack(track)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">share</span>
+                  </button>
                 </div>
-              }
-            </div>
-          }
-        </div>
+
+                @if (player.getTrackProgress(track.id, track.durationSeconds) > 0) {
+                  <div class="resume-bar-track">
+                    <div
+                      class="resume-bar-fill"
+                      [style.width.%]="player.getTrackProgress(track.id, track.durationSeconds)"
+                    ></div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
         @if (series()!.hasMore) {
           <div #loadMoreSentinel class="load-more-wrap">
             <button
@@ -260,6 +315,46 @@ const MAX_BG_PAGES = 20;
         flex-shrink: 0;
       }
 
+      .hero-cover-fallback {
+        display: grid;
+        place-items: center;
+        border: var(--border-hairline) solid var(--surface-border);
+        color: var(--accent-text);
+      }
+
+      .hero-cover-fallback .material-symbols-rounded {
+        font-size: var(--icon-xxl);
+      }
+
+      .series-skeleton {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-6);
+      }
+
+      .hero-skeleton {
+        display: flex;
+        gap: var(--space-5);
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .hero-skeleton ca-skeleton {
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+      }
+
+      .hero-skeleton-meta {
+        flex: 1;
+        min-width: 200px;
+      }
+
+      .tracks-skeleton {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+
       .hero-meta {
         flex: 1;
         min-width: 200px;
@@ -299,17 +394,18 @@ const MAX_BG_PAGES = 20;
         background: transparent;
         border: none;
         padding: 0;
-        color: var(--accent);
-        font-size: 12px;
+        color: var(--accent-text);
+        font-size: var(--text-label-md);
         font-weight: 600;
         cursor: pointer;
+        border-radius: var(--radius-xs);
       }
 
       .hero-actions {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .share-btn {
@@ -319,14 +415,14 @@ const MAX_BG_PAGES = 20;
       }
 
       .share-btn .material-symbols-rounded {
-        font-size: 16px;
+        font-size: var(--icon-sm);
       }
 
       .series-toolbar {
         display: flex;
         gap: 10px;
         align-items: center;
-        margin-bottom: 16px;
+        margin-bottom: var(--space-4);
         flex-wrap: wrap;
       }
 
@@ -335,11 +431,11 @@ const MAX_BG_PAGES = 20;
         min-width: 0;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         height: 40px;
-        padding: 0 12px;
+        padding: 0 var(--space-3);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
       }
 
@@ -358,17 +454,20 @@ const MAX_BG_PAGES = 20;
 
       .sort-select {
         height: 40px;
-        padding: 0 12px;
+        padding: 0 var(--space-3);
         border-radius: var(--radius-md);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         color: var(--on-surface);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .tracks-list {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .track-row {
@@ -376,18 +475,14 @@ const MAX_BG_PAGES = 20;
         overflow: hidden;
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px 10px 8px 12px;
+        gap: var(--space-2);
+        padding: var(--space-2) 10px var(--space-2) var(--space-3);
         border-radius: var(--radius-md);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         transition:
           background-color var(--dur-fast) var(--ease-standard),
           border-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .track-row:hover {
-        background-color: var(--surface-hover);
       }
 
       .track-row.active {
@@ -401,7 +496,7 @@ const MAX_BG_PAGES = 20;
         left: 0;
         top: 10px;
         bottom: 10px;
-        width: 3px;
+        width: var(--border-accent-bar);
         border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
         background-color: var(--accent);
       }
@@ -410,12 +505,24 @@ const MAX_BG_PAGES = 20;
         color: var(--accent-text);
       }
 
+      .track-main:active,
+      .row-action-btn:active {
+        background-color: var(--surface-variant);
+      }
+
       .track-main:focus-visible,
       .desc-toggle:focus-visible,
       .sort-select:focus-visible,
-      .row-action-btn:focus-visible {
+      .row-action-btn:focus-visible,
+      .pill-chip:focus-visible,
+      .share-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
+      }
+
+      .pill-chip:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
       }
 
       .track-main {
@@ -423,9 +530,10 @@ const MAX_BG_PAGES = 20;
         min-width: 0;
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 4px 0;
+        gap: var(--space-3);
+        padding: var(--space-1) 0;
         border: none;
+        border-radius: var(--radius-sm);
         background: transparent;
         color: inherit;
         text-align: left;
@@ -434,10 +542,11 @@ const MAX_BG_PAGES = 20;
 
       .track-num {
         width: 24px;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
         text-align: center;
         flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
       }
 
       .track-info {
@@ -445,7 +554,7 @@ const MAX_BG_PAGES = 20;
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
       }
 
       .track-title {
@@ -458,11 +567,25 @@ const MAX_BG_PAGES = 20;
       }
 
       .track-sub {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
         font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      .track-duration-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .track-duration-badge .material-symbols-rounded {
+        font-size: var(--icon-xs);
       }
 
       .track-remaining {
@@ -487,7 +610,7 @@ const MAX_BG_PAGES = 20;
       .track-actions {
         display: flex;
         align-items: center;
-        gap: 2px;
+        gap: var(--space-0-5);
         flex-shrink: 0;
       }
 
@@ -499,6 +622,39 @@ const MAX_BG_PAGES = 20;
 
       .row-action-btn .material-symbols-rounded {
         font-size: 19px;
+      }
+
+      @media (hover: hover) {
+        .track-row:hover {
+          background-color: var(--surface-hover);
+        }
+
+        .desc-toggle:hover {
+          text-decoration: underline;
+        }
+
+        .share-btn:hover,
+        .sort-select:hover,
+        .row-action-btn:hover {
+          background-color: var(--surface-hover);
+        }
+
+        .pill-chip:not(:disabled):hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .row-action-btn {
+          width: var(--control-md);
+          height: var(--control-md);
+        }
+
+        .pill-chip,
+        .sort-select,
+        .series-toolbar .search-box {
+          min-height: var(--control-md);
+        }
       }
 
       @media (max-width: 479px) {
@@ -535,31 +691,6 @@ const MAX_BG_PAGES = 20;
         justify-content: center;
         padding: 16px 0;
       }
-
-      .status-msg {
-        text-align: center;
-        padding: 40px 0;
-        color: var(--on-surface-muted);
-      }
-
-      .error-state {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 12px;
-        padding: 48px 16px;
-        text-align: center;
-        color: var(--on-surface-muted);
-      }
-
-      .error-state .material-symbols-rounded {
-        font-size: 40px;
-        color: var(--error);
-      }
-
-      .error-state p {
-        margin: 0;
-      }
     `,
   ],
 })
@@ -574,9 +705,11 @@ export class AudioSeriesDetailComponent implements OnInit, OnDestroy {
   readonly loadingMore = signal<boolean>(false);
   readonly error = signal<string | null>(null);
   readonly descExpanded = signal<boolean>(false);
+  readonly heroCoverFailed = signal<boolean>(false);
   readonly shareSeriesLabel = signal<string>('Share Series');
   readonly searchQuery = signal<string>('');
   readonly sort = signal<'newest' | 'oldest' | 'az'>('newest');
+  readonly skeletonItems = [1, 2, 3, 4, 5];
   private currentPage = 1;
   private activeSeriesId = '';
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -658,6 +791,7 @@ export class AudioSeriesDetailComponent implements OnInit, OnDestroy {
   async load(id: string): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
+    this.heroCoverFailed.set(false);
     this.currentPage = 1;
     try {
       const data = await this.library.fetchSeriesPage(
@@ -743,6 +877,10 @@ export class AudioSeriesDetailComponent implements OnInit, OnDestroy {
   playTrack(track: AudioTrack): void {
     const tracks = this.series()?.tracks ?? [];
     this.player.playTrack(track, tracks);
+  }
+
+  playNow(track: AudioTrack): void {
+    this.player.playNow(track);
   }
 
   playNext(track: AudioTrack): void {

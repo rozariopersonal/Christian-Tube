@@ -12,9 +12,12 @@ export interface CaMenuItem {
   selector: 'ca-popover',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(keydown.escape)': 'onEscape()',
+  },
   template: `
     <div class="ca-pop-wrap">
-      <div class="pop-trigger" (click)="toggle()">
+      <div class="pop-trigger" [attr.aria-expanded]="open()" (click)="toggle()">
         <ng-content select="[popoverTrigger]" />
       </div>
 
@@ -107,8 +110,10 @@ export interface CaMenuItem {
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .menu-item:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .menu-item:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .menu-item:focus-visible {
@@ -119,8 +124,10 @@ export interface CaMenuItem {
       .menu-item.is-destructive {
         color: var(--error);
       }
-      .menu-item.is-destructive:hover:not(:disabled) {
-        background-color: var(--error-soft);
+      @media (hover: hover) {
+        .menu-item.is-destructive:hover:not(:disabled) {
+          background-color: var(--error-soft);
+        }
       }
 
       .menu-item:disabled {
@@ -142,6 +149,10 @@ export class CaPopoverComponent {
   readonly itemSelected = output<CaMenuItem>();
 
   protected readonly open = signal(false);
+
+  protected onEscape(): void {
+    if (this.open()) this.open.set(false);
+  }
 
   protected toggle(): void {
     this.open.set(!this.open());

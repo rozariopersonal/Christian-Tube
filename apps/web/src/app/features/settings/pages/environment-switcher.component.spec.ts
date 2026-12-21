@@ -40,6 +40,18 @@ describe('EnvironmentSwitcherComponent', () => {
     expect(switcher.switchTo).toHaveBeenCalledWith('prod');
   });
 
+  it('dismisses confirmation dialog on Escape and links aria-describedby', () => {
+    const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
+    buttons[1].click();
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('[role="alertdialog"]') as HTMLElement;
+    expect(dialog.getAttribute('aria-describedby')).toBe('env-switch-desc');
+    expect(dialog.querySelector('#env-switch-desc')?.textContent).toContain('beta');
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
   it('hides controls when switching is unavailable', () => {
     switcher.canSwitch.set(false);
     fixture.detectChanges();

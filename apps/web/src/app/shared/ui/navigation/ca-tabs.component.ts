@@ -94,9 +94,11 @@ export interface CaTabItem {
         height: 44px;
         padding-inline: var(--space-4);
       }
-      .variant-underline .tab-btn:hover:not(.is-active) {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .variant-underline .tab-btn:hover:not(.is-active) {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
       .variant-underline .tab-btn::after {
         content: '';
@@ -120,9 +122,11 @@ export interface CaTabItem {
         padding-inline: var(--space-4);
         border-radius: var(--radius-pill);
       }
-      .variant-pill .tab-btn:hover:not(.is-active) {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .variant-pill .tab-btn:hover:not(.is-active) {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
       .variant-pill .tab-btn.is-active {
         background-color: var(--accent-soft);

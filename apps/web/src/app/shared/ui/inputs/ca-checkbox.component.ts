@@ -56,7 +56,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .is-disabled {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -74,8 +74,10 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
           border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .ca-check-row:hover:not(.is-disabled) .check-box:not(.is-active) {
-        border-color: var(--accent);
+      @media (hover: hover) {
+        .ca-check-row:hover:not(.is-disabled) .check-box:not(.is-active) {
+          border-color: var(--accent);
+        }
       }
 
       .ca-check-row:has(input:focus-visible) .check-box {

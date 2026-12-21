@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { ChannelService } from '../../features/channels/services/channel.service';
+import { FeedbackModalService } from '../../shared/ui/feedback/feedback-modal.service';
 import { AskAiSettingsComponent } from '../../features/settings/pages/ask-ai-settings.component';
 import { AuthService } from './auth.service';
 import { AccountAvatarMenuComponent } from './account-avatar-menu.component';
@@ -164,6 +166,58 @@ describe('AccountAvatarMenuComponent', () => {
 
     expect(resolve).toHaveBeenCalledWith(true);
     expect(root.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('surfaces auth.lastError in an alert banner and disables fallback button while loading', () => {
+    auth.lastError.set('Sign-in failed. Please try again.');
+    auth.isLoading.set(true);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('.avatar-trigger')!.click();
+    fixture.detectChanges();
+
+    const alert = root.querySelector('.auth-error[role="alert"]');
+    expect(alert?.textContent).toContain('Sign-in failed. Please try again.');
+    const signInBtn = root.querySelector<HTMLButtonElement>('.primary-btn');
+    expect(signInBtn?.disabled).toBe(true);
+    expect(signInBtn?.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('shows admin pending badge, ADMIN pill, new parity links, and opens Feedback modal', () => {
+    const channels = TestBed.inject(ChannelService);
+    const feedback = TestBed.inject(FeedbackModalService);
+    const openFeedbackSpy = vi.spyOn(feedback, 'open').mockImplementation(() => {});
+
+    auth.currentUser.set({
+      id: 'admin-1',
+      email: 'admin@example.com',
+      displayName: 'Admin User',
+    });
+    auth.isAdmin.set(true);
+    channels.pendingRequestsSummary.set({ channelRequests: 2, videoRequests: 1, total: 3 });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.admin-pending-badge')?.textContent?.trim()).toBe('3');
+
+    root.querySelector<HTMLButtonElement>('.avatar-trigger')!.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('.admin-pill')?.textContent?.trim()).toBe('ADMIN');
+    expect(root.querySelector('a[href="/saved"]')).not.toBeNull();
+    expect(root.querySelector('a[href="/subscriptions"]')).not.toBeNull();
+    expect(root.querySelector('a[href="/notifications"]')).not.toBeNull();
+    expect(root.querySelector('a[href="/whats-new"]')).not.toBeNull();
+
+    const feedbackBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Send Feedback'),
+    );
+    expect(feedbackBtn).toBeTruthy();
+    feedbackBtn!.click();
+    fixture.detectChanges();
+    expect(openFeedbackSpy).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.account-popover')).toBeNull();
   });
 
 });

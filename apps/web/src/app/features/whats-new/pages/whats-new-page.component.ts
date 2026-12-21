@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
+  MarkdownBlock,
   WhatsNewAction,
   WhatsNewBadge,
   formatWhatsNewVersion,
   isInternalRoute,
+  parseSimpleMarkdown,
   whatsNewBadgeLabel,
 } from '../models/whats-new.models';
 import { WhatsNewService } from '../services/whats-new.service';
@@ -46,7 +48,7 @@ import { WhatsNewService } from '../services/whats-new.service';
       }
 
       @if (service.loading() && service.releases().length === 0) {
-        <div class="state-card" role="status" aria-live="polite">
+        <div class="state-card" role="status" aria-live="polite" aria-busy="true">
           Loading release notes&hellip;
         </div>
       } @else if (service.error() && service.releases().length === 0) {
@@ -89,6 +91,7 @@ import { WhatsNewService } from '../services/whats-new.service';
                         type="button"
                         class="feature-trigger"
                         [attr.aria-expanded]="expandedKey() === itemKey(release.version, item.id)"
+                        [attr.aria-controls]="'page-item-detail-' + itemKey(release.version, item.id)"
                         (click)="toggle(release.version, item.id)"
                       >
                         <div class="feature-head">
@@ -110,9 +113,37 @@ import { WhatsNewService } from '../services/whats-new.service';
                       </button>
 
                       @if (expandedKey() === itemKey(release.version, item.id)) {
-                        <div class="feature-detail">
+                        <div class="feature-detail" [id]="'page-item-detail-' + itemKey(release.version, item.id)">
                           @if (item.detail) {
-                            <p>{{ item.detail }}</p>
+                            <div class="detail-body">
+                              @for (block of markdownBlocks(item.detail); track $index) {
+                                @if (block.type === 'list') {
+                                  <ul class="detail-list">
+                                    @for (li of block.items; track $index) {
+                                      <li>
+                                        @for (span of li; track $index) {
+                                          @if (span.bold) {
+                                            <strong>{{ span.text }}</strong>
+                                          } @else {
+                                            {{ span.text }}
+                                          }
+                                        }
+                                      </li>
+                                    }
+                                  </ul>
+                                } @else {
+                                  <p>
+                                    @for (span of block.spans; track $index) {
+                                      @if (span.bold) {
+                                        <strong>{{ span.text }}</strong>
+                                      } @else {
+                                        {{ span.text }}
+                                      }
+                                    }
+                                  </p>
+                                }
+                              }
+                            </div>
                           }
                           @if (item.action && isInternal(item.action.route)) {
                             <button
@@ -186,9 +217,16 @@ import { WhatsNewService } from '../services/whats-new.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .mark-seen-btn:hover,
-      .retry-btn:hover {
-        background: var(--accent-hover);
+      .mark-seen-btn:active,
+      .retry-btn:active {
+        background: var(--accent-pressed);
+      }
+
+      @media (hover: hover) {
+        .mark-seen-btn:hover,
+        .retry-btn:hover {
+          background: var(--accent-hover);
+        }
       }
 
       .seen-pill {
@@ -303,8 +341,10 @@ import { WhatsNewService } from '../services/whats-new.service';
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .feature-card:hover {
-        border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
+      @media (hover: hover) {
+        .feature-card:hover {
+          border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
+        }
       }
 
       .feature-card.expanded {
@@ -323,6 +363,11 @@ import { WhatsNewService } from '../services/whats-new.service';
         color: inherit;
         text-align: start;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .feature-trigger:active {
+        background: var(--surface-hover);
       }
 
       .feature-trigger:focus-visible,
@@ -395,13 +440,33 @@ import { WhatsNewService } from '../services/whats-new.service';
         border-top: 1px solid var(--surface-border);
       }
 
+      .detail-body {
+        display: grid;
+        gap: var(--space-2);
+      }
+
       .feature-detail p {
         margin: 0;
         color: var(--on-surface-muted);
         font-size: var(--text-body-sm);
         line-height: 1.55;
-        white-space: pre-line;
         overflow-wrap: anywhere;
+      }
+
+      .detail-list {
+        margin: 0;
+        padding-inline-start: 20px;
+        display: grid;
+        gap: var(--space-1);
+        color: var(--on-surface-muted);
+        font-size: var(--text-body-sm);
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+
+      .detail-body strong {
+        color: var(--on-surface);
+        font-weight: 600;
       }
 
       .action-btn {
@@ -417,8 +482,23 @@ import { WhatsNewService } from '../services/whats-new.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .action-btn:hover {
-        background: color-mix(in srgb, var(--accent) 22%, transparent);
+      .action-btn:active {
+        background: color-mix(in srgb, var(--accent) 28%, transparent);
+      }
+
+      @media (hover: hover) {
+        .action-btn:hover {
+          background: color-mix(in srgb, var(--accent) 22%, transparent);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .mark-seen-btn,
+        .retry-btn,
+        .feature-trigger,
+        .action-btn {
+          min-height: 44px;
+        }
       }
     `,
   ],
@@ -468,5 +548,9 @@ export class WhatsNewPageComponent implements OnInit {
 
   isInternal(route: string): boolean {
     return isInternalRoute(route);
+  }
+
+  markdownBlocks(detail: string): MarkdownBlock[] {
+    return parseSimpleMarkdown(detail);
   }
 }

@@ -63,6 +63,8 @@ describe('AudioPlayerService', () => {
             remoteState,
             pendingOps,
             enqueueWatchItem,
+            userCacheKey: (baseKey: string) =>
+              `${baseKey}_${(currentUser() as { id?: string } | null)?.id ?? 'anon'}`,
           },
         },
       ],
@@ -79,6 +81,30 @@ describe('AudioPlayerService', () => {
     TestBed.resetTestingModule();
   });
 
+  it('updates playback state from media events and stops at the end-of-track timer', () => {
+    const track = makeTrack();
+    service.playTrack(track, [track]);
+    const audio = service['audio']!;
+    audio.dispatchEvent(new Event('waiting'));
+    expect(service.isLoading()).toBe(true);
+    audio.dispatchEvent(new Event('canplay'));
+    expect(service.isLoading()).toBe(false);
+    audio.dispatchEvent(new Event('play'));
+    expect(service.isPlaying()).toBe(true);
+    audio.currentTime = 42;
+    audio.dispatchEvent(new Event('timeupdate'));
+    expect(service.position()).toBe(42);
+    audio.dispatchEvent(new Event('pause'));
+    expect(service.isPlaying()).toBe(false);
+    expect(service.getSavedPosition(track.id)).toBe(42);
+    service.setSleepTimer('end_of_track');
+    audio.dispatchEvent(new Event('ended'));
+    expect(service.sleepTimerActive()).toBe(false);
+    expect(service.position()).toBe(0);
+    audio.dispatchEvent(new Event('error'));
+    expect(service.error()).toContain('Unable to play');
+  });
+
   it('includes 0.8x in playbackRates and updates playbackRate', () => {
     expect(PLAYBACK_RATES).toEqual([0.8, 1, 1.25, 1.5, 2]);
     service.setRate(0.8);
@@ -92,22 +118,22 @@ describe('AudioPlayerService', () => {
     service.playTrack(t1, [t1, t2]);
     service.seekTo(120);
 
-    expect(localStorage.getItem('audio_pos_t1')).toBe('120');
+    expect(localStorage.getItem('audio_pos_t1_anon')).toBe('120');
     expect(service.getSavedPosition('t1')).toBe(120);
     expect(service.getTrackProgress('t1', 300)).toBe(40);
     expect(service.getRemainingSeconds('t1', 300)).toBe(180);
 
     expect(service.inProgressSeriesIds()).toEqual(['s1']);
-    expect(JSON.parse(localStorage.getItem('audio_in_progress_series_ids')!)).toEqual([
+    expect(JSON.parse(localStorage.getItem('audio_in_progress_series_ids_anon')!)).toEqual([
       's1',
     ]);
     expect(service.historyIds()).toEqual(['t1']);
-    expect(JSON.parse(localStorage.getItem('audio_history_ids')!)).toEqual(['t1']);
+    expect(JSON.parse(localStorage.getItem('audio_history_ids_anon')!)).toEqual(['t1']);
 
     service.playTrack(t2, [t1, t2]);
     expect(service.inProgressSeriesIds()).toEqual(['s2', 's1']);
     expect(service.historyIds()).toEqual(['t2', 't1']);
-    expect(JSON.parse(localStorage.getItem('audio_history_ids')!)).toEqual([
+    expect(JSON.parse(localStorage.getItem('audio_history_ids_anon')!)).toEqual([
       't2',
       't1',
     ]);
@@ -196,9 +222,9 @@ describe('AudioPlayerService', () => {
     expect(service.duration()).toBe(0);
     expect(service.expanded()).toBe(false);
     expect(service.sleepTimerActive()).toBe(false);
-    expect(localStorage.getItem('audio_last_track')).toBeNull();
+    expect(localStorage.getItem('audio_last_track_anon')).toBeNull();
     // Saved position for the track itself is retained for future resume
-    expect(localStorage.getItem('audio_pos_t1')).toBe('50');
+    expect(localStorage.getItem('audio_pos_t1_anon')).toBe('50');
   });
 
   it('manages sleep timer countdown and clears when finished', () => {
@@ -234,7 +260,7 @@ describe('AudioPlayerService', () => {
 
   it('honors explicit startSeconds in playTrack over saved position', () => {
     const t1 = makeTrack({ id: 't1', durationSeconds: 300 });
-    localStorage.setItem('audio_pos_t1', '45');
+    localStorage.setItem('audio_pos_t1_anon', '45');
 
     service.playTrack(t1, [t1], 180);
     expect(service.position()).toBe(180);
@@ -271,5 +297,89 @@ describe('AudioPlayerService', () => {
     expect(service.currentTrack()?.id).toBe('t-handoff');
     expect(service.position()).toBe(142);
     expect(service.expanded()).toBe(true);
+  });
+
+  it('preserves guest playback restored from scoped cache on boot when signed out', () => {
+    service.ngOnDestroy();
+    TestBed.resetTestingModule();
+    localStorage.clear();
+
+    const guestTrack = makeTrack({ id: 'guest-t1', seriesId: 'guest-s1', durationSeconds: 400 });
+    localStorage.setItem('audio_last_track_anon', JSON.stringify(guestTrack));
+    localStorage.setItem('audio_pos_guest-t1_anon', '95');
+    localStorage.setItem('audio_in_progress_series_ids_anon', JSON.stringify(['guest-s1']));
+    localStorage.setItem('audio_history_ids_anon', JSON.stringify(['guest-t1']));
+
+    TestBed.configureTestingModule({
+      providers: [
+        AudioPlayerService,
+        { provide: AudioLibraryService, useValue: { resolveStreamUrl } },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser,
+            isAuthenticated: () => currentUser() !== null,
+          },
+        },
+        {
+          provide: UserSyncService,
+          useValue: {
+            remoteState,
+            pendingOps,
+            enqueueWatchItem,
+            userCacheKey: (baseKey: string) =>
+              `${baseKey}_${(currentUser() as { id?: string } | null)?.id ?? 'anon'}`,
+          },
+        },
+      ],
+    });
+
+    service = TestBed.inject(AudioPlayerService);
+    TestBed.flushEffects();
+
+    expect(service.currentTrack()?.id).toBe('guest-t1');
+    expect(service.position()).toBe(95);
+    expect(service.duration()).toBe(400);
+    expect(service.inProgressSeriesIds()).toEqual(['guest-s1']);
+    expect(service.historyIds()).toEqual(['guest-t1']);
+  });
+
+  it('isolates scoped audio caches across account switches and sign-out', () => {
+    const u1Track = makeTrack({ id: 'u1-t1', seriesId: 'u1-s1', durationSeconds: 300 });
+    const u2Track = makeTrack({ id: 'u2-t2', seriesId: 'u2-s2', durationSeconds: 500 });
+
+    currentUser.set({ id: 'u1' });
+    TestBed.flushEffects();
+    service.playTrack(u1Track, [u1Track]);
+    service.seekTo(80);
+    expect(localStorage.getItem('audio_last_track_u1')).toContain('u1-t1');
+    expect(localStorage.getItem('audio_pos_u1-t1_u1')).toBe('80');
+
+    // Switch to u2
+    currentUser.set({ id: 'u2' });
+    TestBed.flushEffects();
+    expect(service.currentTrack()).toBeNull();
+    expect(service.position()).toBe(0);
+    expect(service.inProgressSeriesIds()).toEqual([]);
+    expect(service.historyIds()).toEqual([]);
+
+    service.playTrack(u2Track, [u2Track]);
+    service.seekTo(150);
+
+    // Sign out -> anon cache is isolated
+    currentUser.set(null);
+    TestBed.flushEffects();
+    expect(service.currentTrack()).toBeNull();
+    expect(service.position()).toBe(0);
+    expect(service.inProgressSeriesIds()).toEqual([]);
+    expect(service.historyIds()).toEqual([]);
+
+    // Switch back to u1 -> restores u1 state
+    currentUser.set({ id: 'u1' });
+    TestBed.flushEffects();
+    expect(service.currentTrack()?.id).toBe('u1-t1');
+    expect(service.position()).toBe(80);
+    expect(service.inProgressSeriesIds()).toEqual(['u1-s1']);
+    expect(service.historyIds()).toEqual(['u1-t1']);
   });
 });

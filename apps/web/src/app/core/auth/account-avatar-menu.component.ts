@@ -9,6 +9,8 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ChannelService } from '../../features/channels/services/channel.service';
+import { FeedbackModalService } from '../../shared/ui/feedback/feedback-modal.service';
 import { AuthService } from './auth.service';
 
 @Component({
@@ -53,6 +55,13 @@ import { AuthService } from './auth.service';
           <span class="sync-badge" aria-hidden="true">
             <span class="material-symbols-rounded sync-badge-glyph">sync_problem</span>
           </span>
+        } @else if (auth.isAdmin() && channels.pendingRequestsSummary().total > 0) {
+          <span
+            class="admin-pending-badge"
+            [attr.aria-label]="channels.pendingRequestsSummary().total + ' pending admin requests'"
+          >
+            {{ channels.pendingRequestsSummary().total > 99 ? '99+' : channels.pendingRequestsSummary().total }}
+          </span>
         }
       </button>
 
@@ -73,7 +82,12 @@ import { AuthService } from './auth.service';
                 <span class="popover-avatar initials">{{ initials(user.displayName) }}</span>
               }
               <div class="popover-identity">
-                <div class="popover-name">{{ user.displayName }}</div>
+                <div class="popover-name-row">
+                  <span class="popover-name">{{ user.displayName }}</span>
+                  @if (auth.isAdmin()) {
+                    <span class="admin-pill">ADMIN</span>
+                  }
+                </div>
                 <div class="popover-email">
                   {{ user.email }}
                 </div>
@@ -104,6 +118,8 @@ import { AuthService } from './auth.service';
                   <button
                     type="button"
                     class="primary-btn"
+                    [disabled]="auth.isLoading()"
+                    [attr.aria-busy]="auth.isLoading() || null"
                     (click)="auth.promptGoogleSignIn()"
                   >
                     Resume sync
@@ -117,7 +133,26 @@ import { AuthService } from './auth.service';
               </div>
             }
 
+            @if (auth.lastError(); as err) {
+              <div class="auth-error" role="alert">
+                <span class="material-symbols-rounded" aria-hidden="true">error</span>
+                <span>{{ err }}</span>
+              </div>
+            }
+
             <div class="popover-actions">
+              <a class="menu-link" routerLink="/saved" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">bookmark</span>
+                <span>Saved Items</span>
+              </a>
+              <a class="menu-link" routerLink="/subscriptions" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">subscriptions</span>
+                <span>Subscriptions</span>
+              </a>
+              <a class="menu-link" routerLink="/notifications" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">notifications</span>
+                <span>Notifications</span>
+              </a>
               <a class="menu-link" routerLink="/watch-later" (click)="close()">
                 <span class="material-symbols-rounded" aria-hidden="true">watch_later</span>
                 <span>Watch Later</span>
@@ -131,6 +166,14 @@ import { AuthService } from './auth.service';
                 <span>History</span>
               </a>
               <div class="menu-divider" role="separator"></div>
+              <a class="menu-link" routerLink="/whats-new" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">new_releases</span>
+                <span>What&rsquo;s New</span>
+              </a>
+              <button type="button" class="menu-link" (click)="openFeedback()">
+                <span class="material-symbols-rounded" aria-hidden="true">feedback</span>
+                <span>Send Feedback</span>
+              </button>
               <a class="menu-link" routerLink="/profile/ask-ai" (click)="close()">
                 <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
                 <span>Ask AI settings</span>
@@ -214,6 +257,8 @@ import { AuthService } from './auth.service';
                 <button
                   type="button"
                   class="primary-btn"
+                  [disabled]="auth.isLoading()"
+                  [attr.aria-busy]="auth.isLoading() || null"
                   (click)="auth.promptGoogleSignIn()"
                 >
                   Sign in with Google
@@ -221,7 +266,26 @@ import { AuthService } from './auth.service';
               }
             </div>
 
+            @if (auth.lastError(); as err) {
+              <div class="auth-error" role="alert">
+                <span class="material-symbols-rounded" aria-hidden="true">error</span>
+                <span>{{ err }}</span>
+              </div>
+            }
+
             <div class="popover-actions">
+              <a class="menu-link" routerLink="/saved" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">bookmark</span>
+                <span>Saved Items</span>
+              </a>
+              <a class="menu-link" routerLink="/subscriptions" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">subscriptions</span>
+                <span>Subscriptions</span>
+              </a>
+              <a class="menu-link" routerLink="/notifications" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">notifications</span>
+                <span>Notifications</span>
+              </a>
               <a class="menu-link" routerLink="/watch-later" (click)="close()">
                 <span class="material-symbols-rounded" aria-hidden="true">watch_later</span>
                 <span>Watch Later</span>
@@ -235,6 +299,14 @@ import { AuthService } from './auth.service';
                 <span>History</span>
               </a>
               <div class="menu-divider" role="separator"></div>
+              <a class="menu-link" routerLink="/whats-new" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">new_releases</span>
+                <span>What&rsquo;s New</span>
+              </a>
+              <button type="button" class="menu-link" (click)="openFeedback()">
+                <span class="material-symbols-rounded" aria-hidden="true">feedback</span>
+                <span>Send Feedback</span>
+              </button>
               <a class="menu-link" routerLink="/profile/ask-ai" (click)="close()">
                 <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
                 <span>Ask AI settings</span>
@@ -307,11 +379,19 @@ import { AuthService } from './auth.service';
         display: grid;
         place-items: center;
         color: var(--on-surface);
-        transition: box-shadow 150ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .avatar-trigger:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .avatar-trigger:hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      .avatar-trigger:active {
+        background-color: var(--surface-hover);
       }
 
       .avatar-trigger.session-expired {
@@ -349,7 +429,7 @@ import { AuthService } from './auth.service';
         height: 15px;
         border-radius: var(--radius-pill);
         background-color: var(--accent);
-        color: var(--bg);
+        color: var(--on-accent);
         border: 2px solid var(--surface);
         display: grid;
         place-items: center;
@@ -361,26 +441,44 @@ import { AuthService } from './auth.service';
         line-height: 1;
       }
 
+      .admin-pending-badge {
+        position: absolute;
+        top: -2px;
+        right: -2px;
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        border: 2px solid var(--surface);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1;
+        display: grid;
+        place-items: center;
+      }
+
       .popover-backdrop {
         position: fixed;
         inset: 0;
-        z-index: 90;
+        z-index: var(--z-popover);
       }
 
       .account-popover {
         position: absolute;
-        top: calc(100% + 8px);
+        top: calc(100% + var(--space-2));
         right: 0;
         width: min(328px, calc(100vw - 24px));
         background-color: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
-        border-radius: 16px;
-        box-shadow: 0 12px 32px var(--barrier);
-        padding: 14px;
-        z-index: 100;
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-3);
+        padding: var(--space-3);
+        z-index: calc(var(--z-popover) + 1);
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
         outline: none;
       }
 
@@ -412,6 +510,13 @@ import { AuthService } from './auth.service';
         flex: 1;
       }
 
+      .popover-name-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-width: 0;
+      }
+
       .popover-name {
         font-size: 14px;
         font-weight: 600;
@@ -419,6 +524,18 @@ import { AuthService } from './auth.service';
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      .admin-pill {
+        flex-shrink: 0;
+        padding: 2px 6px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        line-height: 1.2;
       }
 
       .popover-email {
@@ -436,21 +553,31 @@ import { AuthService } from './auth.service';
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
-      .close-btn:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .close-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+      }
+
+      .close-btn:active {
+        background-color: var(--surface-hover);
       }
 
       .status-pill {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px 10px;
-        border-radius: 10px;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
         color: var(--on-surface);
-        font-size: 12px;
+        font-size: var(--text-label-md);
         line-height: 1.35;
       }
 
@@ -459,20 +586,42 @@ import { AuthService } from './auth.service';
         flex-shrink: 0;
       }
 
+      .status-pill.ok .material-symbols-rounded {
+        color: var(--success);
+      }
+
       .status-pill.warn {
-        border: 1px solid var(--accent);
+        border: var(--border-hairline) solid var(--accent);
       }
 
       .status-pill.warn .material-symbols-rounded {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .status-pill.info {
-        border: 1px solid var(--info);
+        border: var(--border-hairline) solid var(--info);
       }
 
       .status-pill.info .material-symbols-rounded {
         color: var(--info);
+      }
+
+      .auth-error {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
+        background-color: var(--error-soft);
+        color: var(--error);
+        font-size: var(--text-label-md);
+        line-height: 1.35;
+      }
+
+      .auth-error .material-symbols-rounded {
+        font-size: var(--icon-sm);
+        flex-shrink: 0;
+        margin-top: 1px;
       }
 
       .gsi-section {
@@ -490,13 +639,31 @@ import { AuthService } from './auth.service';
 
       .primary-btn {
         width: 100%;
-        padding: 9px 14px;
+        padding: var(--space-2) var(--space-4);
         border-radius: var(--radius-pill);
         background-color: var(--accent);
-        color: var(--bg);
-        font-size: 13px;
+        color: var(--on-accent);
+        font-size: var(--text-body-sm);
         font-weight: 600;
         text-align: center;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          opacity var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .primary-btn:hover:not(:disabled) {
+          background-color: var(--accent-hover);
+        }
+      }
+
+      .primary-btn:active:not(:disabled) {
+        background-color: var(--accent-pressed);
+      }
+
+      .primary-btn:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
       }
 
       .primary-btn.inline {
@@ -504,47 +671,76 @@ import { AuthService } from './auth.service';
       }
 
       .ghost-btn {
-        padding: 8px 12px;
+        padding: var(--space-2) var(--space-3);
         border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 500;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .ghost-btn:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .ghost-btn:active {
+        background-color: var(--surface-variant);
       }
 
       .danger-btn {
-        padding: 8px 14px;
+        padding: var(--space-2) var(--space-4);
         border-radius: var(--radius-pill);
         background-color: var(--error);
         color: var(--on-error);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .danger-btn:hover {
+          background-color: var(--error-hover);
+        }
+      }
+
+      .danger-btn:active {
+        opacity: 0.9;
       }
 
       .popover-actions {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
       }
 
       .menu-link {
         display: flex;
         align-items: center;
         gap: 10px;
-        padding: 8px 10px;
-        border-radius: 10px;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 500;
         text-align: left;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .menu-link:hover:not(:disabled) {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .menu-link:hover:not(:disabled) {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      .menu-link:active:not(:disabled) {
+        background-color: var(--surface-hover);
       }
 
       .menu-link:disabled {
-        opacity: 0.6;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -554,7 +750,7 @@ import { AuthService } from './auth.service';
       .primary-btn:focus-visible,
       .ghost-btn:focus-visible,
       .danger-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -573,17 +769,17 @@ import { AuthService } from './auth.service';
       }
 
       .signout-confirm {
-        padding: 8px;
-        border-radius: 10px;
+        padding: var(--space-2);
+        border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .signout-warn {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         line-height: 1.4;
       }
@@ -591,48 +787,67 @@ import { AuthService } from './auth.service';
       .confirm-row {
         display: flex;
         justify-content: flex-end;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .switch-modal-backdrop {
         position: fixed;
         inset: 0;
-        background-color: color-mix(in srgb, var(--scrim) 55%, transparent);
-        z-index: 200;
+        background-color: var(--barrier);
+        z-index: var(--z-modal-backdrop);
         display: grid;
         place-items: center;
-        padding: 16px;
+        padding: var(--space-4);
       }
 
       .switch-modal {
         width: min(380px, 100%);
         background-color: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
-        border-radius: 16px;
-        padding: 20px;
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-4);
+        padding: var(--space-5);
+        z-index: var(--z-modal);
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
       }
 
       .switch-title {
         margin: 0;
-        font-size: 16px;
+        font-size: var(--text-title-md);
         font-weight: 700;
         color: var(--on-surface);
       }
 
       .switch-desc {
         margin: 0;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
         line-height: 1.45;
+      }
+
+      @media (pointer: coarse) {
+        .avatar-trigger,
+        .close-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
+
+        .menu-link,
+        .primary-btn,
+        .ghost-btn,
+        .danger-btn {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],
 })
 export class AccountAvatarMenuComponent {
   readonly auth = inject(AuthService);
+  readonly channels = inject(ChannelService);
+  private readonly feedback = inject(FeedbackModalService);
 
   readonly open = signal<boolean>(false);
   readonly confirmingSignOut = signal<boolean>(false);
@@ -718,6 +933,11 @@ export class AccountAvatarMenuComponent {
     this.open.set(false);
     this.confirmingSignOut.set(false);
     this.auth.signOut();
+  }
+
+  openFeedback(): void {
+    this.close();
+    this.feedback.open();
   }
 
   private tryRenderGsiButton(host: HTMLElement): void {

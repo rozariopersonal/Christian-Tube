@@ -16,6 +16,8 @@ export type CaCardPadding = 'none' | 'sm' | 'md' | 'lg';
       [class.is-disabled]="disabled()"
       [attr.role]="interactive() ? 'button' : null"
       [attr.tabindex]="interactive() && !disabled() ? 0 : null"
+      [attr.aria-disabled]="interactive() && disabled() ? 'true' : null"
+      [attr.aria-pressed]="interactive() && selected() ? 'true' : null"
       (click)="onClick($event)"
       (keydown.enter)="onClick($event)"
       (keydown.space)="onKeySpace($event)"
@@ -69,9 +71,17 @@ export type CaCardPadding = 'none' | 'sm' | 'md' | 'lg';
       .is-interactive {
         cursor: pointer;
       }
-      .is-interactive:hover {
-        background-color: var(--surface-hover);
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .is-interactive:hover {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong);
+        }
+        .is-interactive.is-selected:hover {
+          border-color: var(--accent);
+        }
+      }
+      .is-interactive:active {
+        background-color: color-mix(in srgb, var(--on-surface) 8%, transparent);
       }
       .is-interactive:focus-visible {
         outline: var(--border-focus) solid var(--accent);
@@ -84,7 +94,7 @@ export type CaCardPadding = 'none' | 'sm' | 'md' | 'lg';
       }
 
       .is-disabled {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
         pointer-events: none;
       }
     `,

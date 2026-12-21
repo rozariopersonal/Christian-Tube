@@ -11,7 +11,6 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import {
   BIBLE_VERSIONS,
   BibleVersionInfo,
@@ -63,6 +62,8 @@ export interface BibleVersionSelectionEvent {
       @if (open()) {
         <div
           class="dropdown-panel"
+          role="dialog"
+          [attr.aria-label]="maxSelections() > 1 ? 'Select Bible versions' : 'Select Bible version'"
           [style.top.px]="panelPos().top"
           [style.left.px]="panelPos().left"
           [style.width.px]="panelPos().width"
@@ -127,6 +128,7 @@ export interface BibleVersionSelectionEvent {
                       class="ver-compare-btn checked"
                       [title]="first ? 'Primary version' : 'Remove from parallel compare'"
                       [attr.aria-label]="'Compare ' + v.fullName"
+                      aria-pressed="true"
                       [disabled]="isUnavailable(v.id) && !selectedVersions().includes(v.id)"
                       (click)="$event.stopPropagation(); onToggleComparison(v.id)"
                     >
@@ -163,6 +165,7 @@ export interface BibleVersionSelectionEvent {
                       class="ver-compare-btn"
                       title="Add to parallel compare"
                       [attr.aria-label]="'Compare ' + v.fullName"
+                      aria-pressed="false"
                       [disabled]="isUnavailable(v.id)"
                       (click)="$event.stopPropagation(); onToggleComparison(v.id)"
                     >
@@ -178,12 +181,13 @@ export interface BibleVersionSelectionEvent {
                 <button
                   type="button"
                   class="more-toggle"
+                  [attr.aria-expanded]="showOthers()"
                   (click)="showOthers.set(!showOthers())"
                 >
                   <span>
                     {{ showOthers() ? 'Hide other languages' : 'Other languages (' + otherUnselectedCount() + ')' }}
                   </span>
-                  <span class="material-symbols-rounded">
+                  <span class="material-symbols-rounded" aria-hidden="true">
                     {{ showOthers() ? 'expand_less' : 'expand_more' }}
                   </span>
                 </button>
@@ -271,9 +275,11 @@ export interface BibleVersionSelectionEvent {
           border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .version-trigger:hover {
-        background-color: var(--surface-hover);
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .version-trigger:hover {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong);
+        }
       }
 
       .version-trigger:focus-visible,
@@ -306,7 +312,7 @@ export interface BibleVersionSelectionEvent {
 
       .sel-count {
         padding: 1px 6px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--accent);
         color: var(--on-accent);
         font-size: 10.5px;
@@ -327,7 +333,7 @@ export interface BibleVersionSelectionEvent {
 
       .dropdown-panel {
         position: fixed;
-        z-index: 200;
+        z-index: var(--z-popover);
         padding: 12px;
         border-radius: var(--radius-lg);
         background-color: var(--surface);
@@ -371,7 +377,7 @@ export interface BibleVersionSelectionEvent {
       }
 
       .dropdown-list::-webkit-scrollbar-thumb {
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--surface-border);
       }
 
@@ -390,22 +396,26 @@ export interface BibleVersionSelectionEvent {
         gap: 6px;
         padding: 6px 8px;
         border-radius: var(--radius-md);
-        border: 1px solid transparent;
+        border: var(--border-hairline) solid transparent;
         text-align: left;
         width: 100%;
         flex-shrink: 0;
       }
 
-      .ver-row:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .ver-row:hover {
+          background-color: var(--surface-variant);
+        }
       }
 
       .ver-row.unavailable {
         opacity: 0.58;
       }
 
-      .ver-row.unavailable:hover {
-        background-color: transparent;
+      @media (hover: hover) {
+        .ver-row.unavailable:hover {
+          background-color: transparent;
+        }
       }
 
       .availability-status {
@@ -430,6 +440,7 @@ export interface BibleVersionSelectionEvent {
         display: flex;
         align-items: center;
         gap: 8px;
+        color: var(--on-surface);
         text-align: left;
       }
 
@@ -448,8 +459,10 @@ export interface BibleVersionSelectionEvent {
         flex-shrink: 0;
       }
 
-      .ver-compare-btn:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .ver-compare-btn:hover {
+          background-color: var(--surface-variant);
+        }
       }
 
       .muted-ico {
@@ -460,7 +473,8 @@ export interface BibleVersionSelectionEvent {
         padding: 2px 7px;
         border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
+        color: var(--on-surface);
         font-size: 11px;
         font-weight: 700;
         flex-shrink: 0;
@@ -499,16 +513,18 @@ export interface BibleVersionSelectionEvent {
       .pin-btn {
         width: 26px;
         height: 26px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
         flex-shrink: 0;
       }
 
-      .pin-btn:hover {
-        background-color: var(--surface);
-        color: var(--accent-text);
+      @media (hover: hover) {
+        .pin-btn:hover {
+          background-color: var(--surface);
+          color: var(--accent-text);
+        }
       }
 
       .pin-btn .material-symbols-rounded {
@@ -528,8 +544,10 @@ export interface BibleVersionSelectionEvent {
         color: var(--on-surface-muted);
       }
 
-      .more-toggle:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .more-toggle:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .empty-msg {
@@ -655,6 +673,7 @@ export class BibleVersionPickerComponent implements OnInit {
   onEscape(): void {
     if (this.open()) {
       this.open.set(false);
+      this.triggerBtn?.nativeElement.focus();
     }
   }
 

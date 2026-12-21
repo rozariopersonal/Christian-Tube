@@ -108,7 +108,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
                     [disabled]="idx === 0"
                     (click)="watchQueue.moveUp(idx)"
                   >
-                    <span class="material-symbols-rounded">arrow_upward</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">arrow_upward</span>
                   </button>
                   <button
                     type="button"
@@ -118,7 +118,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
                     [disabled]="idx === lastIndex()"
                     (click)="watchQueue.moveDown(idx)"
                   >
-                    <span class="material-symbols-rounded">arrow_downward</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">arrow_downward</span>
                   </button>
                   @if (!isCurrent(qItem.id) && !isAlreadyNext(qItem.id)) {
                     <button
@@ -128,7 +128,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
                       title="Play next"
                       (click)="onMoveToNext(qItem)"
                     >
-                      <span class="material-symbols-rounded">playlist_play</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">playlist_play</span>
                     </button>
                   }
                   <button
@@ -138,7 +138,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
                     title="Ask AI"
                     (click)="onAskAi(qItem)"
                   >
-                    <span class="material-symbols-rounded">auto_awesome</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
                   </button>
                   <button
                     type="button"
@@ -147,7 +147,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
                     title="Remove"
                     (click)="watchQueue.removeAt(idx)"
                   >
-                    <span class="material-symbols-rounded">close</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">close</span>
                   </button>
                 </div>
               </div>
@@ -186,7 +186,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
 
       .queue-icon {
         font-size: 18px;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .section-heading {
@@ -212,13 +212,21 @@ import { WatchQueueService } from '../services/watch-queue.service';
 
       .clear-q {
         font-size: 12px;
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
         cursor: pointer;
+        border-radius: var(--radius-xs);
+        transition: opacity var(--dur-fast) var(--ease-standard);
       }
 
-      .clear-q:hover {
-        text-decoration: underline;
+      .clear-q:active {
+        opacity: 0.72;
+      }
+
+      @media (hover: hover) {
+        .clear-q:hover {
+          text-decoration: underline;
+        }
       }
 
       .queue-empty {
@@ -256,11 +264,15 @@ import { WatchQueueService } from '../services/watch-queue.service';
         padding: 6px;
         border-radius: var(--radius-sm);
         border: 1px solid transparent;
-        transition: background-color 140ms ease, border-color 140ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .queue-row:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .queue-row:hover {
+          background-color: var(--surface-variant);
+        }
       }
 
       .queue-row.now-playing {
@@ -289,9 +301,14 @@ import { WatchQueueService } from '../services/watch-queue.service';
         border-radius: var(--radius-xs);
       }
 
+      .q-main:active {
+        opacity: 0.82;
+      }
+
       .q-main:focus-visible,
       .q-btn:focus-visible,
-      .clear-q:focus-visible {
+      .clear-q:focus-visible,
+      .queue-autoplay input:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
@@ -324,7 +341,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
         left: 4px;
         bottom: 4px;
         padding: 1px 5px;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         font-size: 10px;
         font-weight: 700;
       }
@@ -382,21 +399,42 @@ import { WatchQueueService } from '../services/watch-queue.service';
         cursor: pointer;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
-          color var(--dur-fast) var(--ease-standard);
+          color var(--dur-fast) var(--ease-standard),
+          transform var(--dur-instant) var(--ease-standard);
       }
 
-      .q-btn:hover:not(:disabled) {
+      .q-btn:active:not(:disabled) {
+        transform: scale(0.94);
         background-color: var(--surface);
         color: var(--on-surface);
       }
 
       .q-btn:disabled {
-        opacity: 0.35;
-        cursor: default;
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
       }
 
-      .q-btn-ai:hover:not(:disabled) {
-        color: var(--accent);
+      @media (hover: hover) {
+        .q-btn:hover:not(:disabled) {
+          background-color: var(--surface);
+          color: var(--on-surface);
+        }
+
+        .q-btn-ai:hover:not(:disabled) {
+          color: var(--accent-text);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .q-btn {
+          min-width: var(--control-md);
+          min-height: var(--control-md);
+        }
+
+        .clear-q {
+          min-height: var(--control-sm);
+          padding-inline: var(--space-2);
+        }
       }
 
       .q-btn .material-symbols-rounded {

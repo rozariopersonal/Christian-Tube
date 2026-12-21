@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   OnInit,
   computed,
   inject,
@@ -18,12 +19,14 @@ import { HeaderSlotService } from '../services/header-slot.service';
 import { ThemeService } from '../theme/theme.service';
 import { MiniPlayerComponent } from '../../features/audio/components/mini-player.component';
 import { ChannelService } from '../../features/channels/services/channel.service';
+import { NotificationsService } from '../../features/notifications/services/notifications.service';
 import { VideoMiniPlayerComponent } from '../../features/videos/components/video-mini-player.component';
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { ScreenClassService } from './screen-class.service';
 import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { ReaderFullscreenService } from '../services/reader-fullscreen.service';
 import { ShellVisibilityService } from '../services/shell-visibility.service';
+import { AiSearchLauncherService } from '../services/ai-search-launcher.service';
 import { AskAiLanguageDialogComponent } from '../../features/settings/pages/ask-ai-settings.component';
 import { FeedbackModalComponent } from '../../shared/ui/feedback/feedback-modal.component';
 import { SaveToPlaylistModalComponent } from '../../shared/ui/save-to-playlist-modal.component';
@@ -42,6 +45,8 @@ const PRIMARY_NAV: readonly NavDestination[] = [
 
 const YOU_NAV: readonly NavDestination[] = [
   { label: 'Subscriptions', route: '/subscriptions', icon: 'subscriptions' },
+  { label: 'Saved Items', route: '/saved', icon: 'bookmark' },
+  { label: "What's New", route: '/whats-new', icon: 'new_releases' },
   { label: 'History', route: '/history', icon: 'history' },
   { label: 'Watch Later', route: '/watch-later', icon: 'watch_later' },
   { label: 'Playlists', route: '/playlists', icon: 'playlist_play' },
@@ -60,8 +65,8 @@ const STUDY_NAV: readonly NavDestination[] = [
 ];
 
 const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
-  { label: 'Feed', route: '/feed', icon: 'home' },
-  { label: 'Shorts', route: '/shorts', icon: 'smart_display' },
+  { label: 'Videos', route: '/feed', icon: 'home' },
+  { label: 'Shorts', route: '/shorts', icon: 'bolt' },
   { label: 'Bible', route: '/bible', icon: 'menu_book' },
   { label: 'Library', route: '/library', icon: 'local_library' },
   { label: 'Words', route: '/words', icon: 'auto_awesome' },
@@ -137,14 +142,16 @@ const ROOT_TAB_PATHS = new Set<string>([
             </div>
           } @else if (showHeaderSearch()) {
             <div class="topbar-center">
-            <form class="search-form" (ngSubmit)="submitSearch()">
+            <form class="search-form" role="search" (ngSubmit)="submitSearch()">
               <div class="search-input-wrap">
-                <span class="material-symbols-rounded search-leading">search</span>
+                <span class="material-symbols-rounded search-leading" aria-hidden="true">search</span>
                 <input
                   type="search"
                   class="search-input"
                   [placeholder]="headerSearch.pageConfig()?.placeholder || 'Search sermons, channels, scripture...'"
                   aria-label="Search"
+                  [attr.aria-expanded]="!headerSearch.pageConfig() && searchFocused() && (matchedChannels().length > 0 || filteredRecent().length > 0)"
+                  aria-controls="shell-search-dropdown"
                   [ngModel]="headerSearch.pageConfig() ? headerSearch.pageQuery() : searchText()"
                   name="q"
                   (ngModelChange)="onHeaderSearchInput($event)"
@@ -158,7 +165,7 @@ const ROOT_TAB_PATHS = new Set<string>([
                     aria-label="Clear search"
                     (mousedown)="$event.preventDefault(); clearHeaderSearch()"
                   >
-                    <span class="material-symbols-rounded">close</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">close</span>
                   </button>
                 }
               </div>
@@ -168,12 +175,12 @@ const ROOT_TAB_PATHS = new Set<string>([
                 aria-label="Search"
                 title="Search"
               >
-                <span class="material-symbols-rounded">search</span>
+                <span class="material-symbols-rounded" aria-hidden="true">search</span>
               </button>
             </form>
 
-            @if (!headerSearch.pageConfig() && searchFocused() && (matchedChannels().length > 0 || library.recentSearches().length > 0)) {
-              <div class="search-dropdown">
+            @if (!headerSearch.pageConfig() && searchFocused() && (matchedChannels().length > 0 || filteredRecent().length > 0)) {
+              <div id="shell-search-dropdown" class="search-dropdown" role="region" aria-label="Search suggestions">
                 @for (term of filteredRecent(); track term) {
                   <div class="dropdown-row">
                     <button
@@ -181,7 +188,7 @@ const ROOT_TAB_PATHS = new Set<string>([
                       class="dropdown-main"
                       (mousedown)="$event.preventDefault(); runSearch(term)"
                     >
-                      <span class="material-symbols-rounded">history</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">history</span>
                       <span>{{ term }}</span>
                     </button>
                     <button
@@ -190,7 +197,7 @@ const ROOT_TAB_PATHS = new Set<string>([
                       aria-label="Remove search"
                       (mousedown)="$event.preventDefault(); library.removeRecentSearch(term)"
                     >
-                      <span class="material-symbols-rounded">close</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">close</span>
                     </button>
                   </div>
                 }
@@ -204,7 +211,7 @@ const ROOT_TAB_PATHS = new Set<string>([
                     @if (ch.avatarUrl) {
                       <img class="dropdown-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
                     } @else {
-                      <span class="material-symbols-rounded">tv</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">tv</span>
                     }
                     <span>{{ ch.title }}</span>
                     <span class="dropdown-tag">Channel</span>
@@ -220,6 +227,23 @@ const ROOT_TAB_PATHS = new Set<string>([
               <ng-container *ngTemplateOutlet="rTpl" />
               <span class="topbar-divider" aria-hidden="true"></span>
             }
+            <a
+              class="icon-btn notif-btn"
+              routerLink="/notifications"
+              title="Notifications"
+              [attr.aria-label]="
+                notifications.unreadCount() > 0 && notifications.preferences().inAppBadges
+                  ? 'Notifications (' + notifications.unreadCount() + ' unread)'
+                  : 'Notifications'
+              "
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">notifications</span>
+              @if (notifications.unreadCount() > 0 && notifications.preferences().inAppBadges) {
+                <span class="notif-badge" aria-hidden="true">
+                  {{ notifications.unreadCount() > 99 ? '99+' : notifications.unreadCount() }}
+                </span>
+              }
+            </a>
             <button
               type="button"
               class="icon-btn"
@@ -227,7 +251,7 @@ const ROOT_TAB_PATHS = new Set<string>([
               [attr.aria-label]="theme.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
               (click)="theme.setThemeMode(theme.isDark() ? 'light' : 'dark')"
             >
-              <span class="material-symbols-rounded">
+              <span class="material-symbols-rounded" aria-hidden="true">
                 {{ theme.isDark() ? 'light_mode' : 'dark_mode' }}
               </span>
             </button>
@@ -371,11 +395,15 @@ const ROOT_TAB_PATHS = new Set<string>([
       </div>
 
       <app-video-mini-player />
-      @if (isAudioPage()) {
-        <app-mini-player />
+      @defer (when isAudioPage()) {
+        @if (isAudioPage()) {
+          <app-mini-player />
+        }
       }
       <app-save-to-playlist-modal />
-      <app-ask-ai-language-dialog />
+      @defer (when aiSearch.pendingContext() !== null) {
+        <app-ask-ai-language-dialog />
+      }
       <app-feedback-modal />
       <app-toast-host />
 
@@ -444,8 +472,14 @@ const ROOT_TAB_PATHS = new Set<string>([
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .top-brand:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .top-brand:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .top-brand:active {
+        background-color: var(--surface-variant);
       }
 
       .brand-name {
@@ -489,7 +523,7 @@ const ROOT_TAB_PATHS = new Set<string>([
       .search-form {
         display: flex;
         align-items: center;
-        height: 40px;
+        height: var(--control-md);
       }
 
       .search-input-wrap {
@@ -510,6 +544,7 @@ const ROOT_TAB_PATHS = new Set<string>([
 
       .search-input-wrap:focus-within {
         border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
       }
 
       .search-leading {
@@ -523,7 +558,12 @@ const ROOT_TAB_PATHS = new Set<string>([
         border: none;
         outline: none;
         background: transparent;
+        color: var(--on-surface);
         font-size: var(--text-body-md);
+      }
+
+      .search-input::placeholder {
+        color: var(--on-surface-muted);
       }
 
       .clear-btn {
@@ -538,9 +578,15 @@ const ROOT_TAB_PATHS = new Set<string>([
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .clear-btn:hover {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-btn:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
+      }
+
+      .clear-btn:active {
+        background-color: var(--surface-variant);
       }
 
       .clear-btn .material-symbols-rounded {
@@ -561,8 +607,14 @@ const ROOT_TAB_PATHS = new Set<string>([
           border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .search-submit-btn:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .search-submit-btn:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .search-submit-btn:active {
+        background-color: var(--surface-border);
       }
 
       .search-dropdown {
@@ -597,8 +649,14 @@ const ROOT_TAB_PATHS = new Set<string>([
         text-align: left;
       }
 
-      .dropdown-main:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .dropdown-main:hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      .dropdown-main:active {
+        background-color: var(--surface-hover);
       }
 
       .dropdown-main .material-symbols-rounded {
@@ -609,9 +667,24 @@ const ROOT_TAB_PATHS = new Set<string>([
       .dropdown-remove {
         width: 28px;
         height: 28px;
+        border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .dropdown-remove:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+      }
+
+      .dropdown-remove:active {
+        background-color: var(--surface-hover);
       }
 
       .dropdown-remove .material-symbols-rounded {
@@ -636,6 +709,28 @@ const ROOT_TAB_PATHS = new Set<string>([
         align-items: center;
         gap: var(--space-2);
         flex-shrink: 0;
+      }
+
+      .notif-btn {
+        position: relative;
+      }
+
+      .notif-badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        border: 2px solid var(--surface);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1;
+        display: grid;
+        place-items: center;
       }
 
       .topbar-divider {
@@ -745,13 +840,19 @@ const ROOT_TAB_PATHS = new Set<string>([
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .side-link:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .side-link:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .side-link:active {
+        background-color: var(--surface-variant);
       }
 
       .side-link.active {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -793,7 +894,7 @@ const ROOT_TAB_PATHS = new Set<string>([
         font-size: 11px;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .side-label-trunc {
@@ -823,22 +924,28 @@ const ROOT_TAB_PATHS = new Set<string>([
         transition: color var(--dur-fast) var(--ease-standard);
       }
 
-      .rail-link:hover {
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .rail-link:hover {
+          color: var(--on-surface);
+        }
+
+        .rail-link:hover .pill-indicator {
+          background-color: var(--surface-hover);
+        }
       }
 
-      .rail-link:hover .pill-indicator {
-        background-color: var(--surface-hover);
+      .rail-link:active .pill-indicator {
+        background-color: var(--surface-variant);
       }
 
       .rail-link.active {
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 700;
       }
 
       .rail-link.active .pill-indicator {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .rail-link .material-symbols-rounded {
@@ -885,12 +992,18 @@ const ROOT_TAB_PATHS = new Set<string>([
         transition: color var(--dur-fast) var(--ease-standard);
       }
 
-      .bottom-item:hover {
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .bottom-item:hover {
+          color: var(--on-surface);
+        }
+
+        .bottom-item:hover .pill-indicator {
+          background-color: var(--surface-hover);
+        }
       }
 
-      .bottom-item:hover .pill-indicator {
-        background-color: var(--surface-hover);
+      .bottom-item:active .pill-indicator {
+        background-color: var(--surface-variant);
       }
 
       .pill-indicator {
@@ -913,13 +1026,13 @@ const ROOT_TAB_PATHS = new Set<string>([
       }
 
       .bottom-item.active {
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 700;
       }
 
       .bottom-item.active .pill-indicator {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .bottom-item.active .material-symbols-rounded {
@@ -960,52 +1073,10 @@ const ROOT_TAB_PATHS = new Set<string>([
         outline-offset: -2px;
       }
 
-      .more-section {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-
-      .more-heading {
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--on-surface-muted);
-      }
-
-      .more-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
-      }
-
-      .more-tile {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        padding: 12px 8px;
-        border-radius: var(--radius-md);
-        background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-        font-size: 12px;
-        font-weight: 600;
-        text-align: center;
-        color: var(--on-surface);
-      }
-
-      .more-tile.active {
-        background-color: var(--accent-soft);
-        border-color: var(--accent);
-        color: var(--accent);
-      }
-
       .shell.reader-fullscreen {
         position: fixed;
         inset: 0;
-        z-index: 1000;
+        z-index: var(--z-modal);
         height: 100dvh;
         min-height: 100dvh;
         overflow: hidden;
@@ -1050,12 +1121,14 @@ export class MainShellComponent implements OnInit {
   readonly screen = inject(ScreenClassService);
   readonly auth = inject(AuthService);
   readonly channels = inject(ChannelService);
+  readonly notifications = inject(NotificationsService);
   readonly library = inject(VideoLibraryService);
   readonly headerSearch = inject(HeaderSearchService);
   readonly headerSlot = inject(HeaderSlotService);
   readonly theme = inject(ThemeService);
   readonly readerFullscreen = inject(ReaderFullscreenService);
   readonly shellVisibility = inject(ShellVisibilityService);
+  readonly aiSearch = inject(AiSearchLauncherService);
   private readonly router = inject(Router);
   private readonly analytics = inject(WebAnalyticsService);
 
@@ -1140,6 +1213,7 @@ export class MainShellComponent implements OnInit {
     this.analytics.init();
     void this.channels.loadSubscriptions();
     void this.channels.fetchChannels();
+    void this.notifications.refresh();
     this.router.events
       .pipe(filter((ev): ev is NavigationEnd => ev instanceof NavigationEnd))
       .subscribe((ev) => {
@@ -1147,6 +1221,17 @@ export class MainShellComponent implements OnInit {
         this.sidebarExpanded.set(false);
         this.drawerOpen.set(false);
       });
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.searchFocused()) {
+      this.searchFocused.set(false);
+      return;
+    }
+    if (this.drawerOpen()) {
+      this.drawerOpen.set(false);
+    }
   }
 
   toggleSidebar(): void {

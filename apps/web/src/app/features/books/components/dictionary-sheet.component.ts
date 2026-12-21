@@ -300,14 +300,17 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
       .lang-chip {
         flex-shrink: 0;
         padding: 4px 10px;
-        border-radius: 999px;
-        border: 1px solid var(--surface-border);
+        border-radius: var(--radius-pill);
+        border: var(--border-hairline) solid var(--surface-border);
         background-color: var(--surface-variant);
         color: var(--on-surface-muted);
         font-size: var(--text-label-md);
         font-weight: 600;
         cursor: pointer;
-        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .lang-chip.active {
@@ -320,7 +323,7 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
       .search-toggle:focus-visible,
       .search-btn:focus-visible,
       .retry-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -331,11 +334,15 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        border-radius: 999px;
-        border: 1px solid var(--surface-border);
+        border-radius: var(--radius-pill);
+        border: var(--border-hairline) solid var(--surface-border);
         background-color: var(--surface-variant);
         color: var(--on-surface-muted);
         cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .search-row {
@@ -348,15 +355,15 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         flex: 1;
         min-width: 0;
         padding: 8px 12px;
-        border-radius: 999px;
-        border: 1px solid var(--surface-border);
+        border-radius: var(--radius-pill);
+        border: var(--border-hairline) solid var(--surface-border);
         background-color: var(--surface-variant);
         color: var(--on-surface);
         font-size: var(--text-body-md);
       }
 
       .search-input:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 1px;
       }
 
@@ -364,13 +371,59 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
       .retry-btn {
         flex-shrink: 0;
         padding: 8px 14px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         border: none;
         background-color: var(--accent);
         color: var(--on-accent);
         font-size: var(--text-label-md);
         font-weight: 600;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .lang-chip:not(.active):hover,
+        .search-toggle:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+          border-color: var(--surface-border-strong);
+        }
+
+        .search-btn:hover,
+        .retry-btn:hover {
+          background-color: var(--accent-hover);
+        }
+      }
+
+      .lang-chip:active,
+      .search-toggle:active {
+        background-color: var(--surface-elevated);
+      }
+
+      .search-btn:active,
+      .retry-btn:active {
+        background-color: var(--accent-pressed);
+      }
+
+      @media (pointer: coarse) {
+        .lang-chip {
+          display: inline-flex;
+          align-items: center;
+          min-height: var(--touch-min);
+          padding-inline: var(--space-3);
+        }
+
+        .search-toggle {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
+
+        .search-input,
+        .search-btn,
+        .retry-btn,
+        .pill-chip {
+          min-height: var(--touch-min);
+        }
       }
 
       .status-box {

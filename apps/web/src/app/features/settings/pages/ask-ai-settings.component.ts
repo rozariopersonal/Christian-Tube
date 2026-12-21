@@ -1,7 +1,9 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AfterViewInit, ChangeDetectionStrategy, Component, ElementRef,
   computed, inject, input, output, signal, viewChild,
 } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import {
   AiSearchLauncherService, AskAiContext, VideoAskAiApproach,
 } from '../../../core/services/ai-search-launcher.service';
@@ -18,7 +20,7 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
       <input type="search" maxlength="60" (input)="search($any($event.target).value)"
         (keydown.enter)="$event.preventDefault()" />
     </label>
-    <div #results class="results" aria-label="Reading languages">
+    <div #results class="results" role="group" aria-label="Reading languages">
       @if (allowSource() && !sourceLast() && !query().trim()) {
         <button type="button" [attr.aria-pressed]="selected() === 'source'"
           (click)="selectedChange.emit('source')">Match the source</button>
@@ -57,7 +59,10 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
     button { display: block; width: 100%; min-height: 44px; padding: .45rem .55rem; text-align: start;
       color: var(--on-surface); font: inherit; background: transparent; border: 0; border-radius: var(--radius-sm); cursor: pointer;
       transition: background-color var(--dur-fast) var(--ease-standard); }
-    button:hover:not([aria-pressed="true"]) { background: var(--surface-hover); }
+    button:active:not([aria-pressed="true"]) { background: var(--surface-border); }
+    @media (hover: hover) {
+      button:hover:not([aria-pressed="true"]) { background: var(--surface-hover); }
+    }
     button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     span { margin-inline-start: .45rem; color: var(--on-surface-muted); }
@@ -127,10 +132,17 @@ export class ReadingLanguagePickerComponent {
     h2 { margin: 0; } p { margin: .5rem 0 1rem; color: var(--on-surface-muted); }
     footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
     button { min-height: 44px; padding: .5rem .85rem; border-radius: .65rem; border: 1px solid var(--surface-border);
-      color: inherit; background: var(--surface-variant); font: inherit; cursor: pointer; }
+      color: inherit; background: var(--surface-variant); font: inherit; cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-standard), transform var(--dur-instant) var(--ease-standard); }
+    @media (hover: hover) {
+      button:hover:not(:disabled):not(.primary) { background: var(--surface-hover); }
+      .primary:hover:not(:disabled) { background: var(--accent-hover); }
+    }
+    button:active:not(:disabled) { transform: scale(0.98); }
     .primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+    .primary:active:not(:disabled) { background: var(--accent-pressed); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    button:disabled { opacity: .55; cursor: default; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
   `],
 })
 export class AskAiFirstLanguageComponent implements AfterViewInit {
@@ -191,7 +203,9 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
     header { display: flex; align-items: center; gap: .65rem; }
     h2 { flex: 1; margin: 0; font-size: 1.2rem; }
     p { margin: 1rem 0 .45rem; color: var(--on-surface-muted); }
-    button { min-height: 44px; border: 0; border-radius: 2rem; font: inherit; cursor: pointer; }
+    button { min-height: 44px; border: 0; border-radius: 2rem; font: inherit; cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-standard), transform var(--dur-instant) var(--ease-standard); }
+    button:active:not(:disabled) { transform: scale(0.98); }
     .badge { padding: .55rem; border-radius: .8rem; color: var(--accent); background: var(--accent-soft); }
     .icon-button { min-width: 44px; padding: 0; color: inherit; background: transparent; font-size: 1.6rem; }
     .language-chip { display: flex; align-items: center; width: 100%; gap: .6rem; padding: .55rem .85rem;
@@ -199,8 +213,14 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
     .language-chip span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
     .actions { display: grid; gap: .55rem; margin-top: 1rem; }
     .actions button { min-height: 48px; padding: .55rem .85rem; background: var(--accent); color: var(--on-accent); }
+    .actions button:active:not(:disabled) { background: var(--accent-pressed); }
+    @media (hover: hover) {
+      .icon-button:hover:not(:disabled) { background: var(--surface-hover); }
+      .language-chip:hover:not(:disabled) { background: var(--surface-hover); }
+      .actions button:hover:not(:disabled) { background: var(--accent-hover); }
+    }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    button:disabled { opacity: .55; cursor: default; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
     .picker { height: min(33rem, calc(100dvh - 2rem)); overflow: hidden; }
     .picker[open] { display: flex; flex-direction: column; }
     .picker header { margin-bottom: .5rem; }
@@ -302,7 +322,12 @@ export class AskAiLanguageDialogComponent {
       }
       <div class="cards">
         @for (item of contexts; track item.id) {
-          <section class="card" [attr.aria-labelledby]="'ask-ai-card-' + item.id">
+          <section
+            class="card"
+            [class.active-tab]="activeTab() === item.id"
+            [attr.aria-labelledby]="'ask-ai-card-' + item.id"
+            [attr.data-tab]="item.id"
+          >
             <div class="card-head">
               <span class="material-symbols-rounded card-badge" aria-hidden="true">{{ item.icon }}</span>
               <div>
@@ -356,10 +381,9 @@ export class AskAiLanguageDialogComponent {
       border-radius: var(--radius-pill); color: var(--on-surface); background: var(--surface-variant); font: inherit;
       font-size: var(--text-label-lg); font-weight: 600; cursor: pointer; max-width: 100%; overflow-wrap: anywhere;
       transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
-    button:hover:not(:disabled) { background: var(--surface-hover); border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border)); }
+    button:active:not(:disabled) { transform: scale(0.98); }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .reset-btn { background: transparent; color: var(--on-surface-muted); }
-    .reset-btn:hover { background: var(--surface-hover); color: var(--on-surface); }
     .status-msg { margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
       background: var(--success-soft); font-size: var(--text-body-sm); font-weight: 500; color: var(--success); }
     .status-msg.error { background: var(--error-soft); color: var(--error); }
@@ -369,7 +393,7 @@ export class AskAiLanguageDialogComponent {
     .card { min-width: 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--surface-border);
       border-radius: var(--radius-lg); background: var(--surface);
       transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
-    .card:hover { border-color: color-mix(in srgb, var(--accent) 32%, var(--surface-border)); }
+    .card.active-tab { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
     .card-head { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4); }
     .card-head > div { min-width: 0; }
     .card-badge { padding: var(--space-2); border-radius: var(--radius-md); color: var(--accent-text); background: var(--accent-soft); flex-shrink: 0; }
@@ -382,12 +406,17 @@ export class AskAiLanguageDialogComponent {
     legend { font-size: var(--text-label-md); font-weight: 600; color: var(--on-surface); padding-inline: var(--space-1); }
     fieldset label { display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-2); border-radius: var(--radius-sm);
       gap: 10px; cursor: pointer; font-size: var(--text-body-md); transition: background-color var(--dur-fast) var(--ease-standard); }
-    fieldset label:hover { background: var(--surface-hover); }
     fieldset input[type="radio"] { accent-color: var(--accent); flex-shrink: 0; }
     .depth-description { font-size: var(--text-body-sm); }
     .card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
     .secondary-btn { min-height: 40px; padding: 6px 14px; font-size: var(--text-label-lg); background: transparent; }
-    .secondary-btn:hover { background: var(--surface-hover); }
+    @media (hover: hover) {
+      button:hover:not(:disabled) { background: var(--surface-hover); border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border)); }
+      .reset-btn:hover { background: var(--surface-hover); color: var(--on-surface); }
+      .card:hover { border-color: color-mix(in srgb, var(--accent) 32%, var(--surface-border)); }
+      fieldset label:hover { background: var(--surface-hover); }
+      .secondary-btn:hover { background: var(--surface-hover); }
+    }
     .prompt-preview { margin: var(--space-3) 0 0; padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--surface-border);
       background: var(--surface-variant); color: var(--on-surface); font-family: var(--font-mono);
       font-size: var(--text-label-md); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -395,10 +424,14 @@ export class AskAiLanguageDialogComponent {
     @media (max-width: 420px) {
       .card { padding: 14px; }
     }
+    @media (pointer: coarse) {
+      .secondary-btn { min-height: 44px; }
+    }
   `],
 })
 export class AskAiSettingsComponent {
   readonly launcher = inject(AiSearchLauncherService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   readonly contexts: ReadonlyArray<{
     id: AskAiContext;
     label: string;
@@ -421,11 +454,23 @@ export class AskAiSettingsComponent {
       icon: 'auto_awesome',
     },
   ];
+  readonly activeTab = signal<AskAiContext | null>(null);
   readonly showLanguagePicker = signal(false);
   readonly previewContext = signal<AskAiContext | null>(null);
   readonly copiedContext = signal<AskAiContext | null>(null);
   readonly statusMessage = signal<string | null>(null);
   readonly statusIsError = signal(false);
+
+  constructor() {
+    this.route?.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const tab = params.get('tab')?.trim().toLowerCase();
+      if (tab === 'verse' || tab === 'moments') {
+        this.activeTab.set(tab);
+      } else {
+        this.activeTab.set(null);
+      }
+    });
+  }
 
   toggleLanguagePicker(): void {
     this.showLanguagePicker.update((open) => !open);

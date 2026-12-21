@@ -1,11 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   OnInit,
   computed,
   inject,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { ToastService } from '../../../shared/ui/toast.service';
@@ -26,13 +28,13 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
   template: `
     <div class="max-width-box song-reader-page ca-page-forward">
       @if (loading()) {
-        <div class="state-card">
-          <span class="material-symbols-rounded state-ico">lyrics</span>
+        <div class="state-card" role="status" aria-live="polite">
+          <span class="material-symbols-rounded state-ico" aria-hidden="true">lyrics</span>
           <p class="muted">Loading song lyrics...</p>
         </div>
       } @else if (!song()) {
-        <div class="state-card">
-          <span class="material-symbols-rounded state-ico">music_off</span>
+        <div class="state-card" role="alert">
+          <span class="material-symbols-rounded state-ico" aria-hidden="true">music_off</span>
           <h3>Song not found</h3>
           <p class="muted">{{ loadError() || 'This song could not be loaded.' }}</p>
           <div class="state-actions">
@@ -59,9 +61,10 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
                     type="button"
                     class="pill-chip"
                     [class.active]="showRoman()"
+                    [attr.aria-pressed]="showRoman()"
                     (click)="toggleRoman()"
                   >
-                    <span class="material-symbols-rounded">translate</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">translate</span>
                     <span>{{ showRoman() ? 'Native' : 'Romanized' }}</span>
                   </button>
                 }
@@ -71,23 +74,25 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
                   aria-label="Share song"
                   (click)="shareSong()"
                 >
-                  <span class="material-symbols-rounded">share</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">share</span>
                   <span>Share</span>
                 </button>
-                <div class="font-stepper">
+                <div class="font-stepper" role="group" aria-label="Font size">
                   <button
                     type="button"
                     class="step-btn"
                     aria-label="Decrease font size"
+                    [disabled]="appearance.fontSize() <= 13"
                     (click)="appearance.stepFontSize(-1)"
                   >
                     A-
                   </button>
-                  <span class="font-size-val">{{ appearance.fontSize() }}px</span>
+                  <span class="font-size-val" aria-live="polite">{{ appearance.fontSize() }}px</span>
                   <button
                     type="button"
                     class="step-btn"
                     aria-label="Increase font size"
+                    [disabled]="appearance.fontSize() >= 28"
                     (click)="appearance.stepFontSize(1)"
                   >
                     A+
@@ -122,6 +127,8 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
                   [style.font-size.px]="appearance.fontSize()"
                   [style.line-height]="appearance.lineHeight()"
                   [style.letter-spacing.em]="appearance.letterSpacing()"
+                  [style.font-weight]="appearance.isBold() ? '700' : '400'"
+                  [style.font-style]="appearance.isItalic() ? 'italic' : 'normal'"
                 >
                   {{ verse }}
                 </p>
@@ -237,18 +244,36 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .step-btn:hover {
-        background-color: var(--surface-hover);
-      }
-
-      .step-btn:active {
+      .step-btn:active:not(:disabled) {
         background-color: var(--accent-soft);
         color: var(--accent-text);
+      }
+
+      .step-btn:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: default;
       }
 
       .step-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: -2px;
+      }
+
+      @media (hover: hover) {
+        .step-btn:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .step-btn {
+          min-width: 44px;
+          min-height: 44px;
+        }
+
+        .pill-chip {
+          min-height: 44px;
+        }
       }
 
       .font-size-val {
@@ -337,9 +362,13 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
 })
 export class SongReaderComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly songsService = inject(SongsService);
   private readonly toast = inject(ToastService);
   readonly appearance = inject(ReaderAppearanceService);
+
+  private activeSongId = '';
+  private loadRequestId = 0;
 
   readonly song = signal<Song | null>(null);
   readonly loading = signal(true);
@@ -360,12 +389,18 @@ export class SongReaderComponent implements OnInit {
     return s.verses;
   });
 
-  async ngOnInit(): Promise<void> {
-    await this.loadSong();
+  ngOnInit(): void {
+    this.route.paramMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const id = params.get('id') ?? '';
+        this.activeSongId = id;
+        void this.loadSong(id);
+      });
   }
 
   async retryLoad(): Promise<void> {
-    await this.loadSong();
+    await this.loadSong(this.activeSongId);
   }
 
   toggleRoman(): void {
@@ -406,10 +441,10 @@ export class SongReaderComponent implements OnInit {
     this.toast.show('Unable to share song', 'error');
   }
 
-  private async loadSong(): Promise<void> {
+  private async loadSong(id: string): Promise<void> {
+    const requestId = ++this.loadRequestId;
     this.loading.set(true);
     this.loadError.set(null);
-    const id = this.route.snapshot.paramMap.get('id') ?? '';
     if (!id) {
       this.song.set(null);
       this.loading.set(false);
@@ -417,14 +452,18 @@ export class SongReaderComponent implements OnInit {
     }
     try {
       const loaded = await this.songsService.getSong(id);
+      if (requestId !== this.loadRequestId) return;
       this.song.set(loaded);
     } catch (err) {
+      if (requestId !== this.loadRequestId) return;
       this.song.set(null);
       this.loadError.set(
         err instanceof Error ? err.message : 'Unable to load song lyrics.',
       );
     } finally {
-      this.loading.set(false);
+      if (requestId === this.loadRequestId) {
+        this.loading.set(false);
+      }
     }
   }
 

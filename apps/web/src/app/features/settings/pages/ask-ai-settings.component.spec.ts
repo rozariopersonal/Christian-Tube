@@ -352,4 +352,42 @@ describe('Ask AI settings and first-use dialog', () => {
     });
     expect(root.querySelector('[role="status"]')?.textContent).toContain('Reset Ask AI settings to defaults.');
   });
+
+  it('reads ?tab= query param on init and changes', async () => {
+    const { ActivatedRoute, convertToParamMap } = await import('@angular/router');
+    const { BehaviorSubject } = await import('rxjs');
+
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ tab: 'moments' }));
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [AskAiSettingsComponent],
+      providers: [
+        { provide: ContentPreferencesService, useValue: { preferredLanguages: () => ['en'] } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParamMap: queryParams$.value },
+            queryParamMap: queryParams$.asObservable(),
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(AskAiSettingsComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(fixture.componentInstance.activeTab()).toBe('moments');
+    expect(root.querySelector('[data-tab="moments"]')?.classList.contains('active-tab')).toBe(true);
+    expect(root.querySelector('[data-tab="verse"]')?.classList.contains('active-tab')).toBe(false);
+
+    queryParams$.next(convertToParamMap({ tab: 'verse' }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeTab()).toBe('verse');
+    expect(root.querySelector('[data-tab="verse"]')?.classList.contains('active-tab')).toBe(true);
+
+    queryParams$.next(convertToParamMap({ tab: 'unknown' }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeTab()).toBeNull();
+  });
 });

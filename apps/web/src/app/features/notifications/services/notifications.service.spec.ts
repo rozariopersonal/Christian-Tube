@@ -5,7 +5,11 @@ import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
 import { AuthService } from '../../../core/auth/auth.service';
-import { formatRelativeTime } from '../models/notification.models';
+import {
+  formatRelativeTime,
+  notificationFromNotice,
+  parseContentNotice,
+} from '../models/notification.models';
 import {
   NOTIFICATION_PREFERENCES_KEY,
   NOTIFICATION_READ_IDS_KEY,
@@ -132,5 +136,64 @@ describe('NotificationsService', () => {
     service.resetPreferences();
     expect(service.preferences().wordFeedReminders).toBe(false);
     expect(service.preferences().inAppBadges).toBe(true);
+  });
+
+  it('parses article and audio content notice targets and routes to specific items with fallbacks', () => {
+    const articleNotice = parseContentNotice({
+      schemaVersion: 1,
+      noticeId: 'n-art-1',
+      kind: 'article_added',
+      title: 'New Article',
+      body: 'Read now',
+      publishedAt: '2026-06-01T11:00:00Z',
+      articleId: 'grace-101',
+      language: 'ta',
+    });
+    expect(articleNotice?.article).toEqual({
+      id: 'grace-101',
+      language: 'ta',
+      revision: null,
+    });
+    expect(notificationFromNotice(articleNotice!).route).toBe('/article/grace-101?lang=ta');
+
+    const articleFallback = parseContentNotice({
+      schemaVersion: 1,
+      noticeId: 'n-art-2',
+      kind: 'article_added',
+      title: 'New Article',
+      body: 'Read now',
+      publishedAt: '2026-06-01T11:00:00Z',
+    });
+    expect(articleFallback?.article).toBeNull();
+    expect(notificationFromNotice(articleFallback!).route).toBe('/articles');
+
+    const audioNotice = parseContentNotice({
+      schemaVersion: 1,
+      noticeId: 'n-aud-1',
+      kind: 'audio_added',
+      title: 'New Audio Series',
+      body: 'Listen now',
+      publishedAt: '2026-06-01T11:00:00Z',
+      seriesId: 'sermon-series-1',
+      trackId: 'track-02',
+    });
+    expect(audioNotice?.audio).toEqual({
+      seriesId: 'sermon-series-1',
+      trackId: 'track-02',
+      revision: null,
+    });
+    expect(notificationFromNotice(audioNotice!).route).toBe('/audio/series/sermon-series-1');
+
+    const audioFallback = parseContentNotice({
+      schemaVersion: 1,
+      noticeId: 'n-aud-2',
+      kind: 'audio_added',
+      title: 'New Audio',
+      body: 'Listen now',
+      publishedAt: '2026-06-01T11:00:00Z',
+      seriesId: '../bad',
+    });
+    expect(audioFallback?.audio).toBeNull();
+    expect(notificationFromNotice(audioFallback!).route).toBe('/audio');
   });
 });

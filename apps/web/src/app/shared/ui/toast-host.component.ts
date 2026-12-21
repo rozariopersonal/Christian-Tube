@@ -13,6 +13,7 @@ import { ToastService } from './toast.service';
           [class.tone-success]="toast.tone === 'success'"
           [class.tone-error]="toast.tone === 'error'"
           [attr.role]="toast.tone === 'error' ? 'alert' : null"
+          [attr.aria-live]="toast.tone === 'error' ? 'assertive' : null"
         >
           <span class="material-symbols-rounded toast-icon" aria-hidden="true">
             @if (toast.tone === 'success') {
@@ -43,7 +44,7 @@ import { ToastService } from './toast.service';
         left: 50%;
         bottom: calc(var(--shell-bottom-offset, 0px) + var(--space-4));
         transform: translateX(-50%);
-        z-index: 160;
+        z-index: var(--z-toast);
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -118,9 +119,11 @@ import { ToastService } from './toast.service';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .toast-close:hover {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .toast-close:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
 
       .toast-close:focus-visible {

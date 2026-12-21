@@ -1,6 +1,7 @@
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
-import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
@@ -18,6 +19,7 @@ import { rankChannels } from '../../channels/models/channel-ranking';
 import { ChannelService } from '../../channels/services/channel.service';
 import { VideoLibraryService } from '../../videos/services/video-library.service';
 import { AudioSeries, AudioTrack } from '../models/audio.model';
+import { PlaybackQueueModalComponent } from '../components/playback-queue-modal.component';
 import { AudioLibraryService } from '../services/audio-library.service';
 import { AudioPlayerService } from '../services/audio-player.service';
 
@@ -56,10 +58,13 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 @Component({
   selector: 'app-audio-library',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CaEmptyStateComponent,
     CaErrorStateComponent,
+    CaSkeletonComponent,
     GroupAvatarComponent,
+    PlaybackQueueModalComponent,
     SearchInputComponent,
     RouterLink,
     LanguageDropdownComponent,
@@ -75,6 +80,17 @@ const CATEGORY_PREVIEW_LIMIT = 6;
             label="Refresh Library"
             (clicked)="library.loadCatalog(true)"
           />
+          <button
+            type="button"
+            class="icon-btn queue-btn"
+            [attr.aria-label]="'Open playback queue (' + player.queueCount() + ')'"
+            (click)="showQueue.set(true)"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
+            @if (player.queueCount() > 0) {
+              <span class="queue-badge" aria-hidden="true">{{ player.queueCount() }}</span>
+            }
+          </button>
         </div>
 
         <div class="header-filters">
@@ -87,11 +103,12 @@ const CATEGORY_PREVIEW_LIMIT = 6;
               (valueChange)="search.set($event)"
             />
           }
-          <div class="lang-strip">
+          <div class="lang-strip" role="group" aria-label="Language filters">
             <button
               type="button"
               class="pill-chip"
               [class.active]="isAllQuickSelected()"
+              [attr.aria-pressed]="isAllQuickSelected()"
               (click)="selectAllQuickLanguages()"
             >
               All
@@ -101,6 +118,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
                 type="button"
                 class="pill-chip"
                 [class.active]="selectedLanguages().includes(code)"
+                [attr.aria-pressed]="selectedLanguages().includes(code)"
                 (click)="selectLanguageChip(code)"
               >
                 {{ langLabel(code) }}
@@ -151,11 +169,12 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       }
 
       @if (format() === 'archive') {
-        <div class="sub-filter-strip" aria-label="Archive category filters">
+        <div class="sub-filter-strip" role="group" aria-label="Archive category filters">
           <button
             type="button"
             class="pill-chip"
             [class.active]="archiveStatus() === 'in_progress'"
+            [attr.aria-pressed]="archiveStatus() === 'in_progress'"
             (click)="toggleInProgress()"
           >
             In Progress
@@ -164,6 +183,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
             type="button"
             class="pill-chip"
             [class.active]="selectedCategory() === 'All' && archiveStatus() === 'all'"
+            [attr.aria-pressed]="selectedCategory() === 'All' && archiveStatus() === 'all'"
             (click)="selectCategory('All')"
           >
             All Categories
@@ -173,6 +193,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
               type="button"
               class="pill-chip"
               [class.active]="selectedCategory() === cat"
+              [attr.aria-pressed]="selectedCategory() === cat"
               (click)="selectCategory(cat)"
             >
               {{ cat }}
@@ -181,11 +202,35 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         </div>
       }
 
+      @if (format() === 'songs') {
+        <div class="sub-filter-strip" role="group" aria-label="Songs filters">
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="songsStatus() === 'all'"
+            [attr.aria-pressed]="songsStatus() === 'all'"
+            (click)="songsStatus.set('all')"
+          >
+            All
+          </button>
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="songsStatus() === 'in_progress'"
+            [attr.aria-pressed]="songsStatus() === 'in_progress'"
+            (click)="toggleSongsInProgress()"
+          >
+            In Progress
+          </button>
+        </div>
+      }
+
       @if (player.currentTrack(); as last) {
         <div
           class="continue-card"
           role="button"
           tabindex="0"
+          [attr.aria-label]="(player.isPlaying() ? 'Pause ' : 'Resume ') + last.title"
           (click)="toggleContinuePlay(last)"
           (keydown.enter)="toggleContinuePlay(last)"
           (keydown.space)="$event.preventDefault(); toggleContinuePlay(last)"
@@ -194,7 +239,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
             @if (continueCover(last); as img) {
               <img class="continue-cover" [src]="img" [alt]="last.title" />
             } @else {
-              <div class="continue-cover continue-cover-fallback">
+              <div class="continue-cover continue-cover-fallback" aria-hidden="true">
                 <span class="material-symbols-rounded filled">headphones</span>
               </div>
             }
@@ -217,14 +262,18 @@ const CATEGORY_PREVIEW_LIMIT = 6;
               ></div>
             </div>
           </div>
-          <span class="material-symbols-rounded filled continue-icon">
+          <span class="material-symbols-rounded filled continue-icon" aria-hidden="true">
             {{ player.isPlaying() ? 'pause_circle' : 'play_circle' }}
           </span>
         </div>
       }
 
       @if (library.loading() && !isSearching()) {
-        <p class="status-msg" role="status">Loading audio series...</p>
+        <div class="series-grid skeleton-grid" role="status" aria-label="Loading audio series">
+          @for (n of skeletonItems; track n) {
+            <ca-skeleton preset="rect" height="156px" />
+          }
+        </div>
       } @else if (library.error()) {
         <ca-error-state
           title="Could not load audio"
@@ -251,7 +300,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
           @for (section of archiveSections(); track section.category) {
             <section class="category-section">
               <div class="section-head">
-                <h2 class="section-title">{{ section.category }}</h2>
+                <h2 class="section-title">{{ section.category }} ({{ section.totalCount }})</h2>
                 <button
                   type="button"
                   class="see-all-btn"
@@ -262,7 +311,11 @@ const CATEGORY_PREVIEW_LIMIT = 6;
               </div>
               <div class="series-grid">
                 @for (s of section.items; track s.id) {
-                  <a class="series-card" [routerLink]="['/audio/series', s.id]">
+                  <a
+                    class="series-card"
+                    [class.is-playing]="isSeriesActive(s.id)"
+                    [routerLink]="['/audio/series', s.id]"
+                  >
                     <div class="cover-wrap">
                       @if (cardCover(s); as img) {
                         <img class="cover" [src]="img" [alt]="s.title" loading="lazy" />
@@ -276,14 +329,29 @@ const CATEGORY_PREVIEW_LIMIT = 6;
                           />
                         </div>
                       } @else {
-                        <div class="cover fallback">
+                        <div class="cover fallback" aria-hidden="true">
                           <span class="material-symbols-rounded">headphones</span>
                         </div>
+                      }
+                      @if (isSeriesActive(s.id)) {
+                        <span
+                          class="series-playing-badge"
+                          [attr.aria-label]="player.isPlaying() ? 'Now playing' : 'Paused'"
+                        >
+                          <span class="material-symbols-rounded filled" aria-hidden="true">
+                            {{ player.isPlaying() ? 'equalizer' : 'graphic_eq' }}
+                          </span>
+                        </span>
                       }
                       <div class="series-scrim"></div>
                       <div class="series-meta">
                         <h3 class="series-title">{{ s.title }}</h3>
-                        <p class="series-sub">{{ s.trackCount }} tracks</p>
+                        <p class="series-sub">
+                          {{ s.trackCount }} {{ s.trackCount === 1 ? 'track' : 'tracks' }}
+                          @if (s.language) {
+                            · <span class="series-lang">{{ langLabel(s.language) }}</span>
+                          }
+                        </p>
                       </div>
                     </div>
                   </a>
@@ -295,7 +363,11 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       } @else {
         <div class="series-grid">
           @for (s of displayedSeries(); track s.id) {
-            <a class="series-card" [routerLink]="['/audio/series', s.id]">
+            <a
+              class="series-card"
+              [class.is-playing]="isSeriesActive(s.id)"
+              [routerLink]="['/audio/series', s.id]"
+            >
               <div class="cover-wrap">
                 @if (cardCover(s); as img) {
                   <img class="cover" [src]="img" [alt]="s.title" loading="lazy" />
@@ -309,19 +381,38 @@ const CATEGORY_PREVIEW_LIMIT = 6;
                     />
                   </div>
                 } @else {
-                  <div class="cover fallback">
+                  <div class="cover fallback" aria-hidden="true">
                     <span class="material-symbols-rounded">headphones</span>
                   </div>
+                }
+                @if (isSeriesActive(s.id)) {
+                  <span
+                    class="series-playing-badge"
+                    [attr.aria-label]="player.isPlaying() ? 'Now playing' : 'Paused'"
+                  >
+                    <span class="material-symbols-rounded filled" aria-hidden="true">
+                      {{ player.isPlaying() ? 'equalizer' : 'graphic_eq' }}
+                    </span>
+                  </span>
                 }
                 <div class="series-scrim"></div>
                 <div class="series-meta">
                   <h3 class="series-title">{{ s.title }}</h3>
-                  <p class="series-sub">{{ s.trackCount }} tracks</p>
+                  <p class="series-sub">
+                    {{ s.trackCount }} {{ s.trackCount === 1 ? 'track' : 'tracks' }}
+                    @if (s.language) {
+                      · <span class="series-lang">{{ langLabel(s.language) }}</span>
+                    }
+                  </p>
                 </div>
               </div>
             </a>
           }
         </div>
+      }
+
+      @if (showQueue()) {
+        <app-playback-queue-modal (closed)="showQueue.set(false)" />
       }
     </div>
   `,
@@ -349,6 +440,37 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         flex-wrap: wrap;
         align-items: center;
         gap: 8px;
+      }
+
+      .queue-btn {
+        position: relative;
+        color: var(--on-surface);
+      }
+
+      .queue-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .queue-badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 var(--space-1);
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
+      }
+
+      .skeleton-grid ca-skeleton {
+        border-radius: var(--radius-lg);
+        overflow: hidden;
       }
 
       .page-head h1 {
@@ -395,23 +517,30 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       .continue-card {
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 12px;
+        gap: var(--space-3);
+        padding: var(--space-3);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
         margin-bottom: 18px;
         cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .continue-card:active {
+        background-color: var(--surface-variant);
       }
 
       .continue-cover-wrap {
         width: 56px;
         height: 56px;
-        border-radius: 10px;
+        border-radius: var(--radius-md);
         overflow: hidden;
         flex-shrink: 0;
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
       }
 
       .continue-cover {
@@ -424,7 +553,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       .continue-cover-fallback {
         display: grid;
         place-items: center;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .continue-icon {
@@ -436,7 +565,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       .continue-meta {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
         min-width: 0;
         flex: 1 1 auto;
       }
@@ -448,15 +577,15 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       }
 
       .continue-label {
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         font-weight: 700;
         text-transform: uppercase;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .continue-progress-track {
         height: 4px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
         overflow: hidden;
         margin-top: 6px;
@@ -466,11 +595,11 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         height: 100%;
         border-radius: inherit;
         background-color: var(--accent);
-        transition: width 150ms ease;
+        transition: width var(--dur-fast) var(--ease-standard);
       }
 
       .muted {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
       }
 
@@ -478,26 +607,34 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
       }
 
       .follow-channels-cta {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 10px 20px;
-        border-radius: 999px;
+        padding: 10px var(--space-5);
+        border-radius: var(--radius-pill);
         background-color: var(--accent);
-        color: var(--on-accent, var(--on-scrim));
+        color: var(--on-accent);
         font-weight: 600;
-        font-size: 14px;
+        font-size: var(--text-body-md);
         text-decoration: none;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .follow-channels-cta:active {
+        background-color: var(--accent-pressed);
+        transform: scale(0.98);
       }
 
       .archive-sections {
         display: flex;
         flex-direction: column;
-        gap: 24px;
+        gap: var(--space-6);
       }
 
       .category-section {
@@ -510,23 +647,29 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
       }
 
       .section-title {
         margin: 0;
-        font-size: 16px;
+        font-size: var(--text-title-md);
         font-weight: 700;
       }
 
       .see-all-btn {
         background: none;
         border: none;
-        padding: 4px 8px;
-        color: var(--accent);
-        font-size: 13px;
+        border-radius: var(--radius-sm);
+        padding: var(--space-1) var(--space-2);
+        color: var(--accent-text);
+        font-size: var(--text-body-sm);
         font-weight: 600;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .see-all-btn:active {
+        background-color: var(--accent-soft);
       }
 
       .series-grid {
@@ -538,16 +681,42 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       .series-card {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
+        text-decoration: none;
+        border-radius: var(--radius-lg);
+      }
+
+      .series-card:focus-visible {
+        outline: none;
+      }
+
+      .series-card:focus-visible .cover-wrap {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .continue-card:focus-visible,
+      .see-all-btn:focus-visible,
+      .follow-channels-cta:focus-visible,
+      .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .cover-wrap {
         position: relative;
         aspect-ratio: 1 / 1;
-        border-radius: 14px;
+        border-radius: var(--radius-lg);
         overflow: hidden;
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .series-card:active .cover-wrap {
+        transform: scale(0.98);
       }
 
       .series-scrim {
@@ -563,12 +732,12 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 
       .series-meta {
         position: absolute;
-        left: 8px;
-        right: 8px;
-        bottom: 8px;
+        left: var(--space-2);
+        right: var(--space-2);
+        bottom: var(--space-2);
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
         pointer-events: none;
       }
 
@@ -582,7 +751,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       .cover.fallback {
         display: grid;
         place-items: center;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .cover.group-fallback {
@@ -591,7 +760,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 
       .series-title {
         margin: 0;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 700;
         line-height: 1.25;
         color: var(--on-scrim);
@@ -603,14 +772,79 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 
       .series-sub {
         margin: 0;
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         color: var(--on-scrim-muted);
+      }
+
+      .series-playing-badge {
+        position: absolute;
+        top: var(--space-2);
+        right: var(--space-2);
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        display: grid;
+        place-items: center;
+        box-shadow: var(--shadow-1);
+        pointer-events: none;
+      }
+
+      .series-playing-badge .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .series-card.is-playing .cover-wrap {
+        border-color: var(--accent);
       }
 
       .status-msg {
         text-align: center;
         padding: 36px 0;
         color: var(--on-surface-muted);
+      }
+
+      @media (hover: hover) {
+        .queue-btn:hover {
+          background-color: var(--surface-hover);
+        }
+
+        .continue-card:hover {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong);
+        }
+
+        .follow-channels-cta:hover {
+          background-color: var(--accent-hover);
+        }
+
+        .see-all-btn:hover {
+          background-color: var(--accent-soft);
+        }
+
+        .series-card:hover .cover-wrap {
+          border-color: var(--surface-border-strong);
+        }
+
+        .pill-chip:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .pill-chip {
+          min-height: var(--control-md);
+        }
+
+        .follow-channels-cta {
+          min-height: var(--touch-min);
+        }
+
+        .see-all-btn {
+          min-height: var(--control-md);
+          padding-inline: var(--space-3);
+        }
       }
     `,
   ],
@@ -628,6 +862,7 @@ export class AudioLibraryComponent implements OnInit {
 
   readonly archiveCategories = ARCHIVE_CATEGORIES;
   readonly sortOptions = AUDIO_SORT_OPTIONS;
+  readonly skeletonItems = [1, 2, 3, 4, 5, 6];
 
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
@@ -635,6 +870,8 @@ export class AudioLibraryComponent implements OnInit {
   readonly sortBy = signal<AudioSortOption>('for_you');
   readonly selectedCategory = signal<string>('All');
   readonly archiveStatus = signal<ArchiveStatusFilter>('all');
+  readonly songsStatus = signal<ArchiveStatusFilter>('all');
+  readonly showQueue = signal<boolean>(false);
 
   readonly isSearching = signal<boolean>(false);
   private readonly backendSearchResults = signal<AudioSeries[] | null>(null);
@@ -693,6 +930,14 @@ export class AudioLibraryComponent implements OnInit {
 
   toggleInProgress(): void {
     this.archiveStatus.update((cur) => (cur === 'in_progress' ? 'all' : 'in_progress'));
+  }
+
+  toggleSongsInProgress(): void {
+    this.songsStatus.update((cur) => (cur === 'in_progress' ? 'all' : 'in_progress'));
+  }
+
+  isSeriesActive(seriesId: string): boolean {
+    return this.player.currentTrack()?.seriesId === seriesId;
   }
 
   selectAllQuickLanguages(): void {
@@ -764,7 +1009,9 @@ export class AudioLibraryComponent implements OnInit {
     const fmt = this.format();
     const selCategory = this.selectedCategory();
     const statusFilter = this.archiveStatus();
+    const songsStatusFilter = this.songsStatus();
     const activeTrackSeriesId = this.player.currentTrack()?.seriesId ?? null;
+    const inProgressIds = new Set(this.player.inProgressSeriesIds());
     const { idSet, nameSet } = this.subscribedChannelMatchers();
 
     const baseList = this.mergeSearchSources(this.library.seriesList(), remoteMatches, q);
@@ -791,6 +1038,19 @@ export class AudioLibraryComponent implements OnInit {
           return false;
         }
         if (statusFilter === 'in_progress' && s.id !== activeTrackSeriesId) {
+          return false;
+        }
+      }
+
+      if (fmt === 'songs' && songsStatusFilter === 'in_progress') {
+        const hasSavedTrack = (s.tracks ?? []).some(
+          (t) => this.player.getSavedPosition(t.id) > 0,
+        );
+        if (
+          s.id !== activeTrackSeriesId &&
+          !inProgressIds.has(s.id) &&
+          !hasSavedTrack
+        ) {
           return false;
         }
       }

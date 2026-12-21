@@ -172,4 +172,56 @@ describe('MainShellComponent visibility & root-tab gating', () => {
     expect(el.querySelector('.drawer-backdrop')).toBeNull();
     expect(shell.sidebarWidthCss()).toBe('var(--ca-sidebar-width)');
   });
+
+  it('closes search suggestions and drawer on Escape and exposes search ARIA attributes', () => {
+    const shell = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    shell.currentUrl.set('/feed');
+    screen.width.set(768);
+    screen.height.set(1024);
+    fixture.detectChanges();
+
+    const searchForm = el.querySelector('form.search-form');
+    const searchInput = el.querySelector('input.search-input');
+    expect(searchForm?.getAttribute('role')).toBe('search');
+    expect(searchInput?.getAttribute('aria-controls')).toBe('shell-search-dropdown');
+
+    shell.searchFocused.set(true);
+    shell.drawerOpen.set(true);
+    fixture.detectChanges();
+
+    // First Escape closes search focus before drawer.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(shell.searchFocused()).toBe(false);
+    expect(shell.drawerOpen()).toBe(true);
+
+    // Second Escape closes the drawer.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(shell.drawerOpen()).toBe(false);
+  });
+
+  it('aligns compact bottom nav labels/icons and exposes notifications, saved, and whats-new links', () => {
+    const shell = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    shell.currentUrl.set('/feed');
+    screen.width.set(390);
+    screen.height.set(844);
+    fixture.detectChanges();
+
+    const bottomItems = Array.from(el.querySelectorAll('nav.bottom-nav .bottom-item'));
+    expect(bottomItems[0].textContent).toContain('Videos');
+    expect(bottomItems[1].textContent).toContain('bolt');
+    expect(bottomItems[1].textContent).toContain('Shorts');
+
+    screen.width.set(1280);
+    screen.height.set(800);
+    shell.sidebarExpanded.set(true);
+    fixture.detectChanges();
+
+    expect(el.querySelector('a.notif-btn[href="/notifications"]')).not.toBeNull();
+    expect(el.querySelector('aside#shell-sidebar a[href="/saved"]')).not.toBeNull();
+    expect(el.querySelector('aside#shell-sidebar a[href="/whats-new"]')).not.toBeNull();
+  });
 });

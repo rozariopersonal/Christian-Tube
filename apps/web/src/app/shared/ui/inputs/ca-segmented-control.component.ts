@@ -118,8 +118,10 @@ export interface CaSegment<T = string> {
         font-size: 18px;
       }
 
-      .seg-btn:hover:not(.is-active):not(:disabled) {
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .seg-btn:hover:not(.is-active):not(:disabled) {
+          color: var(--on-surface);
+        }
       }
 
       .seg-btn.is-active {
@@ -129,7 +131,7 @@ export interface CaSegment<T = string> {
       }
 
       .seg-btn:disabled {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
     `,

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 export const WEB_GROUP_ICONS: Record<string, string> = {
   folder: 'folder',
@@ -23,18 +23,18 @@ export const WEB_GROUP_ICONS: Record<string, string> = {
     <span
       class="group-avatar"
       role="img"
-      [style.width.px]="size"
-      [style.height.px]="size"
-      [style.border-radius.px]="borderRadius"
-      [attr.data-color]="iconColor || 'accent'"
-      [attr.aria-label]="label || 'Group'"
+      [style.width.px]="size()"
+      [style.height.px]="size()"
+      [style.border-radius.px]="borderRadius()"
+      [attr.data-color]="iconColor() || 'accent'"
+      [attr.aria-label]="label() || 'Group'"
     >
       <span
         class="material-symbols-rounded group-avatar-icon"
-        [style.font-size.px]="iconSize"
+        [style.font-size.px]="iconSize()"
         aria-hidden="true"
       >
-        {{ symbolName }}
+        {{ symbolName() }}
       </span>
     </span>
   `,
@@ -90,17 +90,18 @@ export const WEB_GROUP_ICONS: Record<string, string> = {
   ],
 })
 export class GroupAvatarComponent {
-  @Input() iconName?: string;
-  @Input() iconColor?: string;
-  @Input() label?: string;
-  @Input() size = 28;
-  @Input() fallbackMediaKind?: string;
+  readonly iconName = input<string | undefined>(undefined);
+  readonly iconColor = input<string | undefined>(undefined);
+  readonly label = input<string | undefined>(undefined);
+  readonly size = input(28);
+  readonly fallbackMediaKind = input<string | undefined>(undefined);
 
-  get symbolName(): string {
-    if (this.iconName && WEB_GROUP_ICONS[this.iconName]) {
-      return WEB_GROUP_ICONS[this.iconName];
+  protected readonly symbolName = computed(() => {
+    const name = this.iconName();
+    if (name && WEB_GROUP_ICONS[name]) {
+      return WEB_GROUP_ICONS[name];
     }
-    switch (this.fallbackMediaKind?.toUpperCase()) {
+    switch (this.fallbackMediaKind()?.toUpperCase()) {
       case 'SONG':
         return 'music_note';
       case 'SHORT':
@@ -108,13 +109,8 @@ export class GroupAvatarComponent {
       default:
         return 'folder';
     }
-  }
+  });
 
-  get iconSize(): number {
-    return Math.round(this.size * 0.56);
-  }
-
-  get borderRadius(): number {
-    return Math.round(this.size * 0.3);
-  }
+  protected readonly iconSize = computed(() => Math.round(this.size() * 0.56));
+  protected readonly borderRadius = computed(() => Math.round(this.size() * 0.3));
 }

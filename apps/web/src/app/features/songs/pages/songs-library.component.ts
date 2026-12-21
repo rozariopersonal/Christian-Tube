@@ -70,6 +70,16 @@ import { SongsService } from '../services/songs.service';
               (languagesChange)="selectedLanguages.set($event)"
             />
           }
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Refresh songs"
+            title="Refresh songs"
+            [disabled]="songsService.loading()"
+            (click)="songsService.loadCatalog(true)"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+          </button>
         </div>
       </header>
 
@@ -90,7 +100,7 @@ import { SongsService } from '../services/songs.service';
       }
 
       @if (songsService.loading() && songsService.songs().length === 0) {
-        <div class="songs-grid">
+        <div class="songs-grid" role="status" aria-busy="true" aria-label="Loading songs">
           @for (_ of skeletons; track $index) {
             <div class="song-card skeleton-card" aria-hidden="true">
               <div class="sk-icon"></div>
@@ -102,8 +112,8 @@ import { SongsService } from '../services/songs.service';
           }
         </div>
       } @else if (songsService.error()) {
-        <div class="state-card ca-text-swap">
-          <span class="material-symbols-rounded state-ico">error_outline</span>
+        <div class="state-card ca-text-swap" role="alert">
+          <span class="material-symbols-rounded state-ico" aria-hidden="true">error_outline</span>
           <h3>Unable to load songs</h3>
           <p class="muted">{{ songsService.error() }}</p>
           <button type="button" class="pill-chip active" (click)="songsService.loadCatalog(true)">
@@ -111,9 +121,13 @@ import { SongsService } from '../services/songs.service';
           </button>
         </div>
       } @else if (filteredSongs().length === 0) {
-        <div class="state-card ca-text-swap">
-          <span class="material-symbols-rounded state-ico">music_off</span>
-          <h3>No matching songs</h3>
+        <div class="state-card ca-text-swap" role="status" aria-live="polite">
+          <span class="material-symbols-rounded state-ico" aria-hidden="true">music_off</span>
+          @if (query().trim().length > 0) {
+            <h3>No songs found for "{{ query().trim() }}".</h3>
+          } @else {
+            <h3>No matching songs</h3>
+          }
           <p class="muted">Try adjusting your search or language filter.</p>
           <button type="button" class="pill-chip active" (click)="resetFilters()">
             Reset Filters
@@ -128,7 +142,7 @@ import { SongsService } from '../services/songs.service';
               [routerLink]="['/song', song.id]"
               (click)="analytics.trackFeatureAction('songs', 'song_play', { songId: song.id })"
             >
-              <div class="song-icon-box">
+              <div class="song-icon-box" aria-hidden="true">
                 <span class="material-symbols-rounded">lyrics</span>
               </div>
               <div class="song-meta">
@@ -138,7 +152,7 @@ import { SongsService } from '../services/songs.service';
                 }
                 <div class="song-sub">{{ songMetaLine(song) }}</div>
               </div>
-              <span class="material-symbols-rounded chevron">chevron_right</span>
+              <span class="material-symbols-rounded chevron" aria-hidden="true">chevron_right</span>
             </a>
           }
         </div>
@@ -268,11 +282,6 @@ import { SongsService } from '../services/songs.service';
           transform var(--dur-fast) var(--ease-standard);
       }
 
-      .song-card:hover {
-        border-color: var(--accent);
-        background-color: var(--surface-elevated);
-      }
-
       .song-card:active {
         background-color: var(--surface-variant);
         border-color: var(--accent);
@@ -281,6 +290,19 @@ import { SongsService } from '../services/songs.service';
       .song-card:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
+      }
+
+      @media (hover: hover) {
+        .song-card:hover {
+          border-color: var(--accent);
+          background-color: var(--surface-elevated);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .pill-chip {
+          min-height: 44px;
+        }
       }
 
       .song-icon-box {

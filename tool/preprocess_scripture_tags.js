@@ -35,7 +35,9 @@ const path = require('path');
 const { execSync } = require('child_process');
 const { DatabaseSync } = require('node:sqlite');
 
-const BASE_DIR = path.join(__dirname, '..');
+const { contentRoot } = require('./lib/content_stage');
+const REPOSITORY_DIR = path.join(__dirname, '..');
+const BASE_DIR = contentRoot(REPOSITORY_DIR);
 const RELEASES_DIR = path.join(BASE_DIR, 'releases');
 const BOOKS_DIR = path.join(RELEASES_DIR, 'books');
 const ARTICLES_DIR = path.join(RELEASES_DIR, 'articles');
@@ -288,6 +290,7 @@ function processBooks(isDryRun) {
                 }
               }
             } catch (err) {
+              if (process.env.CFC_STAGE_ROOT) throw err;
               console.error(`Error processing chapter file ${chPath}:`, err.message);
             }
           }
@@ -355,6 +358,7 @@ function processArticles(isDryRun) {
             }
           }
         } catch (err) {
+          if (process.env.CFC_STAGE_ROOT) throw err;
           console.error(`Error processing article file ${filePath}:`, err.message);
         }
       }
@@ -431,7 +435,7 @@ function processDatabase(isDryRun) {
 function rebuildArticlePackages(isDryRun) {
   if (isDryRun) return;
   console.log('\n--- Rebuilding Article SQLite Packages ---');
-  execSync('node tool/build_articles_sqlite.js', { cwd: BASE_DIR, stdio: 'inherit' });
+  execSync('node tool/build_articles_sqlite.js', { cwd: REPOSITORY_DIR, stdio: 'inherit' });
 }
 
 /**

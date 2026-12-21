@@ -6,6 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { VideoLibraryService } from '../../videos/services/video-library.service';
 import { NotificationsPageComponent } from './notifications-page.component';
 import { NotificationsService } from '../services/notifications.service';
 
@@ -21,7 +22,17 @@ describe('NotificationsPageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        { provide: AuthService, useValue: { isAuthenticated } },
+        {
+          provide: AuthService,
+          useValue: {
+            isAuthenticated,
+            currentUser: signal(null),
+            sessionExpired: signal(false),
+            sessionNeedsSignIn: signal(false),
+            canSync: signal(false),
+            renderGoogleButton: () => false,
+          },
+        },
       ],
     }).compileComponents();
   });
@@ -34,6 +45,7 @@ describe('NotificationsPageComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Sign in to see your notifications');
+    expect(el.querySelector('app-google-sign-in-button')).not.toBeNull();
     expect(el.textContent).toContain('Web Notification Preferences');
     expect(el.querySelectorAll('button[role="switch"]').length).toBe(4);
   });
@@ -71,9 +83,23 @@ describe('NotificationsPageComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Faith Church: Sermon on Hope');
     expect(service.unreadCount()).toBe(1);
+    expect(el.querySelector('.unread-badge')?.getAttribute('aria-label')).toBe(
+      '1 unread notifications',
+    );
 
     const itemBtn = el.querySelector('.inbox-item') as HTMLButtonElement | null;
     expect(itemBtn).toBeTruthy();
+
+    const videoLibrary = TestBed.inject(VideoLibraryService);
+    const watchLaterBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('.quick-action-btn')).find(
+      (b) => b.textContent?.includes('Save to Watch Later'),
+    );
+    expect(watchLaterBtn).toBeTruthy();
+    watchLaterBtn!.click();
+    fixture.detectChanges();
+    expect(videoLibrary.isWatchLater('abc123')).toBe(true);
+    expect(watchLaterBtn!.textContent).toContain('Saved');
+
     itemBtn?.click();
     fixture.detectChanges();
 

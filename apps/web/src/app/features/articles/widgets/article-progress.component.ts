@@ -7,9 +7,9 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     <span class="avatar" [class.done]="percent() >= 100" [style.--progress]="percent() + '%'"
       [attr.aria-label]="percent() >= 100 ? 'Completed' : 'Reading progress ' + percent() + '%'" role="img">
       <span class="inside">
-        @if (percent() >= 100) { <span class="material-symbols-rounded">check</span> }
+        @if (percent() >= 100) { <span class="material-symbols-rounded" aria-hidden="true">check</span> }
         @else if (percent() > 0) { {{ percent() }}% }
-        @else { <span class="material-symbols-rounded">auto_stories</span> }
+        @else { <span class="material-symbols-rounded" aria-hidden="true">auto_stories</span> }
       </span>
     </span>
   `,

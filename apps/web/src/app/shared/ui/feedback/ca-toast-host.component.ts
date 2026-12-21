@@ -20,13 +20,15 @@ const TOAST_ICONS: Record<CaToastVariant, string> = {
       <div
         class="ca-toast"
         [class]="'ca-toast variant-' + t.variant"
-        [attr.role]="t.variant === 'error' ? 'alert' : 'status'"
-        [attr.aria-live]="t.variant === 'error' ? 'assertive' : 'polite'"
       >
         <span class="material-symbols-rounded toast-icon" aria-hidden="true">
           {{ iconFor(t.variant) }}
         </span>
-        <span class="toast-msg">{{ t.message }}</span>
+        <span
+          class="toast-msg"
+          [attr.role]="t.variant === 'error' ? 'alert' : 'status'"
+          [attr.aria-live]="t.variant === 'error' ? 'assertive' : 'polite'"
+        >{{ t.message }}</span>
         <div class="toast-actions">
           @if (t.actionLabel) {
             <ca-button

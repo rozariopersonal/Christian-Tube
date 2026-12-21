@@ -1,9 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
+import { UserSyncService } from '../../core/services/user-sync.service';
 import { Video, parseDurationSeconds } from '../../features/videos/models/video.model';
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
+import { WatchQueueService } from '../../features/videos/services/watch-queue.service';
 import { SaveToPlaylistModalService } from './save-to-playlist-modal.service';
 import { ToastService } from './toast.service';
 import { VideoCardComponent } from './video-card.component';
@@ -76,6 +79,7 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     fixture.componentRef.setInput('video', makeVideo({ duration: ' 10:00 ', isLive: true }));
     fixture.detectChanges();
     expect(el.querySelector('.live-badge')?.textContent?.trim()).toContain('LIVE');
+    expect(el.querySelector('.live-badge .badge-icon')?.textContent?.trim()).toBe('sensors');
     expect(el.querySelector('.duration-badge')).toBeNull();
     expect(el.querySelector('.live-badge button')).toBeNull();
 
@@ -224,6 +228,7 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     fixture.detectChanges();
     expect(moreBtn.getAttribute('aria-haspopup')).toBe('menu');
     expect(el.querySelector('.card-menu')?.getAttribute('role')).toBe('menu');
+    expect(el.querySelector('.card-menu')?.getAttribute('aria-label')).toBe('Video actions');
     const wlBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
       .find((b) => b.textContent?.includes('Watch Later'));
     expect(wlBtn).toBeDefined();
@@ -297,5 +302,74 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     expect(library.queue().map((v) => v.id)).toEqual(['vid-queue']);
     expect(toast.toasts().at(-1)?.message).toBe('Added to queue');
     toast.clear();
+  });
+
+  it('queues video as Play next right after the current video', () => {
+    const watchQueue = TestBed.inject(WatchQueueService);
+    const toast = TestBed.inject(ToastService);
+    const current = makeVideo({ id: 'vid-curr', title: 'Current' });
+    const later = makeVideo({ id: 'vid-later', title: 'Later' });
+    const target = makeVideo({ id: 'vid-next', title: 'Next Up' });
+    fixture.componentRef.setInput('video', target);
+    fixture.detectChanges();
+    library.queue.set([current, later]);
+    watchQueue.setCurrentVideo('vid-curr');
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('.more-btn')!.click();
+    fixture.detectChanges();
+
+    const playNextBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+      .find((b) => b.textContent?.includes('Play next'))!;
+    expect(playNextBtn).toBeDefined();
+    playNextBtn.click();
+
+    expect(library.queue().map((v) => v.id)).toEqual(['vid-curr', 'vid-next', 'vid-later']);
+    expect(toast.toasts().at(-1)?.message).toBe('Playing next');
+    toast.clear();
+  });
+
+  it('shows Play now action in menu', () => {
+    const watchQueue = TestBed.inject(WatchQueueService);
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const video = makeVideo({ id: 'vid-play-now' });
+    fixture.componentRef.setInput('video', video);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('.more-btn')!.click();
+    fixture.detectChanges();
+
+    const playNowBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+      .find((b) => b.textContent?.includes('Play now'))!;
+    expect(playNowBtn).toBeDefined();
+    playNowBtn.click();
+    expect(watchQueue.currentVideoId()).toBe('vid-play-now');
+    expect(navSpy).toHaveBeenCalledWith(['/watch', 'vid-play-now']);
+  });
+
+  it('clears stale local favourite entry when unfavouriting while signed in', () => {
+    const auth = TestBed.inject(AuthService);
+    const userSync = TestBed.inject(UserSyncService);
+    vi.spyOn(userSync, 'pullAndFlush').mockResolvedValue();
+    vi.spyOn(userSync, 'flushOutbox').mockResolvedValue();
+    const video = makeVideo({ id: 'vid-stale-fav' });
+    fixture.componentRef.setInput('video', video);
+    auth.currentUser.set({ id: 'u1', email: 'u1@example.com', displayName: 'U1' });
+    TestBed.flushEffects();
+    userSync.remoteState.set({ serverTime: Date.now(), favouriteVideos: [] });
+
+    library.toggleFavourite(video.id);
+    expect(library.isFavourite(video.id)).toBe(true);
+
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isFavourite()).toBe(true);
+
+    fixture.componentInstance.toggleFavourite();
+    fixture.detectChanges();
+
+    expect(library.isFavourite(video.id)).toBe(false);
+    expect(fixture.componentInstance.isFavourite()).toBe(false);
   });
 });

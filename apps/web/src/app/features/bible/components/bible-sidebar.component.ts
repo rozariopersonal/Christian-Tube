@@ -33,10 +33,10 @@ import { BibleBook } from '../models/bible.model';
             aria-label="Expand & pin Bible navigator"
             (click)="togglePin()"
           >
-            <span class="material-symbols-rounded">left_panel_open</span>
+            <span class="material-symbols-rounded" aria-hidden="true">left_panel_open</span>
           </button>
           <span class="rail-badge" [title]="versionLabel() + ' · Ch. ' + currentChapter()">
-            <span class="material-symbols-rounded rail-ic">menu_book</span>
+            <span class="material-symbols-rounded rail-ic" aria-hidden="true">menu_book</span>
             <span class="rail-ch">{{ currentChapter() }}</span>
           </span>
         </div>
@@ -57,22 +57,24 @@ import { BibleBook } from '../models/bible.model';
                 type="button"
                 class="pin-btn"
                 [class.active]="pinned()"
+                [attr.aria-pressed]="pinned()"
                 [title]="pinned() ? 'Collapse navigator (hover to expand)' : 'Keep navigator expanded'"
                 [attr.aria-label]="pinned() ? 'Collapse navigator' : 'Keep navigator expanded'"
                 (click)="togglePin()"
               >
-                <span class="material-symbols-rounded">
+                <span class="material-symbols-rounded" aria-hidden="true">
                   {{ pinned() ? 'left_panel_close' : 'keep' }}
                 </span>
               </button>
             }
           </div>
 
-          <div class="sidebar-tabs">
+          <div class="sidebar-tabs" role="group" aria-label="Filter by testament">
             <button
               type="button"
               class="sidebar-tab"
               [class.active]="testament() === 'all'"
+              [attr.aria-pressed]="testament() === 'all'"
               (click)="testament.set('all')"
             >
               All
@@ -81,6 +83,7 @@ import { BibleBook } from '../models/bible.model';
               type="button"
               class="sidebar-tab"
               [class.active]="testament() === 'ot'"
+              [attr.aria-pressed]="testament() === 'ot'"
               (click)="testament.set('ot')"
             >
               OT
@@ -89,6 +92,7 @@ import { BibleBook } from '../models/bible.model';
               type="button"
               class="sidebar-tab"
               [class.active]="testament() === 'nt'"
+              [attr.aria-pressed]="testament() === 'nt'"
               (click)="testament.set('nt')"
             >
               NT
@@ -104,37 +108,42 @@ import { BibleBook } from '../models/bible.model';
           />
         </div>
 
-        <nav class="sidebar-list">
-          @for (b of filteredBooks(); track b.bookNumber) {
-            @let isExpanded = activeExpandedBook() === b.bookNumber;
-            <div>
-              <button
-                type="button"
-                class="sidebar-item"
-                [class.active]="b.bookNumber === currentBookNumber()"
-                (click)="toggleBook(b.bookNumber)"
-              >
-                <span class="sidebar-ch-title">{{ b.name }}</span>
-                <span class="sidebar-count">{{ b.chapters }}</span>
-              </button>
-              @if (isExpanded) {
-                <div class="sidebar-ch-grid">
-                  @for (ch of chaptersFor(b.chapters); track ch) {
-                    <button
-                      type="button"
-                      class="sidebar-ch-btn"
-                      [class.active]="
-                        b.bookNumber === currentBookNumber() &&
-                        ch === currentChapter()
-                      "
-                      (click)="selectChapter.emit({ bookNumber: b.bookNumber, chapter: ch })"
-                    >
-                      {{ ch }}
-                    </button>
-                  }
-                </div>
-              }
-            </div>
+        <nav class="sidebar-list" aria-label="Bible books">
+          @if (filteredBooks().length === 0) {
+            <p class="sidebar-empty" role="status">No matching books</p>
+          } @else {
+            @for (b of filteredBooks(); track b.bookNumber) {
+              @let isExpanded = activeExpandedBook() === b.bookNumber;
+              <div>
+                <button
+                  type="button"
+                  class="sidebar-item"
+                  [class.active]="b.bookNumber === currentBookNumber()"
+                  [attr.aria-expanded]="isExpanded"
+                  (click)="toggleBook(b.bookNumber)"
+                >
+                  <span class="sidebar-ch-title">{{ b.name }}</span>
+                  <span class="sidebar-count">{{ b.chapters }}</span>
+                </button>
+                @if (isExpanded) {
+                  <div class="sidebar-ch-grid" role="group" [attr.aria-label]="b.name + ' chapters'">
+                    @for (ch of chaptersFor(b.chapters); track ch) {
+                      @let isCurrentCh = b.bookNumber === currentBookNumber() && ch === currentChapter();
+                      <button
+                        type="button"
+                        class="sidebar-ch-btn"
+                        [class.active]="isCurrentCh"
+                        [attr.aria-current]="isCurrentCh ? 'page' : null"
+                        [attr.aria-label]="b.name + ' chapter ' + ch"
+                        (click)="selectChapter.emit({ bookNumber: b.bookNumber, chapter: ch })"
+                      >
+                        {{ ch }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
           }
         </nav>
       </aside>
@@ -148,7 +157,7 @@ import { BibleBook } from '../models/bible.model';
         top: var(--shell-top-offset);
         align-self: flex-start;
         flex-shrink: 0;
-        z-index: 25;
+        z-index: calc(var(--z-sticky) + 5);
       }
 
       .nav-shell {
@@ -184,10 +193,18 @@ import { BibleBook } from '../models/bible.model';
         flex-shrink: 0;
       }
 
-      .rail-toggle-btn:hover,
-      .pin-btn:hover {
-        background-color: var(--surface-variant);
-        color: var(--reader-fg, var(--on-surface));
+      @media (hover: hover) {
+        .rail-toggle-btn:hover,
+        .pin-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--reader-fg, var(--on-surface));
+        }
+      }
+
+      .rail-toggle-btn:active,
+      .pin-btn:active {
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
       }
 
       .sidebar-title {
@@ -241,7 +258,7 @@ import { BibleBook } from '../models/bible.model';
         position: absolute;
         top: 0;
         left: 0;
-        z-index: 30;
+        z-index: var(--z-topbar);
         background-color: var(--reader-bg, var(--surface));
         box-shadow: var(--shadow-2);
       }
@@ -348,8 +365,27 @@ import { BibleBook } from '../models/bible.model';
         color: var(--reader-fg, var(--on-surface));
       }
 
-      .sidebar-item:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .sidebar-item:hover {
+          background-color: var(--surface-hover);
+        }
+
+        .sidebar-tab:hover {
+          border-color: var(--accent);
+        }
+      }
+
+      .sidebar-item:active,
+      .sidebar-tab:active {
+        background-color: var(--accent-soft);
+      }
+
+      .sidebar-empty {
+        margin: 0;
+        padding: var(--space-4) var(--space-2);
+        text-align: center;
+        font-size: 13px;
+        color: var(--reader-muted, var(--on-surface-muted));
       }
 
       .sidebar-item.active {
@@ -388,8 +424,15 @@ import { BibleBook } from '../models/bible.model';
         font-variant-numeric: tabular-nums;
       }
 
-      .sidebar-ch-btn:hover {
-        border-color: var(--accent);
+      @media (hover: hover) {
+        .sidebar-ch-btn:hover {
+          border-color: var(--accent);
+          color: var(--accent-text);
+        }
+      }
+
+      .sidebar-ch-btn:active {
+        background-color: var(--accent-soft);
         color: var(--accent-text);
       }
 
@@ -399,7 +442,7 @@ import { BibleBook } from '../models/bible.model';
       .sidebar-filter:focus-visible,
       .sidebar-item:focus-visible,
       .sidebar-ch-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -407,6 +450,21 @@ import { BibleBook } from '../models/bible.model';
         background-color: var(--accent);
         border-color: var(--accent);
         color: var(--on-accent);
+      }
+
+      @media (pointer: coarse) {
+        .rail-toggle-btn,
+        .pin-btn,
+        .sidebar-tab,
+        .sidebar-item,
+        .sidebar-ch-btn {
+          min-height: var(--touch-min);
+        }
+
+        .rail-toggle-btn,
+        .pin-btn {
+          min-width: var(--touch-min);
+        }
       }
     `,
   ],

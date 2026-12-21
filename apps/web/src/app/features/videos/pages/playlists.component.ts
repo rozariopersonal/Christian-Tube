@@ -356,7 +356,7 @@ import { VideoLibraryService } from '../services/video-library.service';
         padding: var(--space-2) 0;
       }
 
-      .search-input:focus {
+      .search-input:focus:not(:focus-visible) {
         outline: none;
       }
 
@@ -481,8 +481,10 @@ import { VideoLibraryService } from '../services/video-library.service';
         font-size: 18px;
       }
 
-      .danger-btn:hover {
-        color: var(--error);
+      @media (hover: hover) {
+        .danger-btn:hover {
+          color: var(--error);
+        }
       }
 
       .state-card {
@@ -531,8 +533,11 @@ import { VideoLibraryService } from '../services/video-library.service';
       }
 
       .text-input:focus {
-        outline: none;
         border-color: var(--accent);
+      }
+
+      .text-input:focus:not(:focus-visible) {
+        outline: none;
       }
 
       .text-input.input-error {

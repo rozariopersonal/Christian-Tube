@@ -3,6 +3,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ReleaseDataService } from '../../core/api/release-data.service';
+import { ToastService } from '../../shared/ui/toast.service';
 import {
   LANGUAGE_TO_BIBLE_VERSIONS,
   getVersionsForLanguages,
@@ -14,6 +15,7 @@ import {
   countActiveFilters,
   resolveCardAppearance,
 } from './models/words-feed.model';
+import { WordsFilterDrawerComponent } from './components/words-filter-drawer.component';
 import { WordsSavedDrawerComponent } from './components/words-saved-drawer.component';
 import { WordsStyleDrawerComponent } from './components/words-style-drawer.component';
 import {
@@ -406,6 +408,42 @@ describe('Web Word Feed Feature', () => {
     const preview = fixture.nativeElement.querySelector('.mini-preview') as HTMLElement | null;
     expect(preview).not.toBeNull();
     expect(preview?.textContent).toContain('For God so loved the world.');
+
+    const slider = fixture.nativeElement.querySelector('input[type="range"]') as HTMLInputElement;
+    expect(slider.getAttribute('aria-label')).toBe('Quote font size scale');
+    expect(slider.getAttribute('aria-valuetext')).toBe('100%');
+    const thisCardBtn = Array.from(
+      fixture.nativeElement.querySelectorAll('.seg-mini button') as NodeListOf<HTMLButtonElement>,
+    )[1];
+    expect(thisCardBtn.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('exposes ARIA pressed states and empty book search feedback in WordsFilterDrawerComponent', () => {
+    const fixture = TestBed.createComponent(WordsFilterDrawerComponent);
+    const drawer = fixture.componentInstance;
+    fixture.componentRef.setInput('currentFilter', {
+      readingOrder: 'canonical',
+      activeTopic: 'daily',
+      testamentFilter: 'nt',
+      bookNumberFilter: null,
+      selectedCategories: ['comfort'],
+      selectedTags: ['faith'],
+    });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.order-card.active')?.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('.seg-btn.active')?.getAttribute('aria-pressed')).toBe('true');
+    const segBtns = Array.from(
+      root.querySelectorAll('.seg-btn') as NodeListOf<HTMLButtonElement>,
+    ).map((b) => b.textContent?.trim());
+    expect(segBtns).toEqual(['All (66)', 'Old Testament (39)', 'New Testament (27)']);
+
+    drawer.bookQuery.set('zzzz-no-book');
+    fixture.detectChanges();
+    const empty = root.querySelector('.book-empty');
+    expect(empty?.getAttribute('role')).toBe('status');
+    expect(empty?.textContent).toContain('No books match');
   });
 
   it('falls back to scriptures.json for topic chips, daily feed, and missing topic files', async () => {
@@ -495,6 +533,9 @@ describe('Web Word Feed Feature', () => {
 
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('.saved-row').length).toBe(2);
+    expect(
+      fixture.nativeElement.querySelector('.saved-row.active .saved-main')?.getAttribute('aria-current'),
+    ).toBe('true');
 
     drawer.query.set('shepherd');
     fixture.detectChanges();
@@ -504,11 +545,63 @@ describe('Web Word Feed Feature', () => {
     (fixture.nativeElement.querySelector('.saved-main') as HTMLButtonElement).click();
     expect(selected).toEqual(['19_23_1_1']);
 
-    const iconBtns = fixture.nativeElement.querySelectorAll('.row-icon-btn') as NodeListOf<HTMLButtonElement>;
-    iconBtns[0].click();
-    iconBtns[1].click();
+    const openBtn = fixture.nativeElement.querySelector(
+      'button[aria-label="Open Psalms 23:1 in Bible"]',
+    ) as HTMLButtonElement;
+    const removeBtn = fixture.nativeElement.querySelector(
+      'button[aria-label="Remove Psalms 23:1"]',
+    ) as HTMLButtonElement;
+    openBtn.click();
+    removeBtn.click();
     expect(opened).toEqual(['19_23_1_1']);
     expect(removed).toEqual(['19_23_1_1']);
+
+    const toast = TestBed.inject(ToastService);
+    const toastSpy = vi.spyOn(toast, 'show');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const originalShare = Object.getOwnPropertyDescriptor(navigator, 'share');
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: undefined,
+    });
+    try {
+      const copyBtn = fixture.nativeElement.querySelector(
+        'button[aria-label="Copy Psalms 23:1"]',
+      ) as HTMLButtonElement;
+      const shareBtn = fixture.nativeElement.querySelector(
+        'button[aria-label="Share Psalms 23:1"]',
+      ) as HTMLButtonElement;
+      expect(copyBtn).toBeTruthy();
+      expect(shareBtn).toBeTruthy();
+
+      copyBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(writeText.mock.calls[0][0]).toContain('Psalms 23:1');
+      expect(toastSpy).toHaveBeenCalledWith('Scripture copied to clipboard', 'success');
+
+      shareBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledTimes(2);
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        delete (navigator as { clipboard?: unknown }).clipboard;
+      }
+      if (originalShare) {
+        Object.defineProperty(navigator, 'share', originalShare);
+      } else {
+        delete (navigator as { share?: unknown }).share;
+      }
+    }
 
     (fixture.nativeElement.querySelector('.btn-primary') as HTMLButtonElement).click();
     expect(browseAllCount).toBe(1);

@@ -10,6 +10,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       class="ca-google-btn"
       [class.full-width]="fullWidth()"
       [disabled]="disabled() || loading()"
+      [attr.aria-busy]="loading() || null"
       (click)="clicked.emit($event)"
     >
       <svg class="google-g" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -70,8 +71,10 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         }
       }
 
-      .ca-google-btn:hover:not(:disabled) {
-        background-color: #f8fafc;
+      @media (hover: hover) {
+        .ca-google-btn:hover:not(:disabled) {
+          background-color: #f8fafc;
+        }
       }
 
       :host-context([data-theme='dark']) .ca-google-btn {
@@ -80,8 +83,10 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         color: #e3e3e3;
       }
 
-      :host-context([data-theme='dark']) .ca-google-btn:hover:not(:disabled) {
-        background-color: #1f1f21;
+      @media (hover: hover) {
+        :host-context([data-theme='dark']) .ca-google-btn:hover:not(:disabled) {
+          background-color: #1f1f21;
+        }
       }
 
       .full-width {
@@ -89,7 +94,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .ca-google-btn:disabled {
-        opacity: 0.5;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
     `,

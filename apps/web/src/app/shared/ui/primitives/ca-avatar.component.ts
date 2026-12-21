@@ -24,13 +24,18 @@ export type CaAvatarRing = 'none' | 'accent' | 'live';
           [src]="source()"
           [alt]="name()"
           class="avatar-img"
+          [class.is-loaded]="loaded()"
           loading="lazy"
+          (load)="loaded.set(true)"
           (error)="errored.set(true)"
         />
-      } @else if (initial()) {
-        <span class="avatar-initial" aria-hidden="true">{{ initial() }}</span>
-      } @else {
-        <span class="material-symbols-rounded avatar-fallback-icon" aria-hidden="true">person</span>
+      }
+      @if (!source() || errored() || !loaded()) {
+        @if (initial()) {
+          <span class="avatar-initial" aria-hidden="true">{{ initial() }}</span>
+        } @else {
+          <span class="material-symbols-rounded avatar-fallback-icon" aria-hidden="true">person</span>
+        }
       }
     </span>
   `,
@@ -42,6 +47,7 @@ export type CaAvatarRing = 'none' | 'accent' | 'live';
       }
 
       .ca-avatar {
+        position: relative;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -104,16 +110,28 @@ export type CaAvatarRing = 'none' | 'accent' | 'live';
         }
       }
 
+      .is-clickable:active {
+        opacity: 0.78;
+      }
+
       .is-clickable:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
       .avatar-img {
+        position: absolute;
+        inset: 0;
         width: 100%;
         height: 100%;
         object-fit: cover;
         display: block;
+        opacity: 0;
+        transition: opacity var(--dur-fast) var(--ease-standard);
+      }
+
+      .avatar-img.is-loaded {
+        opacity: 1;
       }
 
       .avatar-fallback-icon {
@@ -132,6 +150,10 @@ export class CaAvatarComponent {
   readonly clicked = output<Event>();
 
   protected readonly source = computed(() => this.imageUrl()?.trim() ?? '');
+  protected readonly loaded = linkedSignal<boolean>(() => {
+    this.source();
+    return false;
+  });
   protected readonly errored = linkedSignal<boolean>(() => {
     this.source();
     return false;

@@ -67,7 +67,7 @@ describe('ShortsComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('renders header with N Shorts count, Search link (/search?type=SHORT), and Refresh button', () => {
+  it('renders header with N Shorts count, Search link (/search?filter=shorts), and Refresh button', () => {
     videos.shorts.set([makeShort({ id: 's1' }), makeShort({ id: 's2', title: 'Short Two' })]);
     fixture.detectChanges();
 
@@ -75,7 +75,7 @@ describe('ShortsComponent', () => {
     expect(root.querySelector('.shorts-count')?.textContent?.trim()).toBe('2 Shorts');
 
     const searchLink = root.querySelector<HTMLAnchorElement>('a[aria-label="Search Shorts"]');
-    expect(searchLink?.getAttribute('href')).toBe('/search?type=SHORT');
+    expect(searchLink?.getAttribute('href')).toBe('/search?filter=shorts');
 
     const refreshBtn = root.querySelector<HTMLButtonElement>('button[aria-label="Refresh Shorts"]');
     expect(refreshBtn).not.toBeNull();
@@ -437,5 +437,171 @@ describe('ShortsComponent', () => {
     fixture.detectChanges();
     expect(root.querySelector('.side-rail .rail-btn.rail-favourite')).not.toBeNull();
     expect(root.querySelector('.side-rail .rail-btn.rail-watch-later')).not.toBeNull();
+  });
+
+  it('renders top-left view count pill with visibility icon and Short fallback', () => {
+    videos.shorts.set([
+      makeShort({ id: 's1', viewCount: 1500 }),
+      makeShort({ id: 's2', viewCount: 0 }),
+    ]);
+    fixture.detectChanges();
+
+    const pills = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.short-view-pill'),
+    );
+    expect(pills).toHaveLength(2);
+    expect(pills[0].textContent).toContain('visibility');
+    expect(pills[0].textContent).toContain('1.5K');
+    expect(pills[1].textContent).toContain('Short');
+  });
+
+  it('orders filter strip with Filters trigger, All, Favourites, Watch Later, In Progress and opens ContentFilterSheet', () => {
+    channels.subscribedIds.set(['c1', 'c2', 'c3', 'c4']);
+    channels.channels.set(
+      ['c1', 'c2', 'c3', 'c4'].map((id, i) => ({
+        id,
+        title: `Channel ${i + 1}`,
+        avatarUrl: '',
+        subscriberCount: 10,
+        videoCount: 5,
+        isSubscribed: true,
+        hasShorts: true,
+        isActive: true,
+      })),
+    );
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('.shorts-filter-strip .pill-chip'));
+    expect(chips[0].textContent).toContain('Filters');
+    expect(chips[1].textContent?.trim()).toBe('All');
+    expect(chips[2].textContent).toContain('Favourites');
+    expect(chips[3].textContent).toContain('Watch Later');
+    expect(chips[4].textContent?.trim()).toBe('In Progress');
+    // Only top 3 channels rendered inline in filter strip
+    expect(fixture.componentInstance.topShortChannels()).toHaveLength(3);
+
+    const origShowModal = HTMLDialogElement.prototype.showModal;
+    const origClose = HTMLDialogElement.prototype.close;
+    HTMLDialogElement.prototype.showModal = function () {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.removeAttribute('open');
+    };
+    try {
+      chips[0].click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.filterSheetOpen()).toBe(true);
+      expect(root.querySelector('app-content-filter-sheet')).not.toBeNull();
+      fixture.componentInstance.filterSheetOpen.set(false);
+      fixture.detectChanges();
+    } finally {
+      HTMLDialogElement.prototype.showModal = origShowModal;
+      HTMLDialogElement.prototype.close = origClose;
+    }
+  });
+
+  it('renders Watch Full Sermon CTA, visible rail labels, More details dialog, and double-tap heart burst', () => {
+    const userSync = TestBed.inject(UserSyncService);
+    vi.spyOn(userSync, 'setFavourite').mockReturnValue(true);
+    videos.shorts.set([
+      makeShort({
+        id: 's1',
+        title: 'Clip Short',
+        description: 'Full short description',
+        sourceVideoId: 'sermon-123',
+        clipStartTime: 92,
+      }),
+    ]);
+    fixture.detectChanges();
+    fixture.componentInstance.openShort(0);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const cta = root.querySelector<HTMLAnchorElement>('.watch-sermon-cta');
+    expect(cta).not.toBeNull();
+    expect(cta?.getAttribute('href')).toBe('/watch/sermon-123?start=92');
+
+    const labels = Array.from(root.querySelectorAll('.side-rail .rail-label')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(labels).toContain('Favourite');
+    expect(labels).toContain('Note');
+    expect(labels).toContain('Share');
+    expect(labels).toContain('More');
+
+    // Open More details dialog and dismiss with Escape
+    const moreBtn = root.querySelector<HTMLButtonElement>('button[aria-label="More details"]');
+    moreBtn!.click();
+    fixture.detectChanges();
+    const dialog = root.querySelector('.details-modal[role="dialog"][aria-modal="true"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('Full short description');
+    fixture.componentInstance.onKeyDown(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.detailsOpen()).toBe(false);
+
+    // Double-tap triggers favourite heart burst
+    const surface = root.querySelector<HTMLElement>('.embed-gesture-surface');
+    surface!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(userSync.setFavourite).toHaveBeenCalled();
+  });
+
+  it('reacts to queryParamMap changes for shortId, id, and videoId and aligns playerShorts index when filtered', async () => {
+    const { ActivatedRoute, convertToParamMap } = await import('@angular/router');
+    const { BehaviorSubject } = await import('rxjs');
+
+    const queryParams$ = new BehaviorSubject(convertToParamMap({}));
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ShortsComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParamMap: queryParams$.value },
+            queryParamMap: queryParams$.asObservable(),
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const localVideos = TestBed.inject(VideoService);
+    const localChannels = TestBed.inject(ChannelService);
+    const localCurated = TestBed.inject(CuratedVideosService);
+    vi.spyOn(localChannels, 'fetchChannels').mockResolvedValue();
+    vi.spyOn(localChannels, 'loadSubscriptions').mockResolvedValue();
+    vi.spyOn(localCurated, 'fetchPublicGroups').mockResolvedValue([]);
+    vi.spyOn(localVideos, 'fetchShorts').mockResolvedValue();
+
+    localVideos.shorts.set([
+      makeShort({ id: 's-1', channelId: 'ch-a', title: 'First Short' }),
+      makeShort({ id: 's-2', channelId: 'ch-b', title: 'Second Short' }),
+      makeShort({ id: 's-3', channelId: 'ch-b', title: 'Third Short' }),
+    ]);
+
+    const localFixture = TestBed.createComponent(ShortsComponent);
+    const comp = localFixture.componentInstance;
+    localFixture.detectChanges();
+
+    // Filter to ch-b so s-1 is filtered out, then navigate with ?id=s-3 (matches ch-b at visible index 1)
+    comp.selectedChannelId.set('ch-b');
+    queryParams$.next(convertToParamMap({ id: 's-3' }));
+    localFixture.detectChanges();
+
+    expect(comp.activeShort()?.id).toBe('s-3');
+    expect(comp.activeIndex()).toBe(1);
+
+    // Now navigate with ?videoId=s-1 which is filtered out by ch-b; should fall back to unfiltered list
+    queryParams$.next(convertToParamMap({ videoId: 's-1' }));
+    localFixture.detectChanges();
+
+    expect(comp.activeShort()?.id).toBe('s-1');
+    expect(comp.activeIndex()).toBe(0);
+    expect(comp.selectedChannelId()).toBeNull();
   });
 });

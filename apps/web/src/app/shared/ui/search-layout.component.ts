@@ -43,7 +43,7 @@ import { SearchInputComponent } from './search-input.component';
     }
 
     .search-spacing {
-      block-size: clamp(0px, calc(44dvh - var(--topbar-height, 64px) - 68px), 280px);
+      block-size: clamp(0px, calc(44dvh - var(--topbar-height, 56px) - 68px), 280px);
       transition: block-size var(--dur-normal) var(--ease-standard);
     }
 

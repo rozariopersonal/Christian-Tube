@@ -5,22 +5,34 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="reader-bottom-bar">
-      <div class="progress-track">
+    <nav class="reader-bottom-bar" aria-label="Chapter navigation">
+      <div
+        class="progress-track"
+        role="progressbar"
+        aria-label="Book reading progress"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        [attr.aria-valuenow]="progressPercent()"
+      >
         <div class="progress-fill" [style.width.%]="progressPercent()"></div>
       </div>
       <div class="nav-inner max-width-box">
         <button
           type="button"
-          class="icon-btn"
+          class="icon-btn action-target"
           aria-label="Previous chapter"
           [disabled]="chapterIndex() <= 1"
           (click)="previous.emit()"
         >
-          <span class="material-symbols-rounded">chevron_left</span>
+          <span class="material-symbols-rounded" aria-hidden="true">chevron_left</span>
         </button>
 
-        <button type="button" class="center-meta" (click)="openToc.emit()">
+        <button
+          type="button"
+          class="center-meta"
+          [attr.aria-label]="'Open table of contents, chapter ' + chapterIndex() + ' of ' + totalChapters()"
+          (click)="openToc.emit()"
+        >
           @if (chapterTitle()) {
             <span class="ch-title">{{ chapterTitle() }}</span>
           }
@@ -34,15 +46,15 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
         <button
           type="button"
-          class="icon-btn"
+          class="icon-btn action-target"
           aria-label="Next chapter"
           [disabled]="chapterIndex() >= totalChapters()"
           (click)="next.emit()"
         >
-          <span class="material-symbols-rounded">chevron_right</span>
+          <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
         </button>
       </div>
-    </div>
+    </nav>
   `,
   styles: [
     `
@@ -51,7 +63,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         left: var(--sidebar-width, 0px);
         right: 0;
         bottom: var(--shell-bottom-offset, 0px);
-        z-index: 32;
+        z-index: calc(var(--z-topbar) + 2);
         background-color: color-mix(in srgb, var(--surface) 86%, transparent);
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
@@ -66,7 +78,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       .progress-fill {
         height: 100%;
         background-color: var(--accent);
-        transition: width 200ms ease;
+        transition: width var(--dur-normal) var(--ease-standard);
       }
 
       .nav-inner {
@@ -80,17 +92,32 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       .center-meta {
         flex: 1;
         min-width: 0;
+        min-height: var(--touch-desktop);
+        padding: 4px 10px;
         display: flex;
         flex-direction: column;
         align-items: center;
+        justify-content: center;
         gap: 1px;
         text-align: center;
         border-radius: var(--radius-sm);
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .center-meta:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .center-meta:active,
+      .icon-btn:not(:disabled):active {
+        background-color: var(--surface-variant);
       }
 
       .center-meta:focus-visible,
       .icon-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -109,8 +136,20 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       }
 
       .icon-btn[disabled] {
-        opacity: 0.35;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
+      }
+
+      @media (hover: hover) {
+        .icon-btn[disabled]:hover {
+          background-color: transparent;
+        }
+      }
+
+      @media (pointer: coarse) {
+        .center-meta {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

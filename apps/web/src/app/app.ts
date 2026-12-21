@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ReleaseDataService } from './core/api/release-data.service';
 import { ContentPreferencesService } from './core/services/content-preferences.service';
@@ -10,6 +10,7 @@ import { ChannelService } from './features/channels/services/channel.service';
 @Component({
   imports: [RouterOutlet],
   selector: 'app-root',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '<router-outlet />',
 })
 export class App {

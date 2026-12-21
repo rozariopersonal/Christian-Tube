@@ -13,7 +13,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         Prev
       </button>
 
-      <span class="page-status">
+      <span class="page-status" aria-live="polite">
         @if (label()) {
           @if (showChapterPicker()) {
             <button
@@ -98,8 +98,14 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .chapter-picker:hover {
-        background-color: var(--surface-hover);
+      .chapter-picker:active {
+        background-color: var(--surface-variant);
+      }
+
+      @media (hover: hover) {
+        .chapter-picker:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .chapter-picker:focus-visible,
@@ -112,8 +118,15 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         flex-shrink: 0;
       }
 
-      .pill-chip:hover:not(:disabled) {
+      .pill-chip:active:not(:disabled) {
+        background-color: var(--accent-soft);
         border-color: var(--accent);
+      }
+
+      @media (hover: hover) {
+        .pill-chip:hover:not(:disabled) {
+          border-color: var(--accent);
+        }
       }
 
       .pill-chip:disabled {

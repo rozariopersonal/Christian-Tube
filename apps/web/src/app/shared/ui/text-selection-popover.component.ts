@@ -446,8 +446,14 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
           border-color var(--dur-instant) var(--ease-standard);
       }
 
-      .swatch-btn:hover {
-        transform: scale(1.12);
+      .swatch-btn:active {
+        transform: scale(0.94);
+      }
+
+      @media (hover: hover) {
+        .swatch-btn:hover {
+          transform: scale(1.12);
+        }
       }
 
       .swatch-btn.active {
@@ -481,8 +487,15 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
           color var(--dur-instant) var(--ease-standard);
       }
 
-      .pop-btn:hover {
-        background-color: var(--surface-hover);
+      .pop-btn:active {
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .pop-btn:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .pop-btn.active {
@@ -512,8 +525,15 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
           border-color var(--dur-instant) var(--ease-standard);
       }
 
-      .pop-chip:hover {
+      .pop-chip:active {
         border-color: var(--accent);
+        background-color: var(--surface-hover);
+      }
+
+      @media (hover: hover) {
+        .pop-chip:hover {
+          border-color: var(--accent);
+        }
       }
 
       .pop-chip .chip-ic {
@@ -522,9 +542,10 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
 
       @media (pointer: coarse) {
         .pop-btn,
-        .pop-chip {
-          min-width: var(--touch-desktop);
-          min-height: var(--touch-desktop);
+        .pop-chip,
+        .strip-swatch {
+          min-width: 44px;
+          min-height: 44px;
         }
       }
     `,

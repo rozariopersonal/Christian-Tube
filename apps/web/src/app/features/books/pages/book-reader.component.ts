@@ -25,7 +25,6 @@ import { ReaderFullscreenService } from '../../../core/services/reader-fullscree
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 import { ReaderColumnsToggleComponent } from '../../../shared/ui/reader-columns-toggle.component';
-import { ReaderTypographyToggleComponent } from '../../../shared/ui/reader-typography-toggle.component';
 import { ReaderSpreadFooterComponent } from '../../../shared/ui/reader-spread-footer.component';
 import {
   computeSpreadMetrics,
@@ -54,7 +53,7 @@ import { DictionaryService } from '../../../core/services/dictionary.service';
 import { DictionarySheetComponent } from '../components/dictionary-sheet.component';
 import { ScriptureVerseSheetComponent } from '../components/scripture-verse-sheet.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
-import { BookLine, BookToc } from '../models/book.model';
+import { BookLine, BookToc, BookTocChapter, BookTocSubtitle } from '../models/book.model';
 import {
   BookBookmark,
   BookHighlight,
@@ -519,17 +518,10 @@ interface ImageSpread {
               </div>
 
               <nav class="sidebar-list">
-                @for (ch of filteredSidebarChapters(); track ch.chapterIndex) {
-                  <button
-                    type="button"
-                    class="sidebar-item"
-                    [class.active]="ch.chapterIndex === displayChapterIndex()"
-                    (click)="selectChapter(ch.chapterIndex)"
-                  >
-                    <span class="sidebar-idx">{{ ch.chapterIndex }}</span>
-                    <span class="sidebar-ch-title">{{ ch.title || ('Chapter ' + ch.chapterIndex) }}</span>
-                  </button>
-                }
+                <ng-container
+                  [ngTemplateOutlet]="sidebarChapterListTpl"
+                  [ngTemplateOutletContext]="{ fromDrawer: false }"
+                />
               </nav>
             </aside>
           </div>
@@ -574,22 +566,71 @@ interface ImageSpread {
                 </div>
 
                 <nav class="sidebar-list">
-                  @for (ch of filteredSidebarChapters(); track ch.chapterIndex) {
-                    <button
-                      type="button"
-                      class="sidebar-item"
-                      [class.active]="ch.chapterIndex === displayChapterIndex()"
-                      (click)="selectChapterFromDrawer(ch.chapterIndex)"
-                    >
-                      <span class="sidebar-idx">{{ ch.chapterIndex }}</span>
-                      <span class="sidebar-ch-title">{{ ch.title || ('Chapter ' + ch.chapterIndex) }}</span>
-                    </button>
-                  }
+                  <ng-container
+                    [ngTemplateOutlet]="sidebarChapterListTpl"
+                    [ngTemplateOutletContext]="{ fromDrawer: true }"
+                  />
                 </nav>
               </aside>
             </div>
           </div>
         }
+
+        <ng-template #sidebarChapterListTpl let-fromDrawer="fromDrawer">
+          @for (ch of filteredSidebarChapters(); track ch.chapterIndex) {
+            @let active = ch.chapterIndex === displayChapterIndex();
+            @let hasSubs = (ch.subtitles?.length ?? 0) > 0;
+            @let expanded = hasSubs && isSidebarChapterExpanded(ch.chapterIndex);
+            <div class="sidebar-group">
+              <div class="sidebar-item-row" [class.active]="active">
+                <button
+                  type="button"
+                  class="sidebar-item"
+                  [class.active]="active"
+                  [attr.aria-current]="active ? 'true' : null"
+                  (click)="fromDrawer ? selectChapterFromDrawer(ch.chapterIndex) : selectChapter(ch.chapterIndex)"
+                >
+                  <span class="sidebar-idx">{{ ch.chapterIndex }}</span>
+                  <span class="sidebar-ch-title">{{ ch.title || ('Chapter ' + ch.chapterIndex) }}</span>
+                  @if (ch.startPage) {
+                    <span class="sidebar-pages">
+                      p. {{ ch.startPage }}{{ ch.endPage && ch.endPage > ch.startPage ? '–' + ch.endPage : '' }}
+                    </span>
+                  }
+                </button>
+                @if (hasSubs) {
+                  <button
+                    type="button"
+                    class="sidebar-expand-btn"
+                    [attr.aria-expanded]="expanded"
+                    [attr.aria-label]="expanded ? 'Collapse subsections' : 'Expand subsections'"
+                    (click)="toggleSidebarChapter(ch.chapterIndex, $event)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">
+                      {{ expanded ? 'expand_less' : 'expand_more' }}
+                    </span>
+                  </button>
+                }
+              </div>
+              @if (expanded) {
+                <div class="sidebar-sublist">
+                  @for (sub of matchingSidebarSubtitles(ch); track sub.title + ':' + sub.pageNumber + ':' + sub.lineNumber) {
+                    <button
+                      type="button"
+                      class="sidebar-sub-item"
+                      (click)="selectSubtitleFromNav(ch.chapterIndex, sub, fromDrawer)"
+                    >
+                      <span class="sidebar-sub-title">{{ sub.title }}</span>
+                      @if (sub.pageNumber) {
+                        <span class="sidebar-pages">p. {{ sub.pageNumber }}</span>
+                      }
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </ng-template>
 
         <div
           class="reader-content"
@@ -1131,22 +1172,51 @@ interface ImageSpread {
         />
       }
 
-      @if (showNoteModal() && selectedLine()) {
+      @if (showNoteModal() && selectedLine(); as sel) {
         <app-modal-sheet title="Paragraph Note" (closed)="showNoteModal.set(false)">
+          @if (sel.text.trim()) {
+            <blockquote class="note-context-preview">{{ sel.text }}</blockquote>
+          }
           <textarea
             class="note-textarea"
             rows="4"
+            aria-label="Paragraph note"
             [ngModel]="noteDraft()"
             (ngModelChange)="noteDraft.set($event)"
+            (keydown)="onNoteKeyDown($event)"
             placeholder="Write your note..."
           ></textarea>
+          <div class="note-meta">
+            <span class="note-char-count" aria-live="polite">
+              {{ noteDraft().length }} {{ noteDraft().length === 1 ? 'character' : 'characters' }}
+            </span>
+            <span class="note-shortcut-hint">Ctrl+Enter to save</span>
+          </div>
           <div class="modal-actions">
-            <button type="button" class="pill-chip" (click)="showNoteModal.set(false)">
-              Cancel
-            </button>
-            <button type="button" class="pill-chip active" (click)="saveNote()">
-              Save Note
-            </button>
+            @if (hasExistingNote()) {
+              <button
+                type="button"
+                class="note-delete-btn"
+                aria-label="Delete note"
+                (click)="deleteNote()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">delete_outline</span>
+                <span>Delete</span>
+              </button>
+            }
+            <div class="modal-primary-actions">
+              <button type="button" class="pill-chip" (click)="showNoteModal.set(false)">
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="pill-chip active"
+                [disabled]="!canSaveNote()"
+                (click)="saveNote()"
+              >
+                Save Note
+              </button>
+            </div>
           </div>
         </app-modal-sheet>
       }
@@ -1164,7 +1234,7 @@ interface ImageSpread {
       .reader-bar {
         position: sticky;
         top: var(--shell-top-offset);
-        z-index: 30;
+        z-index: var(--z-topbar);
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
@@ -1425,7 +1495,7 @@ interface ImageSpread {
         box-shadow: var(--shadow-3);
         display: flex;
         flex-direction: column;
-        z-index: 60;
+        z-index: var(--z-drawer-backdrop);
       }
 
       .tb-menu-item {
@@ -1456,7 +1526,7 @@ interface ImageSpread {
         flex-shrink: 0;
         width: 44px;
         height: calc(100dvh - var(--shell-top-offset));
-        z-index: 25;
+        z-index: calc(var(--z-sticky) + 5);
       }
 
       .nav-shell.pinned {
@@ -1543,7 +1613,7 @@ interface ImageSpread {
         position: absolute;
         top: 0;
         left: 0;
-        z-index: 30;
+        z-index: var(--z-topbar);
         background-color: var(--reader-bg, var(--surface));
         box-shadow: 6px 0 24px color-mix(in srgb, var(--scrim) 18%, transparent);
       }
@@ -1573,7 +1643,7 @@ interface ImageSpread {
       .nav-drawer-backdrop {
         position: fixed;
         inset: 0;
-        z-index: 55;
+        z-index: var(--z-bottom-nav);
         background-color: color-mix(in srgb, var(--scrim) 42%, transparent);
         display: flex;
       }
@@ -1639,10 +1709,32 @@ interface ImageSpread {
         gap: 2px;
       }
 
-      .sidebar-item {
+      .sidebar-group {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .sidebar-item-row {
         display: flex;
         align-items: center;
-        gap: 10px;
+        border-radius: var(--radius-sm);
+      }
+
+      .sidebar-item-row.active {
+        background-color: var(--accent-soft);
+      }
+
+      .sidebar-item-row:not(.active):hover {
+        background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+      }
+
+      .sidebar-item {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
         width: 100%;
         padding: 8px 10px;
         border-radius: var(--radius-sm);
@@ -1651,14 +1743,70 @@ interface ImageSpread {
         color: var(--reader-fg, var(--on-surface));
       }
 
-      .sidebar-item:hover {
-        background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+      .sidebar-item.active {
+        color: var(--accent-text);
+        font-weight: 700;
       }
 
-      .sidebar-item.active {
-        background-color: var(--accent-soft);
-        color: var(--accent);
-        font-weight: 700;
+      .sidebar-expand-btn {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        margin-right: 4px;
+        border-radius: var(--radius-pill);
+        color: var(--reader-muted, var(--on-surface-muted));
+        flex-shrink: 0;
+      }
+
+      .sidebar-expand-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .sidebar-expand-btn:hover {
+        background-color: var(--surface-variant);
+        color: var(--reader-fg, var(--on-surface));
+      }
+
+      .sidebar-expand-btn:focus-visible,
+      .sidebar-sub-item:focus-visible,
+      .sidebar-item:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .sidebar-sublist {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        padding-left: 24px;
+      }
+
+      .sidebar-sub-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 5px 8px;
+        border-radius: var(--radius-sm);
+        border-left: 2px solid var(--reader-border, var(--surface-border));
+        text-align: left;
+        font-size: 12px;
+        color: var(--reader-muted, var(--on-surface-muted));
+      }
+
+      .sidebar-sub-item:hover {
+        background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+        color: var(--reader-fg, var(--on-surface));
+        border-left-color: var(--accent);
+      }
+
+      .sidebar-sub-title {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .sidebar-idx {
@@ -1670,9 +1818,19 @@ interface ImageSpread {
       }
 
       .sidebar-ch-title {
+        flex: 1;
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+
+      .sidebar-pages {
+        font-size: 11px;
+        color: var(--reader-muted, var(--on-surface-muted));
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
       }
 
       .top-scroll-sentinel {
@@ -1753,7 +1911,7 @@ interface ImageSpread {
         position: fixed;
         top: calc(var(--shell-top-offset) + 12px);
         right: 16px;
-        z-index: 40;
+        z-index: var(--z-dropdown);
         width: 40px;
         height: 40px;
         border-radius: var(--radius-pill);
@@ -1946,7 +2104,7 @@ interface ImageSpread {
         position: absolute;
         top: 50%;
         transform: translateY(-50%);
-        z-index: 12;
+        z-index: calc(var(--z-sticky) - 8);
         width: 34px;
         height: 52px;
         border-radius: var(--radius-md);
@@ -2186,19 +2344,91 @@ interface ImageSpread {
         padding: 40px 16px;
       }
 
+      .note-context-preview {
+        margin: 0;
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        background-color: var(--accent-soft);
+        border-left: 3px solid var(--accent);
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--on-surface);
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
       .note-textarea {
         width: 100%;
         padding: 10px 12px;
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+        color: var(--on-surface);
+        font-size: 14px;
+        line-height: 1.5;
         resize: vertical;
+        min-height: 104px;
+      }
+
+      .note-textarea:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+        border-color: var(--accent);
+      }
+
+      .note-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--on-surface-muted);
       }
 
       .modal-actions {
         display: flex;
-        justify-content: flex-end;
+        align-items: center;
+        justify-content: space-between;
         gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .modal-primary-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+
+      .note-delete-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 40px;
+        padding: 0 12px;
+        border-radius: var(--radius-pill);
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--error);
+        background: transparent;
+        border: 1px solid var(--surface-border);
+        cursor: pointer;
+      }
+
+      .note-delete-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .note-delete-btn:hover {
+        border-color: var(--error);
+        background-color: var(--error-soft);
+      }
+
+      .note-delete-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
     `,
   ],
@@ -2328,6 +2558,8 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   readonly selectedIndex = signal<number | null>(null);
   readonly immersive = signal<boolean>(false);
   readonly sidebarFilter = signal<string>('');
+  readonly expandedSidebarChapters = signal<ReadonlySet<number>>(new Set());
+  readonly collapsedSidebarChapters = signal<ReadonlySet<number>>(new Set());
   readonly navPinned = signal<boolean>(this.readNavPinned());
   readonly navHovered = signal<boolean>(false);
   readonly navOpen = computed(() => this.navPinned() || this.navHovered());
@@ -3035,9 +3267,58 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     return list.filter(
       (c) =>
         c.title.toLowerCase().includes(q) ||
-        String(c.chapterIndex).includes(q),
+        String(c.chapterIndex).includes(q) ||
+        (c.subtitles ?? []).some((s) => s.title.toLowerCase().includes(q)),
     );
   });
+
+  isSidebarChapterExpanded(chapterIndex: number): boolean {
+    if (this.sidebarFilter().trim().length > 0) return true;
+    if (this.collapsedSidebarChapters().has(chapterIndex)) return false;
+    return (
+      this.expandedSidebarChapters().has(chapterIndex) ||
+      chapterIndex === this.displayChapterIndex()
+    );
+  }
+
+  toggleSidebarChapter(chapterIndex: number, event: Event): void {
+    event.stopPropagation();
+    const currentlyExpanded = this.isSidebarChapterExpanded(chapterIndex);
+    const nextExp = new Set(this.expandedSidebarChapters());
+    const nextCol = new Set(this.collapsedSidebarChapters());
+    if (currentlyExpanded) {
+      nextExp.delete(chapterIndex);
+      nextCol.add(chapterIndex);
+    } else {
+      nextCol.delete(chapterIndex);
+      nextExp.add(chapterIndex);
+    }
+    this.expandedSidebarChapters.set(nextExp);
+    this.collapsedSidebarChapters.set(nextCol);
+  }
+
+  matchingSidebarSubtitles(ch: BookTocChapter): BookTocSubtitle[] {
+    const subs = ch.subtitles ?? [];
+    const q = this.sidebarFilter().trim().toLowerCase();
+    if (!q) return subs;
+    const matched = subs.filter((s) => s.title.toLowerCase().includes(q));
+    return matched.length > 0 ? matched : subs;
+  }
+
+  selectSubtitleFromNav(
+    chapterIndex: number,
+    sub: BookTocSubtitle,
+    fromDrawer: boolean,
+  ): void {
+    if (fromDrawer) {
+      this.showNavigatorDrawer.set(false);
+    }
+    this.selectSubtitle({
+      chapter: chapterIndex,
+      page: sub.pageNumber > 0 ? sub.pageNumber : undefined,
+      line: sub.lineNumber >= 0 ? sub.lineNumber : undefined,
+    });
+  }
 
   readonly hasPrevBookChapter = computed(() => {
     const first = this.prependedChapters()[0]?.chapterIndex ?? this.chapterIndex();
@@ -3481,6 +3762,23 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     );
   }
 
+  readonly hasExistingNote = computed(() => {
+    const idx = this.selectedIndex();
+    if (idx === null) return false;
+    return this.noteFor(idx).trim().length > 0;
+  });
+
+  readonly canSaveNote = computed(
+    () => this.noteDraft().trim().length > 0 || this.hasExistingNote(),
+  );
+
+  onNoteKeyDown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && this.canSaveNote()) {
+      event.preventDefault();
+      this.saveNote();
+    }
+  }
+
   openNoteEditor(): void {
     const idx = this.selectedIndex();
     if (idx === null) return;
@@ -3489,6 +3787,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   }
 
   saveNote(): void {
+    if (!this.canSaveNote()) return;
     const idx = this.selectedIndex();
     const sel = this.selectedLine();
     if (idx === null || !sel) return;
@@ -3499,6 +3798,21 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
       sel.text,
       this.noteDraft(),
     );
+    this.showNoteModal.set(false);
+  }
+
+  deleteNote(): void {
+    const idx = this.selectedIndex();
+    const sel = this.selectedLine();
+    if (idx === null || !sel) return;
+    this.highlightsService.saveNote(
+      this.currentBookId(),
+      this.chapterIndex(),
+      idx,
+      sel.text,
+      '',
+    );
+    this.noteDraft.set('');
     this.showNoteModal.set(false);
   }
 

@@ -41,7 +41,7 @@ import { SermonMoment } from '../services/sermon-rag.service';
             <p class="moment-quote">“{{ moment.text }}”</p>
           }
 
-          <div class="transport-row">
+          <div class="transport-row" role="group" aria-label="Moment playback navigation">
             @if (totalCount() > 1) {
               <button
                 type="button"
@@ -76,7 +76,7 @@ import { SermonMoment } from '../services/sermon-rag.service';
             }
           </div>
 
-          <div class="moment-actions-row" aria-label="Moment actions">
+          <div class="moment-actions-row" role="group" aria-label="Moment actions">
             <button
               type="button"
               class="moment-action-btn"
@@ -111,15 +111,15 @@ import { SermonMoment } from '../services/sermon-rag.service';
       .moment-banner {
         display: flex;
         align-items: stretch;
-        margin-top: 12px;
+        margin-top: var(--space-3);
         border-radius: var(--radius-md);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         overflow: hidden;
       }
 
       .accent-stripe {
-        width: 3px;
+        width: var(--border-accent-bar);
         flex-shrink: 0;
         background-color: var(--accent);
       }
@@ -127,7 +127,7 @@ import { SermonMoment } from '../services/sermon-rag.service';
       .banner-body {
         flex: 1;
         min-width: 0;
-        padding: 12px;
+        padding: var(--space-3);
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -136,7 +136,7 @@ import { SermonMoment } from '../services/sermon-rag.service';
       .banner-head {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         min-width: 0;
       }
 
@@ -149,16 +149,16 @@ import { SermonMoment } from '../services/sermon-rag.service';
 
       .index-pill,
       .time-pill {
-        padding: 3px 8px;
-        border-radius: 6px;
-        font-size: 12px;
+        padding: 3px var(--space-2);
+        border-radius: var(--radius-sm);
+        font-size: var(--text-label-md);
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
       }
 
       .index-pill {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -172,7 +172,7 @@ import { SermonMoment } from '../services/sermon-rag.service';
         flex: 1;
         min-width: 0;
         text-align: right;
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         white-space: nowrap;
         overflow: hidden;
@@ -180,18 +180,29 @@ import { SermonMoment } from '../services/sermon-rag.service';
       }
 
       .dismiss-btn {
-        width: 30px;
-        height: 30px;
+        width: 32px;
+        height: 32px;
         flex-shrink: 0;
         display: grid;
         place-items: center;
+        border: none;
+        background: transparent;
         border-radius: var(--radius-pill);
         color: var(--on-surface-muted);
+        cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
-      .dismiss-btn:hover {
+      .dismiss-btn:active {
         background-color: var(--surface-variant);
         color: var(--on-surface);
+      }
+
+      .dismiss-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .dismiss-btn .material-symbols-rounded {
@@ -200,7 +211,7 @@ import { SermonMoment } from '../services/sermon-rag.service';
 
       .moment-quote {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--text-body-md);
         line-height: 1.45;
         color: var(--on-surface);
         display: -webkit-box;
@@ -212,7 +223,7 @@ import { SermonMoment } from '../services/sermon-rag.service';
       .transport-row {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .transport-btn {
@@ -220,30 +231,40 @@ import { SermonMoment } from '../services/sermon-rag.service';
         min-width: 0;
         min-height: 36px;
         padding: 0 10px;
+        border: none;
         border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 500;
+        cursor: pointer;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
+        gap: var(--space-1);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          filter var(--dur-fast) var(--ease-standard);
       }
 
       .transport-btn.emphasize {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
       .transport-btn:disabled {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
-      .transport-btn:not(:disabled):hover {
-        filter: brightness(0.96);
+      .transport-btn:not(:disabled):active {
+        filter: brightness(0.92);
+      }
+
+      .transport-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .transport-btn .material-symbols-rounded {
@@ -256,30 +277,69 @@ import { SermonMoment } from '../services/sermon-rag.service';
         align-items: center;
         flex-wrap: wrap;
         gap: 6px;
-        padding-top: 2px;
-        border-top: 1px solid var(--surface-border);
+        padding-top: var(--space-1);
+        border-top: var(--border-hairline) solid var(--surface-border);
       }
 
       .moment-action-btn {
-        min-height: 30px;
+        min-height: var(--control-sm);
         padding: 0 10px;
+        border: none;
+        background: transparent;
         border-radius: var(--radius-sm);
         color: var(--on-surface-muted);
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 500;
+        cursor: pointer;
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
-      .moment-action-btn:hover {
+      .moment-action-btn:active {
         background-color: var(--surface-variant);
         color: var(--on-surface);
       }
 
+      .moment-action-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .moment-action-btn .material-symbols-rounded {
-        font-size: 16px;
+        font-size: var(--icon-sm);
         flex-shrink: 0;
+      }
+
+      @media (hover: hover) {
+        .dismiss-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+
+        .transport-btn:not(:disabled):hover {
+          filter: brightness(0.96);
+        }
+
+        .moment-action-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .dismiss-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
+
+        .transport-btn,
+        .moment-action-btn {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

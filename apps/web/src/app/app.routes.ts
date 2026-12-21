@@ -3,7 +3,6 @@ import { CanActivateFn, Router, Routes } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { MainShellComponent } from './core/layout/main-shell.component';
 import { ContentPreferencesService } from './core/services/content-preferences.service';
-import { VideoFeedComponent } from './features/videos/pages/video-feed.component';
 
 export const adminGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
@@ -38,7 +37,13 @@ export const routes: Routes = [
           return prefs.defaultRoute();
         },
       },
-      { path: 'feed', component: VideoFeedComponent },
+      {
+        path: 'feed',
+        loadComponent: () =>
+          import('./features/videos/pages/video-feed.component').then(
+            (m) => m.VideoFeedComponent,
+          ),
+      },
       {
         path: 'subscriptions',
         loadComponent: () =>
@@ -270,6 +275,12 @@ export const routes: Routes = [
       { path: 'submit-video', pathMatch: 'full', redirectTo: '/feed' },
       { path: 'request-video', pathMatch: 'full', redirectTo: '/feed' },
       { path: 'video-groups/edit', pathMatch: 'full', redirectTo: '/feed' },
+      { path: 'profile', pathMatch: 'full', redirectTo: '/settings' },
+      { path: 'saved-scriptures', pathMatch: 'full', redirectTo: '/saved' },
+      { path: 'admin-users', pathMatch: 'full', redirectTo: '/admin/users' },
+      { path: 'audio/youtube', pathMatch: 'full', redirectTo: '/audio' },
+      { path: 'audio/archive', pathMatch: 'full', redirectTo: '/audio' },
+      { path: 'audio/songs', pathMatch: 'full', redirectTo: '/audio' },
       {
         path: 'design-system',
         loadComponent: () =>

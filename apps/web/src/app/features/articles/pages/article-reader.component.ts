@@ -21,7 +21,6 @@ import { DictionaryService } from '../../../core/services/dictionary.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { ReaderFullscreenService } from '../../../core/services/reader-fullscreen.service';
 import { ReaderColumnsToggleComponent } from '../../../shared/ui/reader-columns-toggle.component';
-import { ReaderTypographyToggleComponent } from '../../../shared/ui/reader-typography-toggle.component';
 import { ReaderSpreadFooterComponent } from '../../../shared/ui/reader-spread-footer.component';
 import { computeSpreadMetrics, scrollToSpreadPage } from '../../../shared/ui/spread-pager';
 import {
@@ -394,6 +393,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
       @if (activeScriptureRef(); as sRef) {
         <app-scripture-verse-sheet
           [ref]="sRef"
+          [language]="lang()"
           (closed)="activeScriptureRef.set(null)"
         />
       }
@@ -418,7 +418,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
       .reader-bar {
         position: sticky;
         top: var(--shell-top-offset);
-        z-index: 30;
+        z-index: var(--z-topbar);
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
@@ -527,7 +527,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
         display: flex;
         flex-direction: column;
         gap: 2px;
-        z-index: 60;
+        z-index: var(--z-drawer-backdrop);
       }
 
       .tb-menu-item {
@@ -616,7 +616,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
         position: fixed;
         top: calc(var(--shell-top-offset) + 12px);
         right: 16px;
-        z-index: 40;
+        z-index: var(--z-dropdown);
         width: 40px;
         height: 40px;
         border-radius: var(--radius-pill);
@@ -852,7 +852,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
       .reading-progress-track {
         position: sticky;
         top: var(--shell-top-offset);
-        z-index: 29;
+        z-index: calc(var(--z-topbar) - 1);
         width: 100%;
         height: 3px;
         background-color: var(--surface-variant);
@@ -974,6 +974,9 @@ import { ToastService } from '../../../shared/ui/toast.service';
 export class ArticleReaderComponent implements OnInit, AfterViewInit {
   readonly collections = inject(ArticleCollectionsService);
   private progressTimer?: ReturnType<typeof setTimeout>;
+  private spreadMetricsTimer?: ReturnType<typeof setTimeout>;
+  private restoreTimer?: ReturnType<typeof setTimeout>;
+  private selectionTimer?: ReturnType<typeof setTimeout>;
   private pendingProgress?: () => void;
   private restoring = false;
   private get collectionKey(): string {
@@ -1052,7 +1055,13 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     this.destroyRef.onDestroy(this.readerFullscreen.registerReader('article', () => this.immersive.set(true)));
     effect(() => this.readerFullscreen.setFullscreen('article', this.immersive()));
     this.destroyRef.onDestroy(() => this.headerSlot.clear());
-    this.destroyRef.onDestroy(() => this.flushProgress());
+    this.destroyRef.onDestroy(() => {
+      this.loadSeq++;
+      clearTimeout(this.spreadMetricsTimer);
+      clearTimeout(this.restoreTimer);
+      clearTimeout(this.selectionTimer);
+      this.flushProgress();
+    });
     effect(() => {
       if (!this.viewInitialized()) return;
       if (this.screen.isMediumOrExpanded() && !this.immersive()) {
@@ -1074,9 +1083,10 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       this.appearance.fontId();
       this.appearance.bookMargin();
       this.article();
+      clearTimeout(this.spreadMetricsTimer);
       if (paginated) {
         window.scrollTo({ top: 0, behavior: 'auto' });
-        setTimeout(() => this.refreshSpreadMetrics(), 60);
+        this.spreadMetricsTimer = setTimeout(() => this.refreshSpreadMetrics(), 60);
       }
     });
   }
@@ -1164,7 +1174,8 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   });
 
   onTextSelectionChange(): void {
-    setTimeout(() => {
+    clearTimeout(this.selectionTimer);
+    this.selectionTimer = setTimeout(() => {
       this.selectionAnchor.set(extractLineTextSelection());
     }, 10);
   }
@@ -1312,6 +1323,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
 
   private async load(id: string, lang: string): Promise<void> {
     this.flushProgress();
+    clearTimeout(this.restoreTimer);
     const seq = ++this.loadSeq;
     this.currentId = id;
     this.lang.set(lang);
@@ -1326,7 +1338,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       this.collections.start(key);
       const percent = this.collections.get(key).progress?.percent ?? 0;
       this.restoring = true;
-      setTimeout(() => {
+      this.restoreTimer = setTimeout(() => {
         if (seq !== this.loadSeq) return;
         if (this.isPaginated()) {
           this.refreshSpreadMetrics();

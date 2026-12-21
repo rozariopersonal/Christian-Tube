@@ -24,7 +24,7 @@ import { ToastService } from './toast.service';
         <div class="save-body">
           <p class="video-caption">{{ video.title }}</p>
 
-          <div class="checklist">
+          <div class="checklist" role="group" aria-label="Playlists">
             <label class="check-row">
               <input
                 type="checkbox"
@@ -47,6 +47,8 @@ import { ToastService } from './toast.service';
                 <span class="row-label">{{ pl.title }}</span>
                 <span class="row-count">{{ pl.videoCount }}</span>
               </label>
+            } @empty {
+              <p class="empty-hint">No custom playlists yet. Create one below.</p>
             }
           </div>
 
@@ -141,8 +143,20 @@ import { ToastService } from './toast.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .check-row:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .check-row:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .check-row:active {
+        background-color: var(--surface-variant);
+      }
+
+      .empty-hint {
+        margin: var(--space-1) var(--space-2) 0;
+        font-size: var(--text-body-sm);
+        color: var(--on-surface-muted);
       }
 
       .check-row:has(input[type='checkbox']:focus-visible) {
@@ -206,8 +220,14 @@ import { ToastService } from './toast.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .new-playlist-btn:hover {
-        background-color: var(--accent-soft);
+      @media (hover: hover) {
+        .new-playlist-btn:hover {
+          background-color: var(--accent-soft);
+        }
+      }
+
+      .new-playlist-btn:active {
+        background-color: var(--surface-hover);
       }
 
       .new-playlist-btn:focus-visible {
@@ -255,6 +275,10 @@ import { ToastService } from './toast.service';
       .form-actions .pill-chip:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
+      }
+
+      .form-actions .pill-chip:active {
+        opacity: 0.9;
       }
 
       @media (pointer: coarse) {

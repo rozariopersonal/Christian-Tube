@@ -53,7 +53,7 @@ export type CaScrollFooterState = 'idle' | 'loading' | 'error' | 'end';
 
       .footer-text {
         font-size: var(--text-body-sm);
-        color: var(--on-surface-muted);
+        color: var(--error);
       }
 
       .footer-end {

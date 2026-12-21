@@ -12,6 +12,8 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
       <button
         type="button"
         class="copyright-pill"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="sheetOpen()"
         [attr.aria-label]="'View copyright and attribution for ' + version().fullName"
         (click)="sheetOpen.set(true)"
       >
@@ -114,14 +116,21 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
           background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .copyright-pill:hover {
+      @media (hover: hover) {
+        .copyright-pill:hover {
+          border-color: var(--accent);
+          color: var(--reader-fg, var(--on-surface));
+          background-color: var(--reader-surface, var(--surface-variant));
+        }
+      }
+
+      .copyright-pill:active {
+        background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--reader-fg, var(--on-surface));
-        background-color: var(--reader-surface, var(--surface-variant));
       }
 
       .copyright-pill:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -207,13 +216,19 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
         text-decoration: none;
       }
 
-      .meta-link:hover {
-        text-decoration: underline;
+      @media (hover: hover) {
+        .meta-link:hover {
+          text-decoration: underline;
+        }
+      }
+
+      .meta-link:active {
+        opacity: 0.75;
       }
 
       .meta-link:focus-visible,
       .close-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -239,8 +254,23 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
         cursor: pointer;
       }
 
-      .close-btn:hover {
-        border-color: var(--accent);
+      @media (hover: hover) {
+        .close-btn:hover {
+          border-color: var(--accent);
+        }
+      }
+
+      .close-btn:active {
+        background-color: var(--accent);
+        color: var(--on-accent);
+      }
+
+      @media (pointer: coarse) {
+        .copyright-pill,
+        .meta-link,
+        .close-btn {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

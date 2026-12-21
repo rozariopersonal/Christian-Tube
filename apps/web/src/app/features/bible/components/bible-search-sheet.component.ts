@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  computed,
   inject,
   input,
   output,
@@ -10,11 +11,15 @@ import {
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { SearchRecentsComponent } from '../../../shared/ui/search-recents.component';
 import { ScriptureRefParserService } from '../../books/services/scripture-ref-parser.service';
 import { BibleBook, BibleVerse } from '../models/bible.model';
 import { BibleService } from '../services/bible.service';
+
+const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
 
 export interface BibleSearchHit {
   bookNumber: number;
@@ -30,7 +35,7 @@ export interface BibleSearchHit {
 @Component({
   selector: 'app-bible-search-sheet',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent, BibleVersionPickerComponent],
+  imports: [FormsModule, ModalSheetComponent, BibleVersionPickerComponent, SearchRecentsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-modal-sheet title="Search Bible" (closed)="closed.emit()">
@@ -69,6 +74,19 @@ export interface BibleSearchHit {
         <p class="hint-msg" role="status">{{ hintMessage() }}</p>
       }
 
+      @if (showsRecents()) {
+        <app-search-recents
+          [terms]="matchingRecents()"
+          [highlight]="query()"
+          [showClearAll]="true"
+          [showFill]="true"
+          (picked)="submitRecent($event)"
+          (filled)="fillRecent($event)"
+          (removed)="removeRecent($event)"
+          (clearedAll)="clearAllRecents()"
+        />
+      }
+
       @if (searching()) {
         <div class="status-state" role="status" aria-busy="true">
           <span class="spinner" aria-hidden="true"></span>
@@ -85,6 +103,12 @@ export interface BibleSearchHit {
           <p class="status-msg">No verses matched "{{ lastQuery() }}".</p>
         </div>
       } @else if (results().length > 0) {
+        <div class="search-ai-action">
+          <button type="button" class="pill-chip active ask-ai-btn" (click)="askAiAboutResults()">
+            <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
+            Ask AI about these verses
+          </button>
+        </div>
         <div class="results-meta">
           <span class="results-count" role="status">
             {{ results().length }} {{ results().length === 1 ? 'result' : 'results' }}
@@ -195,9 +219,15 @@ export interface BibleSearchHit {
         font-size: 16px;
       }
 
-      .clear-btn:hover {
-        background-color: var(--surface);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-btn:hover {
+          background-color: var(--surface);
+          color: var(--on-surface);
+        }
+      }
+
+      .clear-btn:active {
+        background-color: var(--surface-hover);
       }
 
       .hint-msg {
@@ -245,6 +275,21 @@ export interface BibleSearchHit {
         to { transform: rotate(360deg); }
       }
 
+      .search-ai-action {
+        display: flex;
+        align-items: center;
+      }
+
+      .ask-ai-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .ask-ai-btn .material-symbols-rounded {
+        font-size: 16px;
+      }
+
       .results-meta {
         display: flex;
         align-items: center;
@@ -287,18 +332,34 @@ export interface BibleSearchHit {
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
         text-align: left;
-        transition: border-color 140ms ease;
+        transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .result-row:hover {
-        border-color: var(--accent);
+      @media (hover: hover) {
+        .result-row:hover {
+          border-color: var(--accent);
+        }
+
+        .full-results-btn:hover {
+          background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+        }
+
+        .pill-chip:hover {
+          border-color: var(--accent);
+        }
+      }
+
+      .result-row:active,
+      .full-results-btn:active,
+      .pill-chip:active {
+        opacity: 0.85;
       }
 
       .result-row:focus-visible,
       .full-results-btn:focus-visible,
       .clear-btn:focus-visible,
       .pill-chip:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -349,12 +410,25 @@ export interface BibleSearchHit {
         font-size: 13px;
         font-weight: 600;
       }
+
+      @media (pointer: coarse) {
+        .clear-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
+
+        .pill-chip,
+        .full-results-btn {
+          min-height: var(--touch-min);
+        }
+      }
     `,
   ],
 })
 export class BibleSearchSheetComponent {
   private readonly releases = inject(ReleaseDataService);
   private readonly bible = inject(BibleService);
+  private readonly aiSearch = inject(AiSearchLauncherService);
   private readonly router = inject(Router);
   private readonly parser = inject(ScriptureRefParserService);
   private readonly destroyRef = inject(DestroyRef);
@@ -373,6 +447,18 @@ export class BibleSearchSheetComponent {
   readonly offlineFallback = signal<boolean>(false);
   readonly searchError = signal<string>('');
   readonly results = signal<BibleSearchHit[]>([]);
+
+  private readonly recents = signal<string[]>(this.readRecents());
+  readonly matchingRecents = computed(() => {
+    const term = this.query().trim().toLowerCase();
+    return this.recents().filter((recent) => !term || recent.toLowerCase().includes(term));
+  });
+  readonly showsRecents = computed(
+    () =>
+      !this.searching() &&
+      this.matchingRecents().length > 0 &&
+      (!this.searched() || this.query().trim() !== this.lastQuery()),
+  );
 
   private rawResults: BibleSearchHit[] = [];
   private searchRunId = 0;
@@ -436,6 +522,59 @@ export class BibleSearchSheetComponent {
     });
   }
 
+  askAiAboutResults(): void {
+    const userQuery = this.lastQuery().trim() || this.query().trim();
+    const references = this.results().map(
+      (hit) =>
+        hit.reference ||
+        `${hit.bookName} ${hit.chapter}:${hit.verse}${hit.endVerse ? `-${hit.endVerse}` : ''}`,
+    );
+    if (userQuery && references.length) {
+      this.closed.emit();
+      this.aiSearch.launchBibleSearch({ userQuery, references });
+    }
+  }
+
+  submitRecent(term: string): void {
+    this.query.set(term);
+    void this.runSearch(new Event('submit'));
+  }
+
+  fillRecent(term: string): void {
+    this.query.set(term);
+  }
+
+  removeRecent(term: string): void {
+    this.writeRecents(this.recents().filter((recent) => recent !== term));
+  }
+
+  clearAllRecents(): void {
+    this.writeRecents([]);
+  }
+
+  private readRecents(): string[] {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(BIBLE_RECENTS_KEY) ?? '[]');
+      return Array.isArray(stored)
+        ? stored
+            .filter((term): term is string => typeof term === 'string' && !!term.trim())
+            .slice(0, 8)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private writeRecents(terms: string[]): void {
+    const next = terms.slice(0, 8);
+    this.recents.set(next);
+    try {
+      localStorage.setItem(BIBLE_RECENTS_KEY, JSON.stringify(next));
+    } catch {
+      // Searches remain available for this sheet even when storage is disabled.
+    }
+  }
+
   async runSearch(event: Event): Promise<void> {
     event.preventDefault();
     const raw = this.query().trim();
@@ -443,6 +582,11 @@ export class BibleSearchSheetComponent {
       this.hintMessage.set('Enter at least 2 characters to search.');
       return;
     }
+
+    this.writeRecents([
+      raw,
+      ...this.recents().filter((term) => term.toLowerCase() !== raw.toLowerCase()),
+    ]);
 
     this.hintMessage.set('');
     this.searchError.set('');

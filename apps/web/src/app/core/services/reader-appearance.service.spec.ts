@@ -2,7 +2,6 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReaderColumnsToggleComponent } from '../../shared/ui/reader-columns-toggle.component';
-import { ReaderTypographyToggleComponent } from '../../shared/ui/reader-typography-toggle.component';
 import {
   DEFAULT_FONT_BY_LANGUAGE,
   LETTER_SPACING_PRESETS,
@@ -297,112 +296,6 @@ describe('ReaderAppearanceService', () => {
     expect(hydrated.fontId()).toBe('merriweather');
     hydrated.setActiveLanguage('ta');
     expect(hydrated.fontId()).toBe('catamaran');
-  });
-});
-
-describe('ReaderTypographyToggleComponent', () => {
-  let fixture: ComponentFixture<ReaderTypographyToggleComponent>;
-  let appearance: ReaderAppearanceService;
-
-  beforeEach(async () => {
-    localStorage.clear();
-    await TestBed.configureTestingModule({
-      imports: [ReaderTypographyToggleComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
-    }).compileComponents();
-
-    appearance = TestBed.inject(ReaderAppearanceService);
-    fixture = TestBed.createComponent(ReaderTypographyToggleComponent);
-    fixture.detectChanges();
-  });
-
-  afterEach(() => {
-    localStorage.clear();
-    TestBed.resetTestingModule();
-  });
-
-  it('renders font family trigger and allows selecting font from dropdown', () => {
-    const el = fixture.nativeElement as HTMLElement;
-    const fontTrigger = el.querySelector<HTMLButtonElement>('button[aria-label="Select font family"]');
-    expect(fontTrigger).toBeTruthy();
-    expect(fontTrigger?.textContent).toContain('System');
-
-    fontTrigger!.click();
-    fixture.detectChanges();
-
-    const menu = el.querySelector('.font-menu-popover');
-    expect(menu).toBeTruthy();
-
-    const literataItem = el.querySelectorAll<HTMLButtonElement>('.font-menu-item')[1];
-    expect(literataItem?.textContent).toContain('Literata');
-
-    literataItem!.click();
-    fixture.detectChanges();
-
-    expect(appearance.fontId()).toBe('literata');
-    expect(el.querySelector('.font-menu-popover')).toBeNull();
-    expect(fontTrigger?.textContent).toContain('Literata');
-  });
-
-  it('filters fonts by language group inside the font menu popover', () => {
-    const el = fixture.nativeElement as HTMLElement;
-    const fontTrigger = el.querySelector<HTMLButtonElement>('button[aria-label="Select font family"]');
-    fontTrigger!.click();
-    fixture.detectChanges();
-
-    const sectionsAll = el.querySelectorAll('.font-group-section');
-    expect(sectionsAll.length).toBe(READER_FONT_LANGUAGES.length);
-
-    const langChips = el.querySelectorAll<HTMLButtonElement>('.lang-chip');
-    // index 0 is 'All', index 1 is 'EN', index 2 is Tamil ('தமிழ்')
-    expect(langChips.length).toBe(READER_FONT_LANGUAGES.length + 1);
-    langChips[2].click();
-    fixture.detectChanges();
-
-    const sectionsTamil = el.querySelectorAll('.font-group-section');
-    expect(sectionsTamil.length).toBe(1);
-    expect(sectionsTamil[0].textContent).toContain('Tamil');
-  });
-
-  it('steps font size up and down via steppers', () => {
-    const el = fixture.nativeElement as HTMLElement;
-    const initialSize = appearance.fontSize();
-
-    const incBtn = el.querySelector<HTMLButtonElement>('button[aria-label="Increase font size"]');
-    const decBtn = el.querySelector<HTMLButtonElement>('button[aria-label="Decrease font size"]');
-    expect(incBtn).toBeTruthy();
-    expect(decBtn).toBeTruthy();
-
-    incBtn!.click();
-    fixture.detectChanges();
-    expect(appearance.fontSize()).toBe(initialSize + 1);
-
-    decBtn!.click();
-    fixture.detectChanges();
-    expect(appearance.fontSize()).toBe(initialSize);
-  });
-
-  it('renders spacing popover and updates line and letter spacing', () => {
-    const el = fixture.nativeElement as HTMLElement;
-    const spacingBtn = el.querySelector<HTMLButtonElement>('button[aria-label="Line and letter spacing"]');
-    expect(spacingBtn).toBeTruthy();
-
-    spacingBtn!.click();
-    fixture.detectChanges();
-
-    expect(el.querySelector('.spacing-popover')).toBeTruthy();
-
-    el.querySelector<HTMLButtonElement>('button[aria-label="Increase line spacing"]')?.click();
-    fixture.detectChanges();
-    expect(appearance.lineHeight()).toBe(1.7);
-
-    el.querySelector<HTMLButtonElement>('button[aria-label="Increase letter spacing"]')?.click();
-    fixture.detectChanges();
-    expect(appearance.letterSpacing()).toBe(0.01);
-
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    fixture.detectChanges();
-    expect(el.querySelector('.spacing-popover')).toBeNull();
   });
 });
 

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { AppEnvironment, ENVIRONMENTS } from '../../../core/config/app-config';
 import { EnvironmentSwitchService } from '../../../core/config/environment-switch.service';
 import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
@@ -7,6 +7,7 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
   selector: 'app-environment-switcher',
   standalone: true,
   imports: [CaChipComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .field-group {
       display: grid;
@@ -37,6 +38,17 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
       line-height: 1.45;
       overflow-wrap: anywhere;
     }
+    .pill-chip:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    @media (hover: hover) {
+      .pill-chip:hover:not(:disabled):not(.active) {
+        background: var(--surface-hover);
+      }
+      .pill-chip.active:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--accent) 22%, transparent);
+      }
+    }
     .pill-chip:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
@@ -44,12 +56,17 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
     .pill-chip.active {
       color: var(--accent-text);
     }
+    @media (pointer: coarse) {
+      .pill-chip {
+        min-height: 44px;
+      }
+    }
   `],
   template: `
     @if (switcher.canSwitch()) {
       <div class="field-group">
-        <span class="label">Environment</span>
-        <div class="chip-wrap" role="group" aria-label="Environment">
+        <span class="label" id="env-switcher-label">Environment</span>
+        <div class="chip-wrap" role="group" aria-labelledby="env-switcher-label">
           @for (env of environments; track env) {
             <ca-chip variant="choice"
               [label]="env[0].toUpperCase() + env.slice(1)"
@@ -58,8 +75,14 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
           }
         </div>
         @if (pending(); as env) {
-          <div role="alertdialog" aria-label="Confirm environment switch" aria-modal="true">
-            <p>Switch to {{ env }}? This signs you out, clears this app's browser data and reloads the page.</p>
+          <div
+            role="alertdialog"
+            aria-label="Confirm environment switch"
+            aria-describedby="env-switch-desc"
+            aria-modal="true"
+            (keydown.escape)="pending.set(null)"
+          >
+            <p id="env-switch-desc">Switch to {{ env }}? This signs you out, clears this app's browser data and reloads the page.</p>
             <div class="chip-wrap">
               <button type="button" class="pill-chip" (click)="pending.set(null)">Cancel</button>
               <button type="button" class="pill-chip active" (click)="confirm()">Switch environment</button>

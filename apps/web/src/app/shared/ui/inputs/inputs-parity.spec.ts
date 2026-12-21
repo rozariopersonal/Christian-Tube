@@ -162,4 +162,39 @@ describe('inputs parity & a11y', () => {
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(input.getAttribute('aria-describedby')).toBe(err.id);
   });
+
+  it('supports keyboard ArrowDown/Escape navigation and focus return on ca-select', async () => {
+    const { fixture, root } = render();
+    const trigger = root.querySelector<HTMLButtonElement>('ca-select [role="combobox"]')!;
+    trigger.focus();
+
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    await Promise.resolve();
+    const menu = root.querySelector<HTMLElement>('ca-select [role="listbox"]')!;
+    expect(menu).toBeTruthy();
+
+    const options = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+    expect(document.activeElement).toBe(options[0]);
+
+    options[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(options[1]);
+
+    options[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(root.querySelector('ca-select [role="listbox"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('restores focus to search input when cleared via clear button', () => {
+    const { fixture, root } = render();
+    fixture.componentInstance.query.set('grace');
+    fixture.detectChanges();
+    const input = root.querySelector<HTMLInputElement>('ca-search-bar input[role="combobox"]')!;
+    const clearBtn = root.querySelector<HTMLButtonElement>('ca-search-bar button[aria-label="Clear search"]')!;
+    clearBtn.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.query()).toBe('');
+    expect(document.activeElement).toBe(input);
+  });
 });

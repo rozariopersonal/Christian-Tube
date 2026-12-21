@@ -14,12 +14,14 @@ describe('BibleService UserItem sync parity', () => {
   let bible: BibleService;
   const remoteItems = signal<SyncUserItem[]>([]);
   const pendingItems = signal<Record<string, SyncUserItem>>({});
+  const primaryBibleVersion = signal<string>('kjv');
   const enqueue = vi.fn();
 
   beforeEach(() => {
     localStorage.clear();
     remoteItems.set([]);
     pendingItems.set({});
+    primaryBibleVersion.set('kjv');
     enqueue.mockReset();
 
     TestBed.configureTestingModule({
@@ -31,7 +33,7 @@ describe('BibleService UserItem sync parity', () => {
           provide: AuthService,
           useValue: { currentUser: signal({ id: 'u1' }), isAuthenticated: () => true },
         },
-        { provide: ReaderAppearanceService, useValue: { primaryBibleVersion: () => 'kjv' } },
+        { provide: ReaderAppearanceService, useValue: { primaryBibleVersion } },
         {
           provide: UserItemsSyncService,
           useValue: {
@@ -158,5 +160,16 @@ describe('BibleService UserItem sync parity', () => {
         deleted: false,
       }),
     );
+  });
+
+  it('propagates primaryBibleVersion updates into bible.version and persisted state', () => {
+    expect(bible.version()).toBe('kjv');
+
+    primaryBibleVersion.set('ESV');
+    TestBed.tick();
+
+    expect(bible.version()).toBe('esv');
+    const saved = JSON.parse(localStorage.getItem('bible_reader_state') ?? '{}');
+    expect(saved.version).toBe('esv');
   });
 });

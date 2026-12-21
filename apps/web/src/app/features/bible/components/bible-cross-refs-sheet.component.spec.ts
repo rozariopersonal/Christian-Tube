@@ -116,6 +116,6 @@ describe('BibleCrossRefsSheetComponent', () => {
     const jumped = vi.fn();
     component.jumpTo.subscribe(jumped);
     (cards[1] as HTMLButtonElement).click();
-    expect(jumped).toHaveBeenCalledWith({ abbrev: 'ROM', chapter: 5 });
+    expect(jumped).toHaveBeenCalledWith({ abbrev: 'ROM', chapter: 5, verse: 8 });
   });
 });

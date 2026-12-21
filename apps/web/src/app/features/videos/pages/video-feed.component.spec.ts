@@ -73,11 +73,9 @@ describe('VideoFeedComponent', () => {
 
     const chips = (fixture.nativeElement as HTMLElement).querySelectorAll('.filter-strip .pill-chip');
     expect(Array.from(chips).map((c) => c.textContent?.trim())).toEqual([
-      'favorite Favourite',
-      'watch_later Watch Later',
       'All',
-      'Watched',
-      'Unwatched',
+      'favorite Favourites',
+      'watch_later Watch Later',
       'In Progress',
       '+ Explore Channels',
     ]);
@@ -115,7 +113,7 @@ describe('VideoFeedComponent', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll('.pill-chip'),
     ).map((c) => c.textContent?.trim());
     expect(labels).not.toContain('Followed Channels');
-    expect(labels).toContain('favorite Favourite');
+    expect(labels).toContain('favorite Favourites');
     expect(labels.find((label) => label === 'All')).toBe('All');
     expect(labels.find((label) => label?.includes('Grace Church'))).toContain(
       'Grace Church',
@@ -282,10 +280,12 @@ describe('VideoFeedComponent', () => {
     expect(compactActions.map((link) => link.getAttribute('aria-label'))).toEqual([
       'Search',
       'Channels',
+      'Notifications',
     ]);
     expect(compactActions.map((link) => link.getAttribute('href'))).toEqual([
       '/search',
       '/channels',
+      '/notifications',
     ]);
     expect(feed.querySelector('a[href^="/curated-videos"], a[href^="/submit-video"]')).toBeNull();
 
@@ -496,5 +496,115 @@ describe('VideoFeedComponent', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.filter-strip .pill-chip.chip-favourite')).not.toBeNull();
     expect(root.querySelector('.filter-strip .pill-chip.chip-watch-later')).not.toBeNull();
+  });
+
+  it('shows Your Feed is Empty with Explore Channels CTA when following 0 channels and no videos loaded', () => {
+    fixture.detectChanges();
+    channels.subscribedIds.set([]);
+    videos.videos.set([]);
+    videos.isLoading.set(false);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('Your Feed is Empty');
+    const cta = root.querySelector<HTMLAnchorElement>('.empty-feed-wrap a.discover-link');
+    expect(cta?.textContent?.trim()).toBe('Explore Channels');
+    expect(cta?.getAttribute('href')).toBe('/channels');
+  });
+
+  it('renders ca-skeleton shimmer cards while loading', () => {
+    videos.videos.set([]);
+    videos.isLoading.set(true);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('ca-skeleton').length).toBe(8);
+  });
+
+  it('caps filter strip channel chips to top 3 frequent channels', () => {
+    const chList = ['ch-1', 'ch-2', 'ch-3', 'ch-4'].map((id, idx) => ({
+      id,
+      title: `Channel ${idx + 1}`,
+      description: '',
+      avatarUrl: '',
+      bannerUrl: '',
+      subscriberCount: 100,
+      videoCount: idx + 1,
+      isSubscribed: true,
+      hasShorts: false,
+      isActive: true,
+    }));
+    channels.channels.set(chList);
+    channels.subscribedIds.set(['ch-1', 'ch-2', 'ch-3', 'ch-4']);
+    videos.videos.set([
+      {
+        id: 'v1',
+        title: 'V1',
+        description: '',
+        thumbnailUrl: '',
+        channelId: 'ch-1',
+        channelTitle: 'Channel 1',
+        channelAvatarUrl: '',
+        publishedAt: '2026-01-01T00:00:00Z',
+        duration: '5:00',
+        viewCount: 1,
+        isLive: false,
+        type: 'VIDEO',
+      },
+      {
+        id: 'v2',
+        title: 'V2',
+        description: '',
+        thumbnailUrl: '',
+        channelId: 'ch-1',
+        channelTitle: 'Channel 1',
+        channelAvatarUrl: '',
+        publishedAt: '2026-01-01T00:00:00Z',
+        duration: '5:00',
+        viewCount: 1,
+        isLive: false,
+        type: 'VIDEO',
+      },
+    ]);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const channelChips = Array.from(root.querySelectorAll('.filter-strip .pill-chip'))
+      .map((el) => el.textContent?.trim() ?? '')
+      .filter((t) => t.includes('Channel '));
+    expect(channelChips.length).toBe(3);
+    expect(channelChips[0]).toContain('Channel 1');
+  });
+
+  it('excludes remotely tombstoned videos from Favourites even if locally cached', () => {
+    const userSync = TestBed.inject(UserSyncService);
+    const library = TestBed.inject(VideoLibraryService);
+    const video = {
+      id: 'tomb-fav-1',
+      title: 'Removed Favourite',
+      description: '',
+      thumbnailUrl: '',
+      channelId: 'ch-1',
+      channelTitle: 'Grace Church',
+      channelAvatarUrl: '',
+      publishedAt: '2026-01-01T00:00:00Z',
+      duration: '5:00',
+      viewCount: 10,
+      isLive: false,
+      type: 'VIDEO' as const,
+    };
+    videos.videos.set([video]);
+    library.toggleFavourite(video.id);
+    userSync.remoteState.set({
+      serverTime: Date.now(),
+      favouriteVideos: [],
+      favouriteVideoTombstones: { [video.id]: Date.now() },
+    });
+
+    fixture.detectChanges();
+    fixture.componentInstance.selectFavourite();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.displayVideos()).toEqual([]);
   });
 });

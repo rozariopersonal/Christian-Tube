@@ -85,8 +85,13 @@ export type CaIconButtonSize = 'sm' | 'md' | 'lg';
       .variant-standard {
         color: var(--on-surface);
       }
-      .variant-standard:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .variant-standard:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
+      }
+      .variant-standard:active:not(:disabled) {
+        background-color: color-mix(in srgb, var(--on-surface) 10%, transparent);
       }
       .variant-standard.is-selected {
         color: var(--accent-text);
@@ -96,8 +101,13 @@ export type CaIconButtonSize = 'sm' | 'md' | 'lg';
         background-color: var(--surface-variant);
         color: var(--on-surface);
       }
-      .variant-tonal:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .variant-tonal:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
+      }
+      .variant-tonal:active:not(:disabled) {
+        background-color: color-mix(in srgb, var(--on-surface) 10%, transparent);
       }
       .variant-tonal.is-selected {
         background-color: var(--accent-soft);
@@ -108,23 +118,38 @@ export type CaIconButtonSize = 'sm' | 'md' | 'lg';
         background-color: var(--accent);
         color: var(--on-accent);
       }
-      .variant-filled:hover:not(:disabled) {
-        background-color: var(--accent-hover);
+      @media (hover: hover) {
+        .variant-filled:hover:not(:disabled) {
+          background-color: var(--accent-hover);
+        }
+      }
+      .variant-filled:active:not(:disabled) {
+        background-color: var(--accent-pressed);
       }
 
       .variant-danger {
         color: var(--error);
       }
-      .variant-danger:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .variant-danger:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
+      }
+      .variant-danger:active:not(:disabled) {
+        background-color: color-mix(in srgb, var(--error) 12%, transparent);
       }
 
       .variant-immersive {
         background-color: var(--chrome-fill);
         color: var(--chrome-fg);
       }
-      .variant-immersive:hover:not(:disabled) {
-        opacity: 0.9;
+      @media (hover: hover) {
+        .variant-immersive:hover:not(:disabled) {
+          opacity: 0.9;
+        }
+      }
+      .variant-immersive:active:not(:disabled) {
+        opacity: 0.8;
       }
 
       .ca-icon-btn:focus-visible {
@@ -134,7 +159,7 @@ export type CaIconButtonSize = 'sm' | 'md' | 'lg';
 
       .ca-icon-btn:disabled {
         cursor: not-allowed;
-        opacity: 0.38;
+        opacity: var(--opacity-disabled-fg);
       }
 
       .badge-count {

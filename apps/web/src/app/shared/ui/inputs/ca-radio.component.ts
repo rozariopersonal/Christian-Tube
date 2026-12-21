@@ -54,7 +54,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .is-disabled {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -70,8 +70,10 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .ca-radio-row:hover:not(.is-disabled) .radio-circle:not(.is-checked) {
-        border-color: var(--accent);
+      @media (hover: hover) {
+        .ca-radio-row:hover:not(.is-disabled) .radio-circle:not(.is-checked) {
+          border-color: var(--accent);
+        }
       }
 
       .ca-radio-row:has(input:focus-visible) .radio-circle {

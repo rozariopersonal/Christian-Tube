@@ -17,16 +17,15 @@ const BANNER_ICONS: Record<CaBannerVariant, string> = {
   imports: [CaButtonComponent, CaIconButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div
-      class="ca-banner"
-      [class]="'ca-banner variant-' + variant()"
-      [attr.role]="variant() === 'error' ? 'alert' : 'status'"
-      [attr.aria-live]="variant() === 'error' ? 'assertive' : 'polite'"
-    >
+    <div class="ca-banner" [class]="'ca-banner variant-' + variant()">
       <span class="material-symbols-rounded banner-icon" aria-hidden="true">
         {{ icon() || defaultIcon() }}
       </span>
-      <div class="banner-copy">
+      <div
+        class="banner-copy"
+        [attr.role]="variant() === 'error' ? 'alert' : 'status'"
+        [attr.aria-live]="variant() === 'error' ? 'assertive' : 'polite'"
+      >
         @if (title()) {
           <div class="banner-title">{{ title() }}</div>
         }

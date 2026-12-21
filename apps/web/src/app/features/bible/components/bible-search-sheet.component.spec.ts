@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
 import { BibleService } from '../services/bible.service';
 import { BibleSearchSheetComponent } from './bible-search-sheet.component';
@@ -20,6 +21,7 @@ describe('BibleSearchSheetComponent', () => {
   const resolveSearchHitsInVersion = vi.fn(async (hits: unknown[]) => hits);
   const loadVersion = vi.fn(async () => undefined);
   const getJson = vi.fn();
+  const launchBibleSearch = vi.fn();
 
   function setup() {
     TestBed.configureTestingModule({
@@ -29,6 +31,10 @@ describe('BibleSearchSheetComponent', () => {
         {
           provide: ReleaseDataService,
           useValue: { getJson },
+        },
+        {
+          provide: AiSearchLauncherService,
+          useValue: { launchBibleSearch },
         },
         {
           provide: BibleService,
@@ -56,10 +62,12 @@ describe('BibleSearchSheetComponent', () => {
   }
 
   beforeEach(() => {
+    localStorage.removeItem('ct_web_bible_search_recents_v1');
     searchSemantic.mockReset();
     resolveSearchHitsInVersion.mockClear();
     loadVersion.mockClear();
     getJson.mockReset();
+    launchBibleSearch.mockReset();
   });
 
   it('shows hint when submitting fewer than 2 characters', async () => {
@@ -128,5 +136,47 @@ describe('BibleSearchSheetComponent', () => {
     expect(fixture.componentInstance.query()).toBe('');
     expect(fixture.componentInstance.results()).toHaveLength(0);
     expect((fixture.nativeElement as HTMLElement).querySelector('.result-row')).toBeNull();
+  });
+
+  it('launches Ask AI with the matched verse references', async () => {
+    searchSemantic.mockResolvedValue({
+      results: [
+        { bookNumber: 43, bookName: 'John', chapter: 3, verse: 16, text: 'For God so loved the world.' },
+      ],
+    });
+    const fixture = setup();
+    const closedSpy = vi.fn();
+    fixture.componentInstance.closed.subscribe(closedSpy);
+
+    fixture.componentInstance.query.set('loved');
+    await fixture.componentInstance.runSearch(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+
+    const askBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      '.ask-ai-btn',
+    ) as HTMLButtonElement;
+    expect(askBtn).toBeTruthy();
+    expect(askBtn.textContent).toContain('Ask AI about these verses');
+    askBtn.click();
+
+    expect(closedSpy).toHaveBeenCalledTimes(1);
+    expect(launchBibleSearch).toHaveBeenCalledWith({
+      userQuery: 'loved',
+      references: ['John 3:16'],
+    });
+  });
+
+  it('renders saved recent searches and submits a picked recent term', async () => {
+    localStorage.setItem('ct_web_bible_search_recents_v1', JSON.stringify(['grace', 'mercy']));
+    searchSemantic.mockResolvedValue({ results: [] });
+    const fixture = setup();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('grace');
+    expect(root.textContent).toContain('mercy');
+
+    fixture.componentInstance.submitRecent('grace');
+    await Promise.resolve();
+    expect(searchSemantic).toHaveBeenCalledWith('grace', 25);
   });
 });

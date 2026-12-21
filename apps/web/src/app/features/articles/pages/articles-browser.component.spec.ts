@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
@@ -337,5 +337,54 @@ describe('ArticlesBrowserComponent', () => {
     expect(component.search()).toBe('');
     expect(component.selectedLanguages()).toEqual(['All']);
     expect(component.filteredArticles().length).toBe(4);
+  });
+
+  it('exposes ARIA group labels, aria-pressed on year chips, favourite tint, and aria-hidden icons on progress', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.lang-strip')?.getAttribute('role')).toBe('group');
+    expect(el.querySelector('.status-filters')?.getAttribute('role')).toBe('group');
+    expect(el.querySelector('.year-strip')?.getAttribute('role')).toBe('group');
+
+    const yearButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('.year-strip .pill-chip'),
+    );
+    expect(yearButtons[0].getAttribute('aria-pressed')).toBe('true');
+    component.selectedYear.set('2025');
+    fixture.detectChanges();
+    const pressedYear = yearButtons.find((b) => b.textContent?.trim() === '2025');
+    expect(pressedYear?.getAttribute('aria-pressed')).toBe('true');
+
+    component.selectedYear.set('All');
+    fixture.detectChanges();
+    const favChip = el.querySelector<HTMLElement>('app-article-controls .favourite');
+    expect(favChip?.classList.contains('is-favourite')).toBe(true);
+
+    const progressIcons = Array.from(
+      el.querySelectorAll('app-article-progress .material-symbols-rounded'),
+    );
+    expect(progressIcons.length).toBeGreaterThan(0);
+    expect(progressIcons.every((icon) => icon.getAttribute('aria-hidden') === 'true')).toBe(true);
+  });
+
+  it('navigates when clicking the article card surface while ignoring inner control clicks', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const el: HTMLElement = fixture.nativeElement;
+
+    const firstCard = el.querySelector<HTMLElement>('.article-card');
+    const dateBadge = firstCard?.querySelector<HTMLElement>('.date-badge');
+    expect(firstCard).toBeTruthy();
+    expect(dateBadge).toBeTruthy();
+
+    const favBtn = firstCard?.querySelector<HTMLButtonElement>(
+      'app-article-controls .favourite button',
+    );
+    favBtn?.click();
+    expect(navSpy).not.toHaveBeenCalled();
+
+    dateBadge?.click();
+    expect(navSpy).toHaveBeenCalledWith(['/article', '2026_05_10'], {
+      queryParams: { lang: 'en' },
+    });
   });
 });

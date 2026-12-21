@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 import { ToastService } from '../../../shared/ui/toast.service';
@@ -9,12 +9,13 @@ import { VideoLibraryService } from '../services/video-library.service';
   selector: 'app-history-page',
   standalone: true,
   imports: [RouterLink, VideoCardComponent, ModalSheetComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="library-page max-width-box max-width-box--standard">
       <header class="page-head">
         <div>
           <h1 class="font-display">Watch History</h1>
-          <p class="sub">{{ history().length }} videos watched</p>
+          <p class="sub">{{ history().length }} {{ history().length === 1 ? 'video' : 'videos' }} watched</p>
         </div>
         @if (history().length > 0) {
           <button
@@ -172,6 +173,9 @@ import { VideoLibraryService } from '../services/video-library.service';
         background: transparent;
         color: var(--on-surface);
         font-size: 14px;
+      }
+
+      .search-input:focus:not(:focus-visible) {
         outline: none;
       }
 
@@ -191,8 +195,10 @@ import { VideoLibraryService } from '../services/video-library.service';
         border-radius: var(--radius-pill);
       }
 
-      .clear-search-btn:hover {
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-search-btn:hover {
+          color: var(--on-surface);
+        }
       }
 
       .clear-search-btn .material-symbols-rounded {
@@ -223,8 +229,10 @@ import { VideoLibraryService } from '../services/video-library.service';
         color: var(--on-surface-muted);
       }
 
-      .remove-link:hover {
-        color: var(--error);
+      @media (hover: hover) {
+        .remove-link:hover {
+          color: var(--error);
+        }
       }
 
       .state-card {

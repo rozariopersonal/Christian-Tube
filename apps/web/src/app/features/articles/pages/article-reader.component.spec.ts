@@ -11,6 +11,11 @@ import { ToastService } from '../../../shared/ui/toast.service';
 import { BookHighlightsService } from '../../books/services/book-highlights.service';
 import { ArticleCollectionsService } from '../services/article-collections.service';
 import { ArticlesService } from '../services/articles.service';
+import { By } from '@angular/platform-browser';
+import { ScriptureVerseSheetComponent } from '../../books/components/scripture-verse-sheet.component';
+import { ReleaseDataService } from '../../../core/api/release-data.service';
+import { BibleVersionSelectionService } from '../../../core/services/bible-version-selection.service';
+import { OnlineBibleService } from '../../bible/services/online-bible.service';
 import { ArticleReaderComponent } from './article-reader.component';
 
 function stubViewportDimensions(vp: HTMLElement, pages: number, gapPx = 44, stepWidth = 500): ReturnType<typeof vi.fn> {
@@ -92,6 +97,15 @@ describe('ArticleReaderComponent parity', () => {
         { provide: ReaderFullscreenService, useValue: readerFullscreen },
         { provide: HeaderSlotService, useValue: headerSlot },
         { provide: ToastService, useValue: toast },
+        { provide: ReleaseDataService, useValue: { getJson: vi.fn().mockResolvedValue([]) } },
+        {
+          provide: BibleVersionSelectionService,
+          useValue: {
+            getPrimaryVersion: () => 'nasb',
+            selectedVersionsSignal: () => signal(['nasb']),
+          },
+        },
+        { provide: OnlineBibleService, useValue: { isOnlineVersion: () => false, fetchChapter: vi.fn() } },
       ],
     }).compileComponents();
   });
@@ -123,6 +137,22 @@ describe('ArticleReaderComponent parity', () => {
     expect(fixture.componentInstance.spreadPage()).toBe(3);
     expect(scrollTo).toHaveBeenCalledWith({ left: 1000, top: 0, behavior: 'auto' });
     expect(fixture.componentInstance.readingProgress()).toBe(50);
+  });
+
+  it('cancels pending spread restoration when the reader is destroyed', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    appearance.singleColPaginated.set(true);
+    const fixture = TestBed.createComponent(ArticleReaderComponent);
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    const vp = fixture.nativeElement.querySelector('.spread-viewport') as HTMLElement;
+    const scrollTo = stubViewportDimensions(vp, 5);
+    fixture.destroy();
+    vi.advanceTimersByTime(200);
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('renders the top reading progress bar and updates it for paginated spreads', async () => {
@@ -215,5 +245,25 @@ describe('ArticleReaderComponent parity', () => {
     } as unknown as Selection);
     fixture.componentInstance.lookupFromSelection();
     expect(fixture.componentInstance.lookupWord()).toBe('שָׁלוֹם');
+  });
+
+  it('passes active article language to app-scripture-verse-sheet', async () => {
+    queryParamMap$.next(convertToParamMap({ lang: 'ta' }));
+    const fixture = TestBed.createComponent(ArticleReaderComponent);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(fixture.componentInstance.lang()).toBe('ta'));
+
+    fixture.componentInstance.activeScriptureRef.set({
+      bookNumber: 43,
+      bookName: 'John',
+      chapter: 3,
+      startVerse: 16,
+      raw: 'John 3:16',
+    } as never);
+    fixture.detectChanges();
+
+    const sheetDe = fixture.debugElement.query(By.directive(ScriptureVerseSheetComponent));
+    expect(sheetDe).not.toBeNull();
+    expect((sheetDe.componentInstance as ScriptureVerseSheetComponent).language()).toBe('ta');
   });
 });

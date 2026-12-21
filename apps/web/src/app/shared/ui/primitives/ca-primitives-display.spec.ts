@@ -44,7 +44,14 @@ describe('CaAvatarComponent', () => {
 
     fixture.componentRef.setInput('imageUrl', 'recovered.png');
     fixture.detectChanges();
-    expect(el.querySelector('img')?.getAttribute('src')).toBe('recovered.png');
+    const img = el.querySelector('img')!;
+    expect(img.getAttribute('src')).toBe('recovered.png');
+    expect(img.classList.contains('is-loaded')).toBe(false);
+    expect(el.querySelector('.avatar-initial')?.textContent?.trim()).toBe('G');
+    img.dispatchEvent(new Event('load'));
+    fixture.detectChanges();
+    expect(img.classList.contains('is-loaded')).toBe(true);
+    expect(el.querySelector('.avatar-initial')).toBeNull();
   });
 
   it('supports click, Enter, and Space activation when clickable', () => {
@@ -88,7 +95,11 @@ describe('CaBadgeComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.ca-badge')?.classList.contains('variant-live')).toBe(true);
+    expect(el.querySelector('.badge-icon.pulse')?.textContent?.trim()).toBe('sensors');
+    fixture.componentRef.setInput('leadingDot', true);
+    fixture.detectChanges();
     expect(el.querySelector('.badge-dot.pulse')).not.toBeNull();
+    fixture.componentRef.setInput('leadingDot', false);
 
     fixture.componentRef.setInput('variant', 'accent');
     fixture.componentRef.setInput('label', 'New');
@@ -149,13 +160,17 @@ describe('CaImageComponent', () => {
 
   it('applies light-on-dark fallback class when fallbackSeed is set and resets on src change', () => {
     fixture.componentRef.setInput('fallbackSeed', 'book-42');
+    fixture.componentRef.setInput('alt', 'Gospel Book');
     fixture.componentRef.setInput('src', 'missing.jpg');
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
     el.querySelector('img')!.dispatchEvent(new Event('error'));
     fixture.detectChanges();
-    expect(el.querySelector('.ca-image-fallback.has-seed-bg')).not.toBeNull();
+    const fallback = el.querySelector('.ca-image-fallback.has-seed-bg');
+    expect(fallback).not.toBeNull();
+    expect(fallback?.getAttribute('role')).toBe('img');
+    expect(fallback?.getAttribute('aria-label')).toBe('Gospel Book');
 
     fixture.componentRef.setInput('src', 'valid.jpg');
     fixture.detectChanges();

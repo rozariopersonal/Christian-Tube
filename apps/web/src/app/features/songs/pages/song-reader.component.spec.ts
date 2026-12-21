@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { Song, formatSongShareText } from '../models/song.model';
@@ -74,11 +75,13 @@ describe('SongReaderComponent', () => {
   let songsService: SongsService;
   let appearance: ReaderAppearanceService;
   let toast: ToastService;
+  let paramMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   const originalShare = Object.getOwnPropertyDescriptor(navigator, 'share');
   const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
 
   async function setup(routeId = 'song-1'): Promise<void> {
+    paramMap$ = new BehaviorSubject(convertToParamMap({ id: routeId }));
     await TestBed.configureTestingModule({
       imports: [SongReaderComponent],
       providers: [
@@ -88,6 +91,7 @@ describe('SongReaderComponent', () => {
         {
           provide: ActivatedRoute,
           useValue: {
+            paramMap: paramMap$.asObservable(),
             snapshot: { paramMap: convertToParamMap({ id: routeId }) },
           },
         },
@@ -148,13 +152,15 @@ describe('SongReaderComponent', () => {
     expect(localStorage.getItem('song_show_transliteration')).toBe('0');
   });
 
-  it('binds fontFamily, fontSize, lineHeight, and letterSpacing on stanza text', async () => {
+  it('binds fontFamily, fontSize, lineHeight, letterSpacing, fontWeight, and fontStyle on stanza text', async () => {
     await setup();
     vi.spyOn(songsService, 'getSong').mockResolvedValue(SAMPLE_SONG);
     appearance.setFont('system-serif');
     appearance.setFontSize(22);
     appearance.setLineHeight(1.9);
     appearance.setLetterSpacing(0.04);
+    appearance.setBold(true);
+    appearance.setItalic(true);
 
     await mount();
 
@@ -165,6 +171,14 @@ describe('SongReaderComponent', () => {
     expect(stanza.style.fontSize).toBe('22px');
     expect(stanza.style.lineHeight).toBe('1.9');
     expect(stanza.style.letterSpacing).toBe('0.04em');
+    expect(stanza.style.fontWeight).toBe('700');
+    expect(stanza.style.fontStyle).toBe('italic');
+
+    appearance.setBold(false);
+    appearance.setItalic(false);
+    fixture.detectChanges();
+    expect(stanza.style.fontWeight).toBe('400');
+    expect(stanza.style.fontStyle).toBe('normal');
   });
 
   it('shares via navigator.share when available', async () => {
@@ -239,5 +253,57 @@ describe('SongReaderComponent', () => {
       expect(root.querySelector('h1')?.textContent?.trim()).toBe(SAMPLE_SONG.title);
     });
     expect(getSongSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('disables font stepper buttons at min/max bounds and exposes aria-pressed on roman toggle', async () => {
+    await setup();
+    vi.spyOn(songsService, 'getSong').mockResolvedValue(SAMPLE_SONG);
+    appearance.setFontSize(13);
+
+    await mount();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const decBtn = root.querySelector('button[aria-label="Decrease font size"]') as HTMLButtonElement;
+    const incBtn = root.querySelector('button[aria-label="Increase font size"]') as HTMLButtonElement;
+    expect(decBtn.disabled).toBe(true);
+    expect(incBtn.disabled).toBe(false);
+
+    appearance.setFontSize(28);
+    fixture.detectChanges();
+    expect(decBtn.disabled).toBe(false);
+    expect(incBtn.disabled).toBe(true);
+
+    const romanBtn = Array.from(root.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Romanized'),
+    ) as HTMLButtonElement;
+    expect(romanBtn.getAttribute('aria-pressed')).toBe('false');
+    romanBtn.click();
+    fixture.detectChanges();
+    expect(romanBtn.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('reloads when route paramMap emits a new song id while mounted', async () => {
+    const secondSong: Song = {
+      id: 'song-2',
+      title: 'Second Hymn',
+      language: 'en',
+      verses: ['Verse one of second hymn'],
+      versesRoman: [],
+    };
+    await setup('song-1');
+    const getSongSpy = vi
+      .spyOn(songsService, 'getSong')
+      .mockImplementation(async (id: string) => (id === 'song-2' ? secondSong : SAMPLE_SONG));
+
+    await mount();
+    expect(fixture.nativeElement.querySelector('h1')?.textContent?.trim()).toBe(SAMPLE_SONG.title);
+
+    paramMap$.next(convertToParamMap({ id: 'song-2' }));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('h1')?.textContent?.trim()).toBe('Second Hymn');
+    });
+    expect(getSongSpy).toHaveBeenCalledWith('song-1');
+    expect(getSongSpy).toHaveBeenCalledWith('song-2');
   });
 });

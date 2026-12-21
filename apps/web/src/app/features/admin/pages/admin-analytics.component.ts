@@ -107,7 +107,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
       </section>
 
       @if (analytics.isLoading() && analytics.heatmap()) {
-        <div class="refresh-progress" aria-label="Refreshing analytics">
+        <div class="refresh-progress" role="status" aria-live="polite" aria-label="Refreshing analytics">
           <ca-progress variant="linear" [thickness]="3" />
         </div>
       }
@@ -536,6 +536,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
               <select
                 class="grid-select"
                 aria-label="Filter activity grid by feature"
+                [disabled]="analytics.isLoading() || analytics.isUpdatingGrid()"
                 [value]="analytics.activityFeatureKey()"
                 (change)="onActivityFeatureSelect($event)"
               >
@@ -921,9 +922,16 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         font-size: var(--icon-sm);
       }
 
-      .console-link:hover {
-        background-color: var(--surface-variant);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .console-link:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+      }
+
+      .console-link:active {
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
       }
 
       .console-link.active {
@@ -1035,8 +1043,15 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         margin-right: var(--space-1);
       }
 
-      .analytics-page .pill-chip:hover:not(:disabled):not(.active) {
+      @media (hover: hover) {
+        .analytics-page .pill-chip:hover:not(:disabled):not(.active) {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .analytics-page .pill-chip:active:not(:disabled) {
         background-color: var(--surface-hover);
+        transform: scale(0.98);
       }
 
       .analytics-page .pill-chip.active,
@@ -1247,8 +1262,10 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         background-color: var(--surface-variant);
       }
 
-      .heatmap-table tbody tr.feature-row:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .heatmap-table tbody tr.feature-row:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .heatmap-table th,
@@ -1274,6 +1291,10 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
       .sort-btn.active {
         color: var(--accent-text);
+      }
+
+      .sort-btn:active {
+        opacity: 0.78;
       }
 
       .feature-cell {
@@ -1565,6 +1586,11 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         border-color: var(--accent);
       }
 
+      .grid-select:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
       .activity-scroll.grid-updating {
         opacity: 0.72;
       }
@@ -1610,7 +1636,13 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         outline-offset: -1px;
       }
 
-      .activity-cell:hover {
+      @media (hover: hover) {
+        .activity-cell:hover {
+          border-color: var(--accent);
+        }
+      }
+
+      .activity-cell:active {
         border-color: var(--accent);
       }
 
@@ -1618,11 +1650,14 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 1px;
         position: relative;
-        z-index: 1;
+        z-index: var(--z-raise);
       }
 
       @media (pointer: coarse) {
+        .console-link,
         .filter-bar .pill-chip,
+        .state-actions .pill-chip,
+        .sort-btn,
         .grid-select {
           min-height: 44px;
         }
@@ -1795,8 +1830,10 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         vertical-align: middle;
       }
 
-      .ai-table tbody tr:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .ai-table tbody tr:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .ai-table th.num,

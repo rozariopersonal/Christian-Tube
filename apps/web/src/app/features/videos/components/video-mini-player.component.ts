@@ -31,7 +31,12 @@ import { WatchQueueService } from '../services/watch-queue.service';
           }
         </div>
         <div class="mini-footer">
-          <button type="button" class="mini-info" (click)="expand(video.id)">
+          <button
+            type="button"
+            class="mini-info"
+            [attr.aria-label]="'Open ' + video.title + ' in full player'"
+            (click)="expand(video.id)"
+          >
             <span class="mini-title">{{ video.title }}</span>
             <span class="mini-sub">
               @if (queuePositionLabel(); as label) {
@@ -49,7 +54,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
               title="Next in queue"
               (click)="playNext()"
             >
-              <span class="material-symbols-rounded">skip_next</span>
+              <span class="material-symbols-rounded" aria-hidden="true">skip_next</span>
             </button>
           }
           <button
@@ -59,7 +64,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
             title="Expand"
             (click)="expand(video.id)"
           >
-            <span class="material-symbols-rounded">open_in_full</span>
+            <span class="material-symbols-rounded" aria-hidden="true">open_in_full</span>
           </button>
           <button
             type="button"
@@ -68,7 +73,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
             title="Close"
             (click)="player.closeMiniPlayer()"
           >
-            <span class="material-symbols-rounded">close</span>
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
           </button>
         </div>
       </div>
@@ -87,7 +92,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
         border-radius: var(--radius-md);
         box-shadow: var(--shadow-3);
         overflow: hidden;
-        z-index: 70;
+        z-index: var(--z-mini-player);
       }
 
       @media (max-width: 599px) {
@@ -125,6 +130,12 @@ import { WatchQueueService } from '../services/watch-queue.service';
         flex-direction: column;
         text-align: left;
         border-radius: var(--radius-xs);
+        cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .mini-info:active {
+        background-color: var(--surface-variant);
       }
 
       .mini-info:focus-visible,
@@ -158,14 +169,35 @@ import { WatchQueueService } from '../services/watch-queue.service';
         place-items: center;
         color: var(--on-surface-muted);
         flex-shrink: 0;
+        cursor: pointer;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
-          color var(--dur-fast) var(--ease-standard);
+          color var(--dur-fast) var(--ease-standard),
+          transform var(--dur-instant) var(--ease-standard);
       }
 
-      .mini-btn:hover {
+      .mini-btn:active {
+        transform: scale(0.94);
         background-color: var(--surface-variant);
         color: var(--on-surface);
+      }
+
+      @media (hover: hover) {
+        .mini-info:hover {
+          background-color: var(--surface-hover);
+        }
+
+        .mini-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .mini-btn {
+          min-width: var(--control-md);
+          min-height: var(--control-md);
+        }
       }
 
       .mini-btn .material-symbols-rounded {

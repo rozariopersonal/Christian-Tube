@@ -81,6 +81,16 @@ describe('HistoryComponent', () => {
     expect(text).toContain('Morning Worship');
   });
 
+  it('uses singular video label when exactly 1 video is watched', () => {
+    currentProfileHistory.set([
+      { video: firstVideo, progressSeconds: 100, durationSeconds: 750, watchedAt: 2000 },
+    ]);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('1 video watched');
+    expect(text).not.toContain('1 videos watched');
+  });
+
   it('shows empty state when currentProfileHistory is empty', () => {
     currentProfileHistory.set([]);
     fixture.detectChanges();

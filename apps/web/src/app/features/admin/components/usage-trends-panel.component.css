@@ -40,8 +40,15 @@
   }
 }
 
-.ut-chip-row .pill-chip:hover:not(:disabled):not(.active) {
+@media (hover: hover) {
+  .ut-chip-row .pill-chip:hover:not(:disabled):not(.active) {
+    background-color: var(--surface-hover);
+  }
+}
+
+.ut-chip-row .pill-chip:active:not(:disabled) {
   background-color: var(--surface-hover);
+  transform: scale(0.98);
 }
 
 .ut-chip-row .pill-chip.active,
@@ -454,8 +461,14 @@
   outline-offset: 1px;
 }
 
-.ut-chart-col:hover .ut-bar-hit,
-.ut-chart-col:focus-visible .ut-bar-hit {
+@media (hover: hover) {
+  .ut-chart-col:hover .ut-bar-hit {
+    fill: var(--surface-hover);
+  }
+}
+
+.ut-chart-col:focus-visible .ut-bar-hit,
+.ut-chart-col:active .ut-bar-hit {
   fill: var(--surface-hover);
 }
 

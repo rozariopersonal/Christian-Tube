@@ -59,7 +59,7 @@ import { BibleService } from '../services/bible.service';
               class="ref-card"
               role="listitem"
               [attr.aria-label]="'Jump to ' + label"
-              (click)="jumpTo.emit({ abbrev, chapter: r.c })"
+              (click)="jumpTo.emit({ abbrev, chapter: r.c, verse: r.v })"
             >
               <div class="ref-head">
                 <span class="ref-badge">{{ label }}</span>
@@ -168,18 +168,32 @@ import { BibleService } from '../services/bible.service';
         text-align: left;
         cursor: pointer;
         transition:
-          background-color 0.15s ease,
-          border-color 0.15s ease;
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .ref-card:hover {
-        background-color: var(--surface);
+      @media (hover: hover) {
+        .ref-card:hover {
+          background-color: var(--surface);
+          border-color: var(--accent);
+        }
+
+        .retry-btn:hover {
+          border-color: var(--accent);
+          background-color: var(--accent-soft);
+          color: var(--accent-text);
+        }
+      }
+
+      .ref-card:active,
+      .retry-btn:active {
+        background-color: var(--accent-soft);
         border-color: var(--accent);
       }
 
       .ref-card:focus-visible,
       .retry-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -219,6 +233,13 @@ import { BibleService } from '../services/bible.service';
         font-style: italic;
         color: var(--on-surface-disabled);
       }
+
+      @media (pointer: coarse) {
+        .ref-card,
+        .retry-btn {
+          min-height: var(--touch-min);
+        }
+      }
     `,
   ],
 })
@@ -230,7 +251,7 @@ export class BibleCrossRefsSheetComponent {
   readonly refs = input.required<CrossRefTarget[]>();
   readonly loading = input<boolean | undefined>(undefined);
   readonly error = input<string | null | undefined>(undefined);
-  readonly jumpTo = output<{ abbrev: string; chapter: number }>();
+  readonly jumpTo = output<{ abbrev: string; chapter: number; verse?: number }>();
   readonly closed = output<void>();
   readonly retried = output<void>();
 

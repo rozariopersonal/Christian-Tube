@@ -17,6 +17,11 @@ import { ToastService } from '../../../shared/ui/toast.service';
 export type UserItemTypeFilter = 'all' | SyncUserItem['itemType'];
 export type UserItemFeatureFilter = 'all' | SyncUserItem['feature'];
 
+export interface UserItemSourceRoute {
+  readonly commands: string[];
+  readonly queryParams?: Record<string, string>;
+}
+
 const TYPE_OPTIONS: ReadonlyArray<{
   value: UserItemTypeFilter;
   label: string;
@@ -260,10 +265,11 @@ const FEATURE_OPTIONS: ReadonlyArray<{
                 </div>
 
                 <div class="item-actions">
-                  @if (sourceLink(item); as link) {
+                  @if (sourceRoute(item); as link) {
                     <a
                       class="icon-btn"
-                      [routerLink]="link"
+                      [routerLink]="link.commands"
+                      [queryParams]="link.queryParams"
                       [attr.aria-label]="'Open ' + itemReference(item)"
                       title="Open source"
                     >
@@ -380,10 +386,12 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .sync-btn:hover:not(:disabled) {
-        border-color: var(--accent);
-        background-color: var(--surface-hover);
-        color: var(--accent-text);
+      @media (hover: hover) {
+        .sync-btn:hover:not(:disabled) {
+          border-color: var(--accent);
+          background-color: var(--surface-hover);
+          color: var(--accent-text);
+        }
       }
 
       .sync-btn:disabled {
@@ -450,8 +458,10 @@ const FEATURE_OPTIONS: ReadonlyArray<{
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .undo-btn:hover {
-        background-color: var(--accent-soft);
+      @media (hover: hover) {
+        .undo-btn:hover {
+          background-color: var(--accent-soft);
+        }
       }
 
       .controls-bar {
@@ -506,9 +516,11 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .clear-btn:hover {
-        background-color: var(--surface-variant);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
       }
 
       .type-tabs,
@@ -556,9 +568,11 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .feature-chip:hover:not(.active) {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .feature-chip:hover:not(.active) {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
 
       .feature-chip.active {
@@ -594,9 +608,11 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .item-card:hover {
-        border-color: color-mix(in srgb, var(--accent) 35%, var(--surface-border));
-        box-shadow: var(--shadow-1);
+      @media (hover: hover) {
+        .item-card:hover {
+          border-color: color-mix(in srgb, var(--accent) 35%, var(--surface-border));
+          box-shadow: var(--shadow-1);
+        }
       }
 
       .item-main {
@@ -698,14 +714,16 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .icon-btn:hover {
-        background-color: var(--surface-variant);
-        color: var(--on-surface);
-      }
+      @media (hover: hover) {
+        .icon-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
 
-      .icon-btn.danger:hover {
-        background-color: var(--error-soft);
-        color: var(--error);
+        .icon-btn.danger:hover {
+          background-color: var(--error-soft);
+          color: var(--error);
+        }
       }
 
       .sync-btn:focus-visible,
@@ -887,40 +905,94 @@ export class UserItemsComponent {
       }
       return `${item.book} ${item.chapter}`;
     }
-    if (item.feature === 'book' && item.book) {
-      return item.chapter
-        ? `${item.book} · Chapter ${item.chapter}`
-        : item.book;
+    if (item.feature === 'book') {
+      const ref = this.parseBookTarget(item);
+      if (ref.bookId) {
+        return ref.chapter
+          ? `${ref.bookId} · Chapter ${ref.chapter}`
+          : ref.bookId;
+      }
     }
     return item.targetId || `${this.featureLabel(item.feature)} ${this.typeLabel(item.itemType)}`;
   }
 
-  sourceLink(item: SyncUserItem): string[] | null {
+  sourceRoute(item: SyncUserItem): UserItemSourceRoute | null {
     if (item.feature === 'bible') {
-      if (item.versionId && item.book && item.chapter) {
-        return item.verseStart
-          ? ['/bible', item.versionId, item.book, String(item.chapter), String(item.verseStart)]
-          : ['/bible', item.versionId, item.book, String(item.chapter)];
+      if (item.book && item.chapter) {
+        if (item.versionId) {
+          return {
+            commands: item.verseStart
+              ? ['/bible', item.versionId, item.book, String(item.chapter), String(item.verseStart)]
+              : ['/bible', item.versionId, item.book, String(item.chapter)],
+          };
+        }
+        return {
+          commands: ['/bible'],
+          queryParams: {
+            book: item.book,
+            chapter: String(item.chapter),
+            ...(item.verseStart ? { verse: String(item.verseStart) } : {}),
+          },
+        };
       }
-      return ['/bible'];
+      return { commands: ['/bible'] };
     }
-    if (item.feature === 'book' && item.book) {
-      return item.chapter
-        ? ['/books', item.book, 'chapter', String(item.chapter)]
-        : ['/books', item.book];
+    if (item.feature === 'book') {
+      const ref = this.parseBookTarget(item);
+      if (ref.bookId) {
+        return {
+          commands: ref.chapter
+            ? ['/books', ref.bookId, 'chapter', String(ref.chapter)]
+            : ['/books', ref.bookId],
+        };
+      }
+      return null;
     }
     if (item.feature === 'article') {
       const parts = item.targetId.split(':');
       const id = parts[0] === 'article' && parts[1] ? parts[1] : item.targetId;
-      return id ? ['/article', id] : ['/articles'];
+      const lang = parts[0] === 'article' && parts[2] ? parts[2] : undefined;
+      return id
+        ? {
+            commands: ['/article', id],
+            ...(lang ? { queryParams: { lang } } : {}),
+          }
+        : { commands: ['/articles'] };
     }
     if (item.feature === 'video' && item.targetId) {
-      return ['/watch', item.targetId];
+      return { commands: ['/watch', item.targetId] };
     }
     if (item.feature === 'short') {
-      return ['/shorts'];
+      return item.targetId
+        ? { commands: ['/shorts'], queryParams: { shortId: item.targetId } }
+        : { commands: ['/shorts'] };
     }
     return null;
+  }
+
+  sourceLink(item: SyncUserItem): string[] | null {
+    return this.sourceRoute(item)?.commands ?? null;
+  }
+
+  private parseBookTarget(item: SyncUserItem): { bookId: string; chapter?: number } {
+    let bookId = item.book?.trim() || '';
+    let chapter =
+      typeof item.chapter === 'number' && Number.isFinite(item.chapter)
+        ? item.chapter
+        : undefined;
+    if ((!bookId || chapter === undefined) && item.targetId.startsWith('book:')) {
+      const parts = item.targetId.split(':');
+      if (!bookId && parts[1]) {
+        bookId = parts[1].trim();
+      }
+      if (chapter === undefined && parts[2]) {
+        const parsed = Number(parts[2].trim());
+        if (Number.isFinite(parsed)) {
+          chapter = parsed;
+        }
+      }
+    }
+    return { bookId, chapter };
   }
 
   formattedDate(iso: string): string {

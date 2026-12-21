@@ -246,7 +246,7 @@ import { VideoLibraryService } from '../services/video-library.service';
         padding: var(--space-2) 0;
       }
 
-      .search-input:focus {
+      .search-input:focus:not(:focus-visible) {
         outline: none;
       }
 
@@ -275,9 +275,14 @@ import { VideoLibraryService } from '../services/video-library.service';
         padding: var(--space-0-5) 0;
       }
 
-      .remove-link:hover,
       .remove-link:focus-visible {
         color: var(--error);
+      }
+
+      @media (hover: hover) {
+        .remove-link:hover {
+          color: var(--error);
+        }
       }
 
       .state-card {
