@@ -85,6 +85,13 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         align-items: center;
         gap: 1px;
         text-align: center;
+        border-radius: var(--radius-sm);
+      }
+
+      .center-meta:focus-visible,
+      .icon-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .ch-title {

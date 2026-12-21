@@ -51,7 +51,10 @@ import { BooksService } from '../services/books.service';
               <span class="book-subject-pill">{{ book().subject }}</span>
             }
             @if (footerLabel(); as label) {
-              <span class="book-footer-meta">{{ label }}</span>
+              <span
+                class="book-footer-meta"
+                [class.has-progress]="progressPercent() !== null"
+              >{{ label }}</span>
             }
           </div>
         }
@@ -64,6 +67,15 @@ import { BooksService } from '../services/books.service';
         display: flex;
         flex-direction: column;
         gap: 8px;
+        border-radius: var(--radius-sm);
+        text-decoration: none;
+        color: inherit;
+        transition: transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .book-card:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 4px;
       }
 
       .cover-wrap {
@@ -74,6 +86,16 @@ import { BooksService } from '../services/books.service';
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         box-shadow: var(--shadow-1);
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .book-card:hover .cover-wrap {
+        border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-border));
+        box-shadow: var(--shadow-2);
+        transform: translateY(-2px);
       }
 
       .cover {
@@ -81,6 +103,11 @@ import { BooksService } from '../services/books.service';
         height: 100%;
         object-fit: cover;
         display: block;
+        transition: transform var(--dur-normal) var(--ease-standard);
+      }
+
+      .book-card:hover img.cover {
+        transform: scale(1.025);
       }
 
       .cover.fallback-jacket {
@@ -151,12 +178,15 @@ import { BooksService } from '../services/books.service';
       }
 
       .book-subject-pill {
-        font-size: 11px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
         line-height: 1.2;
-        padding: 2px 7px;
-        border-radius: 999px;
-        background-color: var(--surface-variant);
-        color: var(--on-surface-muted);
+        padding: 2px 6px;
+        border-radius: var(--radius-xs);
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -170,6 +200,10 @@ import { BooksService } from '../services/books.service';
         white-space: nowrap;
         flex-shrink: 0;
         margin-left: auto;
+      }
+
+      .book-footer-meta.has-progress {
+        color: var(--accent-text);
       }
     `,
   ],
