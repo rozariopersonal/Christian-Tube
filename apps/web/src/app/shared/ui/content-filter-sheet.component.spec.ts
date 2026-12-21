@@ -1,0 +1,176 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ChannelService } from '../../features/channels/services/channel.service';
+import {
+  ContentFilterSelection,
+  ContentFilterSheetComponent,
+} from './content-filter-sheet.component';
+
+describe('ContentFilterSheetComponent', () => {
+  let fixture: ComponentFixture<ContentFilterSheetComponent>;
+  let channels: ChannelService;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+          this.open = true;
+        },
+      },
+      close: {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+          this.open = false;
+        },
+      },
+    });
+    await TestBed.configureTestingModule({
+      imports: [ContentFilterSheetComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+
+    channels = TestBed.inject(ChannelService);
+    TestBed.flushEffects();
+    channels.channels.set([
+      {
+        id: 'ch-1',
+        title: 'Grace Church',
+        description: '',
+        avatarUrl: '',
+        bannerUrl: '',
+        subscriberCount: 100,
+        videoCount: 10,
+        isSubscribed: true,
+        hasShorts: false,
+        isActive: true,
+      },
+      {
+        id: 'ch-2',
+        title: 'Living Hope Ministry',
+        description: '',
+        avatarUrl: '',
+        bannerUrl: '',
+        subscriberCount: 200,
+        videoCount: 20,
+        isSubscribed: true,
+        hasShorts: false,
+        isActive: true,
+      },
+    ]);
+    channels.subscribedIds.set(['ch-1', 'ch-2']);
+
+    fixture = TestBed.createComponent(ContentFilterSheetComponent);
+    fixture.componentRef.setInput('open', true);
+    fixture.componentRef.setInput('groups', [
+      { id: 'grp-1', name: 'Apologetics', iconName: 'bolt', iconColor: 'blue', videoCount: 5 },
+      { id: 'grp-2', name: 'Worship', iconName: 'music_note', iconColor: 'amber', videoCount: 8 },
+      { id: 'grp-empty', name: 'Empty Group', videoCount: 0 },
+    ]);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
+
+  it('renders watch-status pills, non-empty group chips with avatars, and subscribed channels', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const statusLabels = Array.from(root.querySelectorAll('.status-pill')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(statusLabels).toEqual(['All', 'Unwatched', 'In Progress', 'Watched']);
+
+    const groupLabels = Array.from(root.querySelectorAll('.group-chip')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(groupLabels.length).toBe(2);
+    expect(groupLabels[0]).toContain('Apologetics');
+    expect(groupLabels[1]).toContain('Worship');
+    expect(root.querySelectorAll('.group-chip app-group-avatar').length).toBe(2);
+
+    const channelLabels = Array.from(root.querySelectorAll('.channel-row .channel-title')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(channelLabels).toEqual(['Grace Church', 'Living Hope Ministry']);
+  });
+
+  it('filters the channel list using the search input', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const searchInput = root.querySelector<HTMLInputElement>('.channel-search-input')!;
+    searchInput.value = 'hope';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const channelLabels = Array.from(root.querySelectorAll('.channel-row .channel-title')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(channelLabels).toEqual(['Living Hope Ministry']);
+  });
+
+  it('supports multi-select groups and channels, watch status, and emits selection on Apply', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const appliedSelections: ContentFilterSelection[] = [];
+    let closedCount = 0;
+
+    fixture.componentInstance.applied.subscribe((sel) => appliedSelections.push(sel));
+    fixture.componentInstance.closed.subscribe(() => closedCount++);
+
+    // Select 'Unwatched'
+    const unwatchedBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.status-pill')).find(
+      (b) => b.textContent?.trim() === 'Unwatched',
+    )!;
+    unwatchedBtn.click();
+
+    // Multi-select both groups
+    const groupBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('.group-chip'));
+    groupBtns[0].click();
+    groupBtns[1].click();
+
+    // Multi-select first channel
+    const channelBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('.channel-row'));
+    channelBtns[0].click();
+    fixture.detectChanges();
+
+    // Click Apply
+    const applyBtn = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('.sheet-actions button'),
+    ).find((b) => b.textContent?.includes('Apply'))!;
+    expect(applyBtn.textContent?.trim()).toBe('Apply (4)');
+    applyBtn.click();
+
+    expect(appliedSelections).toEqual([
+      {
+        watchStatus: 'unwatched',
+        channelIds: ['ch-1'],
+        groupIds: ['grp-1', 'grp-2'],
+      },
+    ]);
+    expect(closedCount).toBe(1);
+  });
+
+  it('resets draft selections when clicking Reset', () => {
+    fixture.componentRef.setInput('open', false);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('watchStatus', 'watched');
+    fixture.componentRef.setInput('selectedChannelIds', ['ch-1']);
+    fixture.componentRef.setInput('selectedGroupIds', ['grp-1']);
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const resetBtn = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('.sheet-actions button'),
+    ).find((b) => b.textContent?.trim() === 'Reset')!;
+    expect(resetBtn.disabled).toBe(false);
+    resetBtn.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.draftWatchStatus()).toBe('all');
+    expect(fixture.componentInstance.draftChannelIds()).toEqual([]);
+    expect(fixture.componentInstance.draftGroupIds()).toEqual([]);
+  });
+});
