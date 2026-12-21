@@ -1,4 +1,4 @@
-import { Component, inject, output } from '@angular/core';
+import { Component, HostListener, inject, output } from '@angular/core';
 import { formatDuration } from '../models/audio.model';
 import { AudioPlayerService, SleepTimerOption } from '../services/audio-player.service';
 
@@ -22,13 +22,13 @@ import { AudioPlayerService, SleepTimerOption } from '../services/audio-player.s
             aria-label="Close sleep timer"
             (click)="closed.emit()"
           >
-            <span class="material-symbols-rounded">close</span>
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
           </button>
         </div>
 
         @if (player.sleepTimerActive()) {
-          <div class="sleep-status">
-            <span class="material-symbols-rounded">bedtime</span>
+          <div class="sleep-status" role="status" aria-live="polite">
+            <span class="material-symbols-rounded" aria-hidden="true">bedtime</span>
             @if (player.sleepTimerMode() === 'end_of_track') {
               <span>Stops at end of current track</span>
             } @else if (player.sleepTimerRemaining(); as rem) {
@@ -43,11 +43,12 @@ import { AudioPlayerService, SleepTimerOption } from '../services/audio-player.s
               type="button"
               class="sleep-opt"
               [class.active]="player.sleepTimerMode() === preset.value"
+              [attr.aria-pressed]="player.sleepTimerMode() === preset.value"
               (click)="select(preset.value)"
             >
               <span>{{ preset.label }}</span>
               @if (player.sleepTimerMode() === preset.value) {
-                <span class="material-symbols-rounded">check</span>
+                <span class="material-symbols-rounded" aria-hidden="true">check</span>
               }
             </button>
           }
@@ -59,7 +60,7 @@ import { AudioPlayerService, SleepTimerOption } from '../services/audio-player.s
               (click)="select(null)"
             >
               <span>Turn off timer</span>
-              <span class="material-symbols-rounded">timer_off</span>
+              <span class="material-symbols-rounded" aria-hidden="true">timer_off</span>
             </button>
           }
         </div>
@@ -70,10 +71,10 @@ import { AudioPlayerService, SleepTimerOption } from '../services/audio-player.s
     `
       .sleep-panel {
         width: min(360px, 100%);
-        padding: 16px;
+        padding: var(--space-4);
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
       }
 
       .sleep-head {
@@ -84,18 +85,18 @@ import { AudioPlayerService, SleepTimerOption } from '../services/audio-player.s
 
       .sleep-head h2 {
         margin: 0;
-        font-size: 18px;
+        font-size: var(--text-title-lg);
       }
 
       .sleep-status {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 10px 12px;
+        gap: var(--space-2);
+        padding: 10px var(--space-3);
         border-radius: var(--radius-md);
         background-color: var(--accent-soft);
-        color: var(--accent);
-        font-size: 13px;
+        color: var(--accent-text);
+        font-size: var(--text-body-sm);
         font-weight: 600;
       }
 
@@ -109,25 +110,50 @@ import { AudioPlayerService, SleepTimerOption } from '../services/audio-player.s
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 12px 14px;
+        padding: var(--space-3) 14px;
         border-radius: var(--radius-md);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         background-color: var(--surface);
         color: var(--on-surface);
-        font-size: 14px;
+        font-size: var(--text-body-md);
         cursor: pointer;
         text-align: left;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .sleep-opt.active {
         border-color: var(--accent);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
       .sleep-opt.turn-off {
         color: var(--on-surface-muted);
+      }
+
+      .sleep-opt:not(.active):active {
+        background-color: var(--surface-variant);
+      }
+
+      .sleep-opt:focus-visible,
+      .sleep-head .icon-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (hover: hover) {
+        .sleep-opt:not(.active):hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .sleep-opt {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],
@@ -145,6 +171,11 @@ export class SleepTimerModalComponent {
     { label: '60 minutes', value: 60 },
     { label: 'End of track', value: 'end_of_track' },
   ];
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.closed.emit();
+  }
 
   select(option: SleepTimerOption): void {
     this.player.setSleepTimer(option);

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, HostListener, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ToastService } from '../../../shared/ui/toast.service';
@@ -13,56 +13,66 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
   imports: [FormsModule, PlaybackQueueModalComponent, SleepTimerModalComponent],
   template: `
     @if (player.currentTrack(); as track) {
-      <div class="mini-player" (click)="player.expanded.set(true)">
-        <div class="progress-line" [style.width.%]="player.progressPercent()"></div>
+      <div class="mini-player" role="region" aria-label="Audio mini player">
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-line" [style.width.%]="player.progressPercent()"></div>
+        </div>
         <div class="mini-inner">
-          @if (track.thumbnailUrl || track.coverUrl) {
-            <img
-              class="mini-art"
-              [src]="track.thumbnailUrl || track.coverUrl"
-              [alt]="track.title"
-            />
-          } @else {
-            <span class="mini-art fallback">
-              <span class="material-symbols-rounded">headphones</span>
-            </span>
-          }
+          <button
+            type="button"
+            class="mini-open-btn"
+            [attr.aria-label]="'Expand player: ' + track.title"
+            (click)="player.expanded.set(true)"
+          >
+            @if (track.thumbnailUrl || track.coverUrl) {
+              <img
+                class="mini-art"
+                [src]="track.thumbnailUrl || track.coverUrl"
+                [alt]="track.title"
+              />
+            } @else {
+              <span class="mini-art fallback" aria-hidden="true">
+                <span class="material-symbols-rounded">headphones</span>
+              </span>
+            }
 
-          <div class="mini-meta">
-            <span class="mini-title">{{ track.title }}</span>
-            <span class="mini-sub">
-              @if (player.error()) {
-                <span class="mini-err">{{ player.error() }}</span>
-              } @else {
-                <span class="mini-time">
-                  {{ formatTime(player.position()) }} / {{ formatTime(player.duration() || track.durationSeconds) }}
-                </span>
-                @if (track.speaker) {
-                  <span> · {{ track.speaker }}</span>
+            <span class="mini-meta">
+              <span class="mini-title">{{ track.title }}</span>
+              <span class="mini-sub">
+                @if (player.error()) {
+                  <span class="mini-err">{{ player.error() }}</span>
+                } @else {
+                  <span class="mini-time">
+                    {{ formatTime(player.position()) }} / {{ formatTime(player.duration() || track.durationSeconds) }}
+                  </span>
+                  @if (track.speaker) {
+                    <span> · {{ track.speaker }}</span>
+                  }
                 }
-              }
+              </span>
             </span>
-          </div>
+          </button>
 
           <button
             type="button"
             class="icon-btn queue-btn"
-            aria-label="Open playback queue"
-            (click)="$event.stopPropagation(); showQueue.set(true)"
+            [attr.aria-label]="'Open playback queue (' + player.queueCount() + ')'"
+            (click)="showQueue.set(true)"
           >
-            <span class="material-symbols-rounded">queue_music</span>
+            <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
             @if (player.queueCount() > 0) {
-              <span class="queue-badge">{{ player.queueCount() }}</span>
+              <span class="queue-badge" aria-hidden="true">{{ player.queueCount() }}</span>
             }
           </button>
 
           <button
             type="button"
             class="icon-btn play-btn"
-            aria-label="Play or pause"
-            (click)="$event.stopPropagation(); player.togglePlay()"
+            [attr.aria-label]="player.isPlaying() ? 'Pause' : 'Play'"
+            [attr.aria-pressed]="player.isPlaying()"
+            (click)="player.togglePlay()"
           >
-            <span class="material-symbols-rounded filled">
+            <span class="material-symbols-rounded filled" aria-hidden="true">
               {{ player.isPlaying() ? 'pause' : 'play_arrow' }}
             </span>
           </button>
@@ -71,16 +81,22 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
             type="button"
             class="icon-btn dismiss-btn"
             aria-label="Dismiss player"
-            (click)="$event.stopPropagation(); player.dismissMiniPlayer()"
+            (click)="player.dismissMiniPlayer()"
           >
-            <span class="material-symbols-rounded">close</span>
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
           </button>
         </div>
       </div>
 
       @if (player.expanded()) {
         <div class="modal-backdrop" (click)="player.expanded.set(false)">
-          <div class="modal-panel full-player" (click)="$event.stopPropagation()">
+          <div
+            class="modal-panel full-player"
+            role="dialog"
+            aria-modal="true"
+            [attr.aria-label]="'Now playing: ' + track.title"
+            (click)="$event.stopPropagation()"
+          >
             <div class="fp-head">
               <span class="fp-series">{{ track.seriesTitle }}</span>
               <button
@@ -89,13 +105,13 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 aria-label="Collapse player"
                 (click)="player.expanded.set(false)"
               >
-                <span class="material-symbols-rounded">keyboard_arrow_down</span>
+                <span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_down</span>
               </button>
             </div>
 
             @if (player.error(); as err) {
               <div class="fp-error-banner" role="alert">
-                <span class="material-symbols-rounded">error_outline</span>
+                <span class="material-symbols-rounded" aria-hidden="true">error_outline</span>
                 <span class="fp-error-text">{{ err }}</span>
                 <button
                   type="button"
@@ -123,6 +139,8 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
             <div class="fp-seek">
               <input
                 type="range"
+                aria-label="Seek position"
+                [attr.aria-valuetext]="formatTime(player.position()) + ' of ' + formatTime(player.duration() || track.durationSeconds)"
                 min="0"
                 [max]="player.duration() || track.durationSeconds || 100"
                 [ngModel]="player.position()"
@@ -141,7 +159,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 aria-label="Previous track"
                 (click)="player.previous()"
               >
-                <span class="material-symbols-rounded">skip_previous</span>
+                <span class="material-symbols-rounded" aria-hidden="true">skip_previous</span>
               </button>
               <button
                 type="button"
@@ -149,15 +167,16 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 aria-label="Rewind 10 seconds"
                 (click)="player.seekRelative(-10)"
               >
-                <span class="material-symbols-rounded">replay_10</span>
+                <span class="material-symbols-rounded" aria-hidden="true">replay_10</span>
               </button>
               <button
                 type="button"
                 class="fp-play-btn"
-                aria-label="Play or pause"
+                [attr.aria-label]="player.isPlaying() ? 'Pause' : 'Play'"
+                [attr.aria-pressed]="player.isPlaying()"
                 (click)="player.togglePlay()"
               >
-                <span class="material-symbols-rounded filled">
+                <span class="material-symbols-rounded filled" aria-hidden="true">
                   {{ player.isPlaying() ? 'pause' : 'play_arrow' }}
                 </span>
               </button>
@@ -167,7 +186,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 aria-label="Forward 30 seconds"
                 (click)="player.seekRelative(30)"
               >
-                <span class="material-symbols-rounded">forward_30</span>
+                <span class="material-symbols-rounded" aria-hidden="true">forward_30</span>
               </button>
               <button
                 type="button"
@@ -175,16 +194,17 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 aria-label="Next track"
                 (click)="player.next()"
               >
-                <span class="material-symbols-rounded">skip_next</span>
+                <span class="material-symbols-rounded" aria-hidden="true">skip_next</span>
               </button>
             </div>
 
-            <div class="rate-row">
+            <div class="rate-row" role="group" aria-label="Playback speed">
               @for (r of player.playbackRates; track r) {
                 <button
                   type="button"
                   class="pill-chip"
                   [class.active]="player.playbackRate() === r"
+                  [attr.aria-pressed]="player.playbackRate() === r"
                   (click)="player.setRate(r)"
                 >
                   {{ r }}x
@@ -197,9 +217,10 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 type="button"
                 class="pill-chip utility-chip"
                 [class.active]="player.sleepTimerActive()"
+                [attr.aria-pressed]="player.sleepTimerActive()"
                 (click)="showSleepTimer.set(true)"
               >
-                <span class="material-symbols-rounded">bedtime</span>
+                <span class="material-symbols-rounded" aria-hidden="true">bedtime</span>
                 @if (player.sleepTimerMode() === 'end_of_track') {
                   <span>End</span>
                 } @else if (player.sleepTimerRemaining(); as rem) {
@@ -214,7 +235,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 class="pill-chip utility-chip"
                 (click)="showQueue.set(true)"
               >
-                <span class="material-symbols-rounded">queue_music</span>
+                <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
                 <span>Queue ({{ player.queueCount() }})</span>
               </button>
 
@@ -223,7 +244,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 class="pill-chip utility-chip"
                 (click)="shareTrack(track)"
               >
-                <span class="material-symbols-rounded">share</span>
+                <span class="material-symbols-rounded" aria-hidden="true">share</span>
                 <span>{{ shareLabel() }}</span>
               </button>
 
@@ -233,7 +254,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                   class="pill-chip utility-chip"
                   (click)="viewSeries(track.seriesId)"
                 >
-                  <span class="material-symbols-rounded">library_music</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">library_music</span>
                   <span>View Series</span>
                 </button>
               }
@@ -247,7 +268,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                     class="pill-chip cta-chip"
                     (click)="watchVideo(track)"
                   >
-                    <span class="material-symbols-rounded filled">play_circle</span>
+                    <span class="material-symbols-rounded filled" aria-hidden="true">play_circle</span>
                     <span>Watch Video</span>
                   </button>
                 }
@@ -257,7 +278,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                     class="pill-chip cta-chip"
                     (click)="openBibleReader(track)"
                   >
-                    <span class="material-symbols-rounded">menu_book</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
                     <span>Read {{ scriptureRef(track) }} in Bible Reader</span>
                   </button>
                 }
@@ -285,17 +306,22 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         bottom: calc(var(--shell-bottom-offset, 0px) + env(safe-area-inset-bottom, 0px));
         height: 60px;
         background-color: var(--surface-elevated);
-        border-top: 1px solid var(--surface-border);
-        z-index: 48;
-        cursor: pointer;
+        border-top: var(--border-hairline) solid var(--surface-border);
+        z-index: var(--z-mini-player);
         display: flex;
         flex-direction: column;
       }
 
-      .progress-line {
+      .progress-track {
+        width: 100%;
         height: 2px;
+        background-color: var(--surface-border);
+      }
+
+      .progress-line {
+        height: 100%;
         background-color: var(--accent);
-        transition: width 150ms linear;
+        transition: width var(--dur-fast) linear;
       }
 
       .mini-inner {
@@ -303,8 +329,25 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         min-width: 0;
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 0 8px 0 12px;
+        gap: var(--space-2);
+        padding: 0 var(--space-2) 0 var(--space-3);
+      }
+
+      .mini-open-btn {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+        border-radius: var(--radius-sm);
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .mini-art {
@@ -321,7 +364,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         display: grid;
         place-items: center;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         border-color: transparent;
       }
 
@@ -367,8 +410,8 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         right: 2px;
         min-width: 16px;
         height: 16px;
-        padding: 0 4px;
-        border-radius: 999px;
+        padding: 0 var(--space-1);
+        border-radius: var(--radius-pill);
         background-color: var(--accent);
         color: var(--on-accent);
         font-size: 10px;
@@ -378,14 +421,14 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       }
 
       .dismiss-btn .material-symbols-rounded {
-        font-size: 20px;
+        font-size: var(--icon-md);
       }
 
       .full-player {
         width: min(460px, 100%);
         max-height: 92vh;
         overflow-y: auto;
-        padding: 20px;
+        padding: var(--space-5);
         display: flex;
         flex-direction: column;
         gap: 14px;
@@ -401,7 +444,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       }
 
       .fp-series {
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
         color: var(--on-surface-muted);
       }
@@ -410,13 +453,13 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         width: 100%;
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 10px 12px;
+        gap: var(--space-2);
+        padding: 10px var(--space-3);
         border-radius: var(--radius-md);
-        border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
+        border: var(--border-hairline) solid color-mix(in srgb, var(--error) 40%, transparent);
         background-color: var(--error-soft);
         color: var(--error);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         text-align: left;
       }
 
@@ -427,8 +470,11 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
 
       .retry-btn {
         flex-shrink: 0;
-        font-size: 12px;
-        padding: 4px 12px;
+        font-size: var(--text-label-md);
+        padding: var(--space-1) var(--space-3);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .fp-art {
@@ -441,8 +487,8 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       }
 
       .fp-info h2 {
-        margin: 0 0 4px;
-        font-size: 18px;
+        margin: 0 0 var(--space-1);
+        font-size: var(--text-title-lg);
       }
 
       .muted {
@@ -459,12 +505,13 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
 
       .fp-seek input {
         width: 100%;
+        accent-color: var(--accent);
       }
 
       .time-row {
         display: flex;
         justify-content: space-between;
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         font-variant-numeric: tabular-nums;
       }
@@ -472,7 +519,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       .fp-controls {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: var(--space-3);
       }
 
       .skip-btn .material-symbols-rounded {
@@ -487,19 +534,46 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         color: var(--on-accent);
         display: grid;
         place-items: center;
+        cursor: pointer;
+        border: none;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
           transform var(--dur-fast) var(--ease-standard);
       }
 
-      .fp-play-btn:hover {
-        background-color: var(--accent-hover);
+      .fp-play-btn:active {
+        background-color: var(--accent-pressed);
+        transform: scale(0.96);
       }
 
+      .fp-play-btn:disabled,
+      .utility-chip:disabled,
+      .cta-chip:disabled,
+      .retry-btn:disabled,
+      .rate-row .pill-chip:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
+      .mini-open-btn:active {
+        background-color: var(--surface-variant);
+      }
+
+      .utility-chip:active,
+      .cta-chip:active,
+      .retry-btn:active,
+      .rate-row .pill-chip:active {
+        background-color: var(--surface-hover);
+      }
+
+      .mini-open-btn:focus-visible,
       .fp-play-btn:focus-visible,
       .utility-chip:focus-visible,
       .cta-chip:focus-visible,
-      .rate-row .pill-chip:focus-visible {
+      .retry-btn:focus-visible,
+      .rate-row .pill-chip:focus-visible,
+      .fp-seek input:focus-visible,
+      .icon-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
@@ -517,7 +591,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .utility-chip,
@@ -525,17 +599,54 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        font-size: 12px;
+        font-size: var(--text-label-md);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .utility-chip .material-symbols-rounded,
       .cta-chip .material-symbols-rounded {
-        font-size: 16px;
+        font-size: var(--icon-sm);
       }
 
       .cta-chip {
-        border-color: var(--accent);
-        color: var(--accent);
+        border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+        color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .mini-open-btn:hover {
+          background-color: var(--surface-hover);
+        }
+
+        .fp-play-btn:hover {
+          background-color: var(--accent-hover);
+        }
+
+        .utility-chip:hover,
+        .retry-btn:hover,
+        .rate-row .pill-chip:hover {
+          background-color: var(--surface-hover);
+        }
+
+        .cta-chip:hover {
+          background-color: var(--accent-soft);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .utility-chip,
+        .cta-chip,
+        .retry-btn,
+        .rate-row .pill-chip {
+          min-height: var(--control-md);
+        }
+
+        .mini-inner .icon-btn {
+          min-width: 44px;
+          min-height: 44px;
+        }
       }
     `,
   ],
@@ -549,6 +660,14 @@ export class MiniPlayerComponent {
   readonly showSleepTimer = signal(false);
   readonly shareLabel = signal('Share');
   formatTime = formatDuration;
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.showQueue() || this.showSleepTimer()) return;
+    if (this.player.expanded()) {
+      this.player.expanded.set(false);
+    }
+  }
 
   hasScripture(track: AudioTrack): boolean {
     return Boolean(track.scriptureBook && track.scriptureChapter);
