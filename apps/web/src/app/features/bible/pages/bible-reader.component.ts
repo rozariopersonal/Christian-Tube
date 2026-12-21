@@ -63,7 +63,12 @@ import {
   computeElementToolbarAnchor,
 } from '../../../shared/ui/text-highlight.util';
 import { TextSelectionPopoverComponent } from '../../../shared/ui/text-selection-popover.component';
-import { BIBLE_VERSIONS, BOOK_ABBREVS, BibleVerse } from '../models/bible.model';
+import {
+  BIBLE_VERSIONS,
+  BIBLE_VERSION_TO_LANGUAGE,
+  BOOK_ABBREVS,
+  BibleVerse,
+} from '../models/bible.model';
 import { BibleReaderStateService } from '../services/bible-reader-state.service';
 import { BibleService } from '../services/bible.service';
 
@@ -313,6 +318,9 @@ interface AppendedBibleChapter {
                 [style.font-size.px]="appearance.fontSize()"
                 [style.line-height]="appearance.lineHeight()"
                 [style.letter-spacing.em]="appearance.letterSpacing()"
+                [style.font-weight]="appearance.isBold() ? 'bold' : null"
+                [style.font-style]="appearance.isItalic() ? 'italic' : null"
+                [style.text-decoration]="appearance.isUnderline() ? 'underline' : null"
                 (dblclick)="lookupFromSelection()"
               >
                 <ng-container [ngTemplateOutlet]="bibleVersesTpl" />
@@ -381,6 +389,9 @@ interface AppendedBibleChapter {
               [style.font-size.px]="appearance.fontSize()"
               [style.line-height]="appearance.lineHeight()"
               [style.letter-spacing.em]="appearance.letterSpacing()"
+              [style.font-weight]="appearance.isBold() ? 'bold' : null"
+              [style.font-style]="appearance.isItalic() ? 'italic' : null"
+              [style.text-decoration]="appearance.isUnderline() ? 'underline' : null"
               (dblclick)="lookupFromSelection()"
             >
               <ng-container [ngTemplateOutlet]="bibleVersesTpl" />
@@ -421,6 +432,9 @@ interface AppendedBibleChapter {
                   [style.font-size.px]="appearance.fontSize()"
                   [style.line-height]="appearance.lineHeight()"
                   [style.letter-spacing.em]="appearance.letterSpacing()"
+                  [style.font-weight]="appearance.isBold() ? 'bold' : null"
+                  [style.font-style]="appearance.isItalic() ? 'italic' : null"
+                  [style.text-decoration]="appearance.isUnderline() ? 'underline' : null"
                   (dblclick)="lookupFromSelection()"
                 >
                   @for (v of extra.verses; track v.verse) {
@@ -1935,6 +1949,9 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       this.appearance.fontSize();
       this.appearance.lineHeight();
       this.appearance.letterSpacing();
+      this.appearance.isBold();
+      this.appearance.isItalic();
+      this.appearance.isUnderline();
       this.appearance.fontId();
       this.appearance.bibleLayout();
       this.immersive();
@@ -1966,6 +1983,10 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       }
     });
 
+    effect(() => {
+      const lang = BIBLE_VERSION_TO_LANGUAGE[this.bible.version()] ?? 'en';
+      this.appearance.setActiveLanguage(lang);
+    });
     effect(() => {
       if (!this.routeReady()) return;
       const version = this.bible.version();
