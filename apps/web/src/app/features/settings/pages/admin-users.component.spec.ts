@@ -129,7 +129,7 @@ describe('AdminUsersComponent', () => {
     component.setRoleFilter('ADMIN');
     fixture.detectChanges();
     expect(component.filteredUsers()).toEqual([]);
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+    expect((fixture.nativeElement as HTMLElement).querySelector('.state-card[role="status"]')?.textContent).toContain(
       'No matching users',
     );
 
@@ -158,6 +158,8 @@ describe('AdminUsersComponent', () => {
 
     const dialog = root.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
+    expect(dialog!.getAttribute('aria-labelledby')).toBe('block-dialog-title');
+    expect(dialog!.getAttribute('aria-describedby')).toBe('block-dialog-desc');
     expect(dialog!.textContent).toContain('Block User?');
 
     const confirmBtn = [...dialog!.querySelectorAll<HTMLButtonElement>('button')].find(

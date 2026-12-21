@@ -158,13 +158,13 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
             </button>
           </div>
         } @else if (usersService.isLoading() && usersService.users().length === 0) {
-          <div class="state-card" aria-busy="true" aria-live="polite">
+          <div class="state-card" role="status" aria-busy="true" aria-live="polite">
             <span class="material-symbols-rounded state-icon" aria-hidden="true">hourglass_top</span>
             <h2>Loading users...</h2>
             <p class="muted">Fetching registered platform accounts.</p>
           </div>
         } @else if (usersService.users().length === 0) {
-          <div class="state-card" aria-live="polite">
+          <div class="state-card" role="status" aria-live="polite">
             <span class="material-symbols-rounded state-icon" aria-hidden="true">group_off</span>
             <h2>No users found</h2>
             <p class="muted">
@@ -181,7 +181,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
             }
           </div>
         } @else if (filteredUsers().length === 0) {
-          <div class="state-card" aria-live="polite">
+          <div class="state-card" role="status" aria-live="polite">
             <span class="material-symbols-rounded state-icon" aria-hidden="true">filter_alt_off</span>
             <h2>No matching users</h2>
             <p class="muted">Try adjusting the status or role filters.</p>
@@ -311,6 +311,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
           <div
             class="confirm-modal"
             role="dialog"
+            tabindex="-1"
             aria-modal="true"
             aria-labelledby="block-dialog-title"
             aria-describedby="block-dialog-desc"
@@ -362,6 +363,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
           <div
             class="confirm-modal"
             role="dialog"
+            tabindex="-1"
             aria-modal="true"
             aria-labelledby="remove-dialog-title"
             aria-describedby="remove-dialog-desc"
@@ -465,8 +467,15 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         font-size: 18px;
       }
 
-      .admin-users .pill-chip:hover:not(:disabled):not(.active) {
+      @media (hover: hover) {
+        .admin-users .pill-chip:hover:not(:disabled):not(.active) {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .admin-users .pill-chip:active:not(:disabled) {
         background-color: var(--surface-hover);
+        transform: scale(0.98);
       }
 
       .admin-users .pill-chip.active,
@@ -577,7 +586,14 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .search-clear:hover {
+      @media (hover: hover) {
+        .search-clear:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
+      }
+
+      .search-clear:active {
         background-color: var(--surface-hover);
         color: var(--on-surface);
       }
@@ -650,8 +666,10 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .user-row:hover {
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .user-row:hover {
+          border-color: var(--surface-border-strong);
+        }
       }
 
       .user-row.blocked {
@@ -763,8 +781,10 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         border-color: color-mix(in srgb, var(--warning) 45%, transparent);
       }
 
-      .block-chip:hover:not(:disabled) {
-        background-color: var(--warning-soft);
+      @media (hover: hover) {
+        .block-chip:hover:not(:disabled) {
+          background-color: var(--warning-soft);
+        }
       }
 
       .unblock-chip {
@@ -772,8 +792,10 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         border-color: color-mix(in srgb, var(--success) 45%, transparent);
       }
 
-      .unblock-chip:hover:not(:disabled) {
-        background-color: var(--success-soft);
+      @media (hover: hover) {
+        .unblock-chip:hover:not(:disabled) {
+          background-color: var(--success-soft);
+        }
       }
 
       .danger-chip {
@@ -781,8 +803,10 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         border-color: color-mix(in srgb, var(--error) 45%, transparent);
       }
 
-      .danger-chip:hover:not(:disabled) {
-        background-color: var(--error-soft);
+      @media (hover: hover) {
+        .danger-chip:hover:not(:disabled) {
+          background-color: var(--error-soft);
+        }
       }
 
       .user-actions button:disabled {
@@ -889,14 +913,45 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         color: var(--on-error);
       }
 
-      .danger-btn:hover:not(:disabled) {
-        background-color: var(--error-hover);
+      @media (hover: hover) {
+        .danger-btn:hover:not(:disabled) {
+          background-color: var(--error-hover);
+        }
+      }
+
+      .danger-btn:active:not(:disabled) {
+        opacity: 0.9;
       }
 
       .success-btn {
         background-color: var(--success);
         border-color: var(--success);
         color: var(--on-success);
+      }
+
+      @media (hover: hover) {
+        .success-btn:hover:not(:disabled) {
+          background-color: color-mix(in srgb, var(--success) 88%, var(--on-surface));
+        }
+      }
+
+      .success-btn:active:not(:disabled) {
+        opacity: 0.9;
+      }
+
+      @media (pointer: coarse) {
+        .admin-users .pill-chip {
+          min-height: 44px;
+        }
+
+        .search-box {
+          min-height: 44px;
+        }
+
+        .search-clear {
+          min-width: 44px;
+          min-height: 44px;
+        }
       }
     `,
   ],

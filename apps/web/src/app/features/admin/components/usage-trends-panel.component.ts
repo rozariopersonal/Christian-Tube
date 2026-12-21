@@ -376,7 +376,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
               </div>
 
               @if (hoveredBar(); as tip) {
-                <div class="ut-chart-tooltip" [style.left.%]="tooltipLeftPct(tip)">
+                <div class="ut-chart-tooltip" role="status" aria-live="polite" [style.left.%]="tooltipLeftPct(tip)">
                   <div class="ut-tip-title">
                     {{ tip.date }}{{ tip.isSunday ? ' (Sunday)' : '' }}
                   </div>
