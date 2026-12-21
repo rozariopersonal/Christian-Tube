@@ -26,6 +26,7 @@ import { combineLatest } from 'rxjs';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import { DictionaryService } from '../../../core/services/dictionary.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
 import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
@@ -2626,7 +2627,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
 
   lookupFromSelection(): void {
     const raw = window.getSelection()?.toString().trim() ?? '';
-    const firstWord = raw.split(/\s+/)[0]?.replace(/[^a-zA-Z'-]/g, '');
+    const firstWord = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (firstWord && firstWord.length >= 2) {
       this.lookupWord.set(firstWord);
     }
@@ -2634,7 +2635,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
 
   defineSelected(): void {
     const raw = window.getSelection()?.toString().trim() ?? '';
-    const wordFromSelection = raw.split(/\s+/)[0]?.replace(/[^a-zA-Z'-]/g, '');
+    const wordFromSelection = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (wordFromSelection && wordFromSelection.length >= 2) {
       this.lookupWord.set(wordFromSelection);
       return;
@@ -2643,7 +2644,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     if (!v) return;
     const firstWord = v.text
       .split(/\s+/)
-      .map((w) => w.replace(/[^a-zA-Z'-]/g, ''))
+      .map((w) => DictionaryService.cleanWord(w))
       .find((w) => w.length >= 4);
     if (firstWord) {
       this.lookupWord.set(firstWord);

@@ -1,8 +1,6 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../../../core/api/api.service';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { GoogleSignInButtonComponent } from '../../../core/auth/google-sign-in-button.component';
@@ -17,6 +15,7 @@ import {
   APP_FONT_FAMILIES,
   ThemeService,
 } from '../../../core/theme/theme.service';
+import { FeedbackModalService } from '../../../shared/ui/feedback/feedback-modal.service';
 import { SUPPORTED_LANGUAGES } from '../../../shared/ui/language-meta';
 import { BIBLE_VERSIONS } from '../../bible/models/bible.model';
 import { VideoLibraryService } from '../../videos/services/video-library.service';
@@ -355,7 +354,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
             <span class="material-symbols-rounded btn-icon">share</span>
             {{ shareCopied() ? 'Link Copied' : 'Share App' }}
           </button>
-          <button type="button" class="pill-chip" (click)="feedbackOpen.set(true)">
+          <button type="button" class="pill-chip" (click)="openFeedback()">
             <span class="material-symbols-rounded btn-icon">feedback</span>
             Send Feedback
           </button>
@@ -373,68 +372,6 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <p class="muted">Dataset Revision: {{ releases.revision() }}</p>
         }
       </section>
-
-      @if (feedbackOpen()) {
-        <div
-          class="modal-backdrop"
-          (click)="closeFeedbackModal()"
-          (keydown.escape)="closeFeedbackModal()"
-        >
-          <div
-            class="modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="feedback-modal-title"
-            (click)="$event.stopPropagation()"
-          >
-            <div class="modal-head">
-              <h3 id="feedback-modal-title">Send Feedback &amp; Bug Report</h3>
-              <button
-                type="button"
-                class="icon-btn"
-                aria-label="Close feedback dialog"
-                (click)="closeFeedbackModal()"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">close</span>
-              </button>
-            </div>
-            <label class="label" for="feedback-title-input">Summary</label>
-            <input
-              id="feedback-title-input"
-              type="text"
-              class="text-input"
-              placeholder="Summary title..."
-              [ngModel]="feedbackTitle()"
-              (ngModelChange)="feedbackTitle.set($event)"
-            />
-            <label class="label" for="feedback-body-input">Details</label>
-            <textarea
-              id="feedback-body-input"
-              rows="4"
-              class="text-input"
-              placeholder="Describe your feedback or issue..."
-              [ngModel]="feedbackBody()"
-              (ngModelChange)="feedbackBody.set($event)"
-            ></textarea>
-            @if (feedbackStatus()) {
-              <p class="status-text error" role="alert">{{ feedbackStatus() }}</p>
-            }
-            <div class="modal-actions">
-              <button type="button" class="pill-chip" (click)="closeFeedbackModal()">
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="pill-chip active"
-                [disabled]="feedbackSending() || !feedbackTitle().trim() || !feedbackBody().trim()"
-                (click)="submitFeedback()"
-              >
-                {{ feedbackSending() ? 'Sending...' : 'Submit' }}
-              </button>
-            </div>
-          </div>
-        </div>
-      }
     </div>
   `,
   styleUrls: ['../../../shared/ui/native-select.css'],
@@ -591,61 +528,10 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
-
-      .modal-backdrop {
-        position: fixed;
-        inset: 0;
-        background: var(--barrier);
-        display: grid;
-        place-items: center;
-        padding: 16px;
-        z-index: var(--z-modal-backdrop, 80);
-      }
-
-      .modal-card {
-        width: 100%;
-        max-width: 440px;
-        background: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--radius-lg);
-        padding: 18px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-
-      .modal-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-
-      .modal-head h3 {
-        margin: 0;
-        font-size: 16px;
-      }
-
-      .text-input {
-        width: 100%;
-        padding: 10px 12px;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--surface-border);
-        background: var(--bg);
-        color: var(--on-surface);
-        font: inherit;
-        font-size: 14px;
-      }
-
-      .modal-actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-      }
     `,
   ],
 })
 export class SettingsComponent {
-  private readonly api = inject(ApiService);
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   readonly appearance = inject(ReaderAppearanceService);
@@ -653,6 +539,7 @@ export class SettingsComponent {
   readonly library = inject(VideoLibraryService);
   readonly prefs = inject(ContentPreferencesService);
   private readonly aiLauncher = inject(AiSearchLauncherService);
+  private readonly feedbackModal = inject(FeedbackModalService);
 
   readonly askAiSummary = computed(() => {
     const selected = this.aiLauncher.askLanguageSelection();
@@ -694,11 +581,6 @@ export class SettingsComponent {
   readonly typographyStatus = signal<string | null>(null);
   readonly actionStatus = signal<string | null>(null);
   readonly actionStatusIsError = signal<boolean>(false);
-  readonly feedbackOpen = signal<boolean>(false);
-  readonly feedbackTitle = signal<string>('');
-  readonly feedbackBody = signal<string>('');
-  readonly feedbackSending = signal<boolean>(false);
-  readonly feedbackStatus = signal<string | null>(null);
 
   resetReaderTypography(): void {
     this.appearance.setFont('system');
@@ -708,9 +590,11 @@ export class SettingsComponent {
     this.typographyStatus.set('Reader typography reset to defaults.');
   }
 
-  closeFeedbackModal(): void {
-    this.feedbackOpen.set(false);
-    this.feedbackStatus.set(null);
+  openFeedback(): void {
+    this.feedbackModal.open({
+      route: '/settings',
+      screenContext: 'Settings & Customization',
+    });
   }
 
   async shareApp(): Promise<void> {
@@ -732,34 +616,6 @@ export class SettingsComponent {
       }
     } else {
       this.setActionStatus('Sharing is not supported in this browser.', true);
-    }
-  }
-
-  async submitFeedback(): Promise<void> {
-    const title = this.feedbackTitle().trim();
-    const body = this.feedbackBody().trim();
-    if (!title || !body) {
-      this.feedbackStatus.set('Please enter both a summary title and details.');
-      return;
-    }
-    this.feedbackSending.set(true);
-    this.feedbackStatus.set(null);
-    try {
-      await firstValueFrom(
-        this.api.post('/api/feedback', {
-          title,
-          body,
-          route: '/settings',
-        }),
-      );
-      this.feedbackTitle.set('');
-      this.feedbackBody.set('');
-      this.feedbackOpen.set(false);
-      this.setActionStatus('Feedback submitted. Thank you!');
-    } catch {
-      this.feedbackStatus.set('Unable to submit feedback right now.');
-    } finally {
-      this.feedbackSending.set(false);
     }
   }
 

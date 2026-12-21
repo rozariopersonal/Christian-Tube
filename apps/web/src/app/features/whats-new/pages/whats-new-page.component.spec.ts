@@ -1,0 +1,106 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { ReleaseDataService } from '../../../core/api/release-data.service';
+import { WhatsNewPageComponent } from './whats-new-page.component';
+import { WhatsNewService } from '../services/whats-new.service';
+
+const SAMPLE_RELEASES = {
+  releases: [
+    {
+      version: '2.5.0',
+      showOnUpdate: true,
+      items: [
+        {
+          id: 'item-1',
+          badge: 'new',
+          title: 'Web Notifications Center',
+          summary: 'Check updates and manage preferences.',
+          detail: 'All recent uploads in one place.',
+          action: { label: 'Open Notifications', route: '/notifications' },
+        },
+        {
+          id: 'item-2',
+          badge: 'fix',
+          title: 'Reader polish',
+          summary: 'Smoother chapter transitions.',
+          detail: 'Fixed scroll reset edge case.',
+        },
+      ],
+    },
+  ],
+};
+
+describe('WhatsNewPageComponent', () => {
+  beforeEach(async () => {
+    localStorage.clear();
+    await TestBed.configureTestingModule({
+      imports: [WhatsNewPageComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+      ],
+    }).compileComponents();
+  });
+
+  it('renders releases grouped by version, expands first item, and marks seen', async () => {
+    const releasesApi = TestBed.inject(ReleaseDataService);
+    const service = TestBed.inject(WhatsNewService);
+    vi.spyOn(releasesApi, 'getJson').mockResolvedValue(SAMPLE_RELEASES);
+
+    const fixture = TestBed.createComponent(WhatsNewPageComponent);
+    fixture.detectChanges();
+    await fixture.componentInstance.reload();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('v2.5.0');
+    expect(el.textContent).toContain('Web Notifications Center');
+    expect(el.textContent).toContain('All recent uploads in one place.');
+
+    const markBtn = el.querySelector('.mark-seen-btn') as HTMLButtonElement | null;
+    expect(markBtn).toBeTruthy();
+    markBtn?.click();
+    fixture.detectChanges();
+
+    expect(service.isVersionSeen('2.5.0')).toBe(true);
+    expect(el.textContent).toContain('Up to date');
+  });
+
+  it('navigates on internal action click and collapses/expands cards', async () => {
+    const releasesApi = TestBed.inject(ReleaseDataService);
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    vi.spyOn(releasesApi, 'getJson').mockResolvedValue(SAMPLE_RELEASES);
+
+    const fixture = TestBed.createComponent(WhatsNewPageComponent);
+    fixture.detectChanges();
+    await fixture.componentInstance.reload();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const actionBtn = el.querySelector('.action-btn') as HTMLButtonElement | null;
+    expect(actionBtn).toBeTruthy();
+    actionBtn?.click();
+    expect(navSpy).toHaveBeenCalledWith('/notifications');
+
+    fixture.componentInstance.toggle('2.5.0', 'item-2');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Fixed scroll reset edge case.');
+  });
+
+  it('shows graceful empty state when no release notes exist', async () => {
+    const releasesApi = TestBed.inject(ReleaseDataService);
+    vi.spyOn(releasesApi, 'getJson').mockResolvedValue({ releases: [] });
+
+    const fixture = TestBed.createComponent(WhatsNewPageComponent);
+    fixture.detectChanges();
+    await fixture.componentInstance.reload();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('No release notes yet');
+  });
+});
