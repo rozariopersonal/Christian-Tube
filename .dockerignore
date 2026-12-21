@@ -26,6 +26,7 @@ deployment/*
 !deployment/prod-v2/
 deployment/prod-v2/*
 !deployment/prod-v2/start.sh
+!deployment/prod-v2/validate-migration-url.cjs
 
 *.md
 *.log

@@ -44,6 +44,8 @@ Run Compose with the project file `deployment/prod-v2/compose.yml`. The V2 worke
 
 ## Monitoring and recovery
 
+Set V2 `DIRECT_URL` to the unpooled Neon endpoint for the same database and schema as `DATABASE_URL`. Startup validates both URLs and runs Prisma migrations over the direct connection. The application continues using the pooled URL. Session advisory locks from migrations can otherwise survive on a pooled server connection and block later deploys.
+
 V2 channel sync and WebSub subscriptions require canonical YouTube channel IDs. During cutover, three unreferenced video-link duplicates were disabled after verifying their existing canonical channels. Keep the canonical records active and resolve new channel submissions before adding them.
 
 Check Render health, signed WebSub subscription logs, the `ProductionV2WebSubDelivery` and `LegacyUserMigrationRequest` queues, `VideoPipelineStatus`, `TranscriptChunkerVideo` and Upstash namespace counts. Check the V2 API's authenticated Moment proxy and search results. Firebase Admin credentials must be valid for the installed app's Firebase project, and devices register their V2 tokens after sign-in. YouTube uploads require a valid OAuth refresh token for the configured Shorts channel.
