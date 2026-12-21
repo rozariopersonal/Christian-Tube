@@ -9,34 +9,45 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       <div class="nav-inner max-width-box">
         <button
           type="button"
-          class="icon-btn"
+          class="nav-btn"
           aria-label="Previous chapter"
+          title="Previous chapter (←)"
+          [disabled]="!canPrev() || loading()"
           (click)="previous.emit()"
         >
-          <span class="material-symbols-rounded">chevron_left</span>
+          <span class="material-symbols-rounded" aria-hidden="true">chevron_left</span>
         </button>
 
         <button
           type="button"
           class="center-meta"
+          [attr.aria-label]="
+            'Book and chapter selector: ' + bookName() + ' ' + chapter() + ' (' + versionLabel() + ')'
+          "
           (click)="openPicker.emit()"
         >
           <span class="ch-title">
             {{ bookName() }} {{ chapter() }}
-            <span class="material-symbols-rounded ch-chev">expand_more</span>
+            <span class="material-symbols-rounded ch-chev" aria-hidden="true">expand_more</span>
           </span>
           <span class="ch-sub">
-            {{ versionLabel() }} · {{ verseCount() }} verses
+            @if (loading()) {
+              Loading chapter...
+            } @else {
+              {{ versionLabel() }} · {{ verseCount() }} verses
+            }
           </span>
         </button>
 
         <button
           type="button"
-          class="icon-btn"
+          class="nav-btn"
           aria-label="Next chapter"
+          title="Next chapter (→)"
+          [disabled]="!canNext() || loading()"
           (click)="next.emit()"
         >
-          <span class="material-symbols-rounded">chevron_right</span>
+          <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
         </button>
       </div>
     </div>
@@ -49,10 +60,11 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         right: 0;
         bottom: var(--shell-bottom-offset, 0px);
         z-index: 32;
-        background-color: color-mix(in srgb, var(--surface) 86%, transparent);
+        background-color: color-mix(in srgb, var(--reader-surface, var(--surface)) 88%, transparent);
+        color: var(--reader-fg, var(--on-surface));
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
-        border-top: 1px solid var(--surface-border);
+        border-top: 1px solid var(--reader-border, var(--surface-border));
       }
 
       .nav-inner {
@@ -63,6 +75,38 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         gap: 8px;
       }
 
+      .nav-btn {
+        width: 44px;
+        height: 44px;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        background: transparent;
+        border: none;
+        color: var(--reader-muted, var(--on-surface-muted));
+        cursor: pointer;
+        flex-shrink: 0;
+        transition:
+          background-color 140ms ease,
+          color 140ms ease;
+      }
+
+      .nav-btn:hover:not(:disabled) {
+        background-color: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .nav-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+
+      .nav-btn:focus-visible,
+      .center-meta:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .center-meta {
         flex: 1;
         min-width: 0;
@@ -71,6 +115,16 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         align-items: center;
         gap: 1px;
         text-align: center;
+        background: transparent;
+        border: none;
+        color: inherit;
+        cursor: pointer;
+        padding: 4px 8px;
+        border-radius: var(--radius-md);
+      }
+
+      .center-meta:hover {
+        background-color: color-mix(in srgb, var(--accent) 6%, transparent);
       }
 
       .ch-title {
@@ -91,7 +145,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 
       .ch-sub {
         font-size: 11px;
-        color: var(--on-surface-muted);
+        color: var(--reader-muted, var(--on-surface-muted));
       }
     `,
   ],
@@ -101,6 +155,9 @@ export class BibleReaderNavComponent {
   readonly chapter = input.required<number>();
   readonly versionLabel = input.required<string>();
   readonly verseCount = input.required<number>();
+  readonly canPrev = input<boolean>(true);
+  readonly canNext = input<boolean>(true);
+  readonly loading = input<boolean>(false);
 
   readonly previous = output<void>();
   readonly next = output<void>();

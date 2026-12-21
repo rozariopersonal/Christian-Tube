@@ -1,0 +1,244 @@
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.model';
+
+@Component({
+  selector: 'app-bible-copyright-footer',
+  standalone: true,
+  imports: [ModalSheetComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <footer class="copyright-footer" aria-label="Translation copyright and attribution">
+      <button
+        type="button"
+        class="copyright-pill"
+        [attr.aria-label]="'View copyright and attribution for ' + version().fullName"
+        (click)="sheetOpen.set(true)"
+      >
+        <span class="copyright-text">{{ notice() }}</span>
+        <span class="material-symbols-rounded copyright-chev" aria-hidden="true">
+          chevron_right
+        </span>
+      </button>
+    </footer>
+
+    @if (sheetOpen()) {
+      <app-modal-sheet [title]="version().fullName" (closed)="sheetOpen.set(false)">
+        <div class="attribution-body">
+          <div class="attribution-meta">
+            <span class="meta-badge">{{ version().label }}</span>
+            @if (version().language) {
+              <span class="meta-chip">{{ version().language }}</span>
+            }
+            @if (version().license) {
+              <span class="meta-chip license-chip">{{ version().license }}</span>
+            }
+          </div>
+
+          @if (version().description) {
+            <p class="attribution-desc">{{ version().description }}</p>
+          }
+
+          <p class="attribution-notice">{{ notice() }}</p>
+
+          @if (version().copyrightHolder) {
+            <p class="attribution-detail">
+              <strong>Copyright holder:</strong> {{ version().copyrightHolder }}
+            </p>
+          }
+
+          @if (version().sourceUrl || version().licenseUrl) {
+            <div class="attribution-links">
+              @if (version().licenseUrl) {
+                <a
+                  class="meta-link"
+                  [href]="version().licenseUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  License details
+                  <span class="material-symbols-rounded" aria-hidden="true">open_in_new</span>
+                </a>
+              }
+              @if (version().sourceUrl && version().sourceUrl !== version().licenseUrl) {
+                <a
+                  class="meta-link"
+                  [href]="version().sourceUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Source
+                  <span class="material-symbols-rounded" aria-hidden="true">open_in_new</span>
+                </a>
+              }
+            </div>
+          }
+
+          <div class="attribution-actions">
+            <button type="button" class="close-btn" (click)="sheetOpen.set(false)">Close</button>
+          </div>
+        </div>
+      </app-modal-sheet>
+    }
+  `,
+  styles: [
+    `
+      .copyright-footer {
+        display: flex;
+        justify-content: center;
+        padding: 20px 16px 12px;
+      }
+
+      .copyright-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        max-width: min(100%, 640px);
+        padding: 6px 14px;
+        border-radius: var(--radius-pill);
+        background-color: color-mix(
+          in srgb,
+          var(--reader-surface, var(--surface-variant)) 65%,
+          transparent
+        );
+        border: 1px solid
+          color-mix(in srgb, var(--reader-border, var(--surface-border)) 75%, transparent);
+        color: color-mix(in srgb, var(--reader-muted, var(--on-surface-muted)) 86%, transparent);
+        font-size: 13px;
+        line-height: 1.3;
+        cursor: pointer;
+        transition:
+          border-color 140ms ease,
+          color 140ms ease,
+          background-color 140ms ease;
+      }
+
+      .copyright-pill:hover {
+        border-color: var(--accent);
+        color: var(--reader-fg, var(--on-surface));
+        background-color: var(--reader-surface, var(--surface-variant));
+      }
+
+      .copyright-pill:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .copyright-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+
+      .copyright-chev {
+        font-size: 16px;
+        flex-shrink: 0;
+        opacity: 0.72;
+      }
+
+      .attribution-body {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .attribution-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .meta-badge,
+      .meta-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        border-radius: var(--radius-pill);
+        font-size: 12px;
+        font-weight: 600;
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+      }
+
+      .license-chip {
+        border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
+        background-color: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .attribution-desc {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--on-surface);
+      }
+
+      .attribution-notice {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--on-surface-muted);
+      }
+
+      .attribution-detail {
+        margin: 0;
+        font-size: 13px;
+        color: var(--on-surface-muted);
+      }
+
+      .attribution-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .meta-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--accent);
+        text-decoration: none;
+      }
+
+      .meta-link:hover {
+        text-decoration: underline;
+      }
+
+      .meta-link .material-symbols-rounded {
+        font-size: 15px;
+      }
+
+      .attribution-actions {
+        display: flex;
+        justify-content: center;
+        padding-top: 6px;
+      }
+
+      .close-btn {
+        padding: 9px 24px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
+        background-color: var(--accent-soft);
+        color: var(--accent);
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .close-btn:hover {
+        border-color: var(--accent);
+      }
+    `,
+  ],
+})
+export class BibleCopyrightFooterComponent {
+  readonly version = input.required<BibleVersionInfo>();
+  readonly sheetOpen = signal<boolean>(false);
+
+  readonly notice = computed(() => getVersionAttributionNotice(this.version()));
+}

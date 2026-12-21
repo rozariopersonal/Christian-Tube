@@ -53,6 +53,7 @@ import {
 } from '../../../shared/ui/bible-version-picker.component';
 import { BibleVersionSelectionService } from '../../../core/services/bible-version-selection.service';
 import { BibleCompareSheetComponent } from '../components/bible-compare-sheet.component';
+import { BibleCopyrightFooterComponent } from '../components/bible-copyright-footer.component';
 import { BibleCrossRefsSheetComponent } from '../components/bible-cross-refs-sheet.component';
 import { BibleNoteSheetComponent } from '../components/bible-note-sheet.component';
 import { BibleSearchSheetComponent } from '../components/bible-search-sheet.component';
@@ -94,6 +95,7 @@ interface AppendedBibleChapter {
     TextSelectionPopoverComponent,
     BibleAppearanceSheetComponent,
     BibleBookmarksSheetComponent,
+    BibleCopyrightFooterComponent,
     BibleCrossRefsSheetComponent,
     BibleStudySheetComponent,
     BibleNoteSheetComponent,
@@ -293,13 +295,28 @@ interface AppendedBibleChapter {
 
         <div class="reader-body" [class.reader-content-measure]="!spreadMode()">
           @if (bible.loading()) {
-            <p class="status-msg">
-              Loading {{ bible.currentBook().name }} {{ bible.chapter() }}...
-            </p>
+            <div class="status-msg loading-state" role="status" aria-live="polite">
+              <span class="material-symbols-rounded spin-icon" aria-hidden="true">
+                progress_activity
+              </span>
+              <p>Loading {{ bible.currentBook().name }} {{ bible.chapter() }}...</p>
+            </div>
           } @else if (bible.error()) {
-            <div class="error-card">
-              <p>{{ bible.error() }}</p>
-              <button type="button" class="pill-chip active" (click)="bible.init()">Retry</button>
+            <div class="error-card" role="alert">
+              <span class="material-symbols-rounded error-icon" aria-hidden="true">
+                error_outline
+              </span>
+              <p class="error-text">{{ bible.error() }}</p>
+              <div class="error-actions">
+                <button type="button" class="pill-chip active" (click)="retryChapter()">
+                  Retry
+                </button>
+                @if (bible.version() !== 'kjv') {
+                  <button type="button" class="pill-chip" (click)="selectVersion('kjv')">
+                    Switch to KJV
+                  </button>
+                }
+              </div>
             </div>
           } @else if (spreadMode()) {
             @if (bible.fallbackNotice()) {
@@ -324,6 +341,7 @@ interface AppendedBibleChapter {
                 (dblclick)="lookupFromSelection()"
               >
                 <ng-container [ngTemplateOutlet]="bibleVersesTpl" />
+                <app-bible-copyright-footer [version]="state.activeVersionInfo()" />
               </div>
             </div>
             <app-reader-spread-footer
@@ -347,9 +365,15 @@ interface AppendedBibleChapter {
                   (click)="prependPrevChapter()"
                 >
                   @if (loadingPrev()) {
+                    <span class="material-symbols-rounded spin-icon" aria-hidden="true">
+                      progress_activity
+                    </span>
                     <span>Loading {{ prevChapterLabel() }}...</span>
+                  } @else if (prevError()) {
+                    <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+                    <span>Retry {{ prevChapterLabel() }}</span>
                   } @else {
-                    <span class="material-symbols-rounded">arrow_upward</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">arrow_upward</span>
                     <span>{{ prevChapterLabel() }}</span>
                   }
                 </button>
@@ -548,6 +572,8 @@ interface AppendedBibleChapter {
               </section>
             </ng-template>
 
+            <app-bible-copyright-footer [version]="state.activeVersionInfo()" />
+
             <div
               class="scroll-sentinel"
               appInfiniteScrollTrigger
@@ -555,7 +581,21 @@ interface AppendedBibleChapter {
               (triggered)="appendNextChapter()"
             >
               @if (loadingMore()) {
-                <span>Loading next chapter...</span>
+                <span class="loading-inline" role="status" aria-live="polite">
+                  <span class="material-symbols-rounded spin-icon" aria-hidden="true">
+                    progress_activity
+                  </span>
+                  Loading next chapter...
+                </span>
+              } @else if (nextError() && hasNextChapter()) {
+                <button
+                  type="button"
+                  class="load-prev-btn"
+                  (click)="appendNextChapter()"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+                  <span>Retry next chapter</span>
+                </button>
               }
             </div>
           }
@@ -690,7 +730,7 @@ interface AppendedBibleChapter {
             type="button"
             class="pill-step-btn"
             aria-label="Previous chapter"
-            title="Previous chapter"
+            title="Previous chapter (←)"
             [disabled]="!bible.prevChapterOf(displayBookNumber(), displayChapter())"
             (click)="prevChapter()"
           >
@@ -712,7 +752,7 @@ interface AppendedBibleChapter {
             type="button"
             class="pill-step-btn"
             aria-label="Next chapter"
-            title="Next chapter"
+            title="Next chapter (→)"
             [disabled]="!bible.nextChapterOf(displayBookNumber(), displayChapter())"
             (click)="nextChapter()"
           >
@@ -1165,7 +1205,7 @@ interface AppendedBibleChapter {
         color: var(--on-surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+        box-shadow: 0 8px 24px color-mix(in srgb, var(--scrim) 16%, transparent);
         padding: 6px;
         display: flex;
         flex-direction: column;
@@ -1210,7 +1250,7 @@ interface AppendedBibleChapter {
         z-index: 32;
         min-height: 48px;
         background-color: var(--reader-surface, var(--surface));
-        color: var(--reader-text, var(--on-surface));
+        color: var(--reader-fg, var(--on-surface));
         display: flex;
         align-items: center;
         box-shadow: 0 -2px 8px color-mix(in srgb, var(--scrim) 8%, transparent);
@@ -1353,7 +1393,7 @@ interface AppendedBibleChapter {
         position: fixed;
         inset: 0;
         z-index: 55;
-        background-color: rgba(0, 0, 0, 0.42);
+        background-color: color-mix(in srgb, var(--scrim) 42%, transparent);
         display: flex;
       }
 
@@ -1364,7 +1404,7 @@ interface AppendedBibleChapter {
         flex-direction: column;
         background-color: var(--reader-bg, var(--surface));
         border-right: 1px solid var(--reader-border, var(--surface-border));
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+        box-shadow: 0 12px 32px color-mix(in srgb, var(--scrim) 24%, transparent);
       }
 
       .nav-drawer-top {
@@ -1495,9 +1535,70 @@ interface AppendedBibleChapter {
 
       .status-msg,
       .error-card {
-        padding: 40px 0;
+        padding: 40px 16px;
         text-align: center;
         color: var(--reader-muted, var(--on-surface-muted));
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .status-msg p,
+      .error-text {
+        margin: 0;
+        max-width: 420px;
+      }
+
+      .error-icon {
+        font-size: 28px;
+        color: var(--error, var(--accent));
+      }
+
+      .error-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 4px;
+      }
+
+      .loading-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .spin-icon {
+        font-size: 18px;
+        animation: bible-spin 900ms linear infinite;
+      }
+
+      @keyframes bible-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes chapter-fade-in {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .spin-icon {
+          animation: none;
+        }
+        .verses-flow,
+        .spread-track {
+          animation: none;
+        }
       }
 
       .summary-card {
@@ -1527,6 +1628,7 @@ interface AppendedBibleChapter {
         display: flex;
         flex-direction: column;
         gap: 6px;
+        animation: chapter-fade-in 180ms ease-out;
       }
 
       .verses-flow,
@@ -1750,6 +1852,8 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   readonly appendedChapters = signal<AppendedBibleChapter[]>([]);
   readonly loadingPrev = signal<boolean>(false);
   readonly loadingMore = signal<boolean>(false);
+  readonly prevError = signal<boolean>(false);
+  readonly nextError = signal<boolean>(false);
   readonly visibleChapter = signal<{
     bookNumber: number;
     bookName: string;
@@ -1939,7 +2043,13 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   onKeyDown(event: KeyboardEvent): void {
     this.readerFullscreen.noteActivity('bible');
     const target = event.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
       return;
     }
 
@@ -1956,6 +2066,9 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       this.lookupWord.set(null);
       this.immersive.set(false);
       this.menuOpen.set(false);
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) {
       return;
     }
     if (event.key === 'f' || event.key === 'F') {
@@ -1980,14 +2093,14 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       if (this.spreadMode()) {
         event.preventDefault();
         this.goToSpreadPage(this.spreadPage() - 1);
-      } else {
+      } else if (this.bible.prevChapterOf(this.displayBookNumber(), this.displayChapter())) {
         this.prevChapter();
       }
     } else if (event.key === 'ArrowRight') {
       if (this.spreadMode()) {
         event.preventDefault();
         this.goToSpreadPage(this.spreadPage() + 1);
-      } else {
+      } else if (this.bible.nextChapterOf(this.displayBookNumber(), this.displayChapter())) {
         this.nextChapter();
       }
     }
@@ -2109,7 +2222,23 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     this.prependedChapters.set([]);
     this.appendedChapters.set([]);
     this.visibleChapter.set(null);
+    this.prevError.set(false);
+    this.nextError.set(false);
     this.hasScrolledDown = false;
+  }
+
+  retryChapter(): void {
+    if (this.bible.books().length > 0) {
+      void this.bible.loadChapter(this.bible.bookNumber(), this.bible.chapter()).then(() => {
+        void this.loadPrimaryParallel();
+      });
+    } else {
+      void this.bible.init({
+        version: this.bible.version(),
+        book: this.bible.currentBookAbbrev(),
+        chapter: this.bible.chapter(),
+      });
+    }
   }
 
   private readonly versionSelection = inject(BibleVersionSelectionService);
@@ -2179,6 +2308,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     if (!prevTarget) return;
 
     this.loadingPrev.set(true);
+    this.prevError.set(false);
     try {
       const verses = await this.bible.fetchChapterVerses(
         this.bible.version(),
@@ -2186,7 +2316,10 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
         prevTarget.chapter,
         true,
       );
-      if (verses.length === 0) return;
+      if (verses.length === 0) {
+        this.prevError.set(true);
+        return;
+      }
 
       const parallelMap =
         this.bible.compareVersions().length > 0
@@ -2215,6 +2348,8 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
           window.scrollBy(0, delta);
         }
       });
+    } catch {
+      this.prevError.set(true);
     } finally {
       this.loadingPrev.set(false);
     }
@@ -2231,6 +2366,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     if (!nextTarget) return;
 
     this.loadingMore.set(true);
+    this.nextError.set(false);
     try {
       const verses = await this.bible.fetchChapterVerses(
         this.bible.version(),
@@ -2238,7 +2374,10 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
         nextTarget.chapter,
         true,
       );
-      if (verses.length === 0) return;
+      if (verses.length === 0) {
+        this.nextError.set(true);
+        return;
+      }
 
       const parallelMap =
         this.bible.compareVersions().length > 0
@@ -2259,6 +2398,8 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
           parallelMap,
         },
       ]);
+    } catch {
+      this.nextError.set(true);
     } finally {
       this.loadingMore.set(false);
     }
