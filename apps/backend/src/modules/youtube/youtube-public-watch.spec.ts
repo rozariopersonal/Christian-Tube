@@ -1,4 +1,4 @@
-import { publicWatchItem } from './youtube-public-watch';
+import { publicChannelVideoItem, publicWatchItem } from './youtube-public-watch';
 
 const id = 'abcdefghijk';
 const channel = 'UC' + 'a'.repeat(22);
@@ -14,6 +14,18 @@ const player = () => ({
 const html = (value: unknown) => '<script>var ytInitialPlayerResponse = ' + JSON.stringify(value) + ';</script>';
 
 describe('public watch verification', () => {
+  it('requires a matching completed channel listing with a resolved duration', () => {
+    const video = { videoId: id, title: 'Video', thumbnail: '', durationSeconds: 3601, isLiveOrUpcoming: false };
+    expect(publicChannelVideoItem(video, id, channel, date)).toMatchObject({
+      id, snippet: { channelId: channel }, contentDetails: { duration: 'PT1H1S' }, status: { privacyStatus: 'public' },
+    });
+    for (const changes of [{ videoId: 'other' }, { title: '' }, { isLiveOrUpcoming: true },
+      { isLiveOrUpcoming: undefined }, { durationSeconds: 0 }, { durationSeconds: NaN }, { durationSeconds: -1 }]) {
+      expect(publicChannelVideoItem({ ...video, ...changes }, id, channel, date)).toBeNull();
+    }
+    expect(publicChannelVideoItem(video, id, channel, new Date('invalid'))).toBeNull();
+  });
+
   it('maps an explicitly public, completed video for its expected channel', () => {
     const result = publicWatchItem(html(player()), id, channel, date);
     expect(result).toMatchObject({ id, snippet: { channelId: channel, title: 'A "quoted" {title}',
