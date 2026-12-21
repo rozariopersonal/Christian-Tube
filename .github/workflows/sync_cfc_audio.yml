@@ -16,6 +16,10 @@ on:
         description: Optional published Tamil book ID to diagnose
         type: string
         default: ''
+      inspect_xhtml:
+        description: Inspect the source markup for the selected sample book
+        type: boolean
+        default: false
       rebuild_part:
         description: Re-fetch into isolated staging artifacts
         type: choice
@@ -190,10 +194,15 @@ jobs:
           path: content-baseline
           persist-credentials: false
       - name: Diagnose a published Tamil book
-        if: inputs.probe_book != ''
+        if: inputs.probe_book != '' && !inputs.inspect_xhtml
         env:
           BOOK_ID: ${{ inputs.probe_book }}
         run: node tool/probe_cfc_book.js "$GITHUB_WORKSPACE/content-baseline" "$BOOK_ID"
+      - name: Inspect source markup
+        if: inputs.probe_book != '' && inputs.inspect_xhtml
+        env:
+          BOOK_ID: ${{ inputs.probe_book }}
+        run: node tool/inspect_cfc_xhtml.js "$BOOK_ID"
 
   rebuild-content:
     if: github.event_name == 'workflow_dispatch' && !inputs.probe_sources && inputs.rebuild_part != 'none'
