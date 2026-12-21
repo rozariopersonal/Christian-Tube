@@ -10,11 +10,18 @@ export interface BookCatalogItem {
   lang?: string;
 }
 
+export interface BookTocSubtitle {
+  title: string;
+  pageNumber: number;
+  lineNumber: number;
+}
+
 export interface BookTocChapter {
   chapterIndex: number;
   title: string;
   startPage?: number;
   endPage?: number;
+  subtitles?: BookTocSubtitle[];
 }
 
 export interface BookToc {
