@@ -27,5 +27,21 @@ appId: org.rozario.christiantube.mobile
     id: ".*article_card_.*"
     index: 0
 - assertVisible: "Ask AI"
+# Share from the reader, then dismiss the system share sheet.
+- runFlow:
+    when:
+      visible: "Share"
+    commands:
+      - tapOn: "Share"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Reader options"
+    commands:
+      - tapOn: "Reader options"
+      - tapOn: "Share article"
+- waitForAnimationToEnd
+- pressKey: Back
+- assertVisible: "Ask AI"
 - pressKey: Back
 - assertVisible: "Favourites"

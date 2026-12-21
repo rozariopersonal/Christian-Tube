@@ -491,6 +491,48 @@ test.describe('ChristianApp Web E2E', () => {
   }
 });
 
+test('shares a bounded article and selection with a reopenable language link', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await mockBackendAndCdn(page);
+  await page.route(/https:\/\/(cdn\.jsdelivr\.net|raw\.githubusercontent\.com)\/.*articles\/ta\/art1\.json/, route =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: {
+        id: 'art1', title: 'Walking in Humility', author: 'Zac Poonen', date: '2026-10-15',
+        lines: [{ line: 1, text: 'Grace ' + 'helps us grow in faith. '.repeat(60) }],
+      },
+    }));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        (window as unknown as { sharedArticle: ShareData }).sharedArticle = data;
+      },
+    });
+  });
+  await page.goto('/article/art1?lang=ta');
+  await expect(page.getByText('Walking in Humility').first()).toBeVisible();
+  await page.getByTitle('Share article link').click();
+  const shared = () => page.evaluate(() => (window as unknown as { sharedArticle?: ShareData }).sharedArticle?.text);
+  await expect.poll(shared).toContain('/article/art1?lang=ta');
+  await expect.poll(shared).toMatch(/…$/);
+  await page.locator('p.article-para').first().evaluate(element => {
+    const range = document.createRange();
+    const text = element.querySelector('span')!.firstChild!;
+    range.setStart(text, 0);
+    range.setEnd(text, 5);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  });
+  await page.locator('app-text-selection-popover').getByRole('button', { name: 'Share', exact: true }).click();
+  await expect.poll(shared).toMatch(/\n\nGrace$/);
+  await expect.poll(shared).toContain('/article/art1?lang=ta');
+  await page.goto('/article/art1?lang=ta');
+  await expect(page.getByText('Grace', { exact: false }).first()).toBeVisible();
+});
+
 test('article collections retain favourites and completed readings', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await mockBackendAndCdn(page);

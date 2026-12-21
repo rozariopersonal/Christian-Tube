@@ -63,11 +63,11 @@ class DeepLinkService {
   static String article(String articleId, {String? lang}) {
     final id = Uri.encodeComponent(articleId);
     final base = '$_origin/article/$id';
-    final langClean = lang?.trim();
+    final langClean = lang?.trim().toLowerCase();
     if (langClean == null || langClean.isEmpty || langClean == 'en') {
       return base;
     }
-    return '$base?lang=$langClean';
+    return '$base?${Uri(queryParameters: {'lang': langClean}).query}';
   }
 
   // ---- Songs ----

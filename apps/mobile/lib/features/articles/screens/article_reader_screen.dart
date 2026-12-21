@@ -29,8 +29,9 @@ import '../controllers/article_reader_controller.dart';
 import '../models/article_data.dart';
 import '../models/article_notice_target.dart';
 import '../models/wftw_index_entry.dart';
-import '../services/article_sync_service.dart';
 import '../services/article_collections.dart';
+import '../services/article_share_text.dart';
+import '../services/article_sync_service.dart';
 import '../widgets/article_reader_actions.dart';
 
 class ArticleReaderScreen extends StatefulWidget {
@@ -251,19 +252,17 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     );
   }
 
-  void _shareArticle() {
+  void _shareArticle([String? selectedText]) {
     final article = _controller.state.article;
     if (article == null) return;
     final link = DeepLinkService.article(widget.articleId, lang: widget.lang);
-    final buffer = StringBuffer()
-      ..writeln(article.title)
-      ..writeln('By ${article.author} • ${article.date}\n');
-    for (final line in article.lines.take(12)) {
-      buffer.writeln(line.text);
-    }
-    buffer.writeln(
-        '${AppLocalizations.maybeOf(context)?.readOnApp ?? 'Read on App'}: $link');
-    Share.share(buffer.toString(), subject: article.title);
+    final text = formatArticleShareText(
+      article,
+      link: link,
+      linkLabel: AppLocalizations.maybeOf(context)?.readOnApp ?? 'Read on App',
+      selectedText: selectedText,
+    );
+    Share.share(text, subject: article.title);
   }
 
   Future<void> _loadArticleHighlights() async {
@@ -562,6 +561,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                 onHighlight: (text, _) => _saveArticleHighlight(text, 0),
                 onHighlightWithColor: (text, _, colorIndex) =>
                     _saveArticleHighlight(text, colorIndex),
+                onShare: _shareArticle,
               );
             },
             child: CustomScrollView(
