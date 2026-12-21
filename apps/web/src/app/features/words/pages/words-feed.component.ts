@@ -25,6 +25,7 @@ import {
 } from '../../../shared/ui/bible-version-picker.component';
 import { BOOK_ABBREVS } from '../../bible/models/bible.model';
 import { WordsFilterDrawerComponent } from '../components/words-filter-drawer.component';
+import { WordsSavedDrawerComponent } from '../components/words-saved-drawer.component';
 import { WordsStyleDrawerComponent } from '../components/words-style-drawer.component';
 import {
   WordFeedItem,
@@ -51,6 +52,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
     NgTemplateOutlet,
     BibleVersionPickerComponent,
     WordsFilterDrawerComponent,
+    WordsSavedDrawerComponent,
     WordsStyleDrawerComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -187,6 +189,20 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         <button
           type="button"
           class="tb-action-btn"
+          [class.active-icon]="prefs.savedCards().length > 0"
+          title="Saved Verses"
+          aria-label="Saved Verses"
+          (click)="activeModal.set('saved')"
+        >
+          <span class="material-symbols-rounded">bookmarks</span>
+          @if (prefs.savedCards().length > 0) {
+            <span class="filter-count">{{ prefs.savedCards().length }}</span>
+          }
+        </button>
+
+        <button
+          type="button"
+          class="tb-action-btn"
           [class.active-icon]="activeFilterCount() > 0"
           title="Feed Filters & Order"
           aria-label="Feed Filters"
@@ -213,6 +229,32 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           <ng-container *ngTemplateOutlet="topbarCenter" />
           <ng-container *ngTemplateOutlet="topbarRight" />
         </div>
+      }
+
+      @if (words.availableTopics().length > 0) {
+        <nav class="topic-chips-bar" aria-label="Scripture topics">
+          <button
+            type="button"
+            class="topic-chip"
+            [class.active]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === 'daily'"
+            (click)="selectTopic('daily')"
+          >
+            Daily
+          </button>
+          @for (topic of words.availableTopics(); track topic.slug) {
+            <button
+              type="button"
+              class="topic-chip"
+              [class.active]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === topic.slug"
+              (click)="selectTopic(topic.slug)"
+            >
+              <span>{{ topic.name }}</span>
+              @if (topic.count > 0) {
+                <span class="topic-count">{{ topic.count }}</span>
+              }
+            </button>
+          }
+        </nav>
       }
 
       <div class="stage-body">
@@ -363,6 +405,17 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         (cardUpdated)="onCardStyleUpdated($event)"
         (closed)="activeModal.set(null)"
       />
+    } @else if (activeModal() === 'saved') {
+      <app-words-saved-drawer
+        [savedCards]="prefs.savedCards()"
+        [activeCardId]="currentItem()?.id ?? null"
+        (selected)="onSavedSelected($event)"
+        (openInBible)="openInBible($event); activeModal.set(null)"
+        (removed)="onSavedRemoved($event)"
+        (cleared)="onSavedCleared()"
+        (browseAll)="onBrowseSavedDeck()"
+        (closed)="activeModal.set(null)"
+      />
     }
   `,
   styles: [
@@ -486,6 +539,68 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         gap: 8px;
         flex-wrap: wrap;
         flex-shrink: 0;
+      }
+
+      .topic-chips-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        overflow-x: auto;
+        flex-shrink: 0;
+        padding: 2px 2px 4px;
+        scrollbar-width: none;
+      }
+
+      .topic-chips-bar::-webkit-scrollbar {
+        display: none;
+      }
+
+      .topic-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: var(--radius-pill);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background-color: rgba(0, 0, 0, 0.22);
+        color: rgba(255, 255, 255, 0.9);
+        font-size: 12.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+      }
+
+      .topic-chip:hover {
+        background-color: rgba(255, 255, 255, 0.16);
+      }
+
+      .topic-chip.active {
+        background-color: #ffffff;
+        border-color: #ffffff;
+        color: #0f172a;
+      }
+
+      .topic-count {
+        font-size: 11px;
+        opacity: 0.7;
+      }
+
+      .light-stage .topic-chip {
+        border-color: rgba(15, 23, 42, 0.14);
+        background-color: rgba(255, 255, 255, 0.65);
+        color: #0f172a;
+      }
+
+      .light-stage .topic-chip:hover {
+        background-color: rgba(255, 255, 255, 0.92);
+      }
+
+      .light-stage .topic-chip.active {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
       }
 
       .stage-body {
@@ -841,7 +956,7 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
   readonly activeIndex = signal<number>(0);
   readonly transitionPhase = signal<'idle' | 'exit' | 'enter'>('idle');
   readonly transitionDirection = signal<'next' | 'prev'>('next');
-  readonly activeModal = signal<'filter' | 'style' | null>(null);
+  readonly activeModal = signal<'filter' | 'style' | 'saved' | null>(null);
   readonly toastMessage = signal<string | null>(null);
   private readonly viewInitialized = signal<boolean>(false);
 
@@ -1079,6 +1194,53 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
     this.showToast(
       saved ? `Saved ${item.referenceLabel}` : 'Removed from saved verses',
     );
+  }
+
+  async onSavedSelected(item: WordFeedItem): Promise<void> {
+    this.activeModal.set(null);
+    const existingIdx = this.words.items().findIndex((c) => c.id === item.id);
+    if (existingIdx >= 0) {
+      this.activeIndex.set(existingIdx);
+      return;
+    }
+    await this.words.applyFilterState({
+      ...this.words.filterState(),
+      readingOrder: 'bookmarked',
+    });
+    const idx = this.words.items().findIndex((c) => c.id === item.id);
+    this.activeIndex.set(idx >= 0 ? idx : 0);
+  }
+
+  async onSavedRemoved(item: WordFeedItem): Promise<void> {
+    this.prefs.removeSaved(item.id);
+    this.words.syncSavedFlags();
+    this.showToast(`Removed ${item.referenceLabel}`);
+    if (this.words.filterState().readingOrder === 'bookmarked') {
+      await this.words.applyFilterState(this.words.filterState());
+      const maxIdx = Math.max(0, this.words.items().length - 1);
+      if (this.activeIndex() > maxIdx) {
+        this.activeIndex.set(maxIdx);
+      }
+    }
+  }
+
+  async onSavedCleared(): Promise<void> {
+    this.prefs.clearSavedCards();
+    this.words.syncSavedFlags();
+    this.showToast('Cleared saved verses');
+    if (this.words.filterState().readingOrder === 'bookmarked') {
+      this.activeIndex.set(0);
+      await this.words.applyFilterState(this.words.filterState());
+    }
+  }
+
+  onBrowseSavedDeck(): void {
+    this.activeModal.set(null);
+    this.activeIndex.set(0);
+    void this.words.applyFilterState({
+      ...this.words.filterState(),
+      readingOrder: 'bookmarked',
+    });
   }
 
   async exportImage(item: WordFeedItem): Promise<void> {

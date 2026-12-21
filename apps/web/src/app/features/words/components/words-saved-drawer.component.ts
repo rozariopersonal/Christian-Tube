@@ -1,0 +1,428 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { SearchInputComponent } from '../../../shared/ui/search-input.component';
+import { WordFeedItem } from '../models/words-feed.model';
+
+@Component({
+  selector: 'app-words-saved-drawer',
+  standalone: true,
+  imports: [ModalSheetComponent, SearchInputComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <app-modal-sheet title="Saved Verses" (closed)="closed.emit()">
+      <div class="saved-body">
+        @if (savedCards().length > 0) {
+          <app-search-input
+            placeholder="Search saved verses..."
+            [value]="query()"
+            (valueChange)="query.set($event)"
+          />
+
+          <div class="saved-scroll">
+            @for (item of filteredCards(); track item.id) {
+              <div
+                class="saved-row"
+                [class.active]="activeCardId() === item.id"
+              >
+                <button
+                  type="button"
+                  class="saved-main"
+                  (click)="selected.emit(item)"
+                >
+                  <div class="saved-head">
+                    <strong class="saved-ref">{{ item.referenceLabel }}</strong>
+                    <div class="saved-meta">
+                      @if (item.category || item.theme) {
+                        <span class="saved-pill">{{ item.theme || item.category }}</span>
+                      }
+                      @if (item.resolvedVersion) {
+                        <span class="saved-ver">{{ item.resolvedVersion.toUpperCase() }}</span>
+                      }
+                    </div>
+                  </div>
+                  @if (item.verseText) {
+                    <p class="saved-snippet">“{{ item.verseText }}”</p>
+                  }
+                </button>
+
+                <div class="saved-actions">
+                  <button
+                    type="button"
+                    class="row-icon-btn"
+                    title="Open in Bible"
+                    [attr.aria-label]="'Open ' + item.referenceLabel + ' in Bible'"
+                    (click)="openInBible.emit(item)"
+                  >
+                    <span class="material-symbols-rounded">menu_book</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="row-icon-btn danger"
+                    title="Remove from saved"
+                    [attr.aria-label]="'Remove ' + item.referenceLabel"
+                    (click)="removed.emit(item)"
+                  >
+                    <span class="material-symbols-rounded">bookmark_remove</span>
+                  </button>
+                </div>
+              </div>
+            } @empty {
+              <div class="empty-state">
+                <span class="material-symbols-rounded empty-icon">search_off</span>
+                <p>No saved verses match “{{ query().trim() }}”.</p>
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  (click)="query.set('')"
+                >
+                  Clear Search
+                </button>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="empty-state">
+            <span class="material-symbols-rounded empty-icon">bookmarks</span>
+            <p class="empty-title">No saved verses yet</p>
+            <p class="empty-sub">
+              Tap the bookmark icon while reading to keep verses here for quick study.
+            </p>
+            <button
+              type="button"
+              class="btn-primary empty-cta"
+              (click)="closed.emit()"
+            >
+              Browse Daily Word
+            </button>
+          </div>
+        }
+      </div>
+
+      @if (savedCards().length > 0) {
+        <div class="sheet-footer">
+          @if (confirmingClear()) {
+            <span class="confirm-text">Clear all {{ savedCards().length }} saved?</span>
+            <div class="footer-btns">
+              <button
+                type="button"
+                class="btn-secondary"
+                (click)="confirmingClear.set(false)"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="btn-danger"
+                (click)="confirmClear()"
+              >
+                Confirm Clear
+              </button>
+            </div>
+          } @else {
+            <span class="saved-count">
+              {{ savedCards().length }} {{ savedCards().length === 1 ? 'verse' : 'verses' }} saved
+            </span>
+            <div class="footer-btns">
+              <button
+                type="button"
+                class="btn-secondary danger-outline"
+                (click)="confirmingClear.set(true)"
+              >
+                Clear All
+              </button>
+              <button
+                type="button"
+                class="btn-primary"
+                (click)="browseAll.emit()"
+              >
+                Browse Saved Deck
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </app-modal-sheet>
+  `,
+  styles: [
+    `
+      .saved-body {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .saved-scroll {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-height: 56dvh;
+        overflow-y: auto;
+        padding: 2px 4px 4px 0;
+        scrollbar-width: thin;
+        scrollbar-color: var(--surface-border) transparent;
+      }
+
+      .saved-scroll::-webkit-scrollbar {
+        width: 5px;
+      }
+
+      .saved-scroll::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background-color: var(--surface-border);
+      }
+
+      .saved-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        background-color: var(--surface-variant);
+        border: 1px solid var(--surface-border);
+        transition: border-color 140ms ease, background-color 140ms ease;
+      }
+
+      .saved-row:hover {
+        border-color: var(--accent);
+      }
+
+      .saved-row.active {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
+      }
+
+      .saved-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        text-align: left;
+      }
+
+      .saved-head {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .saved-ref {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--on-surface);
+      }
+
+      .saved-meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .saved-pill {
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 2px 7px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface);
+        border: 1px solid var(--surface-border);
+        color: var(--on-surface-muted);
+      }
+
+      .saved-ver {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: var(--on-surface-muted);
+      }
+
+      .saved-snippet {
+        margin: 0;
+        font-size: 12.5px;
+        line-height: 1.4;
+        color: var(--on-surface-muted);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .saved-actions {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        flex-shrink: 0;
+      }
+
+      .row-icon-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+
+      .row-icon-btn:hover {
+        background-color: color-mix(in srgb, var(--on-surface) 8%, transparent);
+        color: var(--on-surface);
+      }
+
+      .row-icon-btn.danger:hover {
+        color: #dc2626;
+        background-color: color-mix(in srgb, #dc2626 12%, transparent);
+      }
+
+      .row-icon-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 8px;
+        padding: 28px 16px;
+        color: var(--on-surface-muted);
+      }
+
+      .empty-icon {
+        font-size: 36px;
+        opacity: 0.65;
+      }
+
+      .empty-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--on-surface);
+      }
+
+      .empty-sub {
+        margin: 0;
+        font-size: 13px;
+        max-width: 280px;
+        line-height: 1.45;
+      }
+
+      .empty-cta {
+        margin-top: 6px;
+        flex: none;
+      }
+
+      .sheet-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding-top: 12px;
+        border-top: 1px solid var(--surface-border);
+      }
+
+      .saved-count,
+      .confirm-text {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--on-surface-muted);
+      }
+
+      .confirm-text {
+        color: #dc2626;
+      }
+
+      .footer-btns {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .btn-secondary {
+        height: 36px;
+        padding: 0 14px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
+        color: var(--on-surface);
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+
+      .btn-secondary:hover {
+        background-color: var(--surface-variant);
+      }
+
+      .btn-secondary.danger-outline {
+        color: #dc2626;
+        border-color: color-mix(in srgb, #dc2626 35%, var(--surface-border));
+      }
+
+      .btn-danger {
+        height: 36px;
+        padding: 0 14px;
+        border-radius: var(--radius-pill);
+        background-color: #dc2626;
+        color: #ffffff;
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+
+      .btn-primary {
+        height: 36px;
+        padding: 0 16px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: #ffffff;
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+    `,
+  ],
+})
+export class WordsSavedDrawerComponent {
+  readonly savedCards = input.required<WordFeedItem[]>();
+  readonly activeCardId = input<string | null>(null);
+
+  readonly selected = output<WordFeedItem>();
+  readonly openInBible = output<WordFeedItem>();
+  readonly removed = output<WordFeedItem>();
+  readonly cleared = output<void>();
+  readonly browseAll = output<void>();
+  readonly closed = output<void>();
+
+  readonly query = signal<string>('');
+  readonly confirmingClear = signal<boolean>(false);
+
+  readonly filteredCards = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    const list = this.savedCards();
+    if (!q) return list;
+    return list.filter(
+      (item) =>
+        item.referenceLabel.toLowerCase().includes(q) ||
+        (item.verseText?.toLowerCase().includes(q) ?? false) ||
+        (item.category?.toLowerCase().includes(q) ?? false) ||
+        (item.theme?.toLowerCase().includes(q) ?? false) ||
+        (item.tags?.some((t) => t.toLowerCase().includes(q)) ?? false),
+    );
+  });
+
+  confirmClear(): void {
+    this.confirmingClear.set(false);
+    this.query.set('');
+    this.cleared.emit();
+  }
+}
