@@ -1,8 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Injectable,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../api/api.service';
 import { AuthService } from '../auth/auth.service';
+import { ToastService } from '../../shared/ui/toast.service';
 import { UserSyncService } from './user-sync.service';
 
 export interface SyncUserItem {
@@ -29,15 +37,41 @@ export interface SyncUserItem {
 }
 
 const KEY_PENDING_PREFIX = 'ct_web_user_items_pending_v1_';
+const KEY_CURSOR_PREFIX = 'ct_web_user_items_cursor_v1_';
 
 @Injectable({ providedIn: 'root' })
 export class UserItemsSyncService {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly userSync = inject(UserSyncService);
+  private readonly toast = inject(ToastService);
 
   readonly remoteItems = signal<SyncUserItem[]>([]);
   readonly pendingItems = signal<Record<string, SyncUserItem>>({});
+  readonly isSyncing = signal<boolean>(false);
+  readonly syncError = signal<string | null>(null);
+  readonly lastSyncedAt = signal<string | null>(null);
+
+  readonly pendingCount = computed(
+    () => Object.keys(this.pendingItems()).length,
+  );
+
+  /** Unified LWW-merged active (non-deleted) user items across all features. */
+  readonly mergedItems = computed<SyncUserItem[]>(() => {
+    const byId = new Map<string, SyncUserItem>();
+    for (const item of this.remoteItems()) {
+      byId.set(item.id, item);
+    }
+    for (const item of Object.values(this.pendingItems())) {
+      const existing = byId.get(item.id);
+      if (!existing || this.compareUpdatedAt(item.updatedAt, existing.updatedAt) >= 0) {
+        byId.set(item.id, item);
+      }
+    }
+    return [...byId.values()]
+      .filter((item) => !item.deleted)
+      .sort((a, b) => this.compareUpdatedAt(b.updatedAt, a.updatedAt));
+  });
 
   private activeUserId: string | null = null;
   private authPaused = false;
@@ -77,14 +111,23 @@ export class UserItemsSyncService {
           if (changed) {
             this.pendingItems.set(this.readPendingMap(user.id));
             this.remoteItems.set([]);
+            this.syncError.set(null);
+            this.lastSyncedAt.set(null);
+            this.lastPullAt = 0;
           }
           if (changed || resumed || recovered) {
             void this.pullAndFlush(true);
           }
         } else if (this.activeUserId !== null) {
+          this.clearRetryTimer();
           this.activeUserId = null;
           this.syncAllowed = false;
           this.authPaused = false;
+          this.lastPullAt = 0;
+          this.retryDelayMs = 2000;
+          this.isSyncing.set(false);
+          this.syncError.set(null);
+          this.lastSyncedAt.set(null);
           this.pendingItems.set({});
           this.remoteItems.set([]);
         }
@@ -104,11 +147,20 @@ export class UserItemsSyncService {
           void this.pullAndFlush(false);
         }
       });
+      window.addEventListener('storage', (ev) => {
+        if (this.activeUserId && ev.key === this.pendingKey(this.activeUserId)) {
+          this.pendingItems.set(this.readPendingMap(this.activeUserId));
+        }
+      });
     }
   }
 
   userCacheKey(baseKey: string): string {
     return this.userSync.userCacheKey(baseKey);
+  }
+
+  clearSyncError(): void {
+    this.syncError.set(null);
   }
 
   enqueueItem(
@@ -129,7 +181,23 @@ export class UserItemsSyncService {
     void this.flushOutbox();
   }
 
-  async pullAndFlush(force = false): Promise<void> {
+  /** Soft-deletes an item optimistically and enqueues the tombstone for sync. */
+  deleteItemOptimistically(item: SyncUserItem): void {
+    this.enqueueItem({
+      ...item,
+      deleted: true,
+    });
+  }
+
+  /** Restores a previously deleted item (used for Undo). */
+  restoreItem(item: SyncUserItem): void {
+    this.enqueueItem({
+      ...item,
+      deleted: false,
+    });
+  }
+
+  async pullAndFlush(force = false, preserveError = false): Promise<void> {
     const userId = this.auth.currentUser()?.id;
     if (!userId || !this.auth.canSync()) return;
     const now = Date.now();
@@ -138,24 +206,52 @@ export class UserItemsSyncService {
 
     this.lastPullAt = now;
     this.inFlightSync = (async () => {
+      this.isSyncing.set(true);
+      if (!preserveError) {
+        this.syncError.set(null);
+      }
       try {
         await this.flushOutbox();
         if (this.authPaused) return;
+        const cursor = this.readCursor(userId);
         const res = await firstValueFrom(
-          this.api.get<{ serverTime?: number; items?: SyncUserItem[] }>(
-            '/api/user/items',
-          ),
+          this.api.get<{
+            serverTime?: number;
+            updatedAt?: string;
+            items?: SyncUserItem[];
+          }>('/api/user/items', cursor ? { after: cursor } : undefined),
         );
         if (this.auth.currentUser()?.id === userId && Array.isArray(res?.items)) {
-          this.remoteItems.set(res.items);
+          this.remoteItems.set(
+            cursor
+              ? this.mergeRemoteLww(this.remoteItems(), res.items)
+              : res.items,
+          );
+          const nextCursor =
+            res.updatedAt ||
+            (typeof res.serverTime === 'number' && res.serverTime > 0
+              ? new Date(res.serverTime).toISOString()
+              : new Date().toISOString());
+          if (!cursor || this.compareUpdatedAt(nextCursor, cursor) >= 0) {
+            this.writeCursor(userId, nextCursor);
+          }
+          this.lastSyncedAt.set(new Date().toISOString());
         }
         this.retryDelayMs = 2000;
       } catch (err) {
         if (err instanceof HttpErrorResponse && err.status === 401) {
           this.authPaused = true;
           this.auth.markSessionRejected();
+          return;
+        }
+        const message =
+          'Could not sync saved items. Changes stay saved on this device.';
+        this.syncError.set(message);
+        if (force) {
+          this.toast.show(message, 'error');
         }
       } finally {
+        this.isSyncing.set(false);
         this.inFlightSync = null;
       }
     })();
@@ -175,6 +271,8 @@ export class UserItemsSyncService {
 
     const toRemove = new Set<string>();
     let shouldRetry = false;
+    let hadRejected = false;
+    let hadPermanentFailure = false;
 
     try {
       const res = await firstValueFrom(
@@ -189,11 +287,23 @@ export class UserItemsSyncService {
       );
       for (const [id] of entries) {
         const st = statusMap.get(id);
-        if (st === 'ok' || st === 'rejected') {
+        if (st === 'ok') {
           toRemove.add(id);
+        } else if (st === 'rejected') {
+          toRemove.add(id);
+          hadRejected = true;
         } else {
           shouldRetry = true;
         }
+      }
+      if (hadRejected) {
+        const msg =
+          'Some saved item changes were rejected by the server and rolled back.';
+        this.syncError.set(msg);
+        this.toast.show(msg, 'error');
+      } else if (!shouldRetry) {
+        this.syncError.set(null);
+        this.lastSyncedAt.set(new Date().toISOString());
       }
     } catch (err) {
       if (err instanceof HttpErrorResponse && err.status === 401) {
@@ -206,8 +316,16 @@ export class UserItemsSyncService {
         (err.status === 400 || err.status === 404 || err.status === 422)
       ) {
         for (const [id] of entries) toRemove.add(id);
+        hadPermanentFailure = true;
+        const msg =
+          'Could not save item changes. Reverted to the latest synced version.';
+        this.syncError.set(msg);
+        this.toast.show(msg, 'error');
       } else {
         shouldRetry = true;
+        this.syncError.set(
+          'Offline or server unavailable. Will retry syncing saved items.',
+        );
       }
     }
 
@@ -225,7 +343,50 @@ export class UserItemsSyncService {
 
     if (shouldRetry) {
       this.scheduleRetry();
+    } else if ((hadRejected || hadPermanentFailure) && !this.authPaused) {
+      this.scheduleRollbackRefresh(userId);
     }
+  }
+
+  private scheduleRollbackRefresh(userId: string): void {
+    // Clear cursor so rollback pull gets the authoritative snapshot.
+    this.removeCursor(userId);
+    void (async () => {
+      if (this.inFlightSync) await this.inFlightSync;
+      if (this.auth.currentUser()?.id === userId && !this.authPaused) {
+        await this.pullAndFlush(true, true);
+      }
+    })();
+  }
+
+  private mergeRemoteLww(
+    current: SyncUserItem[],
+    incoming: SyncUserItem[],
+  ): SyncUserItem[] {
+    const byId = new Map<string, SyncUserItem>();
+    for (const item of current) {
+      byId.set(item.id, item);
+    }
+    for (const r of incoming) {
+      if (r.deleted) {
+        byId.delete(r.id);
+        continue;
+      }
+      const existing = byId.get(r.id);
+      if (!existing || this.compareUpdatedAt(r.updatedAt, existing.updatedAt) >= 0) {
+        byId.set(r.id, r);
+      }
+    }
+    return [...byId.values()];
+  }
+
+  private compareUpdatedAt(a: string, b: string): number {
+    const ta = Date.parse(a);
+    const tb = Date.parse(b);
+    if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) {
+      return ta - tb;
+    }
+    return a.localeCompare(b);
   }
 
   private scheduleRetry(): void {
@@ -238,8 +399,44 @@ export class UserItemsSyncService {
     }, delay);
   }
 
+  private clearRetryTimer(): void {
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
+
   private pendingKey(userId: string): string {
     return `${KEY_PENDING_PREFIX}${userId}`;
+  }
+
+  private cursorKey(userId: string): string {
+    return `${KEY_CURSOR_PREFIX}${userId}`;
+  }
+
+  private readCursor(userId: string): string | null {
+    try {
+      const raw = localStorage.getItem(this.cursorKey(userId));
+      return raw && raw.trim() ? raw.trim() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeCursor(userId: string, cursor: string): void {
+    try {
+      localStorage.setItem(this.cursorKey(userId), cursor);
+    } catch {
+      // ignore
+    }
+  }
+
+  private removeCursor(userId: string): void {
+    try {
+      localStorage.removeItem(this.cursorKey(userId));
+    } catch {
+      // ignore
+    }
   }
 
   private readPendingMap(userId: string): Record<string, SyncUserItem> {

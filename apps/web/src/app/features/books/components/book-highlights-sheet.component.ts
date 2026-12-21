@@ -6,6 +6,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 import {
   BookBookmark,
@@ -30,96 +31,176 @@ interface UnifiedHighlightEntry {
 @Component({
   selector: 'app-book-highlights-sheet',
   standalone: true,
-  imports: [ModalSheetComponent],
+  imports: [FormsModule, ModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-modal-sheet title="Notebook" (closed)="closed.emit()">
-      <div class="nb-tabs">
+      <div class="nb-tabs" role="tablist" aria-label="Book notebook sections">
         <button
           type="button"
+          role="tab"
+          id="nb-tab-highlights"
           class="nb-tab"
           [class.active]="tab() === 'highlights'"
-          (click)="tab.set('highlights')"
+          [attr.aria-selected]="tab() === 'highlights'"
+          aria-controls="nb-panel-highlights"
+          (click)="switchTab('highlights')"
         >
           Highlights & Notes ({{ unifiedHighlights().length }})
         </button>
         <button
           type="button"
+          role="tab"
+          id="nb-tab-bookmarks"
           class="nb-tab"
           [class.active]="tab() === 'bookmarks'"
-          (click)="tab.set('bookmarks')"
+          [attr.aria-selected]="tab() === 'bookmarks'"
+          aria-controls="nb-panel-bookmarks"
+          (click)="switchTab('bookmarks')"
         >
           Bookmarks ({{ bookmarks().length }})
         </button>
       </div>
 
       @if (tab() === 'highlights') {
-        @if (unifiedHighlights().length === 0) {
-          <p class="empty-msg">
-            No highlights yet. Select text or tap any paragraph to highlight or add a note.
-          </p>
-        } @else {
-          <div class="hl-list">
-            @for (entry of unifiedHighlights(); track entry.id) {
-              <div class="hl-row">
+        <div
+          role="tabpanel"
+          id="nb-panel-highlights"
+          aria-labelledby="nb-tab-highlights"
+          class="nb-panel"
+        >
+          @if (unifiedHighlights().length > 0) {
+            <div class="filter-box">
+              <span class="material-symbols-rounded filter-icon" aria-hidden="true">search</span>
+              <input
+                type="search"
+                class="filter-input"
+                placeholder="Filter highlights & notes..."
+                aria-label="Filter highlights and notes"
+                [ngModel]="filterQuery()"
+                (ngModelChange)="filterQuery.set($event)"
+              />
+              @if (filterQuery()) {
                 <button
                   type="button"
-                  class="hl-body"
-                  (click)="jumpTo.emit({ chapter: entry.chapterIndex, line: entry.line })"
+                  class="clear-filter-btn"
+                  aria-label="Clear filter"
+                  (click)="filterQuery.set('')"
                 >
-                  <span class="hl-meta">
-                    <span class="hl-dot" [style.background-color]="entry.color"></span>
-                    Chapter {{ entry.chapterIndex }}
-                    @if (entry.kind === 'range') {
-                      <span class="hl-badge">Inline</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">close</span>
+                </button>
+              }
+            </div>
+          }
+
+          @if (unifiedHighlights().length === 0) {
+            <p class="empty-msg">
+              No highlights yet. Select text or tap any paragraph to highlight or add a note.
+            </p>
+          } @else if (filteredHighlights().length === 0) {
+            <p class="empty-msg">No highlights match "{{ filterQuery().trim() }}".</p>
+          } @else {
+            <div class="hl-list">
+              @for (entry of filteredHighlights(); track entry.id) {
+                <div class="hl-row">
+                  <button
+                    type="button"
+                    class="hl-body"
+                    (click)="jumpTo.emit({ chapter: entry.chapterIndex, line: entry.line })"
+                  >
+                    <span class="hl-meta">
+                      <span
+                        class="hl-dot"
+                        [style.background-color]="entry.color"
+                        aria-hidden="true"
+                      ></span>
+                      Chapter {{ entry.chapterIndex }}
+                      @if (entry.kind === 'range') {
+                        <span class="hl-badge">Inline</span>
+                      }
+                    </span>
+                    <p class="hl-text">{{ entry.text }}</p>
+                    @if (entry.note) {
+                      <p class="hl-note">{{ entry.note }}</p>
                     }
-                  </span>
-                  <p class="hl-text">{{ entry.text }}</p>
-                  @if (entry.note) {
-                    <p class="hl-note">{{ entry.note }}</p>
-                  }
-                </button>
-                <button
-                  type="button"
-                  class="icon-btn"
-                  title="Remove highlight"
-                  (click)="deleteEntry(entry)"
-                >
-                  <span class="material-symbols-rounded">delete</span>
-                </button>
-              </div>
-            }
-          </div>
-        }
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    aria-label="Remove highlight"
+                    title="Remove highlight"
+                    (click)="deleteEntry(entry)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">delete</span>
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        </div>
       } @else {
-        @if (bookmarks().length === 0) {
-          <p class="empty-msg">
-            No bookmarks yet. Tap the bookmark icon in the top bar.
-          </p>
-        } @else {
-          <div class="hl-list">
-            @for (bm of bookmarks(); track bm.key) {
-              <div class="hl-row">
+        <div
+          role="tabpanel"
+          id="nb-panel-bookmarks"
+          aria-labelledby="nb-tab-bookmarks"
+          class="nb-panel"
+        >
+          @if (bookmarks().length > 0) {
+            <div class="filter-box">
+              <span class="material-symbols-rounded filter-icon" aria-hidden="true">search</span>
+              <input
+                type="search"
+                class="filter-input"
+                placeholder="Filter bookmarks..."
+                aria-label="Filter bookmarks"
+                [ngModel]="filterQuery()"
+                (ngModelChange)="filterQuery.set($event)"
+              />
+              @if (filterQuery()) {
                 <button
                   type="button"
-                  class="hl-body"
-                  (click)="jumpTo.emit({ chapter: bm.chapterIndex, line: 0 })"
+                  class="clear-filter-btn"
+                  aria-label="Clear filter"
+                  (click)="filterQuery.set('')"
                 >
-                  <span class="hl-meta">Chapter {{ bm.chapterIndex }}</span>
-                  <p class="hl-text">{{ bm.chapterTitle || 'Chapter ' + bm.chapterIndex }}</p>
+                  <span class="material-symbols-rounded" aria-hidden="true">close</span>
                 </button>
-                <button
-                  type="button"
-                  class="icon-btn"
-                  title="Remove bookmark"
-                  (click)="bookmarkRemoved.emit(bm)"
-                >
-                  <span class="material-symbols-rounded">delete</span>
-                </button>
-              </div>
-            }
-          </div>
-        }
+              }
+            </div>
+          }
+
+          @if (bookmarks().length === 0) {
+            <p class="empty-msg">
+              No bookmarks yet. Tap the bookmark icon in the top bar.
+            </p>
+          } @else if (filteredBookmarks().length === 0) {
+            <p class="empty-msg">No bookmarks match "{{ filterQuery().trim() }}".</p>
+          } @else {
+            <div class="hl-list">
+              @for (bm of filteredBookmarks(); track bm.key) {
+                <div class="hl-row">
+                  <button
+                    type="button"
+                    class="hl-body"
+                    (click)="jumpTo.emit({ chapter: bm.chapterIndex, line: 0 })"
+                  >
+                    <span class="hl-meta">Chapter {{ bm.chapterIndex }}</span>
+                    <p class="hl-text">{{ bm.chapterTitle || 'Chapter ' + bm.chapterIndex }}</p>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    aria-label="Remove bookmark"
+                    title="Remove bookmark"
+                    (click)="bookmarkRemoved.emit(bm)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">delete</span>
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        </div>
       }
     </app-modal-sheet>
   `,
@@ -142,6 +223,55 @@ interface UnifiedHighlightEntry {
       .nb-tab.active {
         color: var(--accent);
         border-bottom-color: var(--accent);
+      }
+
+      .nb-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding-top: 10px;
+      }
+
+      .filter-box {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 10px;
+        min-height: 36px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface-variant);
+      }
+
+      .filter-icon {
+        font-size: 18px;
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+
+      .filter-input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        background: transparent;
+        color: var(--on-surface);
+        font-size: 13px;
+        outline: none;
+      }
+
+      .clear-filter-btn {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: var(--radius-pill);
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+
+      .clear-filter-btn:hover {
+        background-color: var(--surface);
+        color: var(--on-surface);
       }
 
       .empty-msg {
@@ -204,6 +334,7 @@ interface UnifiedHighlightEntry {
         margin: 4px 0 0;
         font-size: 13px;
         line-height: 1.45;
+        color: var(--on-surface);
         display: -webkit-box;
         -webkit-line-clamp: 3;
         -webkit-box-orient: vertical;
@@ -217,6 +348,7 @@ interface UnifiedHighlightEntry {
         background-color: var(--accent-soft);
         border-radius: 4px;
         font-size: 12px;
+        color: var(--on-surface);
       }
     `,
   ],
@@ -232,6 +364,7 @@ export class BookHighlightsSheetComponent {
   readonly closed = output<void>();
 
   readonly tab = signal<'highlights' | 'bookmarks'>('highlights');
+  readonly filterQuery = signal('');
 
   readonly unifiedHighlights = computed<UnifiedHighlightEntry[]>(() => {
     const items: UnifiedHighlightEntry[] = [
@@ -262,6 +395,32 @@ export class BookHighlightsSheetComponent {
         : a.line - b.line,
     );
   });
+
+  readonly filteredHighlights = computed<UnifiedHighlightEntry[]>(() => {
+    const q = this.filterQuery().trim().toLowerCase();
+    if (!q) return this.unifiedHighlights();
+    return this.unifiedHighlights().filter(
+      (entry) =>
+        entry.text.toLowerCase().includes(q) ||
+        (entry.note ?? '').toLowerCase().includes(q) ||
+        `chapter ${entry.chapterIndex}`.includes(q),
+    );
+  });
+
+  readonly filteredBookmarks = computed<BookBookmark[]>(() => {
+    const q = this.filterQuery().trim().toLowerCase();
+    if (!q) return this.bookmarks();
+    return this.bookmarks().filter(
+      (bm) =>
+        bm.chapterTitle.toLowerCase().includes(q) ||
+        `chapter ${bm.chapterIndex}`.includes(q),
+    );
+  });
+
+  switchTab(next: 'highlights' | 'bookmarks'): void {
+    this.tab.set(next);
+    this.filterQuery.set('');
+  }
 
   deleteEntry(entry: UnifiedHighlightEntry): void {
     if (entry.kind === 'paragraph' && entry.paragraph) {
