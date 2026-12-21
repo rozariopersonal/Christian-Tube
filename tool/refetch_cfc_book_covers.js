@@ -6,6 +6,7 @@ const { getBytes } = require('./lib/http_bytes');
 const { decodeUtf8 } = require('./lib/utf8_stream');
 const { findPublishedBook } = require('./lib/published_book');
 const { imageDimensions } = require('./lib/book_covers');
+const { COVER_SOURCES } = require('./lib/book_cover_sources');
 const { contains } = require('./lib/content_stage');
 const { readJson } = require('./lib/book_records');
 
@@ -47,7 +48,10 @@ async function main() {
       await Promise.all(published.slice(i, i + 4).map(async book => {
         try {
           if (!book.coverFile || path.basename(book.coverFile) !== book.coverFile) throw new Error('Invalid cover filename');
-          const url = found.get(book.id);
+          const override = COVER_SOURCES[book.id] || {};
+          const url = override.url || found.get(book.id);
+          const file = override.file || book.coverFile;
+          if (path.basename(file) !== file) throw new Error('Invalid output filename');
           if (!url) throw new Error('Source cover URL missing');
           let bytes;
           const candidates = [...new Set([url, url.replace('//tamil.cfcindia.com/', '//www.cfcindia.org/')])];
@@ -61,11 +65,12 @@ async function main() {
           const previousPath = path.join(baseline, 'books', 'covers', book.coverFile);
           const previous = fs.existsSync(previousPath) ? fs.readFileSync(previousPath) : null;
           const oldDimensions = previous && imageDimensions(previous);
-          if (oldDimensions && (dimensions.width < oldDimensions.width * 0.8 || dimensions.height < oldDimensions.height * 0.8)) {
+          if (!override.allowSmaller && oldDimensions && (dimensions.width < oldDimensions.width * 0.8 || dimensions.height < oldDimensions.height * 0.8)) {
             throw new Error(`Source cover smaller than published: ${dimensions.width}x${dimensions.height} vs ${oldDimensions.width}x${oldDimensions.height}`);
           }
-          fs.writeFileSync(path.join(output, 'covers', book.coverFile), bytes);
-          results.push({ id: book.id, file: book.coverFile, url, ...dimensions, unchanged: !!previous && sha(bytes) === sha(previous) });
+          fs.writeFileSync(path.join(output, 'covers', file), bytes);
+          results.push({ id: book.id, file, url, sha256: sha(bytes), ...dimensions,
+            unchanged: !!previous && sha(bytes) === sha(previous) });
         } catch (error) { errors.push({ id: book.id, error: error.message }); }
       }));
     }
