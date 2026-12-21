@@ -1,4 +1,4 @@
-import { Component, inject, output } from '@angular/core';
+import { Component, HostListener, inject, output } from '@angular/core';
 import { AudioTrack, formatDuration } from '../models/audio.model';
 import { AudioPlayerService } from '../services/audio-player.service';
 
@@ -17,7 +17,9 @@ import { AudioPlayerService } from '../services/audio-player.service';
         <div class="queue-head">
           <div class="queue-title-wrap">
             <h2 class="font-display">Up Next</h2>
-            <span class="queue-count">{{ player.queue().length }} tracks</span>
+            <span class="queue-count">
+              {{ player.queue().length }} {{ player.queue().length === 1 ? 'track' : 'tracks' }}
+            </span>
           </div>
           <div class="queue-head-actions">
             @if (player.queue().length > 0) {
@@ -35,14 +37,14 @@ import { AudioPlayerService } from '../services/audio-player.service';
               aria-label="Close queue"
               (click)="closed.emit()"
             >
-              <span class="material-symbols-rounded">close</span>
+              <span class="material-symbols-rounded" aria-hidden="true">close</span>
             </button>
           </div>
         </div>
 
         @if (player.queue().length === 0) {
           <div class="queue-empty">
-            <span class="material-symbols-rounded">queue_music</span>
+            <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
             <p>Your queue is empty.</p>
           </div>
         } @else {
@@ -55,6 +57,8 @@ import { AudioPlayerService } from '../services/audio-player.service';
                 <button
                   type="button"
                   class="queue-item-main"
+                  [attr.aria-current]="player.currentTrack()?.id === track.id ? 'true' : null"
+                  [attr.aria-label]="(player.currentTrack()?.id === track.id ? 'Now playing: ' : 'Play ') + track.title"
                   (click)="onSelectTrack(track)"
                 >
                   @if (track.thumbnailUrl || track.coverUrl; as thumb) {
@@ -77,7 +81,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
                     </span>
                   </div>
                   @if (player.currentTrack()?.id === track.id) {
-                    <span class="material-symbols-rounded filled now-icon">
+                    <span class="material-symbols-rounded filled now-icon" aria-hidden="true">
                       {{ player.isPlaying() ? 'equalizer' : 'pause' }}
                     </span>
                   }
@@ -87,28 +91,28 @@ import { AudioPlayerService } from '../services/audio-player.service';
                   <button
                     type="button"
                     class="icon-btn action-sm"
-                    aria-label="Move up"
+                    [attr.aria-label]="'Move ' + track.title + ' up'"
                     [disabled]="i === 0"
                     (click)="player.reorderQueue(i, i - 1)"
                   >
-                    <span class="material-symbols-rounded">arrow_upward</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">arrow_upward</span>
                   </button>
                   <button
                     type="button"
                     class="icon-btn action-sm"
-                    aria-label="Move down"
+                    [attr.aria-label]="'Move ' + track.title + ' down'"
                     [disabled]="i === player.queue().length - 1"
                     (click)="player.reorderQueue(i, i + 1)"
                   >
-                    <span class="material-symbols-rounded">arrow_downward</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">arrow_downward</span>
                   </button>
                   <button
                     type="button"
                     class="icon-btn action-sm remove-btn"
-                    aria-label="Remove from queue"
+                    [attr.aria-label]="'Remove ' + track.title + ' from queue'"
                     (click)="player.removeFromQueue(track.id)"
                   >
-                    <span class="material-symbols-rounded">close</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">close</span>
                   </button>
                 </div>
               </li>
@@ -125,50 +129,54 @@ import { AudioPlayerService } from '../services/audio-player.service';
         max-height: 80vh;
         display: flex;
         flex-direction: column;
-        padding: 16px;
-        gap: 12px;
+        padding: var(--space-4);
+        gap: var(--space-3);
+        background-color: var(--surface-elevated);
       }
 
       .queue-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
       }
 
       .queue-title-wrap {
         display: flex;
         align-items: baseline;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .queue-title-wrap h2 {
         margin: 0;
-        font-size: 18px;
+        font-size: var(--text-title-lg);
       }
 
       .queue-count {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
       }
 
       .queue-head-actions {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .clear-btn {
-        font-size: 12px;
-        padding: 4px 12px;
+        font-size: var(--text-label-md);
+        padding: var(--space-1) var(--space-3);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .queue-empty {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 8px;
-        padding: 36px 16px;
+        gap: var(--space-2);
+        padding: 36px var(--space-4);
         color: var(--on-surface-muted);
       }
 
@@ -178,7 +186,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
 
       .queue-empty p {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--text-body-md);
       }
 
       .queue-list {
@@ -195,10 +203,13 @@ import { AudioPlayerService } from '../services/audio-player.service';
         display: flex;
         align-items: center;
         gap: 6px;
-        padding: 6px 8px;
+        padding: 6px var(--space-2);
         border-radius: var(--radius-md);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         background-color: var(--surface);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .queue-item.active {
@@ -214,10 +225,15 @@ import { AudioPlayerService } from '../services/audio-player.service';
         gap: 10px;
         background: transparent;
         border: none;
-        padding: 4px;
+        border-radius: var(--radius-sm);
+        padding: var(--space-1);
         text-align: left;
         color: inherit;
         cursor: pointer;
+      }
+
+      .queue-item-main:active {
+        background-color: var(--surface-variant);
       }
 
       .queue-thumb {
@@ -231,9 +247,10 @@ import { AudioPlayerService } from '../services/audio-player.service';
       .queue-num {
         width: 24px;
         text-align: center;
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
       }
 
       .queue-meta {
@@ -244,15 +261,19 @@ import { AudioPlayerService } from '../services/audio-player.service';
       }
 
       .queue-track-title {
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
 
+      .queue-item.active .queue-track-title {
+        color: var(--accent-text);
+      }
+
       .queue-track-sub {
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         color: var(--on-surface-muted);
         white-space: nowrap;
         overflow: hidden;
@@ -260,15 +281,15 @@ import { AudioPlayerService } from '../services/audio-player.service';
       }
 
       .now-icon {
-        color: var(--accent);
-        font-size: 18px;
+        color: var(--accent-text);
+        font-size: var(--icon-md);
         flex-shrink: 0;
       }
 
       .queue-item-actions {
         display: flex;
         align-items: center;
-        gap: 2px;
+        gap: var(--space-0-5);
         flex-shrink: 0;
       }
 
@@ -282,8 +303,55 @@ import { AudioPlayerService } from '../services/audio-player.service';
       }
 
       .action-sm:disabled {
-        opacity: 0.35;
+        opacity: var(--opacity-disabled-fg);
         cursor: default;
+      }
+
+      .action-sm:not(:disabled):active,
+      .clear-btn:active {
+        background-color: var(--surface-variant);
+      }
+
+      .remove-btn {
+        color: var(--on-surface-muted);
+      }
+
+      .queue-item-main:focus-visible,
+      .action-sm:focus-visible,
+      .clear-btn:focus-visible,
+      .queue-head-actions .icon-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (hover: hover) {
+        .queue-item:not(.active):hover {
+          background-color: var(--surface-hover);
+        }
+
+        .clear-btn:hover {
+          background-color: var(--surface-hover);
+        }
+
+        .remove-btn:not(:disabled):hover {
+          color: var(--error);
+          background-color: var(--error-soft);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .clear-btn {
+          min-height: var(--control-md);
+        }
+
+        .action-sm {
+          width: var(--control-md);
+          height: var(--control-md);
+        }
+
+        .queue-item-main {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],
@@ -292,6 +360,11 @@ export class PlaybackQueueModalComponent {
   readonly player = inject(AudioPlayerService);
   readonly closed = output<void>();
   formatTime = formatDuration;
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.closed.emit();
+  }
 
   onSelectTrack(track: AudioTrack): void {
     this.player.playNow(track);

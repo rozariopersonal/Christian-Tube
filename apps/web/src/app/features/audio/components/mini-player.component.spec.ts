@@ -52,4 +52,70 @@ describe('MiniPlayerComponent audio-to-video handoff', () => {
     });
     expect(toastSpy).toHaveBeenCalledWith('Switched to video at 2:05', 'info');
   });
+
+  it('exposes accessible controls in mini player and closes expanded dialog on Escape', () => {
+    const fixture = TestBed.createComponent(MiniPlayerComponent);
+    const player = TestBed.inject(AudioPlayerService);
+
+    const track: AudioTrack = {
+      id: 't-2',
+      seriesId: 's-1',
+      seriesTitle: 'Foundations',
+      title: 'Grace Alone',
+      speaker: 'Speaker B',
+      durationSeconds: 300,
+      audioUrl: 'https://example.com/b.mp3',
+      scriptureBook: 'Ephesians',
+      scriptureChapter: 2,
+      scriptureVerse: 8,
+    };
+
+    // Flush initial AuthService effect before setting currentTrack
+    fixture.detectChanges();
+    player.currentTrack.set(track);
+    player.isPlaying.set(true);
+    player.position.set(60);
+    player.duration.set(300);
+    player.expanded.set(true);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const region = root.querySelector('.mini-player');
+    expect(region?.getAttribute('role')).toBe('region');
+
+    const expandBtn = root.querySelector('.mini-open-btn') as HTMLButtonElement | null;
+    expect(expandBtn?.getAttribute('aria-label')).toBe('Expand player: Grace Alone');
+
+    const playBtn = root.querySelector('.play-btn') as HTMLButtonElement | null;
+    expect(playBtn?.getAttribute('aria-label')).toBe('Pause');
+    expect(playBtn?.getAttribute('aria-pressed')).toBe('true');
+
+    const dialog = root.querySelector('.full-player');
+    expect(dialog?.getAttribute('role')).toBe('dialog');
+    expect(dialog?.getAttribute('aria-modal')).toBe('true');
+    expect(dialog?.getAttribute('aria-label')).toBe('Now playing: Grace Alone');
+
+    const seek = root.querySelector('.fp-seek input[type="range"]') as HTMLInputElement | null;
+    expect(seek?.getAttribute('aria-label')).toBe('Seek position');
+    expect(seek?.getAttribute('aria-valuetext')).toBe('1:00 of 5:00');
+
+    const bibleCta = root.querySelector('.cta-chip');
+    expect(bibleCta?.textContent).toContain('Read Ephesians 2:8 in Bible Reader');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(player.expanded()).toBe(false);
+  });
+
+  it('does not collapse expanded player on Escape when a child modal is open', () => {
+    const fixture = TestBed.createComponent(MiniPlayerComponent);
+    const component = fixture.componentInstance;
+    const player = TestBed.inject(AudioPlayerService);
+
+    player.expanded.set(true);
+    component.showQueue.set(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(player.expanded()).toBe(true);
+  });
 });

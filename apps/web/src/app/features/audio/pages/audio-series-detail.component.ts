@@ -23,10 +23,10 @@ const MAX_BG_PAGES = 20;
   template: `
     <div class="series-detail max-width-box">
       @if (loading()) {
-        <p class="status-msg">Loading series...</p>
+        <p class="status-msg" role="status">Loading series...</p>
       } @else if (error()) {
         <div class="error-state" role="alert">
-          <span class="material-symbols-rounded">error_outline</span>
+          <span class="material-symbols-rounded" aria-hidden="true">error_outline</span>
           <p>{{ error() }}</p>
           <button
             type="button"
@@ -68,6 +68,7 @@ const MAX_BG_PAGES = 20;
                 <button
                   type="button"
                   class="desc-toggle"
+                  [attr.aria-expanded]="descExpanded()"
                   (click)="descExpanded.set(!descExpanded())"
                 >
                   {{ descExpanded() ? 'Show less' : 'Show more' }}
@@ -81,7 +82,7 @@ const MAX_BG_PAGES = 20;
                   class="pill-chip active"
                   (click)="playAll()"
                 >
-                  <span class="material-symbols-rounded filled">play_arrow</span>
+                  <span class="material-symbols-rounded filled" aria-hidden="true">play_arrow</span>
                   Play All
                 </button>
               }
@@ -90,7 +91,7 @@ const MAX_BG_PAGES = 20;
                 class="pill-chip share-btn"
                 (click)="shareSeries()"
               >
-                <span class="material-symbols-rounded">share</span>
+                <span class="material-symbols-rounded" aria-hidden="true">share</span>
                 {{ shareSeriesLabel() }}
               </button>
             </div>
@@ -99,9 +100,10 @@ const MAX_BG_PAGES = 20;
 
         <div class="series-toolbar">
           <div class="search-box">
-            <span class="material-symbols-rounded">search</span>
+            <span class="material-symbols-rounded" aria-hidden="true">search</span>
             <input
               type="search"
+              aria-label="Search tracks"
               placeholder="Search tracks..."
               [ngModel]="searchQuery()"
               (ngModelChange)="onSearchChange($event)"
@@ -128,6 +130,7 @@ const MAX_BG_PAGES = 20;
               <button
                 type="button"
                 class="track-main"
+                [attr.aria-current]="player.currentTrack()?.id === track.id ? 'true' : null"
                 (click)="playTrack(track)"
               >
                 @if (track.thumbnailUrl || track.coverUrl; as thumb) {
@@ -156,7 +159,7 @@ const MAX_BG_PAGES = 20;
                     }
                   </span>
                 </div>
-                <span class="material-symbols-rounded filled play-icon">
+                <span class="material-symbols-rounded filled play-icon" aria-hidden="true">
                   {{
                     player.currentTrack()?.id === track.id
                       ? player.isPlaying()
@@ -172,39 +175,39 @@ const MAX_BG_PAGES = 20;
                   type="button"
                   class="icon-btn row-action-btn"
                   title="Play Next"
-                  aria-label="Play Next"
+                  [attr.aria-label]="'Play Next: ' + track.title"
                   (click)="playNext(track)"
                 >
-                  <span class="material-symbols-rounded">playlist_play</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">playlist_play</span>
                 </button>
                 <button
                   type="button"
                   class="icon-btn row-action-btn"
                   title="Add to Queue"
-                  aria-label="Add to Queue"
+                  [attr.aria-label]="'Add to Queue: ' + track.title"
                   (click)="addToQueue(track)"
                 >
-                  <span class="material-symbols-rounded">queue_music</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
                 </button>
                 @if (track.youtubeVideoId) {
                   <button
                     type="button"
                     class="icon-btn row-action-btn"
                     title="Watch Video"
-                    aria-label="Watch Video"
+                    [attr.aria-label]="'Watch Video: ' + track.title"
                     (click)="watchVideo(track)"
                   >
-                    <span class="material-symbols-rounded">smart_display</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">smart_display</span>
                   </button>
                 }
                 <button
                   type="button"
                   class="icon-btn row-action-btn"
                   title="Share"
-                  aria-label="Share track"
+                  [attr.aria-label]="'Share: ' + track.title"
                   (click)="shareTrack(track)"
                 >
-                  <span class="material-symbols-rounded">share</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">share</span>
                 </button>
               </div>
 
@@ -299,17 +302,18 @@ const MAX_BG_PAGES = 20;
         background: transparent;
         border: none;
         padding: 0;
-        color: var(--accent);
-        font-size: 12px;
+        color: var(--accent-text);
+        font-size: var(--text-label-md);
         font-weight: 600;
         cursor: pointer;
+        border-radius: var(--radius-xs);
       }
 
       .hero-actions {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .share-btn {
@@ -319,14 +323,14 @@ const MAX_BG_PAGES = 20;
       }
 
       .share-btn .material-symbols-rounded {
-        font-size: 16px;
+        font-size: var(--icon-sm);
       }
 
       .series-toolbar {
         display: flex;
         gap: 10px;
         align-items: center;
-        margin-bottom: 16px;
+        margin-bottom: var(--space-4);
         flex-wrap: wrap;
       }
 
@@ -335,11 +339,11 @@ const MAX_BG_PAGES = 20;
         min-width: 0;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         height: 40px;
-        padding: 0 12px;
+        padding: 0 var(--space-3);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
       }
 
@@ -358,17 +362,20 @@ const MAX_BG_PAGES = 20;
 
       .sort-select {
         height: 40px;
-        padding: 0 12px;
+        padding: 0 var(--space-3);
         border-radius: var(--radius-md);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         color: var(--on-surface);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .tracks-list {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .track-row {
@@ -376,18 +383,14 @@ const MAX_BG_PAGES = 20;
         overflow: hidden;
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px 10px 8px 12px;
+        gap: var(--space-2);
+        padding: var(--space-2) 10px var(--space-2) var(--space-3);
         border-radius: var(--radius-md);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         transition:
           background-color var(--dur-fast) var(--ease-standard),
           border-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .track-row:hover {
-        background-color: var(--surface-hover);
       }
 
       .track-row.active {
@@ -401,7 +404,7 @@ const MAX_BG_PAGES = 20;
         left: 0;
         top: 10px;
         bottom: 10px;
-        width: 3px;
+        width: var(--border-accent-bar);
         border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
         background-color: var(--accent);
       }
@@ -410,12 +413,24 @@ const MAX_BG_PAGES = 20;
         color: var(--accent-text);
       }
 
+      .track-main:active,
+      .row-action-btn:active {
+        background-color: var(--surface-variant);
+      }
+
       .track-main:focus-visible,
       .desc-toggle:focus-visible,
       .sort-select:focus-visible,
-      .row-action-btn:focus-visible {
+      .row-action-btn:focus-visible,
+      .pill-chip:focus-visible,
+      .share-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
+      }
+
+      .pill-chip:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
       }
 
       .track-main {
@@ -423,9 +438,10 @@ const MAX_BG_PAGES = 20;
         min-width: 0;
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 4px 0;
+        gap: var(--space-3);
+        padding: var(--space-1) 0;
         border: none;
+        border-radius: var(--radius-sm);
         background: transparent;
         color: inherit;
         text-align: left;
@@ -434,10 +450,11 @@ const MAX_BG_PAGES = 20;
 
       .track-num {
         width: 24px;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
         text-align: center;
         flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
       }
 
       .track-info {
@@ -445,7 +462,7 @@ const MAX_BG_PAGES = 20;
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
       }
 
       .track-title {
@@ -487,7 +504,7 @@ const MAX_BG_PAGES = 20;
       .track-actions {
         display: flex;
         align-items: center;
-        gap: 2px;
+        gap: var(--space-0-5);
         flex-shrink: 0;
       }
 
@@ -499,6 +516,39 @@ const MAX_BG_PAGES = 20;
 
       .row-action-btn .material-symbols-rounded {
         font-size: 19px;
+      }
+
+      @media (hover: hover) {
+        .track-row:hover {
+          background-color: var(--surface-hover);
+        }
+
+        .desc-toggle:hover {
+          text-decoration: underline;
+        }
+
+        .share-btn:hover,
+        .sort-select:hover,
+        .row-action-btn:hover {
+          background-color: var(--surface-hover);
+        }
+
+        .pill-chip:not(:disabled):hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .row-action-btn {
+          width: var(--control-md);
+          height: var(--control-md);
+        }
+
+        .pill-chip,
+        .sort-select,
+        .series-toolbar .search-box {
+          min-height: var(--control-md);
+        }
       }
 
       @media (max-width: 479px) {

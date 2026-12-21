@@ -87,11 +87,12 @@ const CATEGORY_PREVIEW_LIMIT = 6;
               (valueChange)="search.set($event)"
             />
           }
-          <div class="lang-strip">
+          <div class="lang-strip" role="group" aria-label="Language filters">
             <button
               type="button"
               class="pill-chip"
               [class.active]="isAllQuickSelected()"
+              [attr.aria-pressed]="isAllQuickSelected()"
               (click)="selectAllQuickLanguages()"
             >
               All
@@ -101,6 +102,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
                 type="button"
                 class="pill-chip"
                 [class.active]="selectedLanguages().includes(code)"
+                [attr.aria-pressed]="selectedLanguages().includes(code)"
                 (click)="selectLanguageChip(code)"
               >
                 {{ langLabel(code) }}
@@ -151,11 +153,12 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       }
 
       @if (format() === 'archive') {
-        <div class="sub-filter-strip" aria-label="Archive category filters">
+        <div class="sub-filter-strip" role="group" aria-label="Archive category filters">
           <button
             type="button"
             class="pill-chip"
             [class.active]="archiveStatus() === 'in_progress'"
+            [attr.aria-pressed]="archiveStatus() === 'in_progress'"
             (click)="toggleInProgress()"
           >
             In Progress
@@ -164,6 +167,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
             type="button"
             class="pill-chip"
             [class.active]="selectedCategory() === 'All' && archiveStatus() === 'all'"
+            [attr.aria-pressed]="selectedCategory() === 'All' && archiveStatus() === 'all'"
             (click)="selectCategory('All')"
           >
             All Categories
@@ -173,6 +177,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
               type="button"
               class="pill-chip"
               [class.active]="selectedCategory() === cat"
+              [attr.aria-pressed]="selectedCategory() === cat"
               (click)="selectCategory(cat)"
             >
               {{ cat }}
@@ -186,6 +191,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
           class="continue-card"
           role="button"
           tabindex="0"
+          [attr.aria-label]="(player.isPlaying() ? 'Pause ' : 'Resume ') + last.title"
           (click)="toggleContinuePlay(last)"
           (keydown.enter)="toggleContinuePlay(last)"
           (keydown.space)="$event.preventDefault(); toggleContinuePlay(last)"
@@ -194,7 +200,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
             @if (continueCover(last); as img) {
               <img class="continue-cover" [src]="img" [alt]="last.title" />
             } @else {
-              <div class="continue-cover continue-cover-fallback">
+              <div class="continue-cover continue-cover-fallback" aria-hidden="true">
                 <span class="material-symbols-rounded filled">headphones</span>
               </div>
             }
@@ -217,7 +223,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
               ></div>
             </div>
           </div>
-          <span class="material-symbols-rounded filled continue-icon">
+          <span class="material-symbols-rounded filled continue-icon" aria-hidden="true">
             {{ player.isPlaying() ? 'pause_circle' : 'play_circle' }}
           </span>
         </div>
@@ -276,7 +282,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
                           />
                         </div>
                       } @else {
-                        <div class="cover fallback">
+                        <div class="cover fallback" aria-hidden="true">
                           <span class="material-symbols-rounded">headphones</span>
                         </div>
                       }
@@ -309,7 +315,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
                     />
                   </div>
                 } @else {
-                  <div class="cover fallback">
+                  <div class="cover fallback" aria-hidden="true">
                     <span class="material-symbols-rounded">headphones</span>
                   </div>
                 }
@@ -395,23 +401,30 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       .continue-card {
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 12px;
+        gap: var(--space-3);
+        padding: var(--space-3);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
         margin-bottom: 18px;
         cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .continue-card:active {
+        background-color: var(--surface-variant);
       }
 
       .continue-cover-wrap {
         width: 56px;
         height: 56px;
-        border-radius: 10px;
+        border-radius: var(--radius-md);
         overflow: hidden;
         flex-shrink: 0;
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
       }
 
       .continue-cover {
@@ -424,7 +437,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       .continue-cover-fallback {
         display: grid;
         place-items: center;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .continue-icon {
@@ -436,7 +449,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       .continue-meta {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
         min-width: 0;
         flex: 1 1 auto;
       }
@@ -448,15 +461,15 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       }
 
       .continue-label {
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         font-weight: 700;
         text-transform: uppercase;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .continue-progress-track {
         height: 4px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
         overflow: hidden;
         margin-top: 6px;
@@ -466,11 +479,11 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         height: 100%;
         border-radius: inherit;
         background-color: var(--accent);
-        transition: width 150ms ease;
+        transition: width var(--dur-fast) var(--ease-standard);
       }
 
       .muted {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
       }
 
@@ -478,26 +491,34 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
       }
 
       .follow-channels-cta {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 10px 20px;
-        border-radius: 999px;
+        padding: 10px var(--space-5);
+        border-radius: var(--radius-pill);
         background-color: var(--accent);
-        color: var(--on-accent, var(--on-scrim));
+        color: var(--on-accent);
         font-weight: 600;
-        font-size: 14px;
+        font-size: var(--text-body-md);
         text-decoration: none;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .follow-channels-cta:active {
+        background-color: var(--accent-pressed);
+        transform: scale(0.98);
       }
 
       .archive-sections {
         display: flex;
         flex-direction: column;
-        gap: 24px;
+        gap: var(--space-6);
       }
 
       .category-section {
@@ -510,23 +531,29 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
       }
 
       .section-title {
         margin: 0;
-        font-size: 16px;
+        font-size: var(--text-title-md);
         font-weight: 700;
       }
 
       .see-all-btn {
         background: none;
         border: none;
-        padding: 4px 8px;
-        color: var(--accent);
-        font-size: 13px;
+        border-radius: var(--radius-sm);
+        padding: var(--space-1) var(--space-2);
+        color: var(--accent-text);
+        font-size: var(--text-body-sm);
         font-weight: 600;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .see-all-btn:active {
+        background-color: var(--accent-soft);
       }
 
       .series-grid {
@@ -538,16 +565,42 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       .series-card {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
+        text-decoration: none;
+        border-radius: var(--radius-lg);
+      }
+
+      .series-card:focus-visible {
+        outline: none;
+      }
+
+      .series-card:focus-visible .cover-wrap {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .continue-card:focus-visible,
+      .see-all-btn:focus-visible,
+      .follow-channels-cta:focus-visible,
+      .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .cover-wrap {
         position: relative;
         aspect-ratio: 1 / 1;
-        border-radius: 14px;
+        border-radius: var(--radius-lg);
         overflow: hidden;
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .series-card:active .cover-wrap {
+        transform: scale(0.98);
       }
 
       .series-scrim {
@@ -563,12 +616,12 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 
       .series-meta {
         position: absolute;
-        left: 8px;
-        right: 8px;
-        bottom: 8px;
+        left: var(--space-2);
+        right: var(--space-2);
+        bottom: var(--space-2);
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
         pointer-events: none;
       }
 
@@ -582,7 +635,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       .cover.fallback {
         display: grid;
         place-items: center;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .cover.group-fallback {
@@ -591,7 +644,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 
       .series-title {
         margin: 0;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 700;
         line-height: 1.25;
         color: var(--on-scrim);
@@ -603,7 +656,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 
       .series-sub {
         margin: 0;
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         color: var(--on-scrim-muted);
       }
 
@@ -611,6 +664,44 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         text-align: center;
         padding: 36px 0;
         color: var(--on-surface-muted);
+      }
+
+      @media (hover: hover) {
+        .continue-card:hover {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong);
+        }
+
+        .follow-channels-cta:hover {
+          background-color: var(--accent-hover);
+        }
+
+        .see-all-btn:hover {
+          background-color: var(--accent-soft);
+        }
+
+        .series-card:hover .cover-wrap {
+          border-color: var(--surface-border-strong);
+        }
+
+        .pill-chip:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .pill-chip {
+          min-height: var(--control-md);
+        }
+
+        .follow-channels-cta {
+          min-height: var(--touch-min);
+        }
+
+        .see-all-btn {
+          min-height: var(--control-md);
+          padding-inline: var(--space-3);
+        }
       }
     `,
   ],
