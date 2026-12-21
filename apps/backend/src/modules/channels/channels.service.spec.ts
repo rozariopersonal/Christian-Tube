@@ -474,7 +474,9 @@ describe('Channel language metadata', () => {
 
   it('does not overwrite prior classifications when an add/upsert omits language', async () => {
     const { service, prisma } = makeService();
-    jest.spyOn(service, 'resolveChannelInfo').mockResolvedValue(null);
+    jest.spyOn(service, 'resolveChannelInfo').mockResolvedValue({
+      id: 'UC1234567890123456789012', name: 'Channel', thumbnail: null, description: null, subscriberCount: null,
+    });
     prisma.channel.upsert.mockResolvedValue({ id: 'c1', language: 'Tamil', languages: ['ta', 'en'] });
     await expect(service.addChannel({ channelUrl: 'c1' })).resolves.toMatchObject({
       channel: { language: 'Tamil', languages: ['ta', 'en'] },
@@ -494,5 +496,25 @@ describe('Channel language metadata', () => {
       update: expect.objectContaining({ language: 'Japanese', languages: ['ja', 'ko'] }),
       create: expect.objectContaining({ language: 'Japanese', languages: ['ja', 'ko'] }),
     }));
+  });
+
+  it.each([null, { id: '@unresolved', name: 'Channel', thumbnail: null, description: null, subscriberCount: null }])(
+    'rejects an unresolved channel before creating a record', async (resolved) => {
+      const { service, prisma, syncService } = makeService();
+      jest.spyOn(service, 'resolveChannelInfo').mockResolvedValue(resolved);
+      await expect(service.addChannel({ channelUrl: 'https://youtu.be/abcdefghijk' })).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.channel.upsert).not.toHaveBeenCalled();
+      expect(syncService.syncChannel).not.toHaveBeenCalled();
+      expect(syncService.subscribeChannelToWebSub).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts a canonical channel ID when resolution is unavailable', async () => {
+    const { service, prisma, syncService } = makeService();
+    const id = 'UC1234567890123456789012';
+    jest.spyOn(service, 'resolveChannelInfo').mockResolvedValue(null);
+    prisma.channel.upsert.mockResolvedValue({ id });
+    await expect(service.addChannel({ channelUrl: id })).resolves.toMatchObject({ channel: { id } });
+    expect(syncService.subscribeChannelToWebSub).toHaveBeenCalledWith(id);
   });
 });
