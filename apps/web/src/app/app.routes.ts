@@ -236,6 +236,20 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'whats-new',
+        loadComponent: () =>
+          import('./features/whats-new/pages/whats-new-page.component').then(
+            (m) => m.WhatsNewPageComponent,
+          ),
+      },
+      {
+        path: 'notifications',
+        loadComponent: () =>
+          import('./features/notifications/pages/notifications-page.component').then(
+            (m) => m.NotificationsPageComponent,
+          ),
+      },
+      {
         path: 'admin/users',
         canActivate: [adminGuard],
         loadComponent: () =>
