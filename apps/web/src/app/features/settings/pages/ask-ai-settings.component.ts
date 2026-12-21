@@ -162,7 +162,7 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
         <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
       </button>
       <div class="actions">
-        <button type="button" [disabled]="!chosen()" (click)="launch('article')">Read as article</button>
+        <button type="button" [disabled]="!chosen()" (click)="launch('article')">Read full message</button>
         <button type="button" [disabled]="!chosen()" (click)="launch('breakdown')">Give me detailed analysis</button>
       </div>
     </dialog>
@@ -210,7 +210,7 @@ export class VideoAskAiDialogComponent implements AfterViewInit {
     .map(canonicalLanguageCode)
     .filter((code) => code.toLowerCase() !== 'all')
     .map((code) => SUPPORTED_LANGUAGES[code]?.englishName ?? code));
-  readonly chosen = signal(this.launcher.askLanguageSelection() ||
+  readonly chosen = signal(this.launcher.videoLanguageSelection() ||
     this.launcher.recentReadingLanguages()[0] || this.preferred()[0] || '');
   readonly languages = computed(() => {
     const names = new Map<string, string>();
@@ -282,42 +282,71 @@ export class AskAiLanguageDialogComponent {
         <app-reading-language-picker [selected]="launcher.askLanguageSelection()" [allowSource]="true"
           [history]="launcher.recentAskLanguages()" (selectedChange)="setLanguage($event)" />
       }
-      <div role="tablist" aria-label="Ask AI contexts" class="contexts" (keydown)="onTabsKeydown($event)">
+      <div class="cards">
         @for (item of contexts; track item.id) {
-          <button type="button" role="tab" [id]="'ask-ai-tab-' + item.id" aria-controls="ask-ai-depth-panel"
-            [attr.aria-selected]="activeContext() === item.id" [attr.tabindex]="activeContext() === item.id ? 0 : -1"
-            (click)="activeContext.set(item.id)">{{ item.label }}</button>
+          <section class="card" [attr.aria-labelledby]="'ask-ai-card-' + item.id">
+            <h2 [id]="'ask-ai-card-' + item.id">{{ item.label }}</h2>
+            <p class="subtitle">{{ item.subtitle }}</p>
+            <div class="section">
+              <p class="section-label">Response type</p>
+              <p class="section-value">{{ item.responseType }}</p>
+            </div>
+            <fieldset>
+              <legend>Response detail</legend>
+              <label><input type="radio" [name]="'ask-ai-depth-' + item.id" [checked]="mode(item.id) === 'quick'"
+                (change)="launcher.setMode(item.id, 'quick')" /> Quick summary</label>
+              <label><input type="radio" [name]="'ask-ai-depth-' + item.id" [checked]="mode(item.id) === 'detailed'"
+                (change)="launcher.setMode(item.id, 'detailed')" /> Detailed</label>
+            </fieldset>
+            <p class="depth-description">
+              {{ mode(item.id) === 'quick'
+                ? 'A brief answer in a few points.'
+                : 'A fuller explanation with context and references.' }}
+            </p>
+          </section>
         }
       </div>
-      <section id="ask-ai-depth-panel" role="tabpanel" [attr.aria-labelledby]="'ask-ai-tab-' + activeContext()">
-        <fieldset>
-          <legend>Response depth</legend>
-          <label><input type="radio" name="ask-ai-depth" [checked]="mode() === 'quick'"
-            (change)="launcher.setMode(activeContext(), 'quick')" /> Quick summary</label>
-          <label><input type="radio" name="ask-ai-depth" [checked]="mode() === 'detailed'"
-            (change)="launcher.setMode(activeContext(), 'detailed')" /> Detailed</label>
-        </fieldset>
-      </section>
     </main>
   `,
   styles: [`
     main { box-sizing: border-box; max-width: 44rem; margin-inline: auto; padding: 1.25rem; color: var(--on-surface); }
     header { margin-bottom: 1.4rem; } h1 { margin: 0 0 .5rem; }
+    h2 { margin: 0 0 .2rem; font-size: 1.2rem; }
     p { color: var(--on-surface-muted); margin: 0; }
-    .contexts { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1.5rem 1rem; }
     button { min-height: 44px; padding: .5rem 1rem; border: 1px solid var(--surface-border);
       border-radius: 999px; color: inherit; background: var(--surface-variant); font: inherit; cursor: pointer; }
-    button[aria-selected="true"] { background: var(--primary); color: var(--on-primary); }
-    fieldset { padding: .75rem 1rem; border: 1px solid var(--surface-border); border-radius: .75rem; }
+    .cards { display: grid; gap: 1rem; margin-top: 1.5rem; }
+    .card { padding: 1.1rem 1.25rem; border: 1px solid var(--surface-border); border-radius: .85rem; background: var(--surface); }
+    .subtitle { margin-bottom: .9rem; }
+    .section { margin-bottom: .9rem; }
+    .section-label { font-weight: 600; color: var(--on-surface); margin-bottom: .15rem; }
+    fieldset { padding: .6rem .9rem; border: 1px solid var(--surface-border); border-radius: .75rem; margin: 0 0 .55rem; }
+    legend { font-weight: 600; padding-inline: .25rem; }
     fieldset label { display: flex; align-items: center; min-height: 44px; gap: .65rem; cursor: pointer; }
+    .depth-description { font-size: .92rem; }
   `],
 })
 export class AskAiSettingsComponent {
   readonly launcher = inject(AiSearchLauncherService);
-  readonly contexts: ReadonlyArray<{ id: AskAiContext; label: string }> = [
-    { id: 'verse', label: 'Verse' }, { id: 'video', label: 'Videos' }, { id: 'moments', label: 'Moments' },
+  readonly contexts: ReadonlyArray<{
+    id: AskAiContext;
+    label: string;
+    subtitle: string;
+    responseType: string;
+  }> = [
+    {
+      id: 'verse',
+      label: 'Verse',
+      subtitle: 'Study a Bible passage',
+      responseType: 'Bible study guide',
+    },
+    {
+      id: 'moments',
+      label: 'Moments',
+      subtitle: 'Explore matched sermon moments',
+      responseType: 'Answer from matched moments',
+    },
   ];
-  readonly activeContext = signal<AskAiContext>('verse');
   readonly showLanguagePicker = signal(false);
 
   toggleLanguagePicker(): void {
@@ -328,33 +357,7 @@ export class AskAiSettingsComponent {
     if (this.launcher.setLanguage(language)) this.showLanguagePicker.set(false);
   }
 
-  onTabsKeydown(event: KeyboardEvent): void {
-    const contexts = this.contexts;
-    const active = contexts.findIndex((item) => item.id === this.activeContext());
-    let next: number;
-    switch (event.key) {
-      case 'ArrowRight':
-        next = (active + 1) % contexts.length;
-        break;
-      case 'ArrowLeft':
-        next = (active + contexts.length - 1) % contexts.length;
-        break;
-      case 'Home':
-        next = 0;
-        break;
-      case 'End':
-        next = contexts.length - 1;
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-    const { id } = contexts[next];
-    this.activeContext.set(id);
-    (event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`#ask-ai-tab-${id}`)?.focus();
-  }
-
-  mode() {
-    return this.launcher.preferences().modes[this.activeContext()];
+  mode(context: AskAiContext) {
+    return this.launcher.preferences().modes[context];
   }
 }
