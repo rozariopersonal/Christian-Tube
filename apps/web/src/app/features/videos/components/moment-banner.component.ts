@@ -5,6 +5,7 @@ import {
   getActiveMoment,
 } from '../models/moment-playback-context.model';
 import { formatMomentTime } from '../services/moment-ranker';
+import { SermonMoment } from '../services/sermon-rag.service';
 
 @Component({
   selector: 'app-moment-banner',
@@ -73,6 +74,33 @@ import { formatMomentTime } from '../services/moment-ranker';
                 <span class="material-symbols-rounded" aria-hidden="true">skip_next</span>
               </button>
             }
+          </div>
+
+          <div class="moment-actions-row" aria-label="Moment actions">
+            <button
+              type="button"
+              class="moment-action-btn"
+              (click)="copyLink.emit(moment)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">link</span>
+              <span>Copy link</span>
+            </button>
+            <button
+              type="button"
+              class="moment-action-btn"
+              (click)="share.emit(moment)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">share</span>
+              <span>Share</span>
+            </button>
+            <button
+              type="button"
+              class="moment-action-btn"
+              (click)="saveNote.emit(moment)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">sticky_note_2</span>
+              <span>Save note</span>
+            </button>
           </div>
         </div>
       </section>
@@ -222,6 +250,37 @@ import { formatMomentTime } from '../services/moment-ranker';
         font-size: 18px;
         flex-shrink: 0;
       }
+
+      .moment-actions-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding-top: 2px;
+        border-top: 1px solid var(--surface-border);
+      }
+
+      .moment-action-btn {
+        min-height: 30px;
+        padding: 0 10px;
+        border-radius: var(--radius-sm);
+        color: var(--on-surface-muted);
+        font-size: 12px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .moment-action-btn:hover {
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+      }
+
+      .moment-action-btn .material-symbols-rounded {
+        font-size: 16px;
+        flex-shrink: 0;
+      }
     `,
   ],
 })
@@ -232,6 +291,9 @@ export class MomentBannerComponent {
   readonly replay = output<void>();
   readonly next = output<void>();
   readonly dismiss = output<void>();
+  readonly copyLink = output<SermonMoment>();
+  readonly share = output<SermonMoment>();
+  readonly saveNote = output<SermonMoment>();
 
   readonly activeMoment = computed(() => getActiveMoment(this.momentContext()));
   readonly totalCount = computed(() => this.momentContext().moments.length);
