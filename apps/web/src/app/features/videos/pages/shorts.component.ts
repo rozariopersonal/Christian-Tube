@@ -14,6 +14,12 @@ import {
 } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import {
+  ContentFilterGroupOption,
+  ContentFilterSelection,
+  ContentFilterSheetComponent,
+  ContentFilterWatchStatus,
+} from '../../../shared/ui/content-filter-sheet.component';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { GroupAvatarComponent } from '../../../shared/ui/group-avatar.component';
@@ -41,6 +47,7 @@ import { normalizeVideo } from '../models/video.model';
     RouterLink,
     CaEmptyStateComponent,
     CaErrorStateComponent,
+    ContentFilterSheetComponent,
     GroupAvatarComponent,
     InfiniteScrollTriggerDirective,
     NoteEditorModalComponent,
@@ -145,11 +152,18 @@ import { normalizeVideo } from '../models/video.model';
                 aria-hidden="true"
                 (wheel)="onPlayerWheel($event)"
                 (touchstart)="onPlayerTouchStart($event)"
-                (touchend)="onPlayerTouchEnd($event)"
+                (touchend)="onPlayerTouchEnd($event, current)"
+                (dblclick)="onEmbedDoubleTap(current)"
               >
                 <span class="gesture-zone gesture-zone-top"></span>
                 <span class="gesture-zone gesture-zone-left"></span>
                 <span class="gesture-zone gesture-zone-right"></span>
+              </div>
+            }
+
+            @if (heartBurstVisible()) {
+              <div class="heart-burst" aria-hidden="true">
+                <span class="material-symbols-rounded filled">favorite</span>
               </div>
             }
 
@@ -185,6 +199,16 @@ import { normalizeVideo } from '../models/video.model';
                 }
               </div>
               <p class="overlay-title">{{ current.title }}</p>
+              @if (current.sourceVideoId) {
+                <a
+                  class="watch-sermon-cta"
+                  [routerLink]="['/watch', current.sourceVideoId]"
+                  [queryParams]="sermonStartParam(current)"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">play_circle</span>
+                  Watch Full Sermon
+                </a>
+              }
               @if (current.streamUrl && shortDuration() > 0) {
                 <div class="playback-progress-wrap">
                   <div
@@ -224,105 +248,195 @@ import { normalizeVideo } from '../models/video.model';
           </div>
 
           <div class="side-rail">
-            <button
-              type="button"
-              class="rail-btn rail-favourite"
-              [class.active]="isShortFavourite(current.id)"
-              [attr.aria-pressed]="isShortFavourite(current.id)"
-              [attr.aria-label]="isShortFavourite(current.id) ? 'Remove from favourites' : 'Favourite Short'"
-              title="Favourite"
-              (click)="toggleShortFavourite(current)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true" [class.filled]="isShortFavourite(current.id)">favorite</span>
-            </button>
-            <button
-              type="button"
-              class="rail-btn rail-watch-later"
-              [class.active]="isShortSaved(current.id)"
-              [attr.aria-pressed]="isShortSaved(current.id)"
-              [attr.aria-label]="isShortSaved(current.id) ? 'Remove from Watch Later' : 'Save to Watch Later'"
-              title="Save to Watch Later"
-              (click)="toggleWatchLater(current)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true" [class.filled]="isShortSaved(current.id)">
-                {{ isShortSaved(current.id) ? 'bookmark_added' : 'bookmark' }}
-              </span>
-            </button>
+            <div class="rail-item">
+              <button
+                type="button"
+                class="rail-btn rail-favourite"
+                [class.active]="isShortFavourite(current.id)"
+                [attr.aria-pressed]="isShortFavourite(current.id)"
+                [attr.aria-label]="isShortFavourite(current.id) ? 'Remove from favourites' : 'Favourite Short'"
+                title="Favourite"
+                (click)="toggleShortFavourite(current)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true" [class.filled]="isShortFavourite(current.id)">favorite</span>
+              </button>
+              <span class="rail-label" aria-hidden="true">Favourite</span>
+            </div>
+            <div class="rail-item">
+              <button
+                type="button"
+                class="rail-btn rail-watch-later"
+                [class.active]="isShortSaved(current.id)"
+                [attr.aria-pressed]="isShortSaved(current.id)"
+                [attr.aria-label]="isShortSaved(current.id) ? 'Remove from Watch Later' : 'Save to Watch Later'"
+                title="Save to Watch Later"
+                (click)="toggleWatchLater(current)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true" [class.filled]="isShortSaved(current.id)">
+                  {{ isShortSaved(current.id) ? 'bookmark_added' : 'bookmark' }}
+                </span>
+              </button>
+              <span class="rail-label" aria-hidden="true">{{ isShortSaved(current.id) ? 'Saved' : 'Save' }}</span>
+            </div>
             @if (current.streamUrl) {
-              <button
-                type="button"
-                class="rail-btn"
-                [class.active]="isPaused()"
-                [attr.aria-pressed]="isPaused()"
-                [attr.aria-label]="isPaused() ? 'Play Short' : 'Pause Short'"
-                [title]="isPaused() ? 'Play (Space)' : 'Pause (Space)'"
-                (click)="togglePlayPause()"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">{{ isPaused() ? 'play_arrow' : 'pause' }}</span>
-              </button>
-              <button
-                type="button"
-                class="rail-btn"
-                [class.active]="isMuted()"
-                [attr.aria-pressed]="isMuted()"
-                [attr.aria-label]="isMuted() ? 'Unmute Short' : 'Mute Short'"
-                [title]="isMuted() ? 'Unmute (M)' : 'Mute (M)'"
-                (click)="toggleMute()"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">{{ isMuted() ? 'volume_off' : 'volume_up' }}</span>
-              </button>
+              <div class="rail-item">
+                <button
+                  type="button"
+                  class="rail-btn"
+                  [class.active]="isPaused()"
+                  [attr.aria-pressed]="isPaused()"
+                  [attr.aria-label]="isPaused() ? 'Play Short' : 'Pause Short'"
+                  [title]="isPaused() ? 'Play (Space)' : 'Pause (Space)'"
+                  (click)="togglePlayPause()"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">{{ isPaused() ? 'play_arrow' : 'pause' }}</span>
+                </button>
+                <span class="rail-label" aria-hidden="true">{{ isPaused() ? 'Play' : 'Pause' }}</span>
+              </div>
+              <div class="rail-item">
+                <button
+                  type="button"
+                  class="rail-btn"
+                  [class.active]="isMuted()"
+                  [attr.aria-pressed]="isMuted()"
+                  [attr.aria-label]="isMuted() ? 'Unmute Short' : 'Mute Short'"
+                  [title]="isMuted() ? 'Unmute (M)' : 'Mute (M)'"
+                  (click)="toggleMute()"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">{{ isMuted() ? 'volume_off' : 'volume_up' }}</span>
+                </button>
+                <span class="rail-label" aria-hidden="true">{{ isMuted() ? 'Unmute' : 'Mute' }}</span>
+              </div>
             }
-            <button
-              type="button"
-              class="rail-btn"
-              aria-label="Previous Short"
-              title="Previous Short"
-              [disabled]="activeIndex()! <= 0 || transitionPhase() !== 'idle'"
-              (click)="prev()"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_up</span>
-            </button>
-            <button
-              type="button"
-              class="rail-btn"
-              aria-label="Next Short"
-              title="Next Short"
-              [disabled]="activeIndex()! >= visibleShorts().length - 1 || transitionPhase() !== 'idle'"
-              (click)="next()"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_down</span>
-            </button>
-            <button
-              type="button"
-              class="rail-btn"
-              [class.active]="hasShortNote(current.id)"
-              [attr.aria-pressed]="hasShortNote(current.id)"
-              aria-label="Personal Note"
-              title="Personal Note"
-              (click)="noteOpen.set(true)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">sticky_note_2</span>
-            </button>
-            <button
-              type="button"
-              class="rail-btn"
-              aria-label="Share Short"
-              title="Share Short"
-              (click)="shareShort(current)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">share</span>
-            </button>
-            <a
-              class="rail-btn"
-              aria-label="Watch full video"
-              title="Watch full video"
-              [routerLink]="['/watch', current.id]"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">open_in_new</span>
-            </a>
+            <div class="rail-item">
+              <button
+                type="button"
+                class="rail-btn"
+                aria-label="Previous Short"
+                title="Previous Short"
+                [disabled]="activeIndex()! <= 0 || transitionPhase() !== 'idle'"
+                (click)="prev()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_up</span>
+              </button>
+              <span class="rail-label" aria-hidden="true">Prev</span>
+            </div>
+            <div class="rail-item">
+              <button
+                type="button"
+                class="rail-btn"
+                aria-label="Next Short"
+                title="Next Short"
+                [disabled]="activeIndex()! >= visibleShorts().length - 1 || transitionPhase() !== 'idle'"
+                (click)="next()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_down</span>
+              </button>
+              <span class="rail-label" aria-hidden="true">Next</span>
+            </div>
+            <div class="rail-item">
+              <button
+                type="button"
+                class="rail-btn"
+                [class.active]="hasShortNote(current.id)"
+                [attr.aria-pressed]="hasShortNote(current.id)"
+                aria-label="Personal Note"
+                title="Personal Note"
+                (click)="noteOpen.set(true)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">sticky_note_2</span>
+              </button>
+              <span class="rail-label" aria-hidden="true">Note</span>
+            </div>
+            <div class="rail-item">
+              <button
+                type="button"
+                class="rail-btn"
+                aria-label="Share Short"
+                title="Share Short"
+                (click)="shareShort(current)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">share</span>
+              </button>
+              <span class="rail-label" aria-hidden="true">Share</span>
+            </div>
+            <div class="rail-item">
+              <button
+                type="button"
+                class="rail-btn"
+                aria-label="More details"
+                title="More details"
+                (click)="detailsOpen.set(true)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">more_horiz</span>
+              </button>
+              <span class="rail-label" aria-hidden="true">More</span>
+            </div>
+            <div class="rail-item">
+              <a
+                class="rail-btn"
+                aria-label="Watch full video"
+                title="Watch full video"
+                [routerLink]="['/watch', current.id]"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">open_in_new</span>
+              </a>
+              <span class="rail-label" aria-hidden="true">Watch</span>
+            </div>
           </div>
         </div>
       </div>
+      @if (detailsOpen()) {
+        <div class="modal-backdrop details-backdrop" (click)="detailsOpen.set(false)">
+          <div
+            class="modal-panel details-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Short details"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="details-head">
+              <h2>Short Details</h2>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Close details"
+                (click)="detailsOpen.set(false)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
+              </button>
+            </div>
+            <div class="details-body">
+              <h3 class="details-title">{{ current.title }}</h3>
+              <p class="details-meta">
+                {{ current.channelTitle }}
+                @if (current.groupName) {
+                  • {{ current.groupName }}
+                }
+                @if (current.viewCount > 0) {
+                  • {{ formatViews(current.viewCount) }}
+                }
+              </p>
+              @if (current.description) {
+                <p class="details-desc">{{ current.description }}</p>
+              } @else {
+                <p class="details-desc muted">No description available for this Short.</p>
+              }
+              @if (current.sourceVideoId) {
+                <a
+                  class="details-source-link"
+                  [routerLink]="['/watch', current.sourceVideoId]"
+                  [queryParams]="sermonStartParam(current)"
+                  (click)="detailsOpen.set(false)"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">play_circle</span>
+                  Watch Full Sermon
+                </a>
+              }
+            </div>
+          </div>
+        </div>
+      }
       @if (noteOpen()) {
         <app-note-editor-modal
           [title]="current.title"
@@ -349,7 +463,7 @@ import { normalizeVideo } from '../models/video.model';
             <a
               class="icon-btn"
               routerLink="/search"
-              [queryParams]="{ type: 'SHORT' }"
+              [queryParams]="{ filter: 'shorts' }"
               aria-label="Search Shorts"
               title="Search Shorts"
             >
@@ -371,12 +485,16 @@ import { normalizeVideo } from '../models/video.model';
         <div class="shorts-filter-strip" role="group" aria-label="Filter shorts by channel or group">
           <button
             type="button"
-            class="pill-chip chip-favourite"
-            [class.active]="statusFilter() === 'favourite'"
-            [attr.aria-pressed]="statusFilter() === 'favourite'"
-            (click)="selectShortStatus('favourite')"
+            class="pill-chip filters-trigger"
+            [class.active]="activeSheetFilterCount() > 0"
+            aria-label="Open filters"
+            (click)="filterSheetOpen.set(true)"
           >
-            <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'" aria-hidden="true">favorite</span> Favourite
+            <span class="material-symbols-rounded" aria-hidden="true">tune</span>
+            Filters
+            @if (activeSheetFilterCount() > 0) {
+              <span class="filter-count-badge">{{ activeSheetFilterCount() }}</span>
+            }
           </button>
           <button
             type="button"
@@ -389,21 +507,21 @@ import { normalizeVideo } from '../models/video.model';
           </button>
           <button
             type="button"
-            class="pill-chip"
-            [class.active]="statusFilter() === 'watched'"
-            [attr.aria-pressed]="statusFilter() === 'watched'"
-            (click)="selectShortStatus('watched')"
+            class="pill-chip chip-favourite"
+            [class.active]="statusFilter() === 'favourite'"
+            [attr.aria-pressed]="statusFilter() === 'favourite'"
+            (click)="selectShortStatus('favourite')"
           >
-            Watched
+            <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'" aria-hidden="true">favorite</span> Favourites
           </button>
           <button
             type="button"
             class="pill-chip"
-            [class.active]="statusFilter() === 'unwatched'"
-            [attr.aria-pressed]="statusFilter() === 'unwatched'"
-            (click)="selectShortStatus('unwatched')"
+            [class.active]="statusFilter() === 'watch_later'"
+            [attr.aria-pressed]="statusFilter() === 'watch_later'"
+            (click)="selectShortStatus('watch_later')"
           >
-            Unwatched
+            <span class="material-symbols-rounded" aria-hidden="true">watch_later</span> Watch Later
           </button>
           <button
             type="button"
@@ -414,24 +532,6 @@ import { normalizeVideo } from '../models/video.model';
           >
             In Progress
           </button>
-          @for (ch of shortChannels(); track ch.id) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="selectedChannelId() === ch.id"
-              [attr.aria-pressed]="selectedChannelId() === ch.id"
-              (click)="selectShortChannel(ch.id)"
-            >
-              @if (ch.avatarUrl) {
-                <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
-              } @else {
-                <span class="chip-avatar fallback">
-                  {{ ch.title.slice(0, 1).toUpperCase() }}
-                </span>
-              }
-              {{ ch.title }}
-            </button>
-          }
           @for (g of shortGroups(); track g.id) {
             <button
               type="button"
@@ -447,6 +547,24 @@ import { normalizeVideo } from '../models/video.model';
                 [size]="16"
               />
               {{ g.name }}
+            </button>
+          }
+          @for (ch of topShortChannels(); track ch.id) {
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="selectedChannelId() === ch.id"
+              [attr.aria-pressed]="selectedChannelId() === ch.id"
+              (click)="selectShortChannel(ch.id)"
+            >
+              @if (ch.avatarUrl) {
+                <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+              } @else {
+                <span class="chip-avatar fallback">
+                  {{ ch.title.slice(0, 1).toUpperCase() }}
+                </span>
+              }
+              {{ ch.title }}
             </button>
           }
         </div>
@@ -495,6 +613,10 @@ import { normalizeVideo } from '../models/video.model';
                   loading="lazy"
                 />
                 <app-video-watched-overlays [videoId]="s.id" />
+                <span class="short-view-pill">
+                  <span class="material-symbols-rounded short-view-icon" aria-hidden="true">visibility</span>
+                  {{ s.viewCount > 0 ? formatViewsCompact(s.viewCount) : 'Short' }}
+                </span>
                 @if (s.duration) {
                   <span class="short-duration">{{ s.duration }}</span>
                 }
@@ -557,6 +679,15 @@ import { normalizeVideo } from '../models/video.model';
           }
         }
       </div>
+      <app-content-filter-sheet
+        [open]="filterSheetOpen()"
+        [groups]="filterGroupOptions()"
+        [watchStatus]="sheetWatchStatus()"
+        [selectedChannelIds]="selectedChannelId() ? [selectedChannelId()!] : []"
+        [selectedGroupIds]="selectedGroupId() ? [selectedGroupId()!] : []"
+        (closed)="filterSheetOpen.set(false)"
+        (applied)="onFilterSheetApplied($event)"
+      />
     }
   `,
   styles: [
@@ -601,8 +732,22 @@ import { normalizeVideo } from '../models/video.model';
       .shorts-filter-strip .pill-chip[aria-pressed='true'] {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
+      }
+
+      .filter-count-badge {
+        display: inline-grid;
+        place-items: center;
+        min-width: 18px;
+        height: 18px;
+        padding-inline: 5px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1;
       }
 
       .shorts-filter-strip .pill-chip.chip-favourite.active,
@@ -642,7 +787,7 @@ import { normalizeVideo } from '../models/video.model';
         font-size: 10px;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .page-head {
@@ -701,7 +846,7 @@ import { normalizeVideo } from '../models/video.model';
         .icon-btn:hover:not([disabled]) {
           background-color: var(--surface-elevated);
           border-color: var(--accent);
-          color: var(--accent);
+          color: var(--accent-text);
         }
       }
 
@@ -762,6 +907,36 @@ import { normalizeVideo } from '../models/video.model';
         height: 100%;
         object-fit: cover;
         display: block;
+      }
+
+      .short-view-pill {
+        position: absolute;
+        inset-block-start: 8px;
+        inset-inline-start: 8px;
+        z-index: 2;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 2px 7px;
+        border-radius: var(--radius-xs);
+        background: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--scrim) 46%, transparent),
+          color-mix(in srgb, var(--scrim) 68%, transparent)
+        );
+        backdrop-filter: blur(var(--blur-sm));
+        -webkit-backdrop-filter: blur(var(--blur-sm));
+        border: var(--border-hairline) solid color-mix(in srgb, var(--on-scrim) 18%, transparent);
+        box-shadow: var(--shadow-1);
+        color: var(--on-scrim);
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.3;
+        pointer-events: none;
+      }
+
+      .short-view-icon {
+        font-size: 13px;
       }
 
       .short-duration {
@@ -834,6 +1009,10 @@ import { normalizeVideo } from '../models/video.model';
         z-index: 2;
       }
 
+      .short-tile app-video-watched-overlays ::ng-deep .watched-badge {
+        display: none;
+      }
+
       .short-title {
         font-size: 13px;
         font-weight: 600;
@@ -865,7 +1044,7 @@ import { normalizeVideo } from '../models/video.model';
         font-size: 9px;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .short-meta {
@@ -1201,6 +1380,40 @@ import { normalizeVideo } from '../models/video.model';
         right: 0;
       }
 
+      .heart-burst {
+        position: absolute;
+        inset: 50% auto auto 50%;
+        transform: translate(-50%, -50%);
+        z-index: 4;
+        pointer-events: none;
+        animation: heart-burst-pop 650ms var(--ease-decelerate) forwards;
+      }
+
+      .heart-burst .material-symbols-rounded {
+        font-size: 84px;
+        color: var(--favourite);
+        filter: drop-shadow(0 4px 16px color-mix(in srgb, var(--scrim) 55%, transparent));
+      }
+
+      @keyframes heart-burst-pop {
+        0% {
+          opacity: 0;
+          transform: translate(-50%, -50%) scale(0.4);
+        }
+        25% {
+          opacity: 1;
+          transform: translate(-50%, -50%) scale(1.15);
+        }
+        60% {
+          opacity: 1;
+          transform: translate(-50%, -50%) scale(0.95);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(-50%, -50%) scale(1.25);
+        }
+      }
+
       .bottom-overlay {
         position: absolute;
         left: 0;
@@ -1247,7 +1460,7 @@ import { normalizeVideo } from '../models/video.model';
         font-size: 12px;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .channel-link {
@@ -1290,6 +1503,37 @@ import { normalizeVideo } from '../models/video.model';
         overflow: hidden;
       }
 
+      .watch-sermon-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+        padding: 6px 12px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+        pointer-events: auto;
+        transition: opacity var(--dur-fast) var(--ease-standard);
+      }
+
+      .watch-sermon-cta .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .watch-sermon-cta:focus-visible {
+        outline: var(--border-focus) solid var(--on-scrim);
+        outline-offset: 2px;
+      }
+
+      @media (hover: hover) {
+        .watch-sermon-cta:hover {
+          opacity: 0.92;
+        }
+      }
+
       .playback-progress-wrap {
         margin-top: 10px;
       }
@@ -1320,6 +1564,7 @@ import { normalizeVideo } from '../models/video.model';
       .side-rail {
         display: flex;
         flex-direction: column;
+        align-items: center;
         gap: 8px;
         max-height: 100%;
         overflow-y: auto;
@@ -1330,6 +1575,23 @@ import { normalizeVideo } from '../models/video.model';
 
       .side-rail::-webkit-scrollbar {
         display: none;
+      }
+
+      .rail-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        flex-shrink: 0;
+      }
+
+      .rail-label {
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1.15;
+        color: var(--on-surface-muted);
+        text-align: center;
+        white-space: nowrap;
       }
 
       .rail-btn {
@@ -1361,7 +1623,7 @@ import { normalizeVideo } from '../models/video.model';
 
       .rail-btn.active {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         border-color: var(--accent);
       }
 
@@ -1386,7 +1648,7 @@ import { normalizeVideo } from '../models/video.model';
       @media (hover: hover) {
         .rail-btn:hover:not([disabled]) {
           background-color: var(--accent-soft);
-          color: var(--accent);
+          color: var(--accent-text);
           border-color: var(--accent);
         }
 
@@ -1451,6 +1713,76 @@ import { normalizeVideo } from '../models/video.model';
       .muted {
         margin: 0;
         color: var(--on-surface-muted);
+      }
+
+      .details-backdrop {
+        z-index: var(--z-modal-backdrop);
+      }
+
+      .details-modal {
+        max-width: 460px;
+        width: calc(100% - 32px);
+        padding: 16px;
+        gap: 12px;
+        z-index: var(--z-modal);
+      }
+
+      .details-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .details-head h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .details-body {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: 60vh;
+        overflow-y: auto;
+      }
+
+      .details-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 1.35;
+      }
+
+      .details-meta {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--on-surface-muted);
+      }
+
+      .details-desc {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .details-source-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        margin-top: 4px;
+        padding: 10px 16px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: none;
       }
     `,
   ],
@@ -1566,6 +1898,11 @@ export class ShortsComponent implements OnInit, OnDestroy {
     }
   }
   readonly noteOpen = signal(false);
+  readonly detailsOpen = signal(false);
+  readonly filterSheetOpen = signal(false);
+  readonly heartBurstVisible = signal(false);
+  private heartBurstTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastTapAt = 0;
 
   readonly currentShortNote = computed(() => {
     const s = this.activeShort();
@@ -1599,7 +1936,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
   readonly activeIndex = signal<number | null>(null);
   readonly selectedChannelId = signal<string | null>(null);
   readonly selectedGroupId = signal<string | null>(null);
-  readonly statusFilter = signal<'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'>('all');
+  readonly statusFilter = signal<'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'watch_later'>('all');
   private readonly playerShorts = signal<Video[] | null>(null);
   readonly hasActiveFilter = computed(
     () =>
@@ -1607,8 +1944,30 @@ export class ShortsComponent implements OnInit, OnDestroy {
       this.selectedChannelId() !== null ||
       this.selectedGroupId() !== null,
   );
+  readonly activeSheetFilterCount = computed(() => {
+    let count = 0;
+    const status = this.statusFilter();
+    if (status === 'watched' || status === 'unwatched' || status === 'in_progress') count++;
+    if (this.selectedChannelId()) count++;
+    if (this.selectedGroupId()) count++;
+    return count;
+  });
+  readonly sheetWatchStatus = computed<ContentFilterWatchStatus>(() => {
+    const s = this.statusFilter();
+    if (s === 'watched' || s === 'unwatched' || s === 'in_progress') return s;
+    return 'all';
+  });
   readonly shortGroups = computed(() =>
     this.curated.publicGroups().filter((g) => g.shortCount > 0),
+  );
+  readonly filterGroupOptions = computed<ContentFilterGroupOption[]>(() =>
+    this.shortGroups().map((g) => ({
+      id: g.id,
+      name: g.name,
+      iconName: g.iconName,
+      iconColor: g.iconColor,
+      videoCount: g.shortCount,
+    })),
   );
   readonly shortChannels = computed(() => {
     const subscribed = this.channelService.subscribedChannels();
@@ -1625,8 +1984,10 @@ export class ShortsComponent implements OnInit, OnDestroy {
       channelsWithLoadedShorts.has(channel.id),
     );
   });
+  readonly topShortChannels = computed(() => this.shortChannels().slice(0, 3));
   readonly emptyStateTitle = computed(() => {
     if (this.statusFilter() === 'favourite') return 'No favourite Shorts yet';
+    if (this.statusFilter() === 'watch_later') return 'No Watch Later Shorts yet';
     if (this.selectedGroupId()) return 'No Shorts in this group';
     if (this.selectedChannelId()) return 'No Shorts from this channel';
     if (this.statusFilter() !== 'all') return 'No matching Shorts';
@@ -1635,6 +1996,9 @@ export class ShortsComponent implements OnInit, OnDestroy {
   readonly emptyStateDescription = computed(() => {
     if (this.statusFilter() === 'favourite') {
       return 'Shorts you favourite will appear here.';
+    }
+    if (this.statusFilter() === 'watch_later') {
+      return 'Shorts you save to Watch Later will appear here.';
     }
     if (this.hasActiveFilter()) {
       return 'Try adjusting or resetting your filters to see more Shorts.';
@@ -1668,6 +2032,8 @@ export class ShortsComponent implements OnInit, OnDestroy {
       shorts = shorts.filter((short) => !this.library.isWatched(short.id));
     } else if (status === 'in_progress') {
       shorts = shorts.filter((short) => this.library.isInProgress(short.id));
+    } else if (status === 'watch_later') {
+      shorts = shorts.filter((short) => this.library.isWatchLater(short.id));
     }
     return shorts;
   });
@@ -1750,6 +2116,55 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
   formatViews = formatViewCount;
 
+  formatViewsCompact(views: number): string {
+    if (views >= 1_000_000) return `${(views / 1_000_000).toFixed(1)}M`;
+    if (views >= 1_000) return `${(views / 1_000).toFixed(1)}K`;
+    return `${views}`;
+  }
+
+  sermonStartParam(short: Video): { start: number } | null {
+    const start = short.clipStartTime;
+    if (start !== undefined && Number.isFinite(start) && start > 0) {
+      return { start: Math.floor(start) };
+    }
+    return null;
+  }
+
+  onEmbedDoubleTap(short: Video): void {
+    this.triggerHeartBurst();
+    if (!this.isShortFavourite(short.id)) {
+      this.toggleShortFavourite(short);
+    }
+  }
+
+  private triggerHeartBurst(): void {
+    this.heartBurstVisible.set(false);
+    if (this.heartBurstTimer !== null) {
+      clearTimeout(this.heartBurstTimer);
+    }
+    queueMicrotask(() => {
+      this.heartBurstVisible.set(true);
+      this.heartBurstTimer = setTimeout(() => {
+        this.heartBurstVisible.set(false);
+        this.heartBurstTimer = null;
+      }, 700);
+    });
+  }
+
+  onFilterSheetApplied(selection: ContentFilterSelection): void {
+    this.filterSheetOpen.set(false);
+    const nextGroup = selection.groupIds[0] ?? null;
+    const nextChannel = selection.channelIds[0] ?? null;
+    this.selectedGroupId.set(nextGroup);
+    this.selectedChannelId.set(nextChannel);
+    this.statusFilter.set(selection.watchStatus);
+    void this.videos.fetchShorts(
+      true,
+      nextGroup ? [nextGroup] : [],
+      nextChannel ? [nextChannel] : undefined,
+    );
+  }
+
   openShort(index: number): void {
     const shorts = this.visibleShorts();
     if (index < 0 || index >= shorts.length) return;
@@ -1808,6 +2223,13 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
+    if (this.detailsOpen()) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.detailsOpen.set(false);
+      }
+      return;
+    }
     if (this.noteOpen()) {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -1921,8 +2343,21 @@ export class ShortsComponent implements OnInit, OnDestroy {
     }
   }
 
-  onPlayerTouchEnd(event: TouchEvent): void {
+  onPlayerTouchEnd(event: TouchEvent, short?: Video): void {
     event.stopPropagation();
+    const startY = this.touchStartY;
+    const endY = event.changedTouches[0]?.clientY ?? startY;
+    const moved = startY !== null && Math.abs(endY! - startY) >= 12;
+    if (short && !moved) {
+      const now = Date.now();
+      if (now - this.lastTapAt < 300) {
+        this.lastTapAt = 0;
+        this.touchStartY = null;
+        this.onEmbedDoubleTap(short);
+        return;
+      }
+      this.lastTapAt = now;
+    }
     this.onTouchEnd(event);
   }
 
@@ -1972,10 +2407,14 @@ export class ShortsComponent implements OnInit, OnDestroy {
     if (this.wheelGestureResetTimer !== null) {
       clearTimeout(this.wheelGestureResetTimer);
     }
+    if (this.heartBurstTimer !== null) {
+      clearTimeout(this.heartBurstTimer);
+    }
   }
 
   exitStage(): void {
     this.noteOpen.set(false);
+    this.detailsOpen.set(false);
     this.resetPlaybackState();
     this.activeIndex.set(null);
     this.playerShorts.set(null);
@@ -1990,7 +2429,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
     return this.channelService.subscribedIds().includes(channelId);
   }
 
-  selectShortStatus(status: 'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'): void {
+  selectShortStatus(status: 'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'watch_later'): void {
     const next =
       status !== 'all' && this.statusFilter() === status ? 'all' : status;
     this.statusFilter.set(next);

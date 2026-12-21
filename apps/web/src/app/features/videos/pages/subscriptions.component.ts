@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
@@ -21,6 +21,7 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
     CaEmptyStateComponent,
     CaErrorStateComponent,
   ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="subs-page max-width-box">
       <header class="page-head">
@@ -345,9 +346,11 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
         color: var(--on-surface-muted);
       }
 
-      .clear-search-btn:hover {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-search-btn:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
 
       .clear-search-btn .material-symbols-rounded {
@@ -397,7 +400,7 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
         font-size: 10px;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .video-grid {
@@ -444,7 +447,7 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
 
       .caught-up-icon {
         font-size: 36px;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .caught-up-title {
