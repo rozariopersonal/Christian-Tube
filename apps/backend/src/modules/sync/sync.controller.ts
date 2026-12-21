@@ -166,7 +166,6 @@ export class SyncController {
    * Manual trigger to sync all channels
    */
   @Get(['', 'sync'])
-  @Post(['', 'sync'])
   async triggerSync(
     @Headers('x-job-secret') secret?: string,
     @Query('force') force?: string,
@@ -199,6 +198,15 @@ export class SyncController {
       message: 'Channel sync process initiated in background',
       timestamp: new Date().toISOString(),
     };
+  }
+
+  @Post(['', 'sync'])
+  async triggerSyncPost(
+    @Headers('x-job-secret') secret?: string,
+    @Query('force') force?: string,
+    @Query('full') full?: string,
+  ) {
+    return this.triggerSync(secret, force, full);
   }
 
   /**

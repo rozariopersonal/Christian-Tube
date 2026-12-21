@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { publicWatchItem } from './youtube-public-watch';
 
 export const STRICT_YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
@@ -947,6 +948,29 @@ export class YoutubeService {
       this.logger.warn(`RSS feed sync error for ${channelId}: ${e.message}`);
     }
     return videos;
+  }
+
+  // A public feed and player response can verify a recent upload during API outages.
+  async fetchPublicWebSubVideo(videoId: string, channelId: string) {
+    if (!STRICT_YOUTUBE_ID_RE.test(videoId) || !/^UC[A-Za-z0-9_-]{22}$/.test(channelId)) return null;
+    try {
+      const feed = await this.scrapeRssFeed(channelId);
+      const entry = feed.find((video) => video.videoId === videoId);
+      if (!entry?.publishedAt) return null;
+      const response = await axios.get<string>(`https://www.youtube.com/watch?v=${videoId}`, {
+        responseType: 'text', timeout: 12000, maxContentLength: 5 * 1024 * 1024,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+      return typeof response.data === 'string'
+        ? publicWatchItem(response.data, videoId, channelId, entry.publishedAt)
+        : null;
+    } catch {
+      this.logger.warn('Public WebSub video verification failed');
+      return null;
+    }
   }
 
   /**

@@ -11,6 +11,36 @@ function makeYoutubeService(config: Record<string, any> = {}) {
   return new YoutubeService(configService as any);
 }
 
+describe('public WebSub verification fallback', () => {
+  const id = 'abcdefghijk';
+  const channel = 'UC' + 'a'.repeat(22);
+  const date = new Date('2026-01-01T00:00:00Z');
+  beforeEach(() => jest.clearAllMocks());
+
+  it('requires membership in the channel feed and a matching public player', async () => {
+    const service = makeYoutubeService();
+    jest.spyOn(service, 'scrapeRssFeed').mockResolvedValue([
+      { videoId: id, publishedAt: date, title: 'Video', thumbnail: '', videoType: 'VIDEO' },
+    ]);
+    const player = { playabilityStatus: { status: 'OK' }, microformat: { playerMicroformatRenderer: { isUnlisted: false } },
+      videoDetails: { videoId: id, channelId: channel, isPrivate: false, isLiveContent: false, lengthSeconds: '60', title: 'Video' } };
+    mockedAxios.get.mockResolvedValueOnce({ data: 'ytInitialPlayerResponse = ' + JSON.stringify(player) } as any);
+    await expect(service.fetchPublicWebSubVideo(id, channel)).resolves.toMatchObject({ id, snippet: { channelId: channel } });
+    expect(mockedAxios.get).toHaveBeenCalledWith(`https://www.youtube.com/watch?v=${id}`, expect.any(Object));
+    await expect(service.fetchPublicWebSubVideo('12345678901', channel)).resolves.toBeNull();
+    await expect(service.fetchPublicWebSubVideo(id, 'invalid')).resolves.toBeNull();
+  });
+
+  it('keeps the event pending when the public page cannot be verified', async () => {
+    const service = makeYoutubeService();
+    jest.spyOn(service, 'scrapeRssFeed').mockResolvedValue([
+      { videoId: id, publishedAt: date, title: 'Video', thumbnail: '', videoType: 'VIDEO' },
+    ]);
+    mockedAxios.get.mockRejectedValueOnce(new Error('offline'));
+    await expect(service.fetchPublicWebSubVideo(id, channel)).resolves.toBeNull();
+  });
+});
+
 describe('YoutubeService visibility & batching', () => {
   beforeEach(() => {
     jest.clearAllMocks();
