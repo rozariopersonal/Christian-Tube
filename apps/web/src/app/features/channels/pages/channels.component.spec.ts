@@ -149,4 +149,32 @@ describe('ChannelsComponent', () => {
     expect(sections[3].isOther).toBe(true);
     expect(sections[3].channels.map((c) => c.id)).toEqual(['ch-other']);
   });
+
+  it('exposes aria-pressed on status filter chips and tablist/tab semantics for admins', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const statusChips = Array.from(
+      el.querySelectorAll('.status-filter-row button'),
+    );
+    expect(statusChips[0]?.getAttribute('aria-pressed')).toBe('true');
+    expect(statusChips[1]?.getAttribute('aria-pressed')).toBe('false');
+
+    component.statusFilter.set('favourites');
+    fixture.detectChanges();
+    expect(statusChips[0]?.getAttribute('aria-pressed')).toBe('false');
+    expect(statusChips[1]?.getAttribute('aria-pressed')).toBe('true');
+
+    isAdminSig.set(true);
+    fixture.detectChanges();
+    const tablist = el.querySelector('[role="tablist"]');
+    expect(tablist).toBeTruthy();
+    const tabs = Array.from(el.querySelectorAll('[role="tab"]'));
+    expect(tabs.length).toBe(2);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1].getAttribute('aria-selected')).toBe('false');
+
+    component.activeTab.set('requests');
+    fixture.detectChanges();
+    expect(tabs[0].getAttribute('aria-selected')).toBe('false');
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+  });
 });

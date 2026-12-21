@@ -68,7 +68,7 @@ export interface ChannelLanguageSection {
               class="pill-chip active"
               (click)="openModal('add')"
             >
-              <span class="material-symbols-rounded btn-icon">add_circle</span>
+              <span class="material-symbols-rounded btn-icon" aria-hidden="true">add_circle</span>
               Add Channel
             </button>
           } @else {
@@ -77,7 +77,7 @@ export interface ChannelLanguageSection {
               class="pill-chip active"
               (click)="openModal('request')"
             >
-              <span class="material-symbols-rounded btn-icon">playlist_add</span>
+              <span class="material-symbols-rounded btn-icon" aria-hidden="true">playlist_add</span>
               Request Channel
             </button>
           }
@@ -88,7 +88,7 @@ export interface ChannelLanguageSection {
         <div
           class="feedback-banner"
           [class.error]="banner.isError"
-          role="status"
+          [attr.role]="banner.isError ? 'alert' : 'status'"
         >
           <span>{{ banner.message }}</span>
           <button
@@ -97,16 +97,18 @@ export interface ChannelLanguageSection {
             aria-label="Dismiss"
             (click)="feedbackBanner.set(null)"
           >
-            <span class="material-symbols-rounded">close</span>
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
           </button>
         </div>
       }
 
       @if (auth.isAdmin()) {
-        <div class="tab-bar">
+        <div class="tab-bar" role="tablist" aria-label="Channel management sections">
           <button
             type="button"
             class="tab-btn"
+            role="tab"
+            [attr.aria-selected]="activeTab() === 'browse'"
             [class.active]="activeTab() === 'browse'"
             (click)="activeTab.set('browse')"
           >
@@ -116,6 +118,8 @@ export interface ChannelLanguageSection {
           <button
             type="button"
             class="tab-btn"
+            role="tab"
+            [attr.aria-selected]="activeTab() === 'requests'"
             [class.active]="activeTab() === 'requests'"
             (click)="activeTab.set('requests')"
           >
@@ -130,7 +134,7 @@ export interface ChannelLanguageSection {
       @if (!auth.isAdmin() || activeTab() === 'browse') {
         <div class="controls">
           <div class="search-box">
-            <span class="material-symbols-rounded">search</span>
+            <span class="material-symbols-rounded" aria-hidden="true">search</span>
             <input
               type="search"
               placeholder="Search channels..."
@@ -145,7 +149,7 @@ export interface ChannelLanguageSection {
                 aria-label="Clear channel search"
                 (click)="search.set('')"
               >
-                <span class="material-symbols-rounded">close</span>
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
               </button>
             }
           </div>
@@ -166,6 +170,7 @@ export interface ChannelLanguageSection {
               type="button"
               class="pill-chip"
               [class.active]="statusFilter() === chip.id"
+              [attr.aria-pressed]="statusFilter() === chip.id"
               (click)="statusFilter.set(chip.id)"
             >
               {{ chip.label }}
@@ -174,10 +179,10 @@ export interface ChannelLanguageSection {
         </div>
 
         @if (channelService.isLoading() && channelService.channels().length === 0) {
-          <p class="empty-msg">Loading channels...</p>
+          <p class="empty-msg" role="status" aria-live="polite">Loading channels...</p>
         } @else if (filteredChannels().length === 0) {
           <div class="empty-card">
-            <span class="material-symbols-rounded empty-icon">tv_off</span>
+            <span class="material-symbols-rounded empty-icon" aria-hidden="true">tv_off</span>
             <h2>No channels found</h2>
             <p class="muted">Try adjusting your search or language filter.</p>
             @if (search().trim().length >= 2) {
@@ -186,7 +191,7 @@ export interface ChannelLanguageSection {
                 class="pill-chip active empty-cta"
                 (click)="openModal(auth.isAdmin() ? 'add' : 'request', search().trim())"
               >
-                <span class="material-symbols-rounded btn-icon">
+                <span class="material-symbols-rounded btn-icon" aria-hidden="true">
                   {{ auth.isAdmin() ? 'add_circle' : 'playlist_add' }}
                 </span>
                 {{
@@ -226,9 +231,9 @@ export interface ChannelLanguageSection {
             channelService.isLoadingRequests() &&
             channelService.channelRequests().length === 0
           ) {
-            <p class="empty-msg">Loading channel requests...</p>
+            <p class="empty-msg" role="status" aria-live="polite">Loading channel requests...</p>
           } @else if (channelService.channelRequests().length === 0) {
-            <p class="empty-msg">No channel requests yet.</p>
+            <p class="empty-msg" role="status">No channel requests yet.</p>
           } @else {
             @for (req of channelService.channelRequests(); track req.id) {
               <div class="request-row">
@@ -252,6 +257,7 @@ export interface ChannelLanguageSection {
                     <button
                       type="button"
                       class="pill-chip active"
+                      [attr.aria-busy]="isRequestBusy(req.id)"
                       [disabled]="isRequestBusy(req.id)"
                       (click)="approveRequest(req)"
                     >
@@ -260,6 +266,7 @@ export interface ChannelLanguageSection {
                     <button
                       type="button"
                       class="pill-chip"
+                      [attr.aria-busy]="isRequestBusy(req.id)"
                       [disabled]="isRequestBusy(req.id)"
                       (click)="openRejectModal(req)"
                     >
@@ -275,8 +282,8 @@ export interface ChannelLanguageSection {
 
       @if (channelToDelete(); as target) {
         <div class="confirm-backdrop" (click)="channelToDelete.set(null)">
-          <div class="confirm-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-            <h3>Delete Channel?</h3>
+          <div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-channel-title" (click)="$event.stopPropagation()">
+            <h3 id="delete-channel-title">Delete Channel?</h3>
             <p>
               Are you sure you want to permanently delete
               <strong>{{ target.title }}</strong> and all of its videos?
@@ -302,10 +309,11 @@ export interface ChannelLanguageSection {
             class="confirm-modal"
             role="dialog"
             aria-modal="true"
+            aria-labelledby="reject-request-title"
             (click)="$event.stopPropagation()"
             (ngSubmit)="confirmReject()"
           >
-            <h3>Reject Channel Request</h3>
+            <h3 id="reject-request-title">Reject Channel Request</h3>
             <p>
               Reject <strong>{{ req.channelName }}</strong>?
             </p>
@@ -313,6 +321,7 @@ export interface ChannelLanguageSection {
               type="text"
               name="rejectReason"
               class="reject-input"
+              aria-label="Reason for rejection"
               placeholder="Reason for rejection (optional)"
               [ngModel]="rejectReason()"
               (ngModelChange)="rejectReason.set($event)"
@@ -389,14 +398,14 @@ export interface ChannelLanguageSection {
         padding: 10px 14px;
         margin-bottom: 14px;
         border-radius: var(--radius-md);
-        background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+        background-color: var(--accent-soft);
         border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
         font-size: 13px;
         font-weight: 500;
       }
 
       .feedback-banner.error {
-        background-color: color-mix(in srgb, var(--error) 14%, transparent);
+        background-color: var(--error-soft);
         border-color: color-mix(in srgb, var(--error) 35%, transparent);
         color: var(--error);
       }
@@ -446,8 +455,27 @@ export interface ChannelLanguageSection {
       }
 
       .tab-btn.active {
-        color: var(--accent);
+        color: var(--accent-text);
         border-bottom-color: var(--accent);
+      }
+
+      @media (hover: hover) {
+        .tab-btn:hover:not(.active) {
+          color: var(--on-surface);
+          background-color: var(--surface-hover);
+        }
+
+        .banner-close:hover,
+        .clear-search-btn:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
+      }
+
+      .tab-btn:active,
+      .banner-close:active,
+      .clear-search-btn:active {
+        opacity: 0.78;
       }
 
       .tab-badge {
@@ -605,7 +633,7 @@ export interface ChannelLanguageSection {
       }
 
       .status-badge.approved {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .status-badge.rejected {
@@ -670,6 +698,11 @@ export interface ChannelLanguageSection {
         border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+      }
+
+      .reject-input:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
       }
 
       .confirm-actions {

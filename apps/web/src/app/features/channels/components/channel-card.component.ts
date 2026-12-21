@@ -9,24 +9,28 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="channel-card">
-      <a [routerLink]="['/channels', channel().id]" class="banner-stack">
+      <a
+        [routerLink]="['/channels', channel().id]"
+        class="banner-stack"
+        [attr.aria-label]="channel().title"
+      >
         @if (channel().bannerUrl) {
           <img
             class="banner"
             [src]="channel().bannerUrl"
-            [alt]="channel().title"
+            alt=""
             loading="lazy"
           />
         } @else {
-          <div class="banner fallback"></div>
+          <div class="banner fallback" aria-hidden="true"></div>
         }
-        <div class="banner-scrim"></div>
-        <div class="overlapping-avatar">
+        <div class="banner-scrim" aria-hidden="true"></div>
+        <div class="overlapping-avatar" aria-hidden="true">
           @if (channel().avatarUrl) {
             <img
               class="avatar"
               [src]="channel().avatarUrl"
-              [alt]="channel().title"
+              alt=""
               loading="lazy"
             />
           } @else {
@@ -67,7 +71,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
             @if (channel().subscriberCount > 0) {
               <span>{{ formatCount(channel().subscriberCount) }} followers · </span>
             }
-            <span>{{ channel().videoCount }} videos</span>
+            <span>{{ channel().videoCount }} {{ channel().videoCount === 1 ? 'video' : 'videos' }}</span>
             @for (code of languageCodes(); track code) {
               <span class="lang-tag">{{ code.toUpperCase() }}</span>
             }
@@ -110,6 +114,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
               <button
                 type="button"
                 class="pill-chip"
+                [attr.aria-label]="(channel().isActive ? 'Suspend ' : 'Activate ') + channel().title"
                 [title]="channel().isActive ? 'Suspend channel' : 'Activate channel'"
                 (click)="suspendToggled.emit(channel())"
               >
@@ -118,6 +123,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
               <button
                 type="button"
                 class="pill-chip danger-chip"
+                [attr.aria-label]="'Delete ' + channel().title"
                 title="Delete channel"
                 (click)="deleteRequested.emit(channel())"
               >
@@ -144,8 +150,20 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
         transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .channel-card:hover {
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .channel-card:hover {
+          border-color: var(--surface-border-strong);
+        }
+
+        .fav-btn:hover:not(:disabled) {
+          color: var(--favourite);
+          border-color: color-mix(in srgb, var(--favourite) 40%, var(--surface-border));
+          background-color: var(--favourite-soft);
+        }
+
+        .danger-chip:hover:not(:disabled) {
+          background-color: var(--error-soft);
+        }
       }
 
       .banner-stack {
@@ -233,7 +251,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
         font-weight: 700;
         font-size: 18px;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .card-body {
@@ -265,7 +283,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
 
       .lang-tag {
         padding: 1px 6px;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         background-color: var(--surface-variant);
         font-size: 11px;
         font-weight: 600;
@@ -323,10 +341,17 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
           background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .fav-btn:hover {
-        color: var(--favourite);
-        border-color: color-mix(in srgb, var(--favourite) 40%, var(--surface-border));
-        background-color: var(--favourite-soft);
+      .follow-btn:active:not(:disabled),
+      .fav-btn:active:not(:disabled),
+      .admin-actions .pill-chip:active:not(:disabled) {
+        transform: scale(0.97);
+      }
+
+      .follow-btn:disabled,
+      .fav-btn:disabled,
+      .admin-actions .pill-chip:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
       }
 
       .fav-btn.active {

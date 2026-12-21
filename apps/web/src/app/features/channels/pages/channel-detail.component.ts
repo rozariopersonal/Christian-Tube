@@ -26,9 +26,9 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
   template: `
     <div class="channel-detail max-width-box">
       @if (loading()) {
-        <p class="status-msg">Loading channel...</p>
+        <p class="status-msg" role="status" aria-live="polite">Loading channel...</p>
       } @else if (!channel()) {
-        <div class="status-empty">
+        <div class="status-empty" [attr.role]="loadError() ? 'alert' : 'status'">
           <p class="status-msg">
             {{ loadError() ? 'Failed to load channel.' : 'Channel not found.' }}
           </p>
@@ -56,7 +56,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
                 @if (channel()!.subscriberCount > 0) {
                   <span>{{ formatFollowers(channel()!.subscriberCount) }} followers · </span>
                 }
-                <span>{{ channel()!.videoCount }} videos</span>
+                <span>{{ channel()!.videoCount }} {{ channel()!.videoCount === 1 ? 'video' : 'videos' }}</span>
               </p>
               @if (channel()!.description) {
                 <button
@@ -72,6 +72,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
                   type="button"
                   class="pill-chip"
                   [class.active]="!isSubscribed()"
+                  [attr.aria-pressed]="isSubscribed()"
                   (click)="channelService.toggleSubscribe(channel()!.id)"
                 >
                   {{ isSubscribed() ? 'Following' : 'Follow' }}
@@ -82,11 +83,13 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         </div>
 
         <div class="tab-bar">
-          <div class="tabs-left">
+          <div class="tabs-left" role="tablist" aria-label="Channel sections">
             @for (tab of tabs; track tab) {
               <button
                 type="button"
                 class="tab-btn"
+                role="tab"
+                [attr.aria-selected]="activeTab() === tab"
                 [class.active]="activeTab() === tab"
                 (click)="selectTab(tab)"
               >
@@ -96,9 +99,10 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
           </div>
 
           <div class="channel-search">
-            <span class="material-symbols-rounded">search</span>
+            <span class="material-symbols-rounded" aria-hidden="true">search</span>
             <input
               type="search"
+              aria-label="Search channel videos"
               placeholder="Search channel..."
               [ngModel]="channelQuery()"
               (ngModelChange)="onSearchChange($event)"
@@ -162,12 +166,13 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
           </div>
         } @else {
           @if (activeTab() === 'videos') {
-            <div class="sort-row">
+            <div class="sort-row" role="group" aria-label="Sort videos">
               @for (s of sorts; track s.id) {
                 <button
                   type="button"
                   class="pill-chip"
                   [class.active]="sort() === s.id"
+                  [attr.aria-pressed]="sort() === s.id"
                   (click)="selectSort(s.id)"
                 >
                   {{ s.label }}
@@ -183,7 +188,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
           </div>
 
           @if (visibleItems().length === 0 && !tabLoading()) {
-            <p class="status-msg">No {{ activeTab() }} found.</p>
+            <p class="status-msg" role="status">No {{ activeTab() }} found.</p>
           }
 
           @if (hasMore()) {
@@ -194,7 +199,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
               (triggered)="loadTabPage(false)"
             >
               @if (tabLoading()) {
-                <span class="loading-more">Loading more...</span>
+                <span class="loading-more" role="status" aria-live="polite">Loading more...</span>
               }
             </div>
           }
@@ -248,7 +253,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         font-size: 32px;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .header-meta {
@@ -313,8 +318,43 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
       }
 
       .tab-btn.active {
-        color: var(--accent);
+        color: var(--accent-text);
         border-bottom-color: var(--accent);
+      }
+
+      .tab-btn:focus-visible,
+      .header-desc:focus-visible,
+      .see-all:focus-visible,
+      .featured-card:focus-visible,
+      .short-tile:focus-visible,
+      .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .tab-btn:active,
+      .see-all:active {
+        opacity: 0.78;
+      }
+
+      @media (hover: hover) {
+        .tab-btn:hover:not(.active) {
+          color: var(--on-surface);
+          background-color: var(--surface-hover);
+        }
+
+        .see-all:hover,
+        .header-desc:hover {
+          text-decoration: underline;
+        }
+
+        .featured-card:hover {
+          border-color: var(--surface-border-strong);
+        }
+
+        .short-tile:hover .short-title {
+          color: var(--accent-text);
+        }
       }
 
       .channel-search {
@@ -329,6 +369,11 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         margin-bottom: 4px;
         flex: 1 1 160px;
         max-width: 260px;
+      }
+
+      .channel-search:focus-within {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
       }
 
       .channel-search .material-symbols-rounded {
@@ -387,7 +432,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         padding: 2px 8px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 11px;
         font-weight: 700;
       }
@@ -432,7 +477,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
       .see-all {
         font-size: 13px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .shorts-strip {

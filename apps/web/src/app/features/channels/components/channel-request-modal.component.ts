@@ -40,10 +40,11 @@ export interface ChannelModalCompletedEvent {
 
       <form class="yt-search-row" (ngSubmit)="runSearch()">
         <div class="yt-search-input">
-          <span class="material-symbols-rounded">search</span>
+          <span class="material-symbols-rounded" aria-hidden="true">search</span>
           <input
             type="search"
             name="ytQuery"
+            aria-label="Search YouTube channel or paste URL"
             [ngModel]="searchQuery()"
             (ngModelChange)="onSearchQueryChange($event)"
             placeholder="Search YouTube channel or paste URL..."
@@ -53,6 +54,7 @@ export interface ChannelModalCompletedEvent {
         <button
           type="submit"
           class="pill-chip active"
+          [attr.aria-busy]="searching()"
           [disabled]="searching() || searchQuery().trim().length < 2"
         >
           {{ searching() ? 'Searching...' : 'Search' }}
@@ -64,17 +66,17 @@ export interface ChannelModalCompletedEvent {
       }
 
       @if (searching()) {
-        <p class="status-msg">Searching YouTube channels...</p>
+        <p class="status-msg" role="status" aria-live="polite">Searching YouTube channels...</p>
       } @else if (searchError()) {
-        <p class="status-msg error-text">{{ searchError() }}</p>
+        <p class="status-msg error-text" role="alert">{{ searchError() }}</p>
       } @else if (hasSearched() && searchResults().length === 0) {
-        <p class="status-msg">
+        <p class="status-msg" role="status" aria-live="polite">
           No channels found for "{{ lastQuery() }}". You can submit the URL directly below.
         </p>
       } @else if (searchResults().length > 0) {
-        <div class="results-list">
+        <div class="results-list" role="list" aria-label="YouTube search results">
           @for (ch of searchResults(); track ch.id) {
-            <div class="result-row">
+            <div class="result-row" role="listitem">
               @if (ch.thumbnail) {
                 <img class="ch-avatar" [src]="ch.thumbnail" [alt]="ch.name" />
               } @else {
@@ -107,6 +109,7 @@ export interface ChannelModalCompletedEvent {
                 <button
                   type="button"
                   class="pill-chip active action-btn"
+                  [attr.aria-busy]="submittingId() === ch.id"
                   [disabled]="submittingId() !== null || submittingManual()"
                   (click)="selectResult(ch)"
                 >
@@ -126,9 +129,10 @@ export interface ChannelModalCompletedEvent {
         <button
           type="button"
           class="manual-toggle"
+          [attr.aria-expanded]="showManual()"
           (click)="showManual.set(!showManual())"
         >
-          <span class="material-symbols-rounded">
+          <span class="material-symbols-rounded" aria-hidden="true">
             {{ showManual() ? 'expand_less' : 'expand_more' }}
           </span>
           Or paste a YouTube channel URL manually
@@ -183,6 +187,7 @@ export interface ChannelModalCompletedEvent {
               <button
                 type="submit"
                 class="pill-chip active"
+                [attr.aria-busy]="submittingManual()"
                 [disabled]="isBusy() || !manualUrl().trim()"
               >
                 @if (submittingManual()) {
@@ -222,6 +227,12 @@ export interface ChannelModalCompletedEvent {
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .yt-search-input:focus-within {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
       }
 
       .yt-search-input input {
@@ -230,12 +241,29 @@ export interface ChannelModalCompletedEvent {
         border: none;
         outline: none;
         background: transparent;
+        color: var(--on-surface);
+      }
+
+      .yt-search-input input:disabled,
+      .field input:disabled,
+      .field textarea:disabled,
+      .manual-toggle:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
+      .manual-toggle:focus-visible,
+      .field input:focus-visible,
+      .field textarea:focus-visible,
+      .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .error-banner {
         padding: 10px 12px;
         border-radius: var(--radius-sm);
-        background-color: color-mix(in srgb, var(--error) 14%, transparent);
+        background-color: var(--error-soft);
         border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);
         color: var(--error);
         font-size: 13px;
@@ -275,7 +303,7 @@ export interface ChannelModalCompletedEvent {
       .ch-avatar {
         width: 38px;
         height: 38px;
-        border-radius: 50%;
+        border-radius: var(--radius-pill);
         object-fit: cover;
         flex-shrink: 0;
       }
@@ -283,7 +311,8 @@ export interface ChannelModalCompletedEvent {
       .ch-avatar.fallback {
         display: grid;
         place-items: center;
-        background-color: var(--surface);
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
         font-weight: 700;
         font-size: 14px;
       }
@@ -342,11 +371,22 @@ export interface ChannelModalCompletedEvent {
         align-self: flex-start;
         font-size: 13px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
         background: transparent;
         border: none;
-        padding: 0;
+        border-radius: var(--radius-xs);
+        padding: 2px 0;
         cursor: pointer;
+      }
+
+      @media (hover: hover) {
+        .manual-toggle:hover:not(:disabled) {
+          text-decoration: underline;
+        }
+      }
+
+      .manual-toggle:active:not(:disabled) {
+        opacity: 0.78;
       }
 
       .manual-fields {
