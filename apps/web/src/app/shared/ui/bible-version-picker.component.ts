@@ -45,6 +45,8 @@ export interface BibleVersionSelectionEvent {
         class="version-trigger"
         [class.glass]="triggerVariant() === 'glass'"
         [attr.aria-expanded]="open()"
+        aria-haspopup="dialog"
+        [attr.aria-label]="triggerAriaLabel()"
         [title]="maxSelections() > 1 ? 'Select up to ' + maxSelections() + ' Bible versions' : 'Select Bible version'"
         (click)="toggleOpen()"
       >
@@ -260,22 +262,39 @@ export interface BibleVersionSelectionEvent {
         padding: 0 11px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         color: var(--on-surface);
         font-size: 12.5px;
         font-weight: 700;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .version-trigger:hover {
+        background-color: var(--surface-hover);
+        border-color: var(--surface-border-strong);
+      }
+
+      .version-trigger:focus-visible,
+      .ver-main:focus-visible,
+      .ver-compare-btn:focus-visible,
+      .pin-btn:focus-visible,
+      .more-toggle:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .version-trigger.glass {
-        background-color: rgba(255, 255, 255, 0.14);
-        backdrop-filter: blur(10px);
+        background-color: color-mix(in srgb, var(--on-scrim) 14%, transparent);
+        backdrop-filter: blur(var(--blur-sm));
         color: inherit;
-        border-color: rgba(255, 255, 255, 0.16);
+        border-color: color-mix(in srgb, var(--on-scrim) 16%, transparent);
       }
 
       :host-context(.light-stage) .version-trigger.glass {
-        background-color: rgba(15, 23, 42, 0.08);
-        border-color: rgba(15, 23, 42, 0.12);
+        background-color: color-mix(in srgb, var(--on-surface) 8%, transparent);
+        border-color: color-mix(in srgb, var(--on-surface) 12%, transparent);
       }
 
       .trigger-label {
@@ -313,8 +332,8 @@ export interface BibleVersionSelectionEvent {
         border-radius: var(--radius-lg);
         background-color: var(--surface);
         color: var(--on-surface);
-        border: 1px solid var(--surface-border);
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+        border: var(--border-hairline) solid var(--surface-border);
+        box-shadow: var(--shadow-4);
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -323,8 +342,10 @@ export interface BibleVersionSelectionEvent {
 
       .dropdown-hint {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
+        gap: 4px;
         font-size: 11px;
         font-weight: 600;
         color: var(--on-surface-muted);
@@ -414,7 +435,7 @@ export interface BibleVersionSelectionEvent {
 
       .check-ico {
         font-size: 20px;
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
@@ -487,7 +508,7 @@ export interface BibleVersionSelectionEvent {
 
       .pin-btn:hover {
         background-color: var(--surface);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .pin-btn .material-symbols-rounded {
@@ -505,6 +526,10 @@ export interface BibleVersionSelectionEvent {
         font-size: 12px;
         font-weight: 600;
         color: var(--on-surface-muted);
+      }
+
+      .more-toggle:hover {
+        background-color: var(--surface-hover);
       }
 
       .empty-msg {
@@ -561,6 +586,13 @@ export class BibleVersionPickerComponent implements OnInit {
     this.selectedVersions()
       .map((id) => this.byId.get(id)?.label ?? id.toUpperCase())
       .join(' · '),
+  );
+
+  readonly triggerAriaLabel = computed(() =>
+    `Bible Translation: ${this.triggerLabel()}` +
+    (this.maxSelections() > 1 && this.selectedCount() > 1
+      ? ` (${this.selectedCount()}/${this.maxSelections()})`
+      : ''),
   );
 
   readonly selectedList = computed<BibleVersionInfo[]>(() => {

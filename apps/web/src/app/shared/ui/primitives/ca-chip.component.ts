@@ -98,7 +98,7 @@ export type CaChipSize = 'sm' | 'md';
       .ca-chip.is-selected {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .ca-chip.is-filled {

@@ -89,7 +89,7 @@ export type CaIconButtonSize = 'sm' | 'md' | 'lg';
         background-color: var(--surface-hover);
       }
       .variant-standard.is-selected {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .variant-tonal {
@@ -101,7 +101,7 @@ export type CaIconButtonSize = 'sm' | 'md' | 'lg';
       }
       .variant-tonal.is-selected {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .variant-filled {

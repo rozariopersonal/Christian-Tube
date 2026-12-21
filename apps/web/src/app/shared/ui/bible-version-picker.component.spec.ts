@@ -66,7 +66,10 @@ describe('BibleVersionPickerComponent online availability', () => {
 
   it('disables MSG after its online provider is unavailable and guards selection', () => {
     expect(ensureAvailabilityChecked).toHaveBeenCalledTimes(1);
-    fixture.nativeElement.querySelector('.version-trigger').click();
+    const trigger = fixture.nativeElement.querySelector('.version-trigger') as HTMLButtonElement;
+    expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(trigger.getAttribute('aria-label')).toContain('Bible Translation:');
+    trigger.click();
     fixture.detectChanges();
     unavailableState.set({ msg: { reason: 'temporarilyUnavailable', retryAt: Date.now() + 1000 } });
     fixture.detectChanges();
