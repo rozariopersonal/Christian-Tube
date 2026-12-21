@@ -63,6 +63,8 @@ export interface BibleVersionSelectionEvent {
       @if (open()) {
         <div
           class="dropdown-panel"
+          role="dialog"
+          [attr.aria-label]="maxSelections() > 1 ? 'Select Bible versions' : 'Select Bible version'"
           [style.top.px]="panelPos().top"
           [style.left.px]="panelPos().left"
           [style.width.px]="panelPos().width"
@@ -127,6 +129,7 @@ export interface BibleVersionSelectionEvent {
                       class="ver-compare-btn checked"
                       [title]="first ? 'Primary version' : 'Remove from parallel compare'"
                       [attr.aria-label]="'Compare ' + v.fullName"
+                      aria-pressed="true"
                       [disabled]="isUnavailable(v.id) && !selectedVersions().includes(v.id)"
                       (click)="$event.stopPropagation(); onToggleComparison(v.id)"
                     >
@@ -163,6 +166,7 @@ export interface BibleVersionSelectionEvent {
                       class="ver-compare-btn"
                       title="Add to parallel compare"
                       [attr.aria-label]="'Compare ' + v.fullName"
+                      aria-pressed="false"
                       [disabled]="isUnavailable(v.id)"
                       (click)="$event.stopPropagation(); onToggleComparison(v.id)"
                     >
@@ -178,12 +182,13 @@ export interface BibleVersionSelectionEvent {
                 <button
                   type="button"
                   class="more-toggle"
+                  [attr.aria-expanded]="showOthers()"
                   (click)="showOthers.set(!showOthers())"
                 >
                   <span>
                     {{ showOthers() ? 'Hide other languages' : 'Other languages (' + otherUnselectedCount() + ')' }}
                   </span>
-                  <span class="material-symbols-rounded">
+                  <span class="material-symbols-rounded" aria-hidden="true">
                     {{ showOthers() ? 'expand_less' : 'expand_more' }}
                   </span>
                 </button>
@@ -306,7 +311,7 @@ export interface BibleVersionSelectionEvent {
 
       .sel-count {
         padding: 1px 6px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--accent);
         color: var(--on-accent);
         font-size: 10.5px;
@@ -371,7 +376,7 @@ export interface BibleVersionSelectionEvent {
       }
 
       .dropdown-list::-webkit-scrollbar-thumb {
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--surface-border);
       }
 
@@ -390,7 +395,7 @@ export interface BibleVersionSelectionEvent {
         gap: 6px;
         padding: 6px 8px;
         border-radius: var(--radius-md);
-        border: 1px solid transparent;
+        border: var(--border-hairline) solid transparent;
         text-align: left;
         width: 100%;
         flex-shrink: 0;
@@ -430,6 +435,7 @@ export interface BibleVersionSelectionEvent {
         display: flex;
         align-items: center;
         gap: 8px;
+        color: var(--on-surface);
         text-align: left;
       }
 
@@ -460,7 +466,8 @@ export interface BibleVersionSelectionEvent {
         padding: 2px 7px;
         border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
+        color: var(--on-surface);
         font-size: 11px;
         font-weight: 700;
         flex-shrink: 0;
@@ -499,7 +506,7 @@ export interface BibleVersionSelectionEvent {
       .pin-btn {
         width: 26px;
         height: 26px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
@@ -655,6 +662,7 @@ export class BibleVersionPickerComponent implements OnInit {
   onEscape(): void {
     if (this.open()) {
       this.open.set(false);
+      this.triggerBtn?.nativeElement.focus();
     }
   }
 

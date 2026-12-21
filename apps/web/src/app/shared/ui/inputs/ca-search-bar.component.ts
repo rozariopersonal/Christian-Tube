@@ -14,21 +14,27 @@ export interface CaSearchSuggestion {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="ca-search-wrap" [class.variant-topbar]="variant() === 'topbar'">
+    <div
+      class="ca-search-wrap"
+      [class.variant-topbar]="variant() === 'topbar'"
+      [class.is-disabled]="disabled()"
+    >
       <div class="search-box">
         <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
         <input
+          #searchEl
           type="search"
           class="search-input"
           role="combobox"
+          [disabled]="disabled()"
           [attr.aria-label]="ariaLabel() || placeholder()"
           aria-autocomplete="list"
-          [attr.aria-expanded]="open() && suggestions().length > 0"
-          [attr.aria-controls]="open() && suggestions().length > 0 ? listboxId : null"
-          [attr.aria-activedescendant]="open() && activeIndex() >= 0 && suggestions().length > 0 ? optionId(activeIndex()) : null"
+          [attr.aria-expanded]="!disabled() && open() && suggestions().length > 0"
+          [attr.aria-controls]="!disabled() && open() && suggestions().length > 0 ? listboxId : null"
+          [attr.aria-activedescendant]="!disabled() && open() && activeIndex() >= 0 && suggestions().length > 0 ? optionId(activeIndex()) : null"
           [placeholder]="placeholder()"
           [value]="value()"
-          (focus)="open.set(true)"
+          (focus)="onFocus()"
           (blur)="onBlur()"
           (input)="onInput($event)"
           (keydown.enter)="onEnter()"
@@ -38,14 +44,14 @@ export interface CaSearchSuggestion {
         />
         @if (loading()) {
           <span class="search-spinner" aria-hidden="true"></span>
-        } @else if (value()) {
-          <button type="button" class="clear-btn" aria-label="Clear search" (click)="clear()">
+        } @else if (value() && !disabled()) {
+          <button type="button" class="clear-btn" aria-label="Clear search" (click)="clear(searchEl)">
             <span class="material-symbols-rounded" aria-hidden="true">close</span>
           </button>
         }
       </div>
 
-      @if (open() && suggestions().length > 0) {
+      @if (!disabled() && open() && suggestions().length > 0) {
         <div class="suggestions-dropdown" role="listbox" [id]="listboxId">
           @for (item of suggestions(); track item.id; let i = $index) {
             <button
@@ -109,8 +115,17 @@ export interface CaSearchSuggestion {
         height: 40px;
       }
 
-      .search-box:hover:not(:focus-within) {
+      .ca-search-wrap:not(.is-disabled) .search-box:hover:not(:focus-within) {
         border-color: var(--surface-border-strong);
+      }
+
+      .is-disabled .search-box {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
+      .search-input:disabled {
+        cursor: not-allowed;
       }
 
       .search-box:focus-within {
@@ -216,6 +231,7 @@ export interface CaSearchSuggestion {
         gap: 10px;
         padding: 8px 10px;
         border-radius: var(--radius-sm);
+        color: var(--on-surface);
         text-align: start;
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
@@ -223,6 +239,11 @@ export interface CaSearchSuggestion {
       .suggestion-item:hover,
       .suggestion-item.is-active {
         background-color: var(--surface-hover);
+      }
+
+      .suggestion-item:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
       }
 
       .item-icon {
@@ -263,6 +284,7 @@ export class CaSearchBarComponent {
   readonly value = input('');
   readonly suggestions = input<readonly CaSearchSuggestion[]>([]);
   readonly loading = input(false);
+  readonly disabled = input(false);
 
   readonly valueChange = output<string>();
   readonly submitted = output<string>();
@@ -276,7 +298,13 @@ export class CaSearchBarComponent {
     return `${this.listboxId}-opt-${index}`;
   }
 
+  protected onFocus(): void {
+    if (this.disabled()) return;
+    this.open.set(true);
+  }
+
   protected onInput(event: Event): void {
+    if (this.disabled()) return;
     const val = (event.target as HTMLInputElement).value;
     this.open.set(true);
     this.activeIndex.set(-1);
@@ -284,6 +312,7 @@ export class CaSearchBarComponent {
   }
 
   protected moveActive(delta: number, event: Event): void {
+    if (this.disabled()) return;
     const list = this.suggestions();
     if (!list.length) return;
     event.preventDefault();
@@ -293,6 +322,7 @@ export class CaSearchBarComponent {
   }
 
   protected onEnter(): void {
+    if (this.disabled()) return;
     const list = this.suggestions();
     const idx = this.activeIndex();
     if (this.open() && idx >= 0 && idx < list.length) {
@@ -305,6 +335,7 @@ export class CaSearchBarComponent {
   }
 
   protected onEscape(): void {
+    if (this.disabled()) return;
     if (this.open()) {
       this.open.set(false);
     } else if (this.value()) {
@@ -314,14 +345,17 @@ export class CaSearchBarComponent {
 
   protected selectSuggestion(item: CaSearchSuggestion, event: MouseEvent): void {
     event.preventDefault();
+    if (this.disabled()) return;
     this.suggestionSelected.emit(item);
     this.open.set(false);
   }
 
-  protected clear(): void {
+  protected clear(field?: HTMLInputElement): void {
+    if (this.disabled()) return;
     this.valueChange.emit('');
     this.cleared.emit();
     this.activeIndex.set(-1);
+    field?.focus();
   }
 
   protected onBlur(): void {

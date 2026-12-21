@@ -70,7 +70,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       }
 
       .is-disabled {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
       }
 
       .slider-header {
@@ -120,8 +120,12 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         background-color: var(--surface-hover);
         border-color: var(--surface-border-strong);
       }
+      .stepper-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
       .stepper-btn:disabled {
-        opacity: 0.4;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
       .stepper-btn .material-symbols-rounded {

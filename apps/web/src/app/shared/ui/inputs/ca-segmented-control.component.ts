@@ -129,7 +129,7 @@ export interface CaSegment<T = string> {
       }
 
       .seg-btn:disabled {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
     `,

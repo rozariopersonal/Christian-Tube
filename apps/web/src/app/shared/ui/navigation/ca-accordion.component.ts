@@ -77,6 +77,11 @@ let nextAccordionId = 0;
         outline-offset: -2px;
       }
 
+      .acc-trigger:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
       .acc-copy {
         display: flex;
         flex-direction: column;

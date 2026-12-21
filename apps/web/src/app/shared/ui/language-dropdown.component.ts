@@ -188,6 +188,7 @@ import { countNoun, languageMetaFromCode } from './language-meta';
       }
 
       .lang-trigger:focus-visible,
+      .icon-btn:focus-visible,
       .lang-row:focus-visible,
       .more-toggle-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
@@ -296,6 +297,12 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         border-radius: var(--radius-md);
         background-color: var(--bg);
         border: var(--border-hairline) solid var(--surface-border);
+        color: var(--on-surface-muted);
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .sheet-search:hover:not(:focus-within) {
+        border-color: var(--surface-border-strong);
       }
 
       .sheet-search:focus-within {
@@ -305,9 +312,15 @@ import { countNoun, languageMetaFromCode } from './language-meta';
 
       .sheet-search input {
         flex: 1;
+        min-width: 0;
         border: none;
         outline: none;
         background: transparent;
+        color: var(--on-surface);
+      }
+
+      .sheet-search input::placeholder {
+        color: var(--on-surface-muted);
       }
 
       .lang-list {
@@ -325,8 +338,17 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         padding: 10px 12px;
         border-radius: var(--radius-md);
         background-color: var(--bg);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
+        color: var(--on-surface);
         text-align: left;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .lang-row:hover:not(.selected) {
+        background-color: var(--surface-hover);
+        border-color: var(--surface-border-strong);
       }
 
       .lang-row.selected {

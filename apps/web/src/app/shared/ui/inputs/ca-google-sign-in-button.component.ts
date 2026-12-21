@@ -10,6 +10,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       class="ca-google-btn"
       [class.full-width]="fullWidth()"
       [disabled]="disabled() || loading()"
+      [attr.aria-busy]="loading() || null"
       (click)="clicked.emit($event)"
     >
       <svg class="google-g" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -89,7 +90,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .ca-google-btn:disabled {
-        opacity: 0.5;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
     `,

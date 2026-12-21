@@ -7,7 +7,12 @@ let nextFieldId = 0;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="ca-field" [class.has-error]="!!errorText()" [class.is-disabled]="disabled()">
+    <div
+      class="ca-field"
+      [class.has-error]="!!errorText()"
+      [class.is-disabled]="disabled()"
+      [class.is-readonly]="readOnly()"
+    >
       @if (label()) {
         <label class="field-label" [attr.for]="fieldId">
           <span>{{ label() }}</span>
@@ -139,8 +144,12 @@ let nextFieldId = 0;
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .ca-field:not(.is-disabled):not(.has-error) .field-box:hover:not(:focus-within) {
+      .ca-field:not(.is-disabled):not(.is-readonly):not(.has-error) .field-box:hover:not(:focus-within) {
         border-color: var(--surface-border-strong);
+      }
+
+      .is-readonly .field-box {
+        background-color: var(--surface);
       }
 
       .field-box.is-multiline {
@@ -160,7 +169,7 @@ let nextFieldId = 0;
       }
 
       .is-disabled .field-box {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
       }
 
       .field-input {

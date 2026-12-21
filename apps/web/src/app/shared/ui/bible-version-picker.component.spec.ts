@@ -71,6 +71,9 @@ describe('BibleVersionPickerComponent online availability', () => {
     expect(trigger.getAttribute('aria-label')).toContain('Bible Translation:');
     trigger.click();
     fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector('.dropdown-panel') as HTMLElement;
+    expect(panel.getAttribute('role')).toBe('dialog');
+    expect(panel.getAttribute('aria-label')).toBeTruthy();
     unavailableState.set({ msg: { reason: 'temporarilyUnavailable', retryAt: Date.now() + 1000 } });
     fixture.detectChanges();
 
