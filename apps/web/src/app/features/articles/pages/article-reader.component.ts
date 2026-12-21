@@ -418,7 +418,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
       .reader-bar {
         position: sticky;
         top: var(--shell-top-offset);
-        z-index: 30;
+        z-index: var(--z-topbar);
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
@@ -527,7 +527,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
         display: flex;
         flex-direction: column;
         gap: 2px;
-        z-index: 60;
+        z-index: var(--z-drawer-backdrop);
       }
 
       .tb-menu-item {
@@ -616,7 +616,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
         position: fixed;
         top: calc(var(--shell-top-offset) + 12px);
         right: 16px;
-        z-index: 40;
+        z-index: var(--z-dropdown);
         width: 40px;
         height: 40px;
         border-radius: var(--radius-pill);
@@ -852,7 +852,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
       .reading-progress-track {
         position: sticky;
         top: var(--shell-top-offset);
-        z-index: 29;
+        z-index: calc(var(--z-topbar) - 1);
         width: 100%;
         height: 3px;
         background-color: var(--surface-variant);

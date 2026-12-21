@@ -914,7 +914,7 @@ import { normalizeVideo } from '../models/video.model';
         position: absolute;
         inset-block-start: 8px;
         inset-inline-start: 8px;
-        z-index: 2;
+        z-index: calc(var(--z-raise) + 1);
         display: inline-flex;
         align-items: center;
         gap: 3px;
@@ -944,7 +944,7 @@ import { normalizeVideo } from '../models/video.model';
         position: absolute;
         inset-block-start: 8px;
         inset-inline-end: 8px;
-        z-index: 2;
+        z-index: calc(var(--z-raise) + 1);
         padding: 2px 6px;
         border-radius: 6px;
         background-color: color-mix(in srgb, var(--scrim) 78%, transparent);
@@ -959,7 +959,7 @@ import { normalizeVideo } from '../models/video.model';
         position: absolute;
         inset: 50% auto auto 50%;
         transform: translate(-50%, -50%);
-        z-index: 2;
+        z-index: calc(var(--z-raise) + 1);
         width: 40px;
         height: 40px;
         border-radius: var(--radius-pill);
@@ -1003,11 +1003,11 @@ import { normalizeVideo } from '../models/video.model';
         display: flex;
         flex-direction: column;
         gap: 4px;
-        z-index: 1;
+        z-index: var(--z-raise);
       }
 
       .short-tile app-video-watched-overlays {
-        z-index: 2;
+        z-index: calc(var(--z-raise) + 1);
       }
 
       .short-tile app-video-watched-overlays ::ng-deep .watched-badge {
@@ -1261,7 +1261,7 @@ import { normalizeVideo } from '../models/video.model';
       .player-error-overlay {
         position: absolute;
         inset: 0;
-        z-index: 3;
+        z-index: calc(var(--z-raise) + 2);
         background-color: color-mix(in srgb, var(--scrim) 90%, transparent);
         color: var(--on-scrim);
         display: flex;
@@ -1328,7 +1328,7 @@ import { normalizeVideo } from '../models/video.model';
         border-radius: var(--radius-pill);
         background-color: color-mix(in srgb, var(--on-scrim) 24%, transparent);
         pointer-events: none;
-        z-index: 2;
+        z-index: calc(var(--z-raise) + 1);
         overflow: hidden;
       }
 
@@ -1349,7 +1349,7 @@ import { normalizeVideo } from '../models/video.model';
       .embed-gesture-surface {
         position: absolute;
         inset: 0 0 96px;
-        z-index: 1;
+        z-index: var(--z-raise);
         pointer-events: none;
       }
 
@@ -1385,7 +1385,7 @@ import { normalizeVideo } from '../models/video.model';
         position: absolute;
         inset: 50% auto auto 50%;
         transform: translate(-50%, -50%);
-        z-index: 4;
+        z-index: calc(var(--z-raise) + 3);
         pointer-events: none;
         animation: heart-burst-pop 650ms var(--ease-decelerate) forwards;
       }
@@ -1420,7 +1420,7 @@ import { normalizeVideo } from '../models/video.model';
         left: 0;
         right: 0;
         bottom: 0;
-        z-index: 2;
+        z-index: calc(var(--z-raise) + 1);
         padding: 36px 14px 14px;
         background: linear-gradient(
           to top,

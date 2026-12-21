@@ -157,7 +157,7 @@ import { BibleBook } from '../models/bible.model';
         top: var(--shell-top-offset);
         align-self: flex-start;
         flex-shrink: 0;
-        z-index: 25;
+        z-index: calc(var(--z-sticky) + 5);
       }
 
       .nav-shell {
@@ -258,7 +258,7 @@ import { BibleBook } from '../models/bible.model';
         position: absolute;
         top: 0;
         left: 0;
-        z-index: 30;
+        z-index: var(--z-topbar);
         background-color: var(--reader-bg, var(--surface));
         box-shadow: var(--shadow-2);
       }

@@ -26,6 +26,7 @@ import { ScreenClassService } from './screen-class.service';
 import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { ReaderFullscreenService } from '../services/reader-fullscreen.service';
 import { ShellVisibilityService } from '../services/shell-visibility.service';
+import { AiSearchLauncherService } from '../services/ai-search-launcher.service';
 import { AskAiLanguageDialogComponent } from '../../features/settings/pages/ask-ai-settings.component';
 import { FeedbackModalComponent } from '../../shared/ui/feedback/feedback-modal.component';
 import { SaveToPlaylistModalComponent } from '../../shared/ui/save-to-playlist-modal.component';
@@ -394,11 +395,15 @@ const ROOT_TAB_PATHS = new Set<string>([
       </div>
 
       <app-video-mini-player />
-      @if (isAudioPage()) {
-        <app-mini-player />
+      @defer (when isAudioPage()) {
+        @if (isAudioPage()) {
+          <app-mini-player />
+        }
       }
       <app-save-to-playlist-modal />
-      <app-ask-ai-language-dialog />
+      @defer (when aiSearch.pendingContext() !== null) {
+        <app-ask-ai-language-dialog />
+      }
       <app-feedback-modal />
       <app-toast-host />
 
@@ -1123,6 +1128,7 @@ export class MainShellComponent implements OnInit {
   readonly theme = inject(ThemeService);
   readonly readerFullscreen = inject(ReaderFullscreenService);
   readonly shellVisibility = inject(ShellVisibilityService);
+  readonly aiSearch = inject(AiSearchLauncherService);
   private readonly router = inject(Router);
   private readonly analytics = inject(WebAnalyticsService);
 
