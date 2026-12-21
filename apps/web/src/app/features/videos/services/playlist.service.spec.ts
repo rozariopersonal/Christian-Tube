@@ -134,6 +134,19 @@ describe('PlaylistService', () => {
     expect(service.deletePlaylist('missing')).toBe(false);
     expect(service.deletePlaylist(created!.id)).toBe(true);
     expect(service.playlists()).toEqual([]);
+
+    // Restore playlist
+    expect(service.restorePlaylist({ ...created!, title: 'Restored Sermons' })).toBe(true);
+    expect(service.restorePlaylist({ ...created!, title: 'Duplicate' })).toBe(false);
+    const restored = service.playlistById(created!.id);
+    expect(restored?.title).toBe('Restored Sermons');
+
+    // Insert video at specific index
+    const v3 = makeVideo('v3');
+    expect(service.insertVideoAt('missing', v3, 0)).toBe(false);
+    expect(service.insertVideoAt(created!.id, v3, 0)).toBe(true);
+    expect(service.insertVideoAt(created!.id, v3, 0)).toBe(false);
+    expect(service.playlistById(created!.id)?.videos[0].id).toBe('v3');
   });
 
   it('persists per user in localStorage and reloads on account switch', () => {
