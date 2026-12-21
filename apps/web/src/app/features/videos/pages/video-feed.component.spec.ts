@@ -490,4 +490,11 @@ describe('VideoFeedComponent', () => {
     expect(allBtn.getAttribute('aria-pressed')).toBe('false');
     expect(fixture.componentInstance.displayVideos().map((v) => v.id)).toEqual(['local-fav-1']);
   });
+
+  it('applies semantic favourite and watch-later chip classes for visual token parity', () => {
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.filter-strip .pill-chip.chip-favourite')).not.toBeNull();
+    expect(root.querySelector('.filter-strip .pill-chip.chip-watch-later')).not.toBeNull();
+  });
 });

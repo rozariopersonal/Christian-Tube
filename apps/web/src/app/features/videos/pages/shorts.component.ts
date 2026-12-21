@@ -226,7 +226,7 @@ import { normalizeVideo } from '../models/video.model';
           <div class="side-rail">
             <button
               type="button"
-              class="rail-btn"
+              class="rail-btn rail-favourite"
               [class.active]="isShortFavourite(current.id)"
               [attr.aria-pressed]="isShortFavourite(current.id)"
               [attr.aria-label]="isShortFavourite(current.id) ? 'Remove from favourites' : 'Favourite Short'"
@@ -237,7 +237,7 @@ import { normalizeVideo } from '../models/video.model';
             </button>
             <button
               type="button"
-              class="rail-btn"
+              class="rail-btn rail-watch-later"
               [class.active]="isShortSaved(current.id)"
               [attr.aria-pressed]="isShortSaved(current.id)"
               [attr.aria-label]="isShortSaved(current.id) ? 'Remove from Watch Later' : 'Save to Watch Later'"
@@ -368,14 +368,21 @@ import { normalizeVideo } from '../models/video.model';
           </div>
         </header>
 
-        <div class="shorts-filter-strip" aria-label="Filter shorts by channel or group">
-          <button type="button" class="pill-chip" [class.active]="statusFilter() === 'favourite'" (click)="selectShortStatus('favourite')">
-            <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'">favorite</span> Favourite
+        <div class="shorts-filter-strip" role="group" aria-label="Filter shorts by channel or group">
+          <button
+            type="button"
+            class="pill-chip chip-favourite"
+            [class.active]="statusFilter() === 'favourite'"
+            [attr.aria-pressed]="statusFilter() === 'favourite'"
+            (click)="selectShortStatus('favourite')"
+          >
+            <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'" aria-hidden="true">favorite</span> Favourite
           </button>
           <button
             type="button"
             class="pill-chip"
             [class.active]="selectedChannelId() === null && selectedGroupId() === null && statusFilter() === 'all'"
+            [attr.aria-pressed]="selectedChannelId() === null && selectedGroupId() === null && statusFilter() === 'all'"
             (click)="selectShortStatus('all')"
           >
             All
@@ -384,6 +391,7 @@ import { normalizeVideo } from '../models/video.model';
             type="button"
             class="pill-chip"
             [class.active]="statusFilter() === 'watched'"
+            [attr.aria-pressed]="statusFilter() === 'watched'"
             (click)="selectShortStatus('watched')"
           >
             Watched
@@ -392,6 +400,7 @@ import { normalizeVideo } from '../models/video.model';
             type="button"
             class="pill-chip"
             [class.active]="statusFilter() === 'unwatched'"
+            [attr.aria-pressed]="statusFilter() === 'unwatched'"
             (click)="selectShortStatus('unwatched')"
           >
             Unwatched
@@ -400,6 +409,7 @@ import { normalizeVideo } from '../models/video.model';
             type="button"
             class="pill-chip"
             [class.active]="statusFilter() === 'in_progress'"
+            [attr.aria-pressed]="statusFilter() === 'in_progress'"
             (click)="selectShortStatus('in_progress')"
           >
             In Progress
@@ -409,6 +419,7 @@ import { normalizeVideo } from '../models/video.model';
               type="button"
               class="pill-chip"
               [class.active]="selectedChannelId() === ch.id"
+              [attr.aria-pressed]="selectedChannelId() === ch.id"
               (click)="selectShortChannel(ch.id)"
             >
               @if (ch.avatarUrl) {
@@ -426,6 +437,7 @@ import { normalizeVideo } from '../models/video.model';
               type="button"
               class="pill-chip"
               [class.active]="selectedGroupId() === g.id"
+              [attr.aria-pressed]="selectedGroupId() === g.id"
               (click)="selectShortGroup(g.id)"
             >
               <app-group-avatar
@@ -559,9 +571,10 @@ import { normalizeVideo } from '../models/video.model';
         align-items: center;
         gap: 8px;
         overflow-x: auto;
+        scroll-padding-inline: 8px;
         scrollbar-width: none;
         -ms-overflow-style: none;
-        padding: 4px 0 12px;
+        padding: 4px 2px 12px;
       }
 
       .shorts-filter-strip::-webkit-scrollbar {
@@ -570,6 +583,47 @@ import { normalizeVideo } from '../models/video.model';
 
       .shorts-filter-strip .pill-chip {
         flex: 0 0 auto;
+        height: var(--control-sm, 32px);
+        padding-inline: var(--space-3, 12px);
+        font-size: var(--text-body-sm, 13px);
+        font-weight: 500;
+        line-height: 1.25;
+      }
+
+      .shorts-filter-strip .pill-chip:hover {
+        background-color: var(--surface-hover);
+        border-color: var(--surface-border-strong, var(--surface-border));
+      }
+
+      .shorts-filter-strip .pill-chip.active,
+      .shorts-filter-strip .pill-chip[aria-pressed='true'] {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      .shorts-filter-strip .pill-chip.chip-favourite.active,
+      .shorts-filter-strip .pill-chip.chip-favourite[aria-pressed='true'] {
+        background-color: var(--favourite-soft, color-mix(in srgb, var(--favourite) 14%, transparent));
+        border-color: var(--favourite);
+        color: var(--favourite);
+      }
+
+      .shorts-filter-strip .pill-chip .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .shorts-filter-strip .pill-chip:focus-visible,
+      .icon-btn:focus-visible,
+      .short-tile:focus-visible,
+      .stage-pill:focus-visible,
+      .rail-btn:focus-visible,
+      .follow-btn:focus-visible,
+      .channel-link:focus-visible,
+      .player-recovery-btn:focus-visible {
+        outline: var(--border-focus, 2px) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .chip-avatar {
@@ -834,8 +888,8 @@ import { normalizeVideo } from '../models/video.model';
         color: var(--on-surface);
         display: flex;
         flex-direction: column;
-        padding: 12px 16px;
-        gap: 10px;
+        padding: 10px 12px;
+        gap: 8px;
         overflow: hidden;
         touch-action: none;
       }
@@ -843,6 +897,7 @@ import { normalizeVideo } from '../models/video.model';
       @media (min-width: 600px) {
         .shorts-stage {
           padding: 16px 24px;
+          gap: 10px;
         }
       }
 
@@ -850,6 +905,9 @@ import { normalizeVideo } from '../models/video.model';
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 8px;
+        min-width: 0;
+        flex-wrap: nowrap;
       }
 
       .stage-pill {
@@ -862,8 +920,14 @@ import { normalizeVideo } from '../models/video.model';
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--text-body-sm, 13px);
         font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+        max-width: calc(100% - 76px);
+        flex-shrink: 1;
       }
 
       .stage-pill:hover {
@@ -871,9 +935,12 @@ import { normalizeVideo } from '../models/video.model';
       }
 
       .stage-counter {
-        font-size: 12px;
+        font-size: var(--text-label-md, 12px);
         font-weight: 600;
         color: var(--on-surface-muted);
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
       }
 
       .stage-center {
@@ -882,7 +949,13 @@ import { normalizeVideo } from '../models/video.model';
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 14px;
+        gap: 8px;
+      }
+
+      @media (min-width: 600px) {
+        .stage-center {
+          gap: 14px;
+        }
       }
 
       .stage-center.transition-exit-next,
@@ -956,7 +1029,7 @@ import { normalizeVideo } from '../models/video.model';
       .vertical-player {
         position: relative;
         width: min(
-          calc(100% - 60px),
+          calc(100% - 48px),
           calc((100dvh - var(--shell-bottom-offset, 0px) - var(--shell-top-offset) - 84px) * 9 / 16),
           440px
         );
@@ -967,6 +1040,16 @@ import { normalizeVideo } from '../models/video.model';
         border-radius: var(--radius-lg);
         overflow: hidden;
         box-shadow: var(--shadow-3);
+      }
+
+      @media (min-width: 600px) {
+        .vertical-player {
+          width: min(
+            calc(100% - 60px),
+            calc((100dvh - var(--shell-bottom-offset, 0px) - var(--shell-top-offset) - 84px) * 9 / 16),
+            440px
+          );
+        }
       }
 
       .player-error-overlay {
@@ -1117,7 +1200,8 @@ import { normalizeVideo } from '../models/video.model';
       .channel-row {
         display: flex;
         align-items: center;
-        gap: 8px;
+        flex-wrap: nowrap;
+        gap: 6px;
         margin-bottom: 6px;
         min-width: 0;
       }
@@ -1141,7 +1225,8 @@ import { normalizeVideo } from '../models/video.model';
       }
 
       .channel-link {
-        font-size: 13px;
+        flex: 1 1 auto;
+        font-size: var(--text-body-sm, 13px);
         font-weight: 700;
         color: var(--on-scrim);
         min-width: 0;
@@ -1154,15 +1239,18 @@ import { normalizeVideo } from '../models/video.model';
       .follow-btn {
         padding: 4px 10px;
         border-radius: var(--radius-pill);
-        background-color: color-mix(in srgb, var(--on-scrim) 20%, transparent);
+        background-color: color-mix(in srgb, var(--scrim) 48%, transparent);
+        border: 1px solid color-mix(in srgb, var(--on-scrim) 24%, transparent);
         color: var(--on-scrim);
-        font-size: 12px;
+        font-size: var(--text-label-md, 12px);
         font-weight: 600;
+        white-space: nowrap;
         flex-shrink: 0;
       }
 
       .follow-btn.active {
         background-color: var(--accent);
+        border-color: var(--accent);
         color: var(--on-accent);
       }
 
@@ -1206,18 +1294,43 @@ import { normalizeVideo } from '../models/video.model';
       .side-rail {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 8px;
+        max-height: 100%;
+        overflow-y: auto;
+        scrollbar-width: none;
+        padding: 2px;
+        flex-shrink: 0;
+      }
+
+      .side-rail::-webkit-scrollbar {
+        display: none;
       }
 
       .rail-btn {
-        width: 44px;
-        height: 44px;
+        width: 40px;
+        height: 40px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
         display: grid;
         place-items: center;
+        flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (min-width: 600px) {
+        .side-rail {
+          gap: 10px;
+        }
+
+        .rail-btn {
+          width: 44px;
+          height: 44px;
+        }
       }
 
       .rail-btn.active,
@@ -1225,6 +1338,20 @@ import { normalizeVideo } from '../models/video.model';
         background-color: var(--accent-soft);
         color: var(--accent);
         border-color: var(--accent);
+      }
+
+      .rail-btn.rail-favourite.active,
+      .rail-btn.rail-favourite:hover:not([disabled]) {
+        background-color: var(--favourite-soft, color-mix(in srgb, var(--favourite) 16%, transparent));
+        color: var(--favourite);
+        border-color: var(--favourite);
+      }
+
+      .rail-btn.rail-watch-later.active,
+      .rail-btn.rail-watch-later:hover:not([disabled]) {
+        background-color: var(--watch-later-soft, color-mix(in srgb, var(--watch-later) 16%, transparent));
+        color: var(--watch-later);
+        border-color: var(--watch-later);
       }
 
       .rail-btn[disabled] {
