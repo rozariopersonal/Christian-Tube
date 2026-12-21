@@ -80,7 +80,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 
       .is-selected {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .is-destructive {
@@ -106,7 +106,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         color: var(--on-surface-muted);
       }
       .is-selected .leading-icon {
-        color: var(--accent);
+        color: var(--accent-text);
       }
       .is-destructive .leading-icon {
         color: var(--error);

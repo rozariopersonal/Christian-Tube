@@ -30,16 +30,27 @@ import { VideoLibraryService } from '../../features/videos/services/video-librar
         position: absolute;
         inset-block-start: 8px;
         inset-inline-start: 8px;
+        max-width: calc(100% - 16px);
         display: inline-flex;
         align-items: center;
         gap: 4px;
         padding: 2px 7px;
-        border-radius: 6px;
-        background-color: rgba(0, 0, 0, 0.82);
+        border-radius: var(--radius-xs);
+        background: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--scrim) 46%, transparent),
+          color-mix(in srgb, var(--scrim) 68%, transparent)
+        );
+        backdrop-filter: blur(var(--blur-sm));
+        border: 1px solid color-mix(in srgb, var(--on-scrim) 18%, transparent);
+        box-shadow: var(--shadow-1);
         color: var(--on-scrim);
         font-size: 11px;
         font-weight: 700;
         line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .watched-icon {
@@ -53,7 +64,7 @@ import { VideoLibraryService } from '../../features/videos/services/video-librar
         right: 0;
         bottom: 0;
         height: 5px;
-        background-color: rgba(255, 255, 255, 0.28);
+        background-color: color-mix(in srgb, var(--scrim) 40%, transparent);
       }
 
       .progress-fill {

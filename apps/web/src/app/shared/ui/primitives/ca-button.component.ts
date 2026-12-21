@@ -145,7 +145,7 @@ export type CaButtonSize = 'sm' | 'md' | 'lg';
 
       .variant-tonal {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
       .variant-tonal:hover:not(:disabled) {
         background-color: color-mix(in srgb, var(--accent) 22%, transparent);
