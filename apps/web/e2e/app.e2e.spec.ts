@@ -460,14 +460,15 @@ test.describe('ChristianApp Web E2E', () => {
         await page.goto(route, { waitUntil: 'domcontentloaded' });
         await page.waitForTimeout(150);
 
-        const isSubpage = route.startsWith('/watch/');
+        const isRootTab = ['/feed', '/shorts', '/words', '/bible', '/audio'].includes(route);
         if (vp.expectRail) {
           await expect(page.locator('.yt-topbar')).toBeVisible();
           await expect(page.locator('.bottom-nav')).toBeHidden();
-        } else if (isSubpage) {
-          await expect(page.locator('.bottom-nav')).toBeHidden();
-        } else {
+        } else if (isRootTab) {
           await expect(page.locator('.bottom-nav')).toBeVisible();
+          await expect(page.locator('.yt-topbar')).toBeHidden();
+        } else {
+          await expect(page.locator('.bottom-nav')).toBeHidden();
           await expect(page.locator('.yt-topbar')).toBeHidden();
         }
 
