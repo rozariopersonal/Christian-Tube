@@ -117,6 +117,7 @@ describe('OnboardingComponent', () => {
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(host.textContent).toContain('No languages match');
+    expect(host.querySelector('.chip-grid [role="status"]')?.textContent).toContain('No languages match');
   });
 
   it('saves languages, auto-picks primary Bible version, auto-follows popular channels, and navigates on Start Exploring', async () => {

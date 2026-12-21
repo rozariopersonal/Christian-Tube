@@ -81,6 +81,10 @@ describe('WhatsNewPageComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
+    const firstTrigger = el.querySelector('.feature-trigger') as HTMLButtonElement;
+    expect(firstTrigger.getAttribute('aria-controls')).toBe('page-item-detail-2.5.0::item-1');
+    expect(el.querySelector('[id="page-item-detail-2.5.0::item-1"]')).not.toBeNull();
+
     const actionBtn = el.querySelector('.action-btn') as HTMLButtonElement | null;
     expect(actionBtn).toBeTruthy();
     actionBtn?.click();

@@ -46,7 +46,7 @@ import { WhatsNewService } from '../services/whats-new.service';
       }
 
       @if (service.loading() && service.releases().length === 0) {
-        <div class="state-card" role="status" aria-live="polite">
+        <div class="state-card" role="status" aria-live="polite" aria-busy="true">
           Loading release notes&hellip;
         </div>
       } @else if (service.error() && service.releases().length === 0) {
@@ -89,6 +89,7 @@ import { WhatsNewService } from '../services/whats-new.service';
                         type="button"
                         class="feature-trigger"
                         [attr.aria-expanded]="expandedKey() === itemKey(release.version, item.id)"
+                        [attr.aria-controls]="'page-item-detail-' + itemKey(release.version, item.id)"
                         (click)="toggle(release.version, item.id)"
                       >
                         <div class="feature-head">
@@ -110,7 +111,7 @@ import { WhatsNewService } from '../services/whats-new.service';
                       </button>
 
                       @if (expandedKey() === itemKey(release.version, item.id)) {
-                        <div class="feature-detail">
+                        <div class="feature-detail" [id]="'page-item-detail-' + itemKey(release.version, item.id)">
                           @if (item.detail) {
                             <p>{{ item.detail }}</p>
                           }
@@ -186,9 +187,16 @@ import { WhatsNewService } from '../services/whats-new.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .mark-seen-btn:hover,
-      .retry-btn:hover {
-        background: var(--accent-hover);
+      .mark-seen-btn:active,
+      .retry-btn:active {
+        background: var(--accent-pressed);
+      }
+
+      @media (hover: hover) {
+        .mark-seen-btn:hover,
+        .retry-btn:hover {
+          background: var(--accent-hover);
+        }
       }
 
       .seen-pill {
@@ -303,8 +311,10 @@ import { WhatsNewService } from '../services/whats-new.service';
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .feature-card:hover {
-        border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
+      @media (hover: hover) {
+        .feature-card:hover {
+          border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
+        }
       }
 
       .feature-card.expanded {
@@ -323,6 +333,11 @@ import { WhatsNewService } from '../services/whats-new.service';
         color: inherit;
         text-align: start;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .feature-trigger:active {
+        background: var(--surface-hover);
       }
 
       .feature-trigger:focus-visible,
@@ -417,8 +432,23 @@ import { WhatsNewService } from '../services/whats-new.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .action-btn:hover {
-        background: color-mix(in srgb, var(--accent) 22%, transparent);
+      .action-btn:active {
+        background: color-mix(in srgb, var(--accent) 28%, transparent);
+      }
+
+      @media (hover: hover) {
+        .action-btn:hover {
+          background: color-mix(in srgb, var(--accent) 22%, transparent);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .mark-seen-btn,
+        .retry-btn,
+        .feature-trigger,
+        .action-btn {
+          min-height: 44px;
+        }
       }
     `,
   ],
