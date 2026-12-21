@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { UserSyncService } from '../../core/services/user-sync.service';
 import {
@@ -7,6 +7,7 @@ import {
   formatViewCount,
 } from '../../features/videos/models/video.model';
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
+import { WatchQueueService } from '../../features/videos/services/watch-queue.service';
 import { SaveToPlaylistModalService } from './save-to-playlist-modal.service';
 import { ToastService } from './toast.service';
 import { CaAvatarComponent } from './primitives/ca-avatar.component';
@@ -17,6 +18,7 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
   selector: 'app-video-card',
   standalone: true,
   imports: [RouterLink, VideoWatchedOverlaysComponent, CaAvatarComponent, CaBadgeComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <article class="video-card" (mouseleave)="dismissActionsOnPointerExit($event)">
       <a class="thumb-wrap" [routerLink]="['/watch', video().id]">
@@ -136,6 +138,14 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
               @if (menuOpen()) {
                 <div class="card-menu" role="menu" aria-label="Video actions" (click)="$event.stopPropagation()">
+                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); playNow()">
+                    <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                    Play now
+                  </button>
+                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); playNext()">
+                    <span class="material-symbols-rounded" aria-hidden="true">queue_play_next</span>
+                    Play next
+                  </button>
                   <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); addToQueue()">
                     <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
                     Add to queue
@@ -419,6 +429,7 @@ export class VideoCardComponent {
   readonly video = input.required<Video>();
   readonly showActions = input<boolean>(true);
   private readonly library = inject(VideoLibraryService);
+  private readonly watchQueue = inject(WatchQueueService);
   private readonly userSync = inject(UserSyncService);
   private readonly saveModal = inject(SaveToPlaylistModalService);
   private readonly toast = inject(ToastService);
@@ -473,6 +484,19 @@ export class VideoCardComponent {
     if (!(event.relatedTarget instanceof Node) || !wrap.contains(event.relatedTarget)) {
       this.menuOpen.set(false);
     }
+  }
+
+  playNow(): void {
+    const v = this.video();
+    this.menuOpen.set(false);
+    this.watchQueue.setCurrentVideo(v.id);
+    void this.router.navigate(['/watch', v.id]);
+  }
+
+  playNext(): void {
+    this.watchQueue.playNext(this.video());
+    this.toast.show('Playing next', 'success');
+    this.menuOpen.set(false);
   }
 
   addToQueue(): void {
