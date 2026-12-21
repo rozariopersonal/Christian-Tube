@@ -87,13 +87,32 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
           (clearedAll)="library.clearRecentSearches()"
         />
       } @else if (loading() && resultCount() === 0) {
-        <p class="hint" role="status">Searching...</p>
+        <div class="search-shimmer" aria-busy="true">
+          <span class="sr-only" role="status">Searching...</span>
+          <div class="shimmer-heading" aria-hidden="true"></div>
+          @for (n of [1, 2, 3, 4]; track n) {
+            <div class="shimmer-row" aria-hidden="true">
+              <div class="shimmer-thumb"></div>
+              <div class="shimmer-lines">
+                <div class="shimmer-line shimmer-line-lg"></div>
+                <div class="shimmer-line shimmer-line-md"></div>
+                <div class="shimmer-line shimmer-line-sm"></div>
+              </div>
+            </div>
+          }
+        </div>
       } @else if (errorMessage() && resultCount() === 0) {
         <ca-error-state title="Could not search" [message]="errorMessage() ?? ''" (retry)="loadMore(true)" />
       } @else if (resultCount() === 0) {
-        <ca-empty-state icon="search_off" title="No results for &quot;{{ query() }}&quot;." />
+        <ca-empty-state
+          icon="search_off"
+          title="No results for &quot;{{ query() }}&quot;."
+          description="Try different keywords or broaden your filter."
+        />
         <div class="empty-actions">
-          <button type="button" class="pill-chip active" (click)="selectType('ALL')">Try All</button>
+          @if (typeFilter() !== 'ALL' || selectedTypes().length > 0) {
+            <button type="button" class="pill-chip active" (click)="selectType('ALL')">Try All</button>
+          }
           <button type="button" class="pill-chip" (click)="clearSearch()">Clear search</button>
         </div>
       } @else {
@@ -615,15 +634,17 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         align-items: flex-start;
         gap: 10px;
         min-inline-size: 0;
-        padding: 12px 14px;
-        border: 1px solid var(--surface-border);
+        padding: var(--space-3) 14px;
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
         background-color: var(--surface);
         overflow-wrap: anywhere;
         transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .moment-card:hover { border-color: var(--accent); }
+      @media (hover: hover) {
+        .moment-card:hover { border-color: var(--accent); }
+      }
 
       .moment-main {
         flex: 1;
@@ -704,15 +725,33 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         place-items: center;
         color: var(--on-surface-muted);
         background-color: var(--surface-variant);
+        cursor: pointer;
+        transition:
+          color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .moment-share-btn:hover {
-        color: var(--accent);
+      .moment-share-btn:active {
+        color: var(--accent-text);
         background-color: var(--accent-soft);
       }
 
+      @media (hover: hover) {
+        .moment-share-btn:hover {
+          color: var(--accent-text);
+          background-color: var(--accent-soft);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .moment-share-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
+      }
+
       .moment-share-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -736,7 +775,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
       .moment-badge.best, .moment-badge.strong {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .moment-title { margin: 0; font-size: 16px; font-weight: 700; }
@@ -751,8 +790,86 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         color: var(--on-surface-muted);
         text-align: center;
         padding: 32px 0;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
       }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      @keyframes search-shimmer-pulse {
+        0%, 100% { background-position: 200% 0; }
+        50% { background-position: 0 0; }
+      }
+
+      .search-shimmer {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+        padding-block: var(--space-2);
+      }
+
+      .shimmer-heading,
+      .shimmer-thumb,
+      .shimmer-line {
+        background: linear-gradient(
+          90deg,
+          var(--surface-variant) 25%,
+          var(--skeleton-highlight) 50%,
+          var(--surface-variant) 75%
+        );
+        background-size: 200% 100%;
+        animation: search-shimmer-pulse var(--dur-shimmer) var(--ease-standard) infinite;
+      }
+
+      .shimmer-heading {
+        width: 96px;
+        height: 16px;
+        border-radius: var(--radius-xs);
+      }
+
+      .shimmer-row {
+        display: grid;
+        grid-template-columns: 140px minmax(0, 1fr);
+        gap: var(--space-3);
+        align-items: start;
+      }
+
+      @media (min-width: 600px) {
+        .shimmer-row {
+          grid-template-columns: clamp(200px, 34vw, 300px) minmax(0, 1fr);
+          gap: var(--space-4);
+        }
+      }
+
+      .shimmer-thumb {
+        aspect-ratio: 16 / 9;
+        border-radius: var(--radius-md);
+      }
+
+      .shimmer-lines {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        padding-top: var(--space-1);
+      }
+
+      .shimmer-line {
+        height: 14px;
+        border-radius: var(--radius-xs);
+      }
+
+      .shimmer-line-lg { width: 88%; }
+      .shimmer-line-md { width: 64%; }
+      .shimmer-line-sm { width: 40%; height: 12px; }
 
       .section {
         margin-bottom: 24px;
@@ -788,9 +905,9 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       .see-all-link {
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .bible-rows {
@@ -808,8 +925,10 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .bible-row:hover {
-        border-color: var(--accent);
+      @media (hover: hover) {
+        .bible-row:hover {
+          border-color: var(--accent);
+        }
       }
 
       .bible-row:focus-visible,
@@ -833,18 +952,18 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       .bible-ref {
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .bible-kind-pill {
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         font-weight: 600;
-        padding: 2px 8px;
+        padding: 2px var(--space-2);
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .bible-text {
@@ -890,7 +1009,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         place-items: center;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .ch-meta {
@@ -1027,8 +1146,14 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         border-radius: var(--radius-pill);
       }
 
-      .see-all-btn:hover {
+      .see-all-btn:active {
         background-color: var(--surface-variant);
+      }
+
+      @media (hover: hover) {
+        .see-all-btn:hover {
+          background-color: var(--surface-variant);
+        }
       }
 
       .shorts-shelf {
@@ -1170,18 +1295,20 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       .selection-bar-actions .pill-chip:disabled {
-        opacity: 0.5;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
       .result-row-selectable {
         grid-template-columns: 32px 140px 1fr;
-        padding: 8px;
+        padding: var(--space-2);
         border-radius: var(--radius-md);
-        border: 1px solid transparent;
+        border: var(--border-hairline) solid transparent;
         cursor: pointer;
         user-select: none;
-        transition: background-color 120ms ease, border-color 120ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       @media (min-width: 600px) {
@@ -1190,12 +1317,18 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         }
       }
 
-      .result-row-selectable:hover {
+      .result-row-selectable:active {
         background-color: var(--surface-variant);
       }
 
+      @media (hover: hover) {
+        .result-row-selectable:hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
       .result-row-selectable:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -1270,8 +1403,21 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         background-color: var(--surface-variant);
       }
 
-      .icon-close-btn:hover {
+      .icon-close-btn:active {
         color: var(--on-surface);
+      }
+
+      @media (hover: hover) {
+        .icon-close-btn:hover {
+          color: var(--on-surface);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .icon-close-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
       }
 
       .playlist-create-row {
@@ -1316,9 +1462,16 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         text-align: left;
       }
 
-      .playlist-picker-item:hover {
+      .playlist-picker-item:active {
         border-color: var(--accent);
         background-color: var(--surface-variant);
+      }
+
+      @media (hover: hover) {
+        .playlist-picker-item:hover {
+          border-color: var(--accent);
+          background-color: var(--surface-variant);
+        }
       }
 
       .playlist-picker-meta {
