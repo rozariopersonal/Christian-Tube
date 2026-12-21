@@ -159,13 +159,20 @@ describe('BooksCatalogComponent', () => {
     fixture.detectChanges();
   });
 
-  it('renders book count subtitle, subject pills, footer progress/pages, and Continue Reading progress bar', () => {
+  it('renders book count subtitle, subject pills, footer progress/pages, and Continue Reading author + fallback cover + progress bar', () => {
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.page-subtitle')?.textContent?.trim()).toBe('3 books');
+    expect(el.querySelector('.page-subtitle')?.textContent?.trim()).toBe('3 Books');
 
     const recentBar = el.querySelector('.recent-progress-track');
     expect(recentBar?.getAttribute('aria-valuenow')).toBe('50');
-    expect(el.querySelector('.recent-info .muted')?.textContent).toContain('50%');
+    const recentMuted = el.querySelector('.recent-info .muted')?.textContent ?? '';
+    expect(recentMuted).toContain('John Smith');
+    expect(recentMuted).toContain('Ch. 3 / 6');
+    expect(recentMuted).toContain('50%');
+
+    const fallback = el.querySelector('.recent-cover-fallback');
+    expect(fallback).toBeTruthy();
+    expect(fallback?.textContent?.trim()).toBe('menu_book');
 
     const cards = Array.from(el.querySelectorAll('app-book-card'));
     expect(cards.length).toBe(3);
@@ -173,6 +180,46 @@ describe('BooksCatalogComponent', () => {
     expect(cards[0].textContent).toContain('50%');
     expect(cards[1].textContent).toContain('Devotional');
     expect(cards[1].textContent).toContain('80p');
+  });
+
+  it('shows singular/plural Book count with author when catalog shares a single author', () => {
+    catalog.set([
+      { id: 'z1', title: 'New Wine', author: 'Zac Poonen', lang: 'en' },
+    ]);
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('.page-subtitle')
+        ?.textContent?.trim(),
+    ).toBe('1 Book \u2022 Zac Poonen');
+
+    catalog.set([
+      { id: 'z1', title: 'New Wine', author: 'Zac Poonen', lang: 'en' },
+      { id: 'z2', title: 'Practical Discipleship', author: 'Zac Poonen', lang: 'en' },
+    ]);
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('.page-subtitle')
+        ?.textContent?.trim(),
+    ).toBe('2 Books \u2022 Zac Poonen');
+  });
+
+  it('switches Continue Reading image to menu_book fallback when cover fails to load', () => {
+    progressMap.set({
+      b1: {
+        ...SAMPLE_PROGRESS['b1'],
+        coverFile: 'broken-cover.jpg',
+      },
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const img = el.querySelector<HTMLImageElement>('.recent-cover');
+    expect(img).toBeTruthy();
+    img?.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(el.querySelector('img.recent-cover')).toBeNull();
+    expect(el.querySelector('.recent-cover-fallback')?.textContent?.trim()).toBe('menu_book');
   });
 
   it('searches across subject and categories alongside title and author', () => {
@@ -183,7 +230,7 @@ describe('BooksCatalogComponent', () => {
       (fixture.nativeElement as HTMLElement)
         .querySelector('.page-subtitle')
         ?.textContent?.trim(),
-    ).toBe('1 of 3 books');
+    ).toBe('1 of 3 Books \u2022 John Smith');
 
     fixture.componentInstance.search.set('devotional');
     fixture.detectChanges();

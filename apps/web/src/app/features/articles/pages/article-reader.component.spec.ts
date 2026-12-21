@@ -11,6 +11,11 @@ import { ToastService } from '../../../shared/ui/toast.service';
 import { BookHighlightsService } from '../../books/services/book-highlights.service';
 import { ArticleCollectionsService } from '../services/article-collections.service';
 import { ArticlesService } from '../services/articles.service';
+import { By } from '@angular/platform-browser';
+import { ScriptureVerseSheetComponent } from '../../books/components/scripture-verse-sheet.component';
+import { ReleaseDataService } from '../../../core/api/release-data.service';
+import { BibleVersionSelectionService } from '../../../core/services/bible-version-selection.service';
+import { OnlineBibleService } from '../../bible/services/online-bible.service';
 import { ArticleReaderComponent } from './article-reader.component';
 
 function stubViewportDimensions(vp: HTMLElement, pages: number, gapPx = 44, stepWidth = 500): ReturnType<typeof vi.fn> {
@@ -92,6 +97,15 @@ describe('ArticleReaderComponent parity', () => {
         { provide: ReaderFullscreenService, useValue: readerFullscreen },
         { provide: HeaderSlotService, useValue: headerSlot },
         { provide: ToastService, useValue: toast },
+        { provide: ReleaseDataService, useValue: { getJson: vi.fn().mockResolvedValue([]) } },
+        {
+          provide: BibleVersionSelectionService,
+          useValue: {
+            getPrimaryVersion: () => 'nasb',
+            selectedVersionsSignal: () => signal(['nasb']),
+          },
+        },
+        { provide: OnlineBibleService, useValue: { isOnlineVersion: () => false, fetchChapter: vi.fn() } },
       ],
     }).compileComponents();
   });
@@ -215,5 +229,25 @@ describe('ArticleReaderComponent parity', () => {
     } as unknown as Selection);
     fixture.componentInstance.lookupFromSelection();
     expect(fixture.componentInstance.lookupWord()).toBe('שָׁלוֹם');
+  });
+
+  it('passes active article language to app-scripture-verse-sheet', async () => {
+    queryParamMap$.next(convertToParamMap({ lang: 'ta' }));
+    const fixture = TestBed.createComponent(ArticleReaderComponent);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(fixture.componentInstance.lang()).toBe('ta'));
+
+    fixture.componentInstance.activeScriptureRef.set({
+      bookNumber: 43,
+      bookName: 'John',
+      chapter: 3,
+      startVerse: 16,
+      raw: 'John 3:16',
+    } as never);
+    fixture.detectChanges();
+
+    const sheetDe = fixture.debugElement.query(By.directive(ScriptureVerseSheetComponent));
+    expect(sheetDe).not.toBeNull();
+    expect((sheetDe.componentInstance as ScriptureVerseSheetComponent).language()).toBe('ta');
   });
 });

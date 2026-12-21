@@ -28,7 +28,7 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
   imports: [ModalSheetComponent, BibleVersionPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet [title]="sheetTitle()" (closed)="closed.emit()">
+    <app-modal-sheet [title]="sheetTitle()" titleIcon="menu_book" (closed)="closed.emit()">
       <div class="ver-row">
         <app-bible-version-picker
           contextKey="books"

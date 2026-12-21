@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
@@ -186,6 +186,7 @@ export interface ArticleYearGroup {
                   class="article-card ca-interactive-card"
                   [class.ca-stagger-item]="$index < 8"
                   [style.--stagger-i]="$index"
+                  (click)="onCardClick($event, item)"
                 >
                   <app-article-progress [percent]="collections.get(collections.key(item.lang, item.id)).progress?.percent ?? 0" />
                   <div class="article-heading">
@@ -193,7 +194,10 @@ export interface ArticleYearGroup {
                   </div>
                   <div class="card-top">
                     <span class="date-badge">{{ formatDate(item.date) }}</span>
-                    <app-article-controls [articleKey]="collections.key(item.lang, item.id)" />
+                    <app-article-controls
+                      [articleKey]="collections.key(item.lang, item.id)"
+                      (click)="$event.stopPropagation()"
+                    />
                     <span class="lang-tag">{{ item.lang.toUpperCase() }}</span>
                   </div>
                 </article>
@@ -434,6 +438,7 @@ export interface ArticleYearGroup {
         border-radius: var(--radius-lg);
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
+        cursor: pointer;
         transition:
           border-color var(--dur-fast) var(--ease-standard),
           box-shadow var(--dur-fast) var(--ease-standard);
@@ -560,6 +565,7 @@ export interface ArticleYearGroup {
 export class ArticlesBrowserComponent implements OnInit {
   readonly collections = inject(ArticleCollectionsService);
   private readonly ai = inject(AiSearchLauncherService);
+  private readonly router = inject(Router);
   readonly filter = signal('');
   readonly favourites = signal(false);
   askResults(): void {
@@ -773,5 +779,22 @@ export class ArticlesBrowserComponent implements OnInit {
 
   showMore(): void {
     this.visibleLimit.update((n) => n + 60);
+  }
+
+  onCardClick(event: MouseEvent, item: ArticleIndexEntry): void {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('a, button, app-article-controls')) {
+      return;
+    }
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+      return;
+    }
+    void this.router.navigate(['/article', item.id], {
+      queryParams: { lang: item.lang },
+    });
   }
 }

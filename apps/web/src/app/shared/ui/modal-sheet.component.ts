@@ -15,7 +15,12 @@ import { NativeModalDirective } from './native-modal.directive';
         }
           <div class="modal-head" [class.no-title]="!title()">
             @if (title()) {
-            <h2 class="font-display">{{ title() }}</h2>
+            <h2 class="font-display" [class.has-icon]="!!titleIcon()">
+              @if (titleIcon()) {
+                <span class="material-symbols-rounded modal-title-icon" aria-hidden="true">{{ titleIcon() }}</span>
+              }
+              <span>{{ title() }}</span>
+            </h2>
             }
             <button
               type="button"
@@ -103,6 +108,18 @@ import { NativeModalDirective } from './native-modal.directive';
         overflow-wrap: anywhere;
       }
 
+      .modal-head h2.has-icon {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .modal-title-icon {
+        font-size: 22px;
+        color: var(--accent-text);
+        flex-shrink: 0;
+      }
+
       .close-btn {
         flex-shrink: 0;
       }
@@ -123,6 +140,7 @@ import { NativeModalDirective } from './native-modal.directive';
 })
 export class ModalSheetComponent {
   readonly title = input<string>('');
+  readonly titleIcon = input<string | undefined>(undefined);
   readonly accessibleLabel = input('Options');
   readonly showHandle = input<boolean>(true);
   readonly closed = output<void>();
