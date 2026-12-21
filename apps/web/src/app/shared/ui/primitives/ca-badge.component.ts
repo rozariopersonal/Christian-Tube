@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 export type CaBadgeVariant =
   | 'neutral'
@@ -16,11 +16,15 @@ export type CaBadgeSize = 'sm' | 'md';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <span class="ca-badge tabular-nums" [class]="'ca-badge tabular-nums variant-' + variant() + ' size-' + size()">
-      @if (leadingDot() || variant() === 'live') {
+      @if (leadingDot() || (variant() === 'live' && !resolvedIcon())) {
         <span class="badge-dot" [class.pulse]="variant() === 'live'" aria-hidden="true"></span>
       }
-      @if (icon()) {
-        <span class="material-symbols-rounded badge-icon" aria-hidden="true">{{ icon() }}</span>
+      @if (resolvedIcon(); as iconName) {
+        <span
+          class="material-symbols-rounded badge-icon"
+          [class.pulse]="variant() === 'live'"
+          aria-hidden="true"
+        >{{ iconName }}</span>
       }
       <span>{{ label() }}</span>
     </span>
@@ -65,7 +69,8 @@ export type CaBadgeSize = 'sm' | 'md';
         background-color: currentColor;
       }
 
-      .badge-dot.pulse {
+      .badge-dot.pulse,
+      .badge-icon.pulse {
         animation: caLivePulse 1.4s ease-in-out infinite;
       }
 
@@ -126,4 +131,7 @@ export class CaBadgeComponent {
   readonly size = input<CaBadgeSize>('sm');
   readonly leadingDot = input(false);
   readonly icon = input<string | undefined>(undefined);
+  readonly resolvedIcon = computed(
+    () => this.icon() ?? (this.variant() === 'live' ? 'sensors' : undefined),
+  );
 }

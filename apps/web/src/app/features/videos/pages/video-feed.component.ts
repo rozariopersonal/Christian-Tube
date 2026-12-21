@@ -1,6 +1,7 @@
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
-import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AppConfig } from '../../../core/config/app-config';
 import { AccountAvatarMenuComponent } from '../../../core/auth/account-avatar-menu.component';
@@ -17,6 +18,7 @@ import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-
 import { ChannelService } from '../../channels/services/channel.service';
 import { CuratedVideosService } from '../../curated/services/curated-videos.service';
 import { GroupAvatarComponent } from '../../../shared/ui/group-avatar.component';
+import { NotificationsService } from '../../notifications/services/notifications.service';
 import { VideoLibraryService } from '../services/video-library.service';
 import { VideoService } from '../services/video.service';
 import { normalizeVideo } from '../models/video.model';
@@ -29,6 +31,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
   imports: [
     CaEmptyStateComponent,
     CaErrorStateComponent,
+    CaSkeletonComponent,
     RouterLink,
     VideoCardComponent,
     InfiniteScrollTriggerDirective,
@@ -38,6 +41,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
     DiscoverFeatureCardComponent,
     ContentFilterSheetComponent,
   ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="feed-page">
       <header class="feed-header">
@@ -53,6 +57,14 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
               </a>
               <a class="icon-btn" routerLink="/channels" aria-label="Channels" title="Channels">
                 <span class="material-symbols-rounded">subscriptions</span>
+              </a>
+              <a class="icon-btn notif-btn" routerLink="/notifications" aria-label="Notifications" title="Notifications">
+                <span class="material-symbols-rounded" aria-hidden="true">notifications</span>
+                @if (notifications.unreadCount() > 0) {
+                  <span class="notif-badge" aria-hidden="true">
+                    {{ notifications.unreadCount() > 99 ? '99+' : notifications.unreadCount() }}
+                  </span>
+                }
               </a>
               <app-account-avatar-menu />
             </div>
@@ -77,12 +89,22 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
           <div class="filter-strip" role="group" aria-label="Feed filters">
             <button
               type="button"
+              class="pill-chip"
+              [class.active]="!hasActiveFilters()"
+              [attr.aria-pressed]="!hasActiveFilters()"
+              (click)="selectAll()"
+            >
+              All
+            </button>
+
+            <button
+              type="button"
               class="pill-chip chip-favourite"
               [class.active]="favouriteOnly()"
               [attr.aria-pressed]="favouriteOnly()"
               (click)="selectFavourite()"
             >
-              <span class="material-symbols-rounded" [class.filled]="favouriteOnly()" aria-hidden="true">favorite</span> Favourite
+              <span class="material-symbols-rounded" [class.filled]="favouriteOnly()" aria-hidden="true">favorite</span> Favourites
             </button>
 
             <button
@@ -98,63 +120,12 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
             <button
               type="button"
               class="pill-chip"
-              [class.active]="!hasActiveFilters()"
-              [attr.aria-pressed]="!hasActiveFilters()"
-              (click)="selectAll()"
-            >
-              All
-            </button>
-
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="watchStatus() === 'watched'"
-              [attr.aria-pressed]="watchStatus() === 'watched'"
-              (click)="selectStatus('watched')"
-            >
-              Watched
-            </button>
-
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="watchStatus() === 'unwatched'"
-              [attr.aria-pressed]="watchStatus() === 'unwatched'"
-              (click)="selectStatus('unwatched')"
-            >
-              Unwatched
-            </button>
-
-            <button
-              type="button"
-              class="pill-chip"
               [class.active]="watchStatus() === 'in_progress'"
               [attr.aria-pressed]="watchStatus() === 'in_progress'"
               (click)="selectStatus('in_progress')"
             >
               In Progress
             </button>
-
-            @if (channels.subscribedChannels().length > 0) {
-              @for (ch of channels.subscribedChannels(); track ch.id) {
-                <button
-                  type="button"
-                  class="pill-chip"
-                  [class.active]="selectedChannelIds().includes(ch.id)"
-                  [attr.aria-pressed]="selectedChannelIds().includes(ch.id)"
-                  (click)="selectChannel(ch.id)"
-                >
-                  @if (ch.avatarUrl) {
-                    <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
-                  } @else {
-                    <span class="chip-avatar fallback">
-                      {{ ch.title.slice(0, 1).toUpperCase() }}
-                    </span>
-                  }
-                  {{ ch.title }}
-                </button>
-              }
-            }
 
             @for (g of curated.publicGroups(); track g.id) {
               @if (g.videoCount > 0) {
@@ -169,6 +140,25 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
                   {{ g.name }}
                 </button>
               }
+            }
+
+            @for (ch of topChannels(); track ch.id) {
+              <button
+                type="button"
+                class="pill-chip"
+                [class.active]="selectedChannelIds().includes(ch.id)"
+                [attr.aria-pressed]="selectedChannelIds().includes(ch.id)"
+                (click)="selectChannel(ch.id)"
+              >
+                @if (ch.avatarUrl) {
+                  <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                } @else {
+                  <span class="chip-avatar fallback">
+                    {{ ch.title.slice(0, 1).toUpperCase() }}
+                  </span>
+                }
+                {{ ch.title }}
+              </button>
             }
 
             <a class="pill-chip" routerLink="/channels">+ Explore Channels</a>
@@ -195,12 +185,19 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
           <span class="sr-only" role="status">Loading videos</span>
           <div class="video-grid" aria-busy="true" aria-hidden="true">
             @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
-              <div class="skeleton-card">
-                <div class="skeleton-thumb"></div>
-                <div class="skeleton-line"></div>
-                <div class="skeleton-line short"></div>
-              </div>
+              <ca-skeleton preset="videoCard" />
             }
+          </div>
+        } @else if (displayVideos().length === 0 && !hasActiveFilters() && channels.subscribedIds().length === 0) {
+          <div class="empty-filter-wrap empty-feed-wrap">
+            <ca-empty-state
+              icon="subscriptions"
+              title="Your Feed is Empty"
+              description="Follow channels to see their latest videos and shorts here."
+            />
+            <a class="discover-link" routerLink="/channels">
+              Explore Channels
+            </a>
           </div>
         } @else if (displayVideos().length === 0) {
           <div class="empty-filter-wrap">
@@ -313,7 +310,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
       .feed-header {
         position: sticky;
         top: var(--shell-top-offset);
-        z-index: 30;
+        z-index: var(--z-sticky);
         background-color: var(--bg);
         border-bottom: 1px solid var(--surface-border);
       }
@@ -350,6 +347,27 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         flex-shrink: 0;
       }
 
+      .notif-btn {
+        position: relative;
+      }
+
+      .notif-badge {
+        position: absolute;
+        inset-block-start: 4px;
+        inset-inline-end: 4px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: var(--radius-pill);
+        background-color: var(--error);
+        color: var(--on-error);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
+        pointer-events: none;
+      }
+
       .filter-bar {
         display: flex;
         align-items: center;
@@ -381,15 +399,17 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .filters-trigger:hover {
-        background-color: var(--surface-hover);
-        border-color: var(--surface-border-strong, var(--surface-border));
+      @media (hover: hover) {
+        .filters-trigger:hover {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong, var(--surface-border));
+        }
       }
 
       .filters-trigger.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .filters-trigger:focus-visible,
@@ -448,16 +468,18 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         line-height: 1.25;
       }
 
-      .filter-strip .pill-chip:hover {
-        background-color: var(--surface-hover);
-        border-color: var(--surface-border-strong, var(--surface-border));
+      @media (hover: hover) {
+        .filter-strip .pill-chip:hover {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong, var(--surface-border));
+        }
       }
 
       .filter-strip .pill-chip.active,
       .filter-strip .pill-chip[aria-pressed='true'] {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -509,7 +531,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         font-size: 10px;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .feed-body {
@@ -560,13 +582,13 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
       }
 
       .shelf-icon {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .shelf-more {
         font-size: 13px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .shelf-strip {
@@ -655,8 +677,10 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .load-more-btn:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .load-more-btn:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .load-more-btn .material-symbols-rounded {
@@ -691,7 +715,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
 
       .caught-up-icon {
         font-size: 36px;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .caught-up-title {
@@ -718,26 +742,8 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         font-weight: 600;
       }
 
-      .skeleton-card {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-
-      .skeleton-thumb {
-        aspect-ratio: 16 / 9;
-        border-radius: var(--radius-md);
-        background-color: var(--surface-variant);
-      }
-
-      .skeleton-line {
-        height: 14px;
-        border-radius: 4px;
-        background-color: var(--surface-variant);
-      }
-
-      .skeleton-line.short {
-        width: 60%;
+      .empty-feed-wrap .discover-link {
+        margin-top: 0;
       }
     `,
   ],
@@ -749,6 +755,7 @@ export class VideoFeedComponent implements OnInit {
   readonly screen = inject(ScreenClassService);
   readonly curated = inject(CuratedVideosService);
   readonly userSync = inject(UserSyncService);
+  readonly notifications = inject(NotificationsService);
   private readonly analytics = inject(WebAnalyticsService);
 
   readonly appName = AppConfig.appName;
@@ -838,6 +845,24 @@ export class VideoFeedComponent implements OnInit {
       default:
         return source;
     }
+  });
+
+  readonly topChannels = computed(() => {
+    const subs = this.channels.subscribedChannels();
+    if (subs.length <= 3) return subs;
+    const freq = new Map<string, number>();
+    for (const v of this.videos.videos()) {
+      if (v.channelId) {
+        freq.set(v.channelId, (freq.get(v.channelId) ?? 0) + 1);
+      }
+    }
+    return [...subs]
+      .sort((a, b) => {
+        const diff = (freq.get(b.id) ?? 0) - (freq.get(a.id) ?? 0);
+        if (diff !== 0) return diff;
+        return (b.videoCount ?? 0) - (a.videoCount ?? 0);
+      })
+      .slice(0, 3);
   });
 
   readonly topBatch = computed(() => this.displayVideos().slice(0, 6));
