@@ -56,7 +56,8 @@ export function publicWatchItem(html: string, videoId: string, channelId: string
   const seconds = Number(details?.lengthSeconds);
   if (player?.playabilityStatus?.status !== 'OK' || details?.videoId !== videoId ||
       details?.channelId !== channelId || details?.isPrivate !== false || format?.isUnlisted !== false ||
-      details?.isLiveContent !== false || details?.isUpcoming || details?.isLiveNow ||
+      details?.isLiveContent !== false || details?.isLive || details?.isUpcoming || details?.isLiveNow ||
+      format?.liveBroadcastDetails?.isLiveNow ||
       !Number.isSafeInteger(seconds) || seconds <= 0 || !details.title ||
       !Number.isFinite(publishedAt.getTime())) return null;
   const thumbnails = details.thumbnail?.thumbnails;
