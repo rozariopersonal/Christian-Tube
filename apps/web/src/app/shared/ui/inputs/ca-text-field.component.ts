@@ -34,6 +34,7 @@ let nextFieldId = 0;
             [attr.maxlength]="maxLength() ?? null"
             [attr.aria-invalid]="errorText() ? 'true' : null"
             [attr.aria-required]="required() ? 'true' : null"
+            [attr.aria-describedby]="describedBy()"
             (input)="onInput($event)"
             (blur)="blurred.emit()"
           ></textarea>
@@ -49,6 +50,7 @@ let nextFieldId = 0;
             [attr.maxlength]="maxLength() ?? null"
             [attr.aria-invalid]="errorText() ? 'true' : null"
             [attr.aria-required]="required() ? 'true' : null"
+            [attr.aria-describedby]="describedBy()"
             (input)="onInput($event)"
             (blur)="blurred.emit()"
             (keydown.enter)="submitted.emit(value())"
@@ -80,12 +82,12 @@ let nextFieldId = 0;
       @if (errorText() || helperText() || maxLength()) {
         <div class="field-meta">
           @if (errorText()) {
-            <span class="meta-error" role="alert">
+            <span class="meta-error" [id]="errorId" role="alert">
               <span class="material-symbols-rounded error-icon" aria-hidden="true">error_outline</span>
               <span>{{ errorText() }}</span>
             </span>
           } @else if (helperText()) {
-            <span class="meta-helper">{{ helperText() }}</span>
+            <span class="meta-helper" [id]="helperId">{{ helperText() }}</span>
           } @else {
             <span></span>
           }
@@ -125,6 +127,7 @@ let nextFieldId = 0;
         display: flex;
         align-items: center;
         gap: var(--space-2);
+        min-width: 0;
         min-height: var(--control-md);
         padding: 0 var(--space-3);
         border-radius: var(--radius-sm);
@@ -132,7 +135,12 @@ let nextFieldId = 0;
         border: var(--border-hairline) solid var(--surface-border);
         transition:
           border-color var(--dur-fast) var(--ease-standard),
-          background-color var(--dur-fast) var(--ease-standard);
+          background-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
+      }
+
+      .ca-field:not(.is-disabled):not(.has-error) .field-box:hover:not(:focus-within) {
+        border-color: var(--surface-border-strong);
       }
 
       .field-box.is-multiline {
@@ -173,7 +181,7 @@ let nextFieldId = 0;
       }
 
       .field-input::placeholder {
-        color: var(--on-surface-disabled);
+        color: var(--on-surface-muted);
       }
 
       .field-icon {
@@ -190,24 +198,46 @@ let nextFieldId = 0;
         height: 28px;
         border-radius: 50%;
         color: var(--on-surface-muted);
+        flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
       .field-action:hover {
         background-color: var(--surface-hover);
         color: var(--on-surface);
       }
+      .field-action:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
       .field-action .material-symbols-rounded {
         font-size: 18px;
       }
 
+      @media (pointer: coarse) {
+        .field-box:not(.is-multiline) {
+          min-height: var(--touch-min);
+        }
+
+        .field-action {
+          width: var(--touch-desktop);
+          height: var(--touch-desktop);
+        }
+      }
+
       .field-meta {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: space-between;
         gap: var(--space-2);
+        min-width: 0;
         font-size: var(--text-body-sm);
       }
 
       .meta-helper {
+        min-width: 0;
+        overflow-wrap: anywhere;
         color: var(--on-surface-muted);
       }
 
@@ -215,6 +245,8 @@ let nextFieldId = 0;
         display: inline-flex;
         align-items: center;
         gap: 4px;
+        min-width: 0;
+        overflow-wrap: anywhere;
         color: var(--error);
         font-weight: 500;
       }
@@ -233,6 +265,8 @@ let nextFieldId = 0;
 })
 export class CaTextFieldComponent {
   protected readonly fieldId = `ca-field-${++nextFieldId}`;
+  protected readonly errorId = `${this.fieldId}-error`;
+  protected readonly helperId = `${this.fieldId}-helper`;
 
   readonly label = input<string | undefined>(undefined);
   readonly placeholder = input('');
@@ -255,6 +289,12 @@ export class CaTextFieldComponent {
   readonly submitted = output<string>();
 
   protected readonly showPassword = signal(false);
+
+  protected describedBy(): string | null {
+    if (this.errorText()) return this.errorId;
+    if (this.helperText()) return this.helperId;
+    return null;
+  }
 
   protected effectiveType(): string {
     if (this.type() === 'password') {
