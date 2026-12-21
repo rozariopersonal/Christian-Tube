@@ -8,10 +8,13 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AudioSeries, AudioTrack, formatDuration } from '../models/audio.model';
 import { AudioLibraryService } from '../services/audio-library.service';
 import { AudioPlayerService } from '../services/audio-player.service';
+
+const DESC_EXPAND_THRESHOLD = 140;
+const MAX_BG_PAGES = 20;
 
 @Component({
   selector: 'app-audio-series-detail',
@@ -21,8 +24,29 @@ import { AudioPlayerService } from '../services/audio-player.service';
     <div class="series-detail max-width-box">
       @if (loading()) {
         <p class="status-msg">Loading series...</p>
+      } @else if (error()) {
+        <div class="error-state" role="alert">
+          <span class="material-symbols-rounded">error_outline</span>
+          <p>{{ error() }}</p>
+          <button
+            type="button"
+            class="pill-chip active"
+            (click)="retryLoad()"
+          >
+            Retry
+          </button>
+        </div>
       } @else if (!series()) {
-        <p class="status-msg">Audio series not found.</p>
+        <div class="error-state">
+          <p>Audio series not found.</p>
+          <button
+            type="button"
+            class="pill-chip"
+            (click)="retryLoad()"
+          >
+            Retry
+          </button>
+        </div>
       } @else {
         <header class="series-hero">
           @if (heroCover(); as img) {
@@ -30,20 +54,46 @@ import { AudioPlayerService } from '../services/audio-player.service';
           }
           <div class="hero-meta">
             <h1 class="font-display">{{ series()!.title }}</h1>
-            <p class="speaker">{{ series()!.totalTracks ?? series()!.trackCount }} tracks</p>
-            @if (series()!.description) {
-              <p class="desc">{{ series()!.description }}</p>
+            <p class="speaker">
+              @if (series()!.speaker) {
+                <span>{{ series()!.speaker }} · </span>
+              }
+              {{ series()!.totalTracks ?? series()!.trackCount }} tracks
+            </p>
+            @if (series()!.description; as desc) {
+              <p class="desc" [class.clamped]="!descExpanded() && isLongDescription(desc)">
+                {{ desc }}
+              </p>
+              @if (isLongDescription(desc)) {
+                <button
+                  type="button"
+                  class="desc-toggle"
+                  (click)="descExpanded.set(!descExpanded())"
+                >
+                  {{ descExpanded() ? 'Show less' : 'Show more' }}
+                </button>
+              }
             }
-            @if (series()!.tracks.length > 0) {
+            <div class="hero-actions">
+              @if (series()!.tracks.length > 0) {
+                <button
+                  type="button"
+                  class="pill-chip active"
+                  (click)="playAll()"
+                >
+                  <span class="material-symbols-rounded filled">play_arrow</span>
+                  Play All
+                </button>
+              }
               <button
                 type="button"
-                class="pill-chip active"
-                (click)="playTrack(series()!.tracks[0])"
+                class="pill-chip share-btn"
+                (click)="shareSeries()"
               >
-                <span class="material-symbols-rounded filled">play_arrow</span>
-                Play All
+                <span class="material-symbols-rounded">share</span>
+                {{ shareSeriesLabel() }}
               </button>
-            }
+            </div>
           </div>
         </header>
 
@@ -71,29 +121,102 @@ import { AudioPlayerService } from '../services/audio-player.service';
 
         <div class="tracks-list">
           @for (track of series()!.tracks; track track.id; let i = $index) {
-            <button
-              type="button"
+            <div
               class="track-row"
               [class.active]="player.currentTrack()?.id === track.id"
-              (click)="playTrack(track)"
             >
-              @if (track.thumbnailUrl || track.coverUrl; as thumb) {
-                <img class="track-thumb" [src]="thumb" [alt]="track.title" loading="lazy" />
-              } @else {
-                <span class="track-num">{{ i + 1 }}</span>
-              }
-              <div class="track-info">
-                <span class="track-title">{{ track.title }}</span>
+              <button
+                type="button"
+                class="track-main"
+                (click)="playTrack(track)"
+              >
+                @if (track.thumbnailUrl || track.coverUrl; as thumb) {
+                  <img
+                    class="track-thumb"
+                    [src]="thumb"
+                    [alt]="track.title"
+                    loading="lazy"
+                  />
+                } @else {
+                  <span class="track-num">{{ i + 1 }}</span>
+                }
+                <div class="track-info">
+                  <span class="track-title">{{ track.title }}</span>
+                  <span class="track-sub">
+                    @if (formatDate(track.publishedAt); as pub) {
+                      <span>{{ pub }}</span>
+                      <span> · </span>
+                    }
+                    @if (player.getSavedPosition(track.id) > 0 && track.durationSeconds > 0) {
+                      <span class="track-remaining">
+                        {{ formatTime(player.getRemainingSeconds(track.id, track.durationSeconds)) }} left
+                      </span>
+                    } @else {
+                      <span>{{ formatTime(track.durationSeconds) }}</span>
+                    }
+                  </span>
+                </div>
+                <span class="material-symbols-rounded filled play-icon">
+                  {{
+                    player.currentTrack()?.id === track.id
+                      ? player.isPlaying()
+                        ? 'pause_circle'
+                        : 'equalizer'
+                      : 'play_circle'
+                  }}
+                </span>
+              </button>
+
+              <div class="track-actions">
+                <button
+                  type="button"
+                  class="icon-btn row-action-btn"
+                  title="Play Next"
+                  aria-label="Play Next"
+                  (click)="playNext(track)"
+                >
+                  <span class="material-symbols-rounded">playlist_play</span>
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn row-action-btn"
+                  title="Add to Queue"
+                  aria-label="Add to Queue"
+                  (click)="addToQueue(track)"
+                >
+                  <span class="material-symbols-rounded">queue_music</span>
+                </button>
+                @if (track.youtubeVideoId) {
+                  <button
+                    type="button"
+                    class="icon-btn row-action-btn"
+                    title="Watch Video"
+                    aria-label="Watch Video"
+                    (click)="watchVideo(track)"
+                  >
+                    <span class="material-symbols-rounded">smart_display</span>
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="icon-btn row-action-btn"
+                  title="Share"
+                  aria-label="Share track"
+                  (click)="shareTrack(track)"
+                >
+                  <span class="material-symbols-rounded">share</span>
+                </button>
               </div>
-              <span class="track-dur">{{ formatTime(track.durationSeconds) }}</span>
-              <span class="material-symbols-rounded filled play-icon">
-                {{
-                  player.currentTrack()?.id === track.id && player.isPlaying()
-                    ? 'pause_circle'
-                    : 'play_circle'
-                }}
-              </span>
-            </button>
+
+              @if (player.getTrackProgress(track.id, track.durationSeconds) > 0) {
+                <div class="resume-bar-track">
+                  <div
+                    class="resume-bar-fill"
+                    [style.width.%]="player.getTrackProgress(track.id, track.durationSeconds)"
+                  ></div>
+                </div>
+              }
+            </div>
           }
         </div>
         @if (series()!.hasMore) {
@@ -158,6 +281,41 @@ import { AudioPlayerService } from '../services/audio-player.service';
         margin: 0;
         font-size: 13px;
         color: var(--on-surface-muted);
+        line-height: 1.45;
+      }
+
+      .desc.clamped {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .desc-toggle {
+        background: transparent;
+        border: none;
+        padding: 0;
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .share-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .share-btn .material-symbols-rounded {
+        font-size: 16px;
       }
 
       .series-toolbar {
@@ -205,14 +363,15 @@ import { AudioPlayerService } from '../services/audio-player.service';
       }
 
       .track-row {
+        position: relative;
+        overflow: hidden;
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 12px 14px;
+        gap: 8px;
+        padding: 8px 10px 8px 12px;
         border-radius: var(--radius-md);
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
-        text-align: left;
       }
 
       .track-row.active {
@@ -220,11 +379,26 @@ import { AudioPlayerService } from '../services/audio-player.service';
         background-color: var(--accent-soft);
       }
 
+      .track-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 4px 0;
+        border: none;
+        background: transparent;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+
       .track-num {
         width: 24px;
         font-size: 13px;
         color: var(--on-surface-muted);
         text-align: center;
+        flex-shrink: 0;
       }
 
       .track-info {
@@ -232,6 +406,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
         min-width: 0;
         display: flex;
         flex-direction: column;
+        gap: 2px;
       }
 
       .track-title {
@@ -245,15 +420,19 @@ import { AudioPlayerService } from '../services/audio-player.service';
       .track-sub {
         font-size: 12px;
         color: var(--on-surface-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
-      .track-dur {
-        font-size: 12px;
-        color: var(--on-surface-muted);
+      .track-remaining {
+        color: var(--accent);
+        font-weight: 500;
       }
 
       .play-icon {
         color: var(--accent);
+        flex-shrink: 0;
       }
 
       .track-thumb {
@@ -262,6 +441,37 @@ import { AudioPlayerService } from '../services/audio-player.service';
         border-radius: 8px;
         object-fit: cover;
         flex-shrink: 0;
+      }
+
+      .track-actions {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        flex-shrink: 0;
+      }
+
+      .row-action-btn {
+        width: 32px;
+        height: 32px;
+        color: var(--on-surface-muted);
+      }
+
+      .row-action-btn .material-symbols-rounded {
+        font-size: 19px;
+      }
+
+      .resume-bar-track {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        background-color: var(--surface-border);
+      }
+
+      .resume-bar-fill {
+        height: 100%;
+        background-color: var(--accent);
       }
 
       .load-more-wrap {
@@ -275,17 +485,40 @@ import { AudioPlayerService } from '../services/audio-player.service';
         padding: 40px 0;
         color: var(--on-surface-muted);
       }
+
+      .error-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        padding: 48px 16px;
+        text-align: center;
+        color: var(--on-surface-muted);
+      }
+
+      .error-state .material-symbols-rounded {
+        font-size: 40px;
+        color: #ef4444;
+      }
+
+      .error-state p {
+        margin: 0;
+      }
     `,
   ],
 })
 export class AudioSeriesDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly library = inject(AudioLibraryService);
   readonly player = inject(AudioPlayerService);
 
   readonly series = signal<AudioSeries | null>(null);
   readonly loading = signal<boolean>(true);
   readonly loadingMore = signal<boolean>(false);
+  readonly error = signal<string | null>(null);
+  readonly descExpanded = signal<boolean>(false);
+  readonly shareSeriesLabel = signal<string>('Share Series');
   readonly searchQuery = signal<string>('');
   readonly sort = signal<'newest' | 'oldest' | 'az'>('newest');
   private currentPage = 1;
@@ -316,11 +549,27 @@ export class AudioSeriesDetailComponent implements OnInit, OnDestroy {
     return s.channelThumbnail || s.coverUrl;
   }
 
+  isLongDescription(desc: string): boolean {
+    return desc.trim().length > DESC_EXPAND_THRESHOLD;
+  }
+
+  formatDate(iso?: string): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  }
+
   ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {
       const id = params.get('id');
       if (id) {
         this.activeSeriesId = id;
+        this.descExpanded.set(false);
         void this.load(id);
       }
     });
@@ -344,45 +593,161 @@ export class AudioSeriesDetailComponent implements OnInit, OnDestroy {
     if (this.activeSeriesId) void this.load(this.activeSeriesId);
   }
 
+  retryLoad(): void {
+    if (this.activeSeriesId) {
+      void this.load(this.activeSeriesId);
+    }
+  }
+
   async load(id: string): Promise<void> {
     this.loading.set(true);
+    this.error.set(null);
     this.currentPage = 1;
-    this.series.set(
-      await this.library.fetchSeriesPage(
+    try {
+      const data = await this.library.fetchSeriesPage(
         id,
         1,
         50,
         this.sort(),
         this.searchQuery(),
-      ),
-    );
-    this.loading.set(false);
+      );
+      this.series.set(data);
+    } catch (err) {
+      this.error.set(
+        err instanceof Error ? err.message : 'Unable to load audio series.',
+      );
+      this.series.set(null);
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   async loadMore(): Promise<void> {
     const cur = this.series();
     if (!cur || !cur.hasMore || this.loadingMore()) return;
     this.loadingMore.set(true);
-    const next = await this.library.fetchSeriesPage(
-      cur.id,
-      this.currentPage + 1,
-      50,
-      this.sort(),
-      this.searchQuery(),
-    );
-    if (next) {
-      this.currentPage += 1;
-      this.series.set({
-        ...cur,
-        hasMore: next.hasMore,
-        tracks: [...cur.tracks, ...next.tracks],
-      });
+    try {
+      const next = await this.library.fetchSeriesPage(
+        cur.id,
+        this.currentPage + 1,
+        50,
+        this.sort(),
+        this.searchQuery(),
+      );
+      if (next) {
+        this.currentPage += 1;
+        this.series.set({
+          ...cur,
+          hasMore: next.hasMore,
+          tracks: [...cur.tracks, ...next.tracks],
+        });
+      }
+    } finally {
+      this.loadingMore.set(false);
     }
-    this.loadingMore.set(false);
+  }
+
+  playAll(): void {
+    const cur = this.series();
+    if (!cur || cur.tracks.length === 0) return;
+    this.player.playTrack(cur.tracks[0], cur.tracks);
+    if (cur.hasMore) {
+      void this.expandQueueInBackground(cur);
+    }
+  }
+
+  private async expandQueueInBackground(seriesSnapshot: AudioSeries): Promise<void> {
+    const allTracks = [...seriesSnapshot.tracks];
+    const seen = new Set(allTracks.map((t) => t.id));
+    let page = this.currentPage + 1;
+    let hasMore = Boolean(seriesSnapshot.hasMore);
+
+    while (hasMore && page <= MAX_BG_PAGES) {
+      const next = await this.library.fetchSeriesPage(
+        seriesSnapshot.id,
+        page,
+        50,
+        this.sort(),
+        this.searchQuery(),
+      );
+      if (!next || next.tracks.length === 0) break;
+      for (const t of next.tracks) {
+        if (!seen.has(t.id)) {
+          seen.add(t.id);
+          allTracks.push(t);
+        }
+      }
+      hasMore = Boolean(next.hasMore);
+      page += 1;
+    }
+
+    this.player.updateQueueForSeries(seriesSnapshot.id, allTracks);
   }
 
   playTrack(track: AudioTrack): void {
     const tracks = this.series()?.tracks ?? [];
     this.player.playTrack(track, tracks);
+  }
+
+  playNext(track: AudioTrack): void {
+    this.player.playNext(track);
+  }
+
+  addToQueue(track: AudioTrack): void {
+    this.player.addToQueue(track);
+  }
+
+  watchVideo(track: AudioTrack): void {
+    if (!track.youtubeVideoId) return;
+    const savedPos = Math.floor(
+      this.player.currentTrack()?.id === track.id
+        ? this.player.position()
+        : this.player.getSavedPosition(track.id),
+    );
+    void this.router.navigate(['/watch', track.youtubeVideoId], {
+      queryParams: savedPos > 0 ? { start: savedPos } : undefined,
+    });
+  }
+
+  async shareSeries(): Promise<void> {
+    const s = this.series();
+    if (!s) return;
+    const url =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/audio/series/${s.id}`
+        : `/audio/series/${s.id}`;
+    const text = s.title;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: s.title, text, url });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(`${text}\n${url}`);
+        this.shareSeriesLabel.set('Copied');
+        setTimeout(() => this.shareSeriesLabel.set('Share Series'), 2000);
+      }
+    } catch {
+      // ignore cancel
+    }
+  }
+
+  async shareTrack(track: AudioTrack): Promise<void> {
+    const url =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/audio/series/${track.seriesId}`
+        : `/audio/series/${track.seriesId}`;
+    const text = `${track.title}${track.speaker ? ` — ${track.speaker}` : ''}`;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: track.title, text, url });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(`${text}\n${url}`);
+      }
+    } catch {
+      // ignore cancel
+    }
   }
 }
