@@ -11,6 +11,7 @@ on:
       - 'apps/backend/**'
       - 'apps/web/**'
       - 'deployment/**'
+      - '.maestro/**'
       - 'scripts/**'
       - 'services/**'
       - '.github/workflows/**'
@@ -48,6 +49,7 @@ jobs:
           filters: |
             mobile:
               - 'apps/mobile/**'
+              - '.maestro/**'
               - 'releases/**'
               - 'releases'
               - 'tool/**'

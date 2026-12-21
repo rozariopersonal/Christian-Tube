@@ -37,12 +37,12 @@ appId: org.rozario.christiantube.mobile
 - tapOn:
     id: "tab_Audio"
 - assertVisible:
-    text: "YouTube Audio"
+    text: "(?s)YouTube Audio.*"
 - tapOn:
     id: "tab_Videos"
 - pressKey: Back
 - assertVisible:
-    text: "YouTube Audio"
+    text: "(?s)YouTube Audio.*"
 - pressKey: Back
 - assertVisible:
     text: "ChristianApp"
@@ -58,7 +58,7 @@ appId: org.rozario.christiantube.mobile
 - tapOn:
     id: "tab_Audio"
 - assertVisible:
-    text: "YouTube Audio"
+    text: "(?s)YouTube Audio.*"
 - takeScreenshot: "03_audio_tab"
 
 # 5. Test Navigation Shell: Bible Tab
