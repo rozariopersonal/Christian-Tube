@@ -149,18 +149,25 @@ interface SubjectShelf {
           <div class="recent-row">
             @for (p of booksService.recentBooks().slice(0, 6); track p.bookId) {
               <a class="recent-card" [routerLink]="['/books', p.bookId]">
-                @if (p.coverFile) {
+                @if (p.coverFile && !hasRecentCoverFailed(p.bookId)) {
                   <img
                     class="recent-cover"
                     [src]="booksService.coverUrl(p.coverFile)"
                     [alt]="p.title"
                     loading="lazy"
-                    (error)="onRecentCoverError($event, p.coverFile)"
+                    (error)="onRecentCoverError($event, p.coverFile, p.bookId)"
                   />
+                } @else {
+                  <div class="recent-cover recent-cover-fallback" aria-hidden="true">
+                    <span class="material-symbols-rounded">menu_book</span>
+                  </div>
                 }
                 <div class="recent-info">
                   <strong>{{ p.title }}</strong>
                   <span class="muted">
+                    @if (p.author) {
+                      {{ p.author }} ·
+                    }
                     Ch. {{ p.chapterIndex }} / {{ p.totalChapters }}
                     @if (recentProgressPercent(p) !== null) {
                       · {{ recentProgressPercent(p) }}%
@@ -428,6 +435,17 @@ interface SubjectShelf {
         flex-shrink: 0;
       }
 
+      .recent-cover-fallback {
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+        background: linear-gradient(145deg, var(--surface-elevated), var(--surface-variant));
+      }
+
+      .recent-cover-fallback .material-symbols-rounded {
+        font-size: 22px;
+      }
+
       .recent-info {
         display: flex;
         flex: 1;
@@ -499,6 +517,7 @@ export class BooksCatalogComponent implements OnInit {
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
   readonly selectedSubject = signal<string>('All');
   readonly viewBySubjects = signal<boolean>(this.readViewBySubjects());
+  readonly failedRecentCovers = signal<ReadonlySet<string>>(new Set());
   readonly skeletonSlots = [1, 2, 3, 4, 5, 6];
 
   constructor() {
@@ -561,7 +580,11 @@ export class BooksCatalogComponent implements OnInit {
     return languageMetaFromCode(code).englishName;
   }
 
-  onRecentCoverError(event: Event, coverFile: string): void {
+  hasRecentCoverFailed(bookId: string): boolean {
+    return this.failedRecentCovers().has(bookId);
+  }
+
+  onRecentCoverError(event: Event, coverFile: string, bookId: string): void {
     const img = event.target as HTMLImageElement | null;
     if (!img) return;
     const urls = this.booksService.coverUrls(coverFile);
@@ -571,7 +594,9 @@ export class BooksCatalogComponent implements OnInit {
       img.src = urls[nextIdx];
       return;
     }
-    img.style.display = 'none';
+    const next = new Set(this.failedRecentCovers());
+    next.add(bookId);
+    this.failedRecentCovers.set(next);
   }
 
   selectAllQuickLanguages(): void {
@@ -650,13 +675,22 @@ export class BooksCatalogComponent implements OnInit {
   });
 
   readonly bookCountLabel = computed(() => {
-    const total = this.booksService.catalog().length;
-    const shown = this.filteredBooks().length;
-    const noun = total === 1 ? 'book' : 'books';
-    if (shown !== total) {
-      return `${shown} of ${total} ${noun}`;
-    }
-    return `${total} ${noun}`;
+    const catalog = this.booksService.catalog();
+    const filtered = this.filteredBooks();
+    const total = catalog.length;
+    const shown = filtered.length;
+    const noun = total === 1 ? 'Book' : 'Books';
+    const base =
+      shown !== total ? `${shown} of ${total} ${noun}` : `${total} ${noun}`;
+    const pool = shown !== total ? filtered : catalog;
+    const authors = Array.from(
+      new Set(
+        pool
+          .map((b) => b.author?.trim())
+          .filter((a): a is string => Boolean(a)),
+      ),
+    );
+    return authors.length === 1 ? `${base} \u2022 ${authors[0]}` : base;
   });
 
   readonly showSubjectShelves = computed(

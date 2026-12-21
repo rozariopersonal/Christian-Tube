@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
@@ -364,5 +364,27 @@ describe('ArticlesBrowserComponent', () => {
     );
     expect(progressIcons.length).toBeGreaterThan(0);
     expect(progressIcons.every((icon) => icon.getAttribute('aria-hidden') === 'true')).toBe(true);
+  });
+
+  it('navigates when clicking the article card surface while ignoring inner control clicks', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const el: HTMLElement = fixture.nativeElement;
+
+    const firstCard = el.querySelector<HTMLElement>('.article-card');
+    const dateBadge = firstCard?.querySelector<HTMLElement>('.date-badge');
+    expect(firstCard).toBeTruthy();
+    expect(dateBadge).toBeTruthy();
+
+    const favBtn = firstCard?.querySelector<HTMLButtonElement>(
+      'app-article-controls .favourite button',
+    );
+    favBtn?.click();
+    expect(navSpy).not.toHaveBeenCalled();
+
+    dateBadge?.click();
+    expect(navSpy).toHaveBeenCalledWith(['/article', '2026_05_10'], {
+      queryParams: { lang: 'en' },
+    });
   });
 });

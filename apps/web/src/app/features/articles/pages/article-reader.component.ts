@@ -394,6 +394,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
       @if (activeScriptureRef(); as sRef) {
         <app-scripture-verse-sheet
           [ref]="sRef"
+          [language]="lang()"
           (closed)="activeScriptureRef.set(null)"
         />
       }
