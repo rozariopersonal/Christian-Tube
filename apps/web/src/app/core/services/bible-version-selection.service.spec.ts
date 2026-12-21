@@ -70,4 +70,30 @@ describe('BibleVersionSelectionService', () => {
 
     expect(service.getPrimaryVersion('bible')).toBe('ylt');
   });
+
+  it('toggles comparisons, promotes a version, and respects the selection limit', () => {
+    const service = TestBed.inject(BibleVersionSelectionService);
+    service.setSelection('bible', 'KJV', ['NIV', 'niv', 'asv'], 3);
+    expect(service.getSelectedVersions('bible')).toEqual(['kjv', 'niv', 'asv']);
+    expect(service.toggleVersion('bible', 'niv')).toBe('comparison-changed');
+    expect(service.toggleVersion('bible', 'ylt')).toBe('comparison-changed');
+    expect(service.promoteToPrimary('bible', 'ylt', 2)).toBe(true);
+    expect(service.getSelectedVersions('bible')).toEqual(['ylt', 'kjv']);
+    expect(service.promoteToPrimary('bible', 'ylt')).toBe(false);
+    expect(service.toggleVersion('bible', 'kjv', 1)).toBe('primary-changed');
+    expect(service.getSelectedVersions('bible')).toEqual(['kjv']);
+    expect(service.selectSingle('bible', 'kjv')).toBe('noop');
+    expect(service.selectSingle('bible', 'niv')).toBe('primary-changed');
+  });
+
+  it('recovers from invalid stored selections and limits stored comparisons', () => {
+    localStorage.setItem('bible_ctx_versions_broken', '{invalid');
+    localStorage.setItem('bible_ctx_versions_saved', JSON.stringify({
+      primary: 'NIV', comparisons: ['niv', 'KJV', 'kjv', 'asv', 'ylt'],
+    }));
+    const service = TestBed.inject(BibleVersionSelectionService);
+    expect(service.getSelectedVersions('broken')).toEqual(['kjv']);
+    expect(service.getSelectedVersions('saved')).toEqual(['niv', 'kjv', 'asv']);
+    expect(service.selectedVersionsSignal('saved', 1)()).toEqual(['niv']);
+  });
 });
