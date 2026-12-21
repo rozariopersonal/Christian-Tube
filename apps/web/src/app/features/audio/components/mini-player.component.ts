@@ -1,4 +1,4 @@
-import { Component, HostListener, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ToastService } from '../../../shared/ui/toast.service';
@@ -11,6 +11,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
   selector: 'app-mini-player',
   standalone: true,
   imports: [FormsModule, PlaybackQueueModalComponent, SleepTimerModalComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (player.currentTrack(); as track) {
       <div class="mini-player" role="region" aria-label="Audio mini player">
@@ -42,6 +43,10 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 @if (player.error()) {
                   <span class="mini-err">{{ player.error() }}</span>
                 } @else {
+                  @if (track.seriesTitle) {
+                    <span class="mini-series">{{ track.seriesTitle }}</span>
+                    <span> · </span>
+                  }
                   <span class="mini-time">
                     {{ formatTime(player.position()) }} / {{ formatTime(player.duration() || track.durationSeconds) }}
                   </span>
@@ -68,13 +73,19 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
           <button
             type="button"
             class="icon-btn play-btn"
-            [attr.aria-label]="player.isPlaying() ? 'Pause' : 'Play'"
+            [attr.aria-label]="player.isLoading() ? 'Loading audio' : (player.isPlaying() ? 'Pause' : 'Play')"
             [attr.aria-pressed]="player.isPlaying()"
+            [attr.aria-busy]="player.isLoading() || null"
+            [disabled]="player.isLoading()"
             (click)="player.togglePlay()"
           >
-            <span class="material-symbols-rounded filled" aria-hidden="true">
-              {{ player.isPlaying() ? 'pause' : 'play_arrow' }}
-            </span>
+            @if (player.isLoading()) {
+              <span class="btn-spinner mini-spinner" aria-hidden="true"></span>
+            } @else {
+              <span class="material-symbols-rounded filled" aria-hidden="true">
+                {{ player.isPlaying() ? 'pause' : 'play_arrow' }}
+              </span>
+            }
           </button>
 
           <button
@@ -157,6 +168,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 type="button"
                 class="icon-btn"
                 aria-label="Previous track"
+                [disabled]="!canGoPrevious()"
                 (click)="player.previous()"
               >
                 <span class="material-symbols-rounded" aria-hidden="true">skip_previous</span>
@@ -172,13 +184,19 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
               <button
                 type="button"
                 class="fp-play-btn"
-                [attr.aria-label]="player.isPlaying() ? 'Pause' : 'Play'"
+                [attr.aria-label]="player.isLoading() ? 'Loading audio' : (player.isPlaying() ? 'Pause' : 'Play')"
                 [attr.aria-pressed]="player.isPlaying()"
+                [attr.aria-busy]="player.isLoading() || null"
+                [disabled]="player.isLoading()"
                 (click)="player.togglePlay()"
               >
-                <span class="material-symbols-rounded filled" aria-hidden="true">
-                  {{ player.isPlaying() ? 'pause' : 'play_arrow' }}
-                </span>
+                @if (player.isLoading()) {
+                  <span class="btn-spinner fp-spinner" aria-hidden="true"></span>
+                } @else {
+                  <span class="material-symbols-rounded filled" aria-hidden="true">
+                    {{ player.isPlaying() ? 'pause' : 'play_arrow' }}
+                  </span>
+                }
               </button>
               <button
                 type="button"
@@ -192,6 +210,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
                 type="button"
                 class="icon-btn"
                 aria-label="Next track"
+                [disabled]="!canGoNext()"
                 (click)="player.next()"
               >
                 <span class="material-symbols-rounded" aria-hidden="true">skip_next</span>
@@ -522,6 +541,39 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         gap: var(--space-3);
       }
 
+      .fp-controls .icon-btn:disabled,
+      .play-btn:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
+      .btn-spinner {
+        display: inline-block;
+        border-radius: var(--radius-pill);
+        border: 2px solid transparent;
+        animation: ca-spin 0.8s linear infinite;
+      }
+
+      .mini-spinner {
+        width: 18px;
+        height: 18px;
+        border-color: color-mix(in srgb, var(--on-surface) 25%, transparent);
+        border-top-color: var(--on-surface);
+      }
+
+      .fp-spinner {
+        width: 24px;
+        height: 24px;
+        border-color: color-mix(in srgb, var(--on-accent) 30%, transparent);
+        border-top-color: var(--on-accent);
+      }
+
+      @keyframes ca-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
       .skip-btn .material-symbols-rounded {
         font-size: 26px;
       }
@@ -660,6 +712,19 @@ export class MiniPlayerComponent {
   readonly showSleepTimer = signal(false);
   readonly shareLabel = signal('Share');
   formatTime = formatDuration;
+
+  readonly currentQueueIndex = computed(() => {
+    const cur = this.player.currentTrack();
+    if (!cur) return -1;
+    return this.player.queue().findIndex((t) => t.id === cur.id);
+  });
+
+  readonly canGoPrevious = computed(() => this.currentQueueIndex() > 0);
+
+  readonly canGoNext = computed(() => {
+    const idx = this.currentQueueIndex();
+    return idx >= 0 && idx + 1 < this.player.queue().length;
+  });
 
   @HostListener('document:keydown.escape')
   onEscape(): void {

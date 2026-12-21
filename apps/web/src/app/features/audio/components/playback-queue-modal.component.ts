@@ -1,10 +1,11 @@
-import { Component, HostListener, inject, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, inject, output } from '@angular/core';
 import { AudioTrack, formatDuration } from '../models/audio.model';
 import { AudioPlayerService } from '../services/audio-player.service';
 
 @Component({
   selector: 'app-playback-queue-modal',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="modal-backdrop" (click)="closed.emit()">
       <div
@@ -16,10 +17,9 @@ import { AudioPlayerService } from '../services/audio-player.service';
       >
         <div class="queue-head">
           <div class="queue-title-wrap">
-            <h2 class="font-display">Up Next</h2>
-            <span class="queue-count">
-              {{ player.queue().length }} {{ player.queue().length === 1 ? 'track' : 'tracks' }}
-            </span>
+            <h2 class="font-display">
+              Playback Queue ({{ player.queue().length }} {{ player.queue().length === 1 ? 'Track' : 'Tracks' }})
+            </h2>
           </div>
           <div class="queue-head-actions">
             @if (player.queue().length > 0) {
@@ -46,6 +46,9 @@ import { AudioPlayerService } from '../services/audio-player.service';
           <div class="queue-empty">
             <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
             <p>Your queue is empty.</p>
+            <p class="queue-empty-hint">
+              Open any series and use Play Next or Add to Queue on a track to build your listening queue.
+            </p>
           </div>
         } @else {
           <ul class="queue-list">
@@ -187,6 +190,14 @@ import { AudioPlayerService } from '../services/audio-player.service';
       .queue-empty p {
         margin: 0;
         font-size: var(--text-body-md);
+      }
+
+      .queue-empty-hint {
+        max-width: 300px;
+        text-align: center;
+        font-size: var(--text-body-sm);
+        color: var(--on-surface-muted);
+        line-height: 1.45;
       }
 
       .queue-list {

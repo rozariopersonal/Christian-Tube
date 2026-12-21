@@ -1,6 +1,7 @@
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
-import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
@@ -18,6 +19,7 @@ import { rankChannels } from '../../channels/models/channel-ranking';
 import { ChannelService } from '../../channels/services/channel.service';
 import { VideoLibraryService } from '../../videos/services/video-library.service';
 import { AudioSeries, AudioTrack } from '../models/audio.model';
+import { PlaybackQueueModalComponent } from '../components/playback-queue-modal.component';
 import { AudioLibraryService } from '../services/audio-library.service';
 import { AudioPlayerService } from '../services/audio-player.service';
 
@@ -56,10 +58,13 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 @Component({
   selector: 'app-audio-library',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CaEmptyStateComponent,
     CaErrorStateComponent,
+    CaSkeletonComponent,
     GroupAvatarComponent,
+    PlaybackQueueModalComponent,
     SearchInputComponent,
     RouterLink,
     LanguageDropdownComponent,
@@ -75,6 +80,17 @@ const CATEGORY_PREVIEW_LIMIT = 6;
             label="Refresh Library"
             (clicked)="library.loadCatalog(true)"
           />
+          <button
+            type="button"
+            class="icon-btn queue-btn"
+            [attr.aria-label]="'Open playback queue (' + player.queueCount() + ')'"
+            (click)="showQueue.set(true)"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
+            @if (player.queueCount() > 0) {
+              <span class="queue-badge" aria-hidden="true">{{ player.queueCount() }}</span>
+            }
+          </button>
         </div>
 
         <div class="header-filters">
@@ -186,6 +202,29 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         </div>
       }
 
+      @if (format() === 'songs') {
+        <div class="sub-filter-strip" role="group" aria-label="Songs filters">
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="songsStatus() === 'all'"
+            [attr.aria-pressed]="songsStatus() === 'all'"
+            (click)="songsStatus.set('all')"
+          >
+            All
+          </button>
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="songsStatus() === 'in_progress'"
+            [attr.aria-pressed]="songsStatus() === 'in_progress'"
+            (click)="toggleSongsInProgress()"
+          >
+            In Progress
+          </button>
+        </div>
+      }
+
       @if (player.currentTrack(); as last) {
         <div
           class="continue-card"
@@ -230,7 +269,11 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       }
 
       @if (library.loading() && !isSearching()) {
-        <p class="status-msg" role="status">Loading audio series...</p>
+        <div class="series-grid skeleton-grid" role="status" aria-label="Loading audio series">
+          @for (n of skeletonItems; track n) {
+            <ca-skeleton preset="rect" height="156px" />
+          }
+        </div>
       } @else if (library.error()) {
         <ca-error-state
           title="Could not load audio"
@@ -257,7 +300,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
           @for (section of archiveSections(); track section.category) {
             <section class="category-section">
               <div class="section-head">
-                <h2 class="section-title">{{ section.category }}</h2>
+                <h2 class="section-title">{{ section.category }} ({{ section.totalCount }})</h2>
                 <button
                   type="button"
                   class="see-all-btn"
@@ -268,7 +311,11 @@ const CATEGORY_PREVIEW_LIMIT = 6;
               </div>
               <div class="series-grid">
                 @for (s of section.items; track s.id) {
-                  <a class="series-card" [routerLink]="['/audio/series', s.id]">
+                  <a
+                    class="series-card"
+                    [class.is-playing]="isSeriesActive(s.id)"
+                    [routerLink]="['/audio/series', s.id]"
+                  >
                     <div class="cover-wrap">
                       @if (cardCover(s); as img) {
                         <img class="cover" [src]="img" [alt]="s.title" loading="lazy" />
@@ -286,10 +333,25 @@ const CATEGORY_PREVIEW_LIMIT = 6;
                           <span class="material-symbols-rounded">headphones</span>
                         </div>
                       }
+                      @if (isSeriesActive(s.id)) {
+                        <span
+                          class="series-playing-badge"
+                          [attr.aria-label]="player.isPlaying() ? 'Now playing' : 'Paused'"
+                        >
+                          <span class="material-symbols-rounded filled" aria-hidden="true">
+                            {{ player.isPlaying() ? 'equalizer' : 'graphic_eq' }}
+                          </span>
+                        </span>
+                      }
                       <div class="series-scrim"></div>
                       <div class="series-meta">
                         <h3 class="series-title">{{ s.title }}</h3>
-                        <p class="series-sub">{{ s.trackCount }} tracks</p>
+                        <p class="series-sub">
+                          {{ s.trackCount }} {{ s.trackCount === 1 ? 'track' : 'tracks' }}
+                          @if (s.language) {
+                            · <span class="series-lang">{{ langLabel(s.language) }}</span>
+                          }
+                        </p>
                       </div>
                     </div>
                   </a>
@@ -301,7 +363,11 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       } @else {
         <div class="series-grid">
           @for (s of displayedSeries(); track s.id) {
-            <a class="series-card" [routerLink]="['/audio/series', s.id]">
+            <a
+              class="series-card"
+              [class.is-playing]="isSeriesActive(s.id)"
+              [routerLink]="['/audio/series', s.id]"
+            >
               <div class="cover-wrap">
                 @if (cardCover(s); as img) {
                   <img class="cover" [src]="img" [alt]="s.title" loading="lazy" />
@@ -319,15 +385,34 @@ const CATEGORY_PREVIEW_LIMIT = 6;
                     <span class="material-symbols-rounded">headphones</span>
                   </div>
                 }
+                @if (isSeriesActive(s.id)) {
+                  <span
+                    class="series-playing-badge"
+                    [attr.aria-label]="player.isPlaying() ? 'Now playing' : 'Paused'"
+                  >
+                    <span class="material-symbols-rounded filled" aria-hidden="true">
+                      {{ player.isPlaying() ? 'equalizer' : 'graphic_eq' }}
+                    </span>
+                  </span>
+                }
                 <div class="series-scrim"></div>
                 <div class="series-meta">
                   <h3 class="series-title">{{ s.title }}</h3>
-                  <p class="series-sub">{{ s.trackCount }} tracks</p>
+                  <p class="series-sub">
+                    {{ s.trackCount }} {{ s.trackCount === 1 ? 'track' : 'tracks' }}
+                    @if (s.language) {
+                      · <span class="series-lang">{{ langLabel(s.language) }}</span>
+                    }
+                  </p>
                 </div>
               </div>
             </a>
           }
         </div>
+      }
+
+      @if (showQueue()) {
+        <app-playback-queue-modal (closed)="showQueue.set(false)" />
       }
     </div>
   `,
@@ -355,6 +440,37 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         flex-wrap: wrap;
         align-items: center;
         gap: 8px;
+      }
+
+      .queue-btn {
+        position: relative;
+        color: var(--on-surface);
+      }
+
+      .queue-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .queue-badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 var(--space-1);
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
+      }
+
+      .skeleton-grid ca-skeleton {
+        border-radius: var(--radius-lg);
+        overflow: hidden;
       }
 
       .page-head h1 {
@@ -660,6 +776,29 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         color: var(--on-scrim-muted);
       }
 
+      .series-playing-badge {
+        position: absolute;
+        top: var(--space-2);
+        right: var(--space-2);
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        display: grid;
+        place-items: center;
+        box-shadow: var(--shadow-1);
+        pointer-events: none;
+      }
+
+      .series-playing-badge .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .series-card.is-playing .cover-wrap {
+        border-color: var(--accent);
+      }
+
       .status-msg {
         text-align: center;
         padding: 36px 0;
@@ -667,6 +806,10 @@ const CATEGORY_PREVIEW_LIMIT = 6;
       }
 
       @media (hover: hover) {
+        .queue-btn:hover {
+          background-color: var(--surface-hover);
+        }
+
         .continue-card:hover {
           background-color: var(--surface-hover);
           border-color: var(--surface-border-strong);
@@ -719,6 +862,7 @@ export class AudioLibraryComponent implements OnInit {
 
   readonly archiveCategories = ARCHIVE_CATEGORIES;
   readonly sortOptions = AUDIO_SORT_OPTIONS;
+  readonly skeletonItems = [1, 2, 3, 4, 5, 6];
 
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
@@ -726,6 +870,8 @@ export class AudioLibraryComponent implements OnInit {
   readonly sortBy = signal<AudioSortOption>('for_you');
   readonly selectedCategory = signal<string>('All');
   readonly archiveStatus = signal<ArchiveStatusFilter>('all');
+  readonly songsStatus = signal<ArchiveStatusFilter>('all');
+  readonly showQueue = signal<boolean>(false);
 
   readonly isSearching = signal<boolean>(false);
   private readonly backendSearchResults = signal<AudioSeries[] | null>(null);
@@ -784,6 +930,14 @@ export class AudioLibraryComponent implements OnInit {
 
   toggleInProgress(): void {
     this.archiveStatus.update((cur) => (cur === 'in_progress' ? 'all' : 'in_progress'));
+  }
+
+  toggleSongsInProgress(): void {
+    this.songsStatus.update((cur) => (cur === 'in_progress' ? 'all' : 'in_progress'));
+  }
+
+  isSeriesActive(seriesId: string): boolean {
+    return this.player.currentTrack()?.seriesId === seriesId;
   }
 
   selectAllQuickLanguages(): void {
@@ -855,7 +1009,9 @@ export class AudioLibraryComponent implements OnInit {
     const fmt = this.format();
     const selCategory = this.selectedCategory();
     const statusFilter = this.archiveStatus();
+    const songsStatusFilter = this.songsStatus();
     const activeTrackSeriesId = this.player.currentTrack()?.seriesId ?? null;
+    const inProgressIds = new Set(this.player.inProgressSeriesIds());
     const { idSet, nameSet } = this.subscribedChannelMatchers();
 
     const baseList = this.mergeSearchSources(this.library.seriesList(), remoteMatches, q);
@@ -882,6 +1038,19 @@ export class AudioLibraryComponent implements OnInit {
           return false;
         }
         if (statusFilter === 'in_progress' && s.id !== activeTrackSeriesId) {
+          return false;
+        }
+      }
+
+      if (fmt === 'songs' && songsStatusFilter === 'in_progress') {
+        const hasSavedTrack = (s.tracks ?? []).some(
+          (t) => this.player.getSavedPosition(t.id) > 0,
+        );
+        if (
+          s.id !== activeTrackSeriesId &&
+          !inProgressIds.has(s.id) &&
+          !hasSavedTrack
+        ) {
           return false;
         }
       }

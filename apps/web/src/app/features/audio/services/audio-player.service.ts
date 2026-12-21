@@ -41,6 +41,7 @@ export class AudioPlayerService implements OnDestroy {
   readonly currentTrack = signal<AudioTrack | null>(this.readLastTrack());
   readonly queue = signal<AudioTrack[]>([]);
   readonly isPlaying = signal<boolean>(false);
+  readonly isLoading = signal<boolean>(false);
   readonly position = signal<number>(0);
   readonly duration = signal<number>(0);
   readonly playbackRate = signal<number>(1);
@@ -148,12 +149,25 @@ export class AudioPlayerService implements OnDestroy {
           this.pendingSeekSeconds = null;
         }
       });
+      this.audio.addEventListener('loadstart', () => {
+        this.isLoading.set(true);
+      });
+      this.audio.addEventListener('waiting', () => {
+        this.isLoading.set(true);
+      });
+      this.audio.addEventListener('canplay', () => {
+        this.isLoading.set(false);
+      });
+      this.audio.addEventListener('playing', () => {
+        this.isLoading.set(false);
+      });
       this.audio.addEventListener('play', () => {
         this.error.set(null);
         this.isPlaying.set(true);
         this.pushRemotePlayback(true);
       });
       this.audio.addEventListener('pause', () => {
+        this.isLoading.set(false);
         this.isPlaying.set(false);
         const cur = this.currentTrack();
         if (cur) {
@@ -162,6 +176,7 @@ export class AudioPlayerService implements OnDestroy {
         this.pushRemotePlayback(true);
       });
       this.audio.addEventListener('ended', () => {
+        this.isLoading.set(false);
         const cur = this.currentTrack();
         if (cur) {
           this.clearTrackPosition(cur.id);
@@ -175,6 +190,7 @@ export class AudioPlayerService implements OnDestroy {
         this.next();
       });
       this.audio.addEventListener('error', () => {
+        this.isLoading.set(false);
         this.isPlaying.set(false);
         this.error.set('Unable to play this audio track.');
       });
@@ -219,6 +235,7 @@ export class AudioPlayerService implements OnDestroy {
       track.audioUrl,
     );
     if (this.audio.src !== src) {
+      this.isLoading.set(true);
       this.audio.src = src;
       this.audio.load();
     } else if (resumeAt > 0) {
@@ -227,6 +244,7 @@ export class AudioPlayerService implements OnDestroy {
     }
     this.audio.playbackRate = this.playbackRate();
     void this.audio.play().catch((err: unknown) => {
+      this.isLoading.set(false);
       this.isPlaying.set(false);
       if (err instanceof DOMException && err.name === 'AbortError') return;
       this.error.set(
@@ -390,6 +408,7 @@ export class AudioPlayerService implements OnDestroy {
       }
       this.audio.src = '';
     }
+    this.isLoading.set(false);
     this.isPlaying.set(false);
     this.expanded.set(false);
     this.error.set(null);

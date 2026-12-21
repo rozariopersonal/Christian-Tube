@@ -118,4 +118,47 @@ describe('MiniPlayerComponent audio-to-video handoff', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(player.expanded()).toBe(true);
   });
+
+  it('shows series title in collapsed bar, loading spinner, and disables prev/next at queue bounds', () => {
+    const fixture = TestBed.createComponent(MiniPlayerComponent);
+    const player = TestBed.inject(AudioPlayerService);
+
+    const track1: AudioTrack = {
+      id: 't-1',
+      seriesId: 's-1',
+      seriesTitle: 'Romans Study',
+      title: 'Chapter 1',
+      speaker: 'Speaker A',
+      durationSeconds: 600,
+      audioUrl: 'https://example.com/1.mp3',
+    };
+    const track2: AudioTrack = {
+      ...track1,
+      id: 't-2',
+      title: 'Chapter 2',
+    };
+
+    fixture.detectChanges();
+    player.currentTrack.set(track1);
+    player.queue.set([track1, track2]);
+    player.expanded.set(true);
+    player.isLoading.set(true);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.mini-series')?.textContent?.trim()).toBe('Romans Study');
+    expect(root.querySelector('.play-btn .mini-spinner')).not.toBeNull();
+    expect(root.querySelector('.fp-play-btn .fp-spinner')).not.toBeNull();
+
+    const prevBtn = root.querySelector('button[aria-label="Previous track"]') as HTMLButtonElement;
+    const nextBtn = root.querySelector('button[aria-label="Next track"]') as HTMLButtonElement;
+    expect(prevBtn.disabled).toBe(true);
+    expect(nextBtn.disabled).toBe(false);
+
+    player.currentTrack.set(track2);
+    player.isLoading.set(false);
+    fixture.detectChanges();
+    expect(prevBtn.disabled).toBe(false);
+    expect(nextBtn.disabled).toBe(true);
+  });
 });

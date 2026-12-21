@@ -1,10 +1,11 @@
-import { Component, HostListener, inject, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, inject, output } from '@angular/core';
 import { formatDuration } from '../models/audio.model';
 import { AudioPlayerService, SleepTimerOption } from '../services/audio-player.service';
 
 @Component({
   selector: 'app-sleep-timer-modal',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="modal-backdrop" (click)="closed.emit()">
       <div

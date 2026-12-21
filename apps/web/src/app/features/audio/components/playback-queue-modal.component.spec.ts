@@ -36,7 +36,9 @@ describe('PlaybackQueueModalComponent', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.queue-title-wrap h2')?.textContent?.trim()).toBe('Playback Queue (0 Tracks)');
     expect(root.querySelector('.queue-empty')?.textContent).toContain('Your queue is empty.');
+    expect(root.querySelector('.queue-empty-hint')?.textContent).toContain('Play Next');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(closedSpy).toHaveBeenCalledOnce();
@@ -53,7 +55,7 @@ describe('PlaybackQueueModalComponent', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.queue-count')?.textContent?.trim()).toBe('1 track');
+    expect(root.querySelector('.queue-title-wrap h2')?.textContent?.trim()).toBe('Playback Queue (1 Track)');
 
     const mainBtn = root.querySelector('.queue-item-main');
     expect(mainBtn?.getAttribute('aria-current')).toBe('true');
