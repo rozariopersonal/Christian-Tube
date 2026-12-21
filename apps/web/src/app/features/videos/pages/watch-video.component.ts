@@ -25,6 +25,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { MomentBannerComponent } from '../components/moment-banner.component';
+import { WatchQueuePanelComponent } from '../components/watch-queue-panel.component';
 import {
   MomentPlaybackContext,
   getActiveMoment,
@@ -42,6 +43,7 @@ import { VideoLibraryService } from '../services/video-library.service';
 import { VideoNotesService } from '../services/video-notes.service';
 import { VideoPlayerService } from '../services/video-player.service';
 import { VideoService } from '../services/video.service';
+import { WatchQueueService } from '../services/watch-queue.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
 
 interface DescriptionSegment {
@@ -113,7 +115,13 @@ function ensureYouTubeIframeApi(): Promise<void> {
 @Component({
   selector: 'app-watch-video',
   standalone: true,
-  imports: [RouterLink, FormsModule, NoteEditorModalComponent, MomentBannerComponent],
+  imports: [
+    RouterLink,
+    FormsModule,
+    NoteEditorModalComponent,
+    MomentBannerComponent,
+    WatchQueuePanelComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -262,10 +270,13 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   <button
                     type="button"
                     class="pill-chip"
-                    (click)="library.addToQueue(video()!)"
+                    [class.active]="watchQueue.isInQueue(video()!.id)"
+                    (click)="addToQueueWithFeedback(video()!)"
                   >
-                    <span class="material-symbols-rounded">queue_music</span>
-                    Queue
+                    <span class="material-symbols-rounded">
+                      {{ watchQueue.isInQueue(video()!.id) ? 'playlist_add_check' : 'queue_music' }}
+                    </span>
+                    {{ watchQueue.isInQueue(video()!.id) ? 'Queued' : 'Queue' }}
                   </button>
 
                   <button
@@ -389,37 +400,11 @@ function ensureYouTubeIframeApi(): Promise<void> {
               </div>
             }
 
-            @if (library.queue().length > 0) {
-              <div class="queue-box">
-                <div class="queue-head">
-                  <h2 class="section-heading">Queue ({{ library.queue().length }})</h2>
-                  <button type="button" class="clear-q" (click)="library.clearQueue()">
-                    Clear
-                  </button>
-                </div>
-                <div class="related-list">
-                  @for (qItem of library.queue(); track qItem.id) {
-                    <div class="queue-row">
-                      <a class="related-row" [routerLink]="['/watch', qItem.id]">
-                        <img class="rel-thumb" [src]="qItem.thumbnailUrl" [alt]="qItem.title" />
-                        <div class="rel-meta">
-                          <span class="rel-title">{{ qItem.title }}</span>
-                          <span class="rel-sub">{{ qItem.channelTitle }}</span>
-                        </div>
-                      </a>
-                      <button
-                        type="button"
-                        class="q-remove"
-                        aria-label="Remove from queue"
-                        (click)="library.removeFromQueue(qItem.id)"
-                      >
-                        <span class="material-symbols-rounded">close</span>
-                      </button>
-                    </div>
-                  }
-                </div>
-              </div>
-            }
+            <app-watch-queue-panel
+              [currentVideoId]="video()!.id"
+              (playVideo)="playQueuedVideo($event)"
+              (askAiForVideo)="askAiForVideo($event)"
+            />
 
             <div class="upnext-header">
               <h2 class="section-heading">Up Next</h2>
@@ -1048,6 +1033,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   readonly channels = inject(ChannelService);
   readonly screen = inject(ScreenClassService);
   readonly library = inject(VideoLibraryService);
+  readonly watchQueue = inject(WatchQueueService);
   readonly playlistService = inject(PlaylistService);
   private readonly saveModal = inject(SaveToPlaylistModalService);
   private readonly toast = inject(ToastService);
@@ -1414,6 +1400,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.nativePlaybackVideoId = null;
     this.sessionProgressStarted = false;
     this.video.set(v);
+    this.watchQueue.setCurrentVideo(v?.id ?? null);
     this.loading.set(false);
 
     if (!v) return;
@@ -1871,10 +1858,25 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   askAi(): void {
     const v = this.video();
     if (!v) return;
+    this.askAiForVideo(v);
+  }
+
+  askAiForVideo(video: Video): void {
     this.aiSearch.launchVideoSummary({
-      videoId: v.id,
-      title: v.title,
+      videoId: video.id,
+      title: video.title,
     });
+  }
+
+  addToQueueWithFeedback(video: Video): void {
+    const added = this.watchQueue.addToQueue(video);
+    this.toast.show(added ? 'Added to watch queue' : 'Already in watch queue', 'info');
+  }
+
+  playQueuedVideo(video: Video): void {
+    this.cancelCountdown();
+    this.watchQueue.setCurrentVideo(video.id);
+    void this.router.navigate(['/watch', video.id]);
   }
 
   copyShareUrl(): void {
