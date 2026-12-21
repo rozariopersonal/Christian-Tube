@@ -98,6 +98,20 @@ export class WordsPreferencesService {
     return !exists;
   }
 
+  removeSaved(id: string): boolean {
+    const current = this.savedCards();
+    const next = current.filter((c) => c.id !== id);
+    if (next.length === current.length) return false;
+    this.savedCards.set(next);
+    this.writeJson(KEY_SAVED_CARDS, next);
+    return true;
+  }
+
+  clearSavedCards(): void {
+    this.savedCards.set([]);
+    this.writeJson(KEY_SAVED_CARDS, []);
+  }
+
   setVersion(versionId: string): void {
     const clean = versionId.toLowerCase();
     this.versionSelection.setSelection(

@@ -1,10 +1,12 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { BibleVerse } from '../../bible/models/bible.model';
 import { OnlineBibleService } from '../../bible/services/online-bible.service';
 import {
+  CATEGORY_DEFINITIONS,
   WordFeedItem,
   WordFeedManifest,
+  WordFeedTopic,
   WordsFilterState,
   buildCardId,
 } from '../models/words-feed.model';
@@ -17,6 +19,11 @@ export class WordsFeedService {
   private readonly prefs = inject(WordsPreferencesService);
 
   readonly manifest = signal<WordFeedManifest | null>(null);
+  private readonly fallbackTopics = signal<WordFeedTopic[]>([]);
+  readonly availableTopics = computed<WordFeedTopic[]>(() => {
+    const manifestTopics = this.manifest()?.topTopics ?? [];
+    return manifestTopics.length > 0 ? manifestTopics : this.fallbackTopics();
+  });
   readonly items = signal<WordFeedItem[]>([]);
   readonly loading = signal<boolean>(false);
   readonly loadingMore = signal<boolean>(false);
@@ -91,13 +98,18 @@ export class WordsFeedService {
     this.error.set(null);
 
     try {
-      // Ensure manifest is loaded once for topic chips
+      // Ensure manifest is loaded once for topic chips, falling back to scriptures.json
       if (!this.manifest()) {
         const m = await this.releases
           .getJson<WordFeedManifest>('words_feed/manifest.json')
           .catch(() => null);
-        if (m && gen === this.loadGeneration) {
+        if (m && Array.isArray(m.topTopics) && m.topTopics.length > 0 && gen === this.loadGeneration) {
           this.manifest.set(m);
+        } else if (this.fallbackTopics().length === 0) {
+          const all = await this.getFullPool().catch(() => []);
+          if (all.length > 0 && gen === this.loadGeneration) {
+            this.fallbackTopics.set(this.deriveTopicsFromPool(all));
+          }
         }
       }
 
@@ -119,22 +131,28 @@ export class WordsFeedService {
         !hasStructuralFilters
       ) {
         if (state.activeTopic === 'daily') {
-          const daily = await this.releases.getJson<WordFeedItem[]>(
-            'words_feed/daily.json',
-          );
+          const daily = await this.releases
+            .getJson<WordFeedItem[]>('words_feed/daily.json')
+            .catch(() => []);
           const day = this.currentDayOfYear();
-          pool = [...daily]
-            .map((raw) => this.normalizeItem(raw))
-            .sort((a, b) => {
-              const da = Math.abs((a.dayOfYear ?? 0) - day);
-              const db = Math.abs((b.dayOfYear ?? 0) - day);
-              return da - db;
-            });
+          const source = Array.isArray(daily) && daily.length > 0
+            ? daily.map((raw) => this.normalizeItem(raw))
+            : await this.getFullPool();
+          pool = [...source].sort((a, b) => {
+            const da = Math.abs((a.dayOfYear ?? 0) - day);
+            const db = Math.abs((b.dayOfYear ?? 0) - day);
+            return da - db;
+          });
         } else {
-          const topicItems = await this.releases.getJson<WordFeedItem[]>(
-            `words_feed/topics/${state.activeTopic}.json`,
-          );
-          pool = topicItems.map((raw) => this.normalizeItem(raw));
+          const topicItems = await this.releases
+            .getJson<WordFeedItem[]>(`words_feed/topics/${state.activeTopic}.json`)
+            .catch(() => null);
+          if (Array.isArray(topicItems) && topicItems.length > 0) {
+            pool = topicItems.map((raw) => this.normalizeItem(raw));
+          } else {
+            const all = await this.getFullPool();
+            pool = all.filter((item) => this.matchesTopicSlug(item, state.activeTopic));
+          }
         }
       } else {
         // Full scriptures.json pool for random, canonical, or filtered daily
@@ -259,6 +277,55 @@ export class WordsFeedService {
     const raw = await this.releases.getJson<WordFeedItem[]>('scriptures.json');
     this.fullPoolCache = raw.map((item) => this.normalizeItem(item));
     return this.fullPoolCache;
+  }
+
+  private deriveTopicsFromPool(pool: WordFeedItem[]): WordFeedTopic[] {
+    const counts = new Map<string, number>();
+    for (const item of pool) {
+      const cat = item.category?.trim().toLowerCase();
+      if (cat) {
+        counts.set(cat, (counts.get(cat) ?? 0) + 1);
+      }
+    }
+    if (counts.size === 0) {
+      for (const item of pool) {
+        for (const tag of item.tags ?? []) {
+          const slug = tag.trim().toLowerCase();
+          if (slug) {
+            counts.set(slug, (counts.get(slug) ?? 0) + 1);
+          }
+        }
+      }
+    }
+    const labelMap = new Map(
+      CATEGORY_DEFINITIONS.map((def) => [def.id.toLowerCase(), def.label]),
+    );
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 12)
+      .map(([slug, count]) => ({
+        slug,
+        name: labelMap.get(slug) ?? this.formatTopicLabel(slug),
+        count,
+      }));
+  }
+
+  private formatTopicLabel(slug: string): string {
+    return slug
+      .split(/[_-]+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+
+  private matchesTopicSlug(item: WordFeedItem, rawSlug: string): boolean {
+    const slug = rawSlug.trim().toLowerCase();
+    if (!slug) return true;
+    const cat = item.category?.trim().toLowerCase();
+    const theme = item.theme?.trim().toLowerCase();
+    if (cat === slug || theme === slug) return true;
+    if (slug === 'prayer' && cat === 'consecration') return true;
+    return item.tags?.some((t) => t.trim().toLowerCase() === slug) ?? false;
   }
 
   private normalizeItem(raw: Partial<WordFeedItem> & { text?: string }): WordFeedItem {

@@ -14,6 +14,7 @@ import {
   countActiveFilters,
   resolveCardAppearance,
 } from './models/words-feed.model';
+import { WordsSavedDrawerComponent } from './components/words-saved-drawer.component';
 import { WordsStyleDrawerComponent } from './components/words-style-drawer.component';
 import {
   BACKGROUND_PRESETS,
@@ -405,5 +406,183 @@ describe('Web Word Feed Feature', () => {
     const preview = fixture.nativeElement.querySelector('.mini-preview') as HTMLElement | null;
     expect(preview).not.toBeNull();
     expect(preview?.textContent).toContain('For God so loved the world.');
+  });
+
+  it('falls back to scriptures.json for topic chips, daily feed, and missing topic files', async () => {
+    const releases = TestBed.inject(ReleaseDataService);
+    const prefs = TestBed.inject(WordsPreferencesService);
+    const service = TestBed.inject(WordsFeedService);
+    prefs.setVersion('kjv');
+
+    vi.spyOn(releases, 'getJson').mockImplementation(async (path: string) => {
+      if (path === 'words_feed/manifest.json') {
+        throw new Error('404 manifest missing');
+      }
+      if (path === 'words_feed/daily.json') {
+        throw new Error('404 daily missing');
+      }
+      if (path === 'words_feed/topics/courage.json') {
+        throw new Error('404 topic missing');
+      }
+      if (path === 'words_feed/topics/salvation.json') {
+        return [];
+      }
+      if (path === 'scriptures.json') {
+        return MOCK_SCRIPTURES;
+      }
+      if (path === 'bibles/kjv/19/23.json') {
+        return [{ verse: 1, text: 'The Lord is my shepherd.' }];
+      }
+      if (path === 'bibles/kjv/43/3.json') {
+        return [{ verse: 16, text: 'For God so loved the world.' }];
+      }
+      if (path === 'bibles/kjv/45/8.json') {
+        return [{ verse: 28, text: 'All things work together for good.' }];
+      }
+      return [];
+    });
+
+    await service.initialize();
+    expect(service.availableTopics().length).toBeGreaterThan(0);
+    expect(service.availableTopics().some((t) => t.slug === 'comfort')).toBe(true);
+    expect(service.availableTopics().some((t) => t.slug === 'courage')).toBe(true);
+    expect(service.items().length).toBe(3);
+
+    await service.selectTopic('courage');
+    expect(service.items().map((i) => i.referenceLabel)).toEqual(['Romans 8:28']);
+
+    await service.selectTopic('salvation');
+    expect(service.items().map((i) => i.referenceLabel)).toEqual(['John 3:16']);
+  });
+
+  it('supports Saved Verses drawer search, selection, removal, and two-step clear', async () => {
+    const prefs = TestBed.inject(WordsPreferencesService);
+    const savedA = {
+      ...MOCK_SCRIPTURES[0],
+      id: '19_23_1_1',
+      verseText: 'The Lord is my shepherd.',
+      resolvedVersion: 'kjv',
+      isSaved: true,
+    };
+    const savedB = {
+      ...MOCK_SCRIPTURES[1],
+      id: '43_3_16_16',
+      verseText: 'For God so loved the world.',
+      resolvedVersion: 'kjv',
+      isSaved: true,
+    };
+
+    prefs.toggleSave(savedA);
+    prefs.toggleSave(savedB);
+    expect(prefs.savedCards().length).toBe(2);
+
+    const fixture = TestBed.createComponent(WordsSavedDrawerComponent);
+    const drawer = fixture.componentInstance;
+    fixture.componentRef.setInput('savedCards', prefs.savedCards());
+    fixture.componentRef.setInput('activeCardId', '43_3_16_16');
+
+    const selected: string[] = [];
+    const opened: string[] = [];
+    const removed: string[] = [];
+    let clearedCount = 0;
+    let browseAllCount = 0;
+
+    drawer.selected.subscribe((item) => selected.push(item.id));
+    drawer.openInBible.subscribe((item) => opened.push(item.id));
+    drawer.removed.subscribe((item) => removed.push(item.id));
+    drawer.cleared.subscribe(() => clearedCount++);
+    drawer.browseAll.subscribe(() => browseAllCount++);
+
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.saved-row').length).toBe(2);
+
+    drawer.query.set('shepherd');
+    fixture.detectChanges();
+    expect(drawer.filteredCards().map((c) => c.id)).toEqual(['19_23_1_1']);
+    expect(fixture.nativeElement.querySelectorAll('.saved-row').length).toBe(1);
+
+    (fixture.nativeElement.querySelector('.saved-main') as HTMLButtonElement).click();
+    expect(selected).toEqual(['19_23_1_1']);
+
+    const iconBtns = fixture.nativeElement.querySelectorAll('.row-icon-btn') as NodeListOf<HTMLButtonElement>;
+    iconBtns[0].click();
+    iconBtns[1].click();
+    expect(opened).toEqual(['19_23_1_1']);
+    expect(removed).toEqual(['19_23_1_1']);
+
+    (fixture.nativeElement.querySelector('.btn-primary') as HTMLButtonElement).click();
+    expect(browseAllCount).toBe(1);
+
+    (fixture.nativeElement.querySelector('.danger-outline') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(drawer.confirmingClear()).toBe(true);
+    (fixture.nativeElement.querySelector('.btn-danger') as HTMLButtonElement).click();
+    expect(clearedCount).toBe(1);
+    expect(drawer.confirmingClear()).toBe(false);
+
+    expect(prefs.removeSaved('19_23_1_1')).toBe(true);
+    expect(prefs.removeSaved('nonexistent')).toBe(false);
+    expect(prefs.savedCards().length).toBe(1);
+
+    prefs.clearSavedCards();
+    expect(prefs.savedCards()).toEqual([]);
+  });
+
+  it('wires topic chips and saved verses manager actions on WordsFeedComponent', async () => {
+    const releases = TestBed.inject(ReleaseDataService);
+    const prefs = TestBed.inject(WordsPreferencesService);
+    prefs.setVersion('kjv');
+
+    vi.spyOn(releases, 'getJson').mockImplementation(async (path: string) => {
+      if (path === 'words_feed/manifest.json') {
+        return {
+          totalItems: 2,
+          topTopics: [
+            { slug: 'comfort', name: 'Comfort', count: 1 },
+            { slug: 'salvation', name: 'Salvation', count: 1 },
+          ],
+        };
+      }
+      if (path === 'words_feed/daily.json') {
+        return [MOCK_SCRIPTURES[0], MOCK_SCRIPTURES[1]];
+      }
+      if (path === 'words_feed/topics/salvation.json') {
+        throw new Error('missing topic');
+      }
+      if (path === 'scriptures.json') {
+        return MOCK_SCRIPTURES;
+      }
+      if (path === 'bibles/kjv/19/23.json') {
+        return [{ verse: 1, text: 'The Lord is my shepherd.' }];
+      }
+      if (path === 'bibles/kjv/43/3.json') {
+        return [{ verse: 16, text: 'For God so loved the world.' }];
+      }
+      return [];
+    });
+
+    const fixture = TestBed.createComponent(WordsFeedComponent);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+    await comp.words.initialize();
+    fixture.detectChanges();
+
+    const chips = fixture.nativeElement.querySelectorAll('.topic-chip');
+    expect(chips.length).toBe(3); // Daily + Comfort + Salvation
+
+    const firstItem = comp.words.items()[0];
+    const secondItem = comp.words.items()[1];
+    prefs.toggleSave(firstItem);
+    prefs.toggleSave(secondItem);
+    comp.words.syncSavedFlags();
+
+    await comp.onSavedSelected(secondItem);
+    expect(comp.activeIndex()).toBe(1);
+
+    await comp.onSavedRemoved(secondItem);
+    expect(prefs.isSaved(secondItem.id)).toBe(false);
+
+    await comp.onSavedCleared();
+    expect(prefs.savedCards().length).toBe(0);
   });
 });
