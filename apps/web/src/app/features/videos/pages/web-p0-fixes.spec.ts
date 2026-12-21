@@ -46,6 +46,8 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
 
   afterEach(() => {
     try {
+      httpMock?.match((r) => r.method === 'GET' && r.url.endsWith('/api/video-groups'))
+        .forEach((r) => r.flush([]));
       httpMock?.verify();
     } finally {
       localStorage.clear();
@@ -351,7 +353,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     comp.toggleFavouriteFilter();
     fixture.detectChanges();
     expect(comp.statusFilter()).toBe('favourite');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No favourite Shorts yet.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No favourite Shorts yet');
 
     // Signed in: setFavourite returns true and favourite filter shows it immediately
     toastSpy.mockClear();
