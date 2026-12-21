@@ -1,0 +1,93 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { Song } from '../models/song.model';
+import { SongsService } from '../services/songs.service';
+import { SongsLibraryComponent } from './songs-library.component';
+
+function makeSongs(count: number, lang = 'en'): Song[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `${lang}-${i + 1}`,
+    title: `Song ${i + 1}`,
+    language: lang,
+    verses: [`Verse ${i + 1}`],
+    versesRoman: [],
+  }));
+}
+
+describe('SongsLibraryComponent', () => {
+  let fixture: ComponentFixture<SongsLibraryComponent>;
+  let songsService: SongsService;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    await TestBed.configureTestingModule({
+      imports: [SongsLibraryComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+      ],
+    }).compileComponents();
+
+    songsService = TestBed.inject(SongsService);
+    vi.spyOn(songsService, 'loadCatalog').mockResolvedValue([]);
+    songsService.songs.set([...makeSongs(75, 'en'), ...makeSongs(10, 'ta')]);
+    TestBed.flushEffects();
+    fixture = TestBed.createComponent(SongsLibraryComponent);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
+
+  it('resets visibleLimit back to 60 when query or selectedLanguages changes', () => {
+    const comp = fixture.componentInstance;
+    comp.visibleLimit.set(120);
+    expect(comp.visibleLimit()).toBe(120);
+
+    comp.onSearchChange('Song');
+    fixture.detectChanges();
+    expect(comp.visibleLimit()).toBe(60);
+
+    comp.visibleLimit.set(120);
+    comp.selectLanguageChip('ta');
+    fixture.detectChanges();
+    expect(comp.visibleLimit()).toBe(60);
+
+    comp.visibleLimit.set(120);
+    comp.selectedLanguages.set(['en']);
+    fixture.detectChanges();
+    expect(comp.visibleLimit()).toBe(60);
+  });
+
+  it('shows a subtle loading hint while ensureFullCatalogForSearch is pending', async () => {
+    let resolveSearch!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      resolveSearch = resolve;
+    });
+    vi.spyOn(songsService, 'ensureFullCatalogForSearch').mockReturnValue(pending);
+
+    const comp = fixture.componentInstance;
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.search-hint')).toBeNull();
+
+    comp.onSearchChange('grace');
+    fixture.detectChanges();
+    expect(comp.searchingFullCatalog()).toBe(true);
+    expect(root.querySelector('.search-hint')?.textContent).toContain(
+      'Loading full lyrics for search',
+    );
+
+    resolveSearch();
+    await pending;
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(comp.searchingFullCatalog()).toBe(false);
+    expect(root.querySelector('.search-hint')).toBeNull();
+  });
+});
