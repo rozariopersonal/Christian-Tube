@@ -13,6 +13,7 @@ import { randomUUID } from 'crypto';
 import axios from 'axios';
 import { PrismaService } from '../prisma/prisma.service';
 import { SyncService } from '../sync/sync.service';
+import { YOUTUBE_CHANNEL_ID_RE } from '../youtube/youtube.service';
 import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
 import { ChannelNoticesService } from '../notifications/channel-notices.service';
@@ -436,7 +437,11 @@ export class ChannelsService {
         ? legacyChannelLanguage(data.language)
         : {};
     const resolved = await this.resolveChannelInfo(rawUrl);
-    const channelId = resolved?.id || rawUrl;
+    const channelId = resolved?.id && YOUTUBE_CHANNEL_ID_RE.test(resolved.id)
+      ? resolved.id : YOUTUBE_CHANNEL_ID_RE.test(rawUrl) ? rawUrl : null;
+    if (!channelId) {
+      throw new BadRequestException('Could not resolve a valid YouTube channel ID. Use a channel URL or ID and try again.');
+    }
     const channelName = data.name || resolved?.name || channelId;
     const thumbnail = resolved?.thumbnail || null;
     const description = resolved?.description || null;

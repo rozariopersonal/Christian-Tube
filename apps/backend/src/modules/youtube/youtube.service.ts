@@ -4,6 +4,7 @@ import axios from 'axios';
 import { publicChannelVideoItem, publicWatchItem } from './youtube-public-watch';
 
 export const STRICT_YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+export const YOUTUBE_CHANNEL_ID_RE = /^UC[A-Za-z0-9_-]{22}$/;
 
 export function parseYoutubeVideoInput(raw: string): {
   videoId: string | null;
@@ -1003,6 +1004,10 @@ export class YoutubeService {
     try {
       const configuredOrigin = this.configService.get<string>('apiBaseUrl');
       const isProductionV2 = this.configService.get<string>('productionGeneration') === 'v2';
+      if (isProductionV2 && !YOUTUBE_CHANNEL_ID_RE.test(channelId)) {
+        this.logger.warn('Skipping V2 WebSub subscription for an invalid channel ID');
+        return false;
+      }
       if (isProductionV2 &&
           configuredOrigin?.replace(/\/$/, '') !== 'https://christianapp-prod-v2.onrender.com') {
         this.logger.warn('Skipping V2 WebSub subscription: V2 callback origin is not configured');

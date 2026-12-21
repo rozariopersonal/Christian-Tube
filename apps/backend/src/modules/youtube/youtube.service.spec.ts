@@ -374,7 +374,7 @@ describe('YoutubeService Production V2 callback ownership', () => {
   ])('keeps subscriptions scoped to the right service (%s)', async (productionGeneration, apiBaseUrl, origin) => {
     mockedAxios.post.mockResolvedValueOnce({ status: 202 });
     const service = makeYoutubeService({ productionGeneration, apiBaseUrl });
-    await expect(service.subscribeChannelToWebSub('UC-test')).resolves.toBe(true);
+    await expect(service.subscribeChannelToWebSub('UC1234567890123456789012')).resolves.toBe(true);
     const [hub, form] = mockedAxios.post.mock.calls[0];
     expect(hub).toBe('https://pubsubhubbub.appspot.com/subscribe');
     expect(new URLSearchParams(String(form)).get('hub.callback')).toBe(`${origin}/sync/webhook`);
@@ -385,6 +385,12 @@ describe('YoutubeService Production V2 callback ownership', () => {
     delete process.env.WEB_SUB_V2_SECRET;
     const service = makeYoutubeService({ productionGeneration: 'v2', apiBaseUrl: 'https://christianapp-prod-v2.onrender.com' });
     await expect(service.subscribeChannelToWebSub('UC-test')).resolves.toBe(false);
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed V2 channel IDs before contacting the hub', async () => {
+    const service = makeYoutubeService({ productionGeneration: 'v2', apiBaseUrl: 'https://christianapp-prod-v2.onrender.com' });
+    await expect(service.subscribeChannelToWebSub('https://youtu.be/abcdefghijk')).resolves.toBe(false);
     expect(mockedAxios.post).not.toHaveBeenCalled();
   });
 });

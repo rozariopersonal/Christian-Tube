@@ -69,6 +69,12 @@ describe('SyncService private video safeguards', () => {
     jest.clearAllMocks();
   });
 
+  it('rejects malformed channel IDs before a V2 sync', async () => {
+    const { service, youtubeService } = makeSyncService({ productionGeneration: 'v2' });
+    await expect(service.syncChannel('https://youtu.be/abcdefghijk')).rejects.toThrow('invalid YouTube channel ID');
+    expect(youtubeService.fetchChannelMetadata).not.toHaveBeenCalled();
+  });
+
   it('retries V2 visibility errors using a verified public video and commits it', async () => {
     const { service, prisma, youtubeService } = makeSyncService({ productionGeneration: 'v2' });
     const entry = { videoId: 'abcdefghijk', channelId: 'UC' + 'a'.repeat(22), title: 'Video', publishedAt: new Date() };
