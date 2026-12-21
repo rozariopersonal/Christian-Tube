@@ -104,6 +104,8 @@ import { AuthService } from './auth.service';
                   <button
                     type="button"
                     class="primary-btn"
+                    [disabled]="auth.isLoading()"
+                    [attr.aria-busy]="auth.isLoading() || null"
                     (click)="auth.promptGoogleSignIn()"
                   >
                     Resume sync
@@ -114,6 +116,13 @@ import { AuthService } from './auth.service';
               <div class="status-pill ok">
                 <span class="material-symbols-rounded" aria-hidden="true">cloud_done</span>
                 <span>Synced across your devices</span>
+              </div>
+            }
+
+            @if (auth.lastError(); as err) {
+              <div class="auth-error" role="alert">
+                <span class="material-symbols-rounded" aria-hidden="true">error</span>
+                <span>{{ err }}</span>
               </div>
             }
 
@@ -214,12 +223,21 @@ import { AuthService } from './auth.service';
                 <button
                   type="button"
                   class="primary-btn"
+                  [disabled]="auth.isLoading()"
+                  [attr.aria-busy]="auth.isLoading() || null"
                   (click)="auth.promptGoogleSignIn()"
                 >
                   Sign in with Google
                 </button>
               }
             </div>
+
+            @if (auth.lastError(); as err) {
+              <div class="auth-error" role="alert">
+                <span class="material-symbols-rounded" aria-hidden="true">error</span>
+                <span>{{ err }}</span>
+              </div>
+            }
 
             <div class="popover-actions">
               <a class="menu-link" routerLink="/watch-later" (click)="close()">
@@ -307,11 +325,19 @@ import { AuthService } from './auth.service';
         display: grid;
         place-items: center;
         color: var(--on-surface);
-        transition: box-shadow 150ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .avatar-trigger:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .avatar-trigger:hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      .avatar-trigger:active {
+        background-color: var(--surface-hover);
       }
 
       .avatar-trigger.session-expired {
@@ -349,7 +375,7 @@ import { AuthService } from './auth.service';
         height: 15px;
         border-radius: var(--radius-pill);
         background-color: var(--accent);
-        color: var(--bg);
+        color: var(--on-accent);
         border: 2px solid var(--surface);
         display: grid;
         place-items: center;
@@ -364,23 +390,23 @@ import { AuthService } from './auth.service';
       .popover-backdrop {
         position: fixed;
         inset: 0;
-        z-index: 90;
+        z-index: var(--z-popover);
       }
 
       .account-popover {
         position: absolute;
-        top: calc(100% + 8px);
+        top: calc(100% + var(--space-2));
         right: 0;
         width: min(328px, calc(100vw - 24px));
         background-color: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
-        border-radius: 16px;
-        box-shadow: 0 12px 32px var(--barrier);
-        padding: 14px;
-        z-index: 100;
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-3);
+        padding: var(--space-3);
+        z-index: calc(var(--z-popover) + 1);
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
         outline: none;
       }
 
@@ -436,21 +462,31 @@ import { AuthService } from './auth.service';
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
-      .close-btn:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .close-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+      }
+
+      .close-btn:active {
+        background-color: var(--surface-hover);
       }
 
       .status-pill {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px 10px;
-        border-radius: 10px;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
         color: var(--on-surface);
-        font-size: 12px;
+        font-size: var(--text-label-md);
         line-height: 1.35;
       }
 
@@ -459,20 +495,42 @@ import { AuthService } from './auth.service';
         flex-shrink: 0;
       }
 
+      .status-pill.ok .material-symbols-rounded {
+        color: var(--success);
+      }
+
       .status-pill.warn {
-        border: 1px solid var(--accent);
+        border: var(--border-hairline) solid var(--accent);
       }
 
       .status-pill.warn .material-symbols-rounded {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .status-pill.info {
-        border: 1px solid var(--info);
+        border: var(--border-hairline) solid var(--info);
       }
 
       .status-pill.info .material-symbols-rounded {
         color: var(--info);
+      }
+
+      .auth-error {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
+        background-color: var(--error-soft);
+        color: var(--error);
+        font-size: var(--text-label-md);
+        line-height: 1.35;
+      }
+
+      .auth-error .material-symbols-rounded {
+        font-size: var(--icon-sm);
+        flex-shrink: 0;
+        margin-top: 1px;
       }
 
       .gsi-section {
@@ -490,13 +548,31 @@ import { AuthService } from './auth.service';
 
       .primary-btn {
         width: 100%;
-        padding: 9px 14px;
+        padding: var(--space-2) var(--space-4);
         border-radius: var(--radius-pill);
         background-color: var(--accent);
-        color: var(--bg);
-        font-size: 13px;
+        color: var(--on-accent);
+        font-size: var(--text-body-sm);
         font-weight: 600;
         text-align: center;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          opacity var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .primary-btn:hover:not(:disabled) {
+          background-color: var(--accent-hover);
+        }
+      }
+
+      .primary-btn:active:not(:disabled) {
+        background-color: var(--accent-pressed);
+      }
+
+      .primary-btn:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
       }
 
       .primary-btn.inline {
@@ -504,47 +580,76 @@ import { AuthService } from './auth.service';
       }
 
       .ghost-btn {
-        padding: 8px 12px;
+        padding: var(--space-2) var(--space-3);
         border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 500;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .ghost-btn:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .ghost-btn:active {
+        background-color: var(--surface-variant);
       }
 
       .danger-btn {
-        padding: 8px 14px;
+        padding: var(--space-2) var(--space-4);
         border-radius: var(--radius-pill);
         background-color: var(--error);
         color: var(--on-error);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .danger-btn:hover {
+          background-color: var(--error-hover);
+        }
+      }
+
+      .danger-btn:active {
+        opacity: 0.9;
       }
 
       .popover-actions {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
       }
 
       .menu-link {
         display: flex;
         align-items: center;
         gap: 10px;
-        padding: 8px 10px;
-        border-radius: 10px;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 500;
         text-align: left;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .menu-link:hover:not(:disabled) {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .menu-link:hover:not(:disabled) {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      .menu-link:active:not(:disabled) {
+        background-color: var(--surface-hover);
       }
 
       .menu-link:disabled {
-        opacity: 0.6;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -554,7 +659,7 @@ import { AuthService } from './auth.service';
       .primary-btn:focus-visible,
       .ghost-btn:focus-visible,
       .danger-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -573,17 +678,17 @@ import { AuthService } from './auth.service';
       }
 
       .signout-confirm {
-        padding: 8px;
-        border-radius: 10px;
+        padding: var(--space-2);
+        border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .signout-warn {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         line-height: 1.4;
       }
@@ -591,42 +696,59 @@ import { AuthService } from './auth.service';
       .confirm-row {
         display: flex;
         justify-content: flex-end;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .switch-modal-backdrop {
         position: fixed;
         inset: 0;
-        background-color: color-mix(in srgb, var(--scrim) 55%, transparent);
-        z-index: 200;
+        background-color: var(--barrier);
+        z-index: var(--z-modal-backdrop);
         display: grid;
         place-items: center;
-        padding: 16px;
+        padding: var(--space-4);
       }
 
       .switch-modal {
         width: min(380px, 100%);
         background-color: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
-        border-radius: 16px;
-        padding: 20px;
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-4);
+        padding: var(--space-5);
+        z-index: var(--z-modal);
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
       }
 
       .switch-title {
         margin: 0;
-        font-size: 16px;
+        font-size: var(--text-title-md);
         font-weight: 700;
         color: var(--on-surface);
       }
 
       .switch-desc {
         margin: 0;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
         line-height: 1.45;
+      }
+
+      @media (pointer: coarse) {
+        .avatar-trigger,
+        .close-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
+
+        .menu-link,
+        .primary-btn,
+        .ghost-btn,
+        .danger-btn {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

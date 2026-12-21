@@ -90,6 +90,9 @@ describe('SaveToPlaylistModalComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.checklist')?.getAttribute('role')).toBe('group');
+    expect(el.querySelector('.checklist')?.getAttribute('aria-label')).toBe('Playlists');
+    expect(el.querySelector('.empty-hint')?.textContent).toContain('No custom playlists yet');
     const newBtn = el.querySelector('.new-playlist-btn') as HTMLButtonElement;
     newBtn.click();
     fixture.detectChanges();

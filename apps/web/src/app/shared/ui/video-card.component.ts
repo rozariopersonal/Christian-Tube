@@ -135,7 +135,7 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
               </button>
 
               @if (menuOpen()) {
-                <div class="card-menu" role="menu" (click)="$event.stopPropagation()">
+                <div class="card-menu" role="menu" aria-label="Video actions" (click)="$event.stopPropagation()">
                   <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); addToQueue()">
                     <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
                     Add to queue
@@ -198,10 +198,15 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         height: 100%;
         object-fit: cover;
         display: block;
-        transition: transform 220ms ease;
+        transition: transform var(--dur-normal) var(--ease-standard);
       }
 
-      .video-card:hover .thumb,
+      @media (hover: hover) {
+        .video-card:hover .thumb {
+          transform: scale(1.03);
+        }
+      }
+
       .thumb-wrap:focus-visible .thumb {
         transform: scale(1.03);
       }
@@ -267,12 +272,14 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         text-overflow: ellipsis;
       }
 
-      .channel-link:hover {
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .channel-link:hover {
+          color: var(--on-surface);
+        }
       }
 
       .watched-status {
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -290,8 +297,8 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
       .quick-btn,
       .more-btn {
-        width: var(--control-sm, 32px);
-        height: var(--control-sm, 32px);
+        width: var(--control-sm);
+        height: var(--control-sm);
         border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
@@ -310,20 +317,28 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         opacity: 1;
       }
 
-      .quick-btn:hover,
-      .more-btn:hover {
-        background-color: var(--surface-variant);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .quick-btn:hover,
+        .more-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+          opacity: 1;
+        }
+      }
+
+      .quick-btn:active,
+      .more-btn:active {
+        background-color: var(--surface-hover);
         opacity: 1;
       }
 
       .favourite-btn.active {
-        color: var(--error);
+        color: var(--favourite);
         opacity: 1;
       }
 
       .watch-later-btn.active {
-        color: var(--accent);
+        color: var(--watch-later);
         opacity: 1;
       }
 
@@ -343,25 +358,27 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         top: 32px;
         min-width: 200px;
         background-color: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
-        padding: 6px;
+        padding: var(--space-1);
         box-shadow: var(--shadow-2);
         z-index: var(--z-dropdown);
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
       }
 
       .card-menu-item {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: var(--space-2);
         min-height: 36px;
-        padding: 8px 10px;
+        padding: var(--space-2) var(--space-3);
         border-radius: var(--radius-sm);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
+        color: var(--on-surface);
         text-align: start;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .card-menu-item:focus-visible {
@@ -369,13 +386,31 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         outline-offset: -2px;
       }
 
-      .card-menu-item:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .card-menu-item:hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      .card-menu-item:active {
+        background-color: var(--surface-hover);
       }
 
       .card-menu-item .material-symbols-rounded {
         font-size: 18px;
         color: var(--on-surface-muted);
+      }
+
+      @media (pointer: coarse) {
+        .quick-btn,
+        .more-btn {
+          width: var(--touch-desktop);
+          height: var(--touch-desktop);
+        }
+
+        .card-menu-item {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

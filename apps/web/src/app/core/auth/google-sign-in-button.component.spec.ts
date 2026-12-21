@@ -71,4 +71,28 @@ describe('GoogleSignInButtonComponent', () => {
     expect(fixture.componentInstance.loading()).toBe(false);
     fixture.destroy();
   });
+
+  it('sets aria-busy while loading and shows alert when Google Sign-In is unavailable', () => {
+    vi.useFakeTimers();
+    delete window.google;
+    TestBed.configureTestingModule({
+      imports: [GoogleSignInButtonComponent],
+      providers: [provideHttpClient()],
+    });
+    const fixture = TestBed.createComponent(GoogleSignInButtonComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement.querySelector('.gsi-host') as HTMLElement;
+    expect(host.getAttribute('aria-busy')).toBe('true');
+
+    vi.advanceTimersByTime(40 * 250);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.loading()).toBe(false);
+    expect(fixture.componentInstance.unavailable()).toBe(true);
+    expect(host.getAttribute('aria-busy')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      'Google Sign-In couldn’t load',
+    );
+    fixture.destroy();
+  });
 });
