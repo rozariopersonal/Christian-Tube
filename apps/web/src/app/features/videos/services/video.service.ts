@@ -204,9 +204,15 @@ export class VideoService {
       .filter((v) => v.id !== video.id);
   }
 
-  async fetchShorts(refresh = false, groupIds: string[] = []): Promise<void> {
+  async fetchShorts(
+    refresh = false,
+    groupIds: string[] = [],
+    channelIdsOverride?: string[],
+  ): Promise<void> {
     const followedIds = this.channelService.subscribedIds();
-    const channelKey = `${[...followedIds].sort().join(',')}::${[...groupIds].sort().join(',')}`;
+    const effectiveChannelIds = channelIdsOverride ?? followedIds;
+    const overrideKey = channelIdsOverride ? 'override' : 'default';
+    const channelKey = `${overrideKey}::${[...effectiveChannelIds].sort().join(',')}::${[...groupIds].sort().join(',')}`;
     if (this.lastShortsChannelKey !== null && this.lastShortsChannelKey !== channelKey) {
       refresh = true;
     }
@@ -230,6 +236,8 @@ export class VideoService {
       };
       if (groupIds.length > 0) {
         params['groupIds'] = groupIds.join(',');
+      } else if (channelIdsOverride && channelIdsOverride.length > 0) {
+        params['channelIds'] = channelIdsOverride.join(',');
       } else {
         params['channelIds'] =
           followedIds.length > 0 ? followedIds.join(',') : '__none__';
