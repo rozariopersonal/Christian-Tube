@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 import { ToastService } from '../../../shared/ui/toast.service';
@@ -9,6 +9,7 @@ import { VideoLibraryService } from '../services/video-library.service';
   selector: 'app-history-page',
   standalone: true,
   imports: [RouterLink, VideoCardComponent, ModalSheetComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="library-page max-width-box max-width-box--standard">
       <header class="page-head">

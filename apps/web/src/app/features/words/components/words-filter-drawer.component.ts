@@ -27,9 +27,9 @@ const ORDER_OPTIONS: readonly { id: ReadingOrder; label: string; icon: string }[
 ];
 
 const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'ot', label: 'Old Testament' },
-  { id: 'nt', label: 'New Testament' },
+  { id: 'all', label: 'All (66)' },
+  { id: 'ot', label: 'Old Testament (39)' },
+  { id: 'nt', label: 'New Testament (27)' },
 ];
 
 @Component({

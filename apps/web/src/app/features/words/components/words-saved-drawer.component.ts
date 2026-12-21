@@ -2,12 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   output,
   signal,
 } from '@angular/core';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 import { SearchInputComponent } from '../../../shared/ui/search-input.component';
+import { ToastService } from '../../../shared/ui/toast.service';
 import { WordFeedItem } from '../models/words-feed.model';
 
 @Component({
@@ -55,6 +57,24 @@ import { WordFeedItem } from '../models/words-feed.model';
                 </button>
 
                 <div class="saved-actions">
+                  <button
+                    type="button"
+                    class="row-icon-btn"
+                    title="Copy verse"
+                    [attr.aria-label]="'Copy ' + item.referenceLabel"
+                    (click)="copyItem(item)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="row-icon-btn"
+                    title="Share verse"
+                    [attr.aria-label]="'Share ' + item.referenceLabel"
+                    (click)="shareItem(item)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">share</span>
+                  </button>
                   <button
                     type="button"
                     class="row-icon-btn"
@@ -482,6 +502,8 @@ import { WordFeedItem } from '../models/words-feed.model';
   ],
 })
 export class WordsSavedDrawerComponent {
+  private readonly toast = inject(ToastService);
+
   readonly savedCards = input.required<WordFeedItem[]>();
   readonly activeCardId = input<string | null>(null);
 
@@ -509,9 +531,55 @@ export class WordsSavedDrawerComponent {
     );
   });
 
+  async copyItem(item: WordFeedItem): Promise<void> {
+    const text = this.formatVerseText(item);
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        this.toast.show('Scripture copied to clipboard', 'success');
+        return;
+      } catch {
+        // Fall through to error toast
+      }
+    }
+    this.toast.show('Unable to copy scripture', 'error');
+  }
+
+  async shareItem(item: WordFeedItem): Promise<void> {
+    const text = this.formatVerseText(item);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: item.referenceLabel, text });
+        return;
+      } catch (error: unknown) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        this.toast.show('Scripture copied to clipboard', 'success');
+        return;
+      } catch {
+        // Fall through to error toast
+      }
+    }
+    this.toast.show('Unable to share scripture', 'error');
+  }
+
   confirmClear(): void {
     this.confirmingClear.set(false);
     this.query.set('');
     this.cleared.emit();
+  }
+
+  private formatVerseText(item: WordFeedItem): string {
+    const verse = item.verseText?.trim();
+    if (!verse) return item.referenceLabel;
+    const version = item.resolvedVersion?.trim().toUpperCase();
+    const ref = version ? `${item.referenceLabel} (${version})` : item.referenceLabel;
+    return `“${verse}” — ${ref}`;
   }
 }

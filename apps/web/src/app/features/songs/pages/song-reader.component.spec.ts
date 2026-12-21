@@ -148,13 +148,15 @@ describe('SongReaderComponent', () => {
     expect(localStorage.getItem('song_show_transliteration')).toBe('0');
   });
 
-  it('binds fontFamily, fontSize, lineHeight, and letterSpacing on stanza text', async () => {
+  it('binds fontFamily, fontSize, lineHeight, letterSpacing, fontWeight, and fontStyle on stanza text', async () => {
     await setup();
     vi.spyOn(songsService, 'getSong').mockResolvedValue(SAMPLE_SONG);
     appearance.setFont('system-serif');
     appearance.setFontSize(22);
     appearance.setLineHeight(1.9);
     appearance.setLetterSpacing(0.04);
+    appearance.setBold(true);
+    appearance.setItalic(true);
 
     await mount();
 
@@ -165,6 +167,14 @@ describe('SongReaderComponent', () => {
     expect(stanza.style.fontSize).toBe('22px');
     expect(stanza.style.lineHeight).toBe('1.9');
     expect(stanza.style.letterSpacing).toBe('0.04em');
+    expect(stanza.style.fontWeight).toBe('700');
+    expect(stanza.style.fontStyle).toBe('italic');
+
+    appearance.setBold(false);
+    appearance.setItalic(false);
+    fixture.detectChanges();
+    expect(stanza.style.fontWeight).toBe('400');
+    expect(stanza.style.fontStyle).toBe('normal');
   });
 
   it('shares via navigator.share when available', async () => {
