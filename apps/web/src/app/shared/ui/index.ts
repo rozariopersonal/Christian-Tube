@@ -43,6 +43,8 @@ export * from './feedback/ca-error-state.component';
 export * from './feedback/ca-skeleton.component';
 export * from './feedback/ca-progress.component';
 export * from './feedback/ca-download-button.component';
+export * from './feedback/feedback-modal.service';
+export * from './feedback/feedback-modal.component';
 
 // Data Display
 export * from './data/ca-data-table.component';
