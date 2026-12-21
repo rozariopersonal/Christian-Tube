@@ -12,17 +12,22 @@ on:
         description: Check CFC source access without publishing
         type: boolean
         default: false
+      rebuild_part:
+        description: Re-fetch into isolated staging artifacts
+        type: choice
+        default: none
+        options: [none, articles, books, all]
 
 permissions:
   contents: write
 
 concurrency:
-  group: christianapp-cfc-content-release
+  group: ${{ github.event_name == 'workflow_dispatch' && (inputs.probe_sources || inputs.rebuild_part != 'none') && format('cfc-preview-{0}', github.ref) || 'christianapp-cfc-content-release' }}
   cancel-in-progress: false
 
 jobs:
   sync-content:
-    if: github.event_name != 'workflow_dispatch' || !inputs.probe_sources
+    if: github.event_name != 'workflow_dispatch' || (!inputs.probe_sources && inputs.rebuild_part == 'none')
     name: Sync CFC Audio and Articles
     runs-on: ubuntu-latest
     outputs:
@@ -164,6 +169,69 @@ jobs:
         run: node --test tool/test/utf8_stream.test.js
       - name: Check CFC article and book catalogs
         run: node tool/probe_cfc_sources.js
+
+  rebuild-content:
+    if: github.event_name == 'workflow_dispatch' && !inputs.probe_sources && inputs.rebuild_part != 'none'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.rebuild_part == 'all' && '["articles","books"]' || inputs.rebuild_part == 'articles' && '["articles"]' || '["books"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rozariopersonal/Christian-Tube-Releases
+          ref: main
+          path: content-baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test rebuild tools
+        run: node --test tool/test/*.test.js
+      - name: Re-fetch and verify against published content
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -eu
+          stage="$RUNNER_TEMP/cfc-$PART"
+          log="$RUNNER_TEMP/cfc-$PART.log"
+          node tool/rebuild_cfc_content.js "$PART" "$stage" "$GITHUB_WORKSPACE/content-baseline" > "$log" 2>&1 &
+          pid=$!
+          while kill -0 "$pid" 2>/dev/null; do
+            sleep 60
+            tail -n 1 "$log" || true
+          done
+          if ! wait "$pid"; then
+            tail -n 80 "$log"
+            exit 1
+          fi
+          tail -n 20 "$log"
+      - name: Upload verified content
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfc-rebuild-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/cfc-${{ matrix.part }}/releases/${{ matrix.part }}
+            ${{ runner.temp }}/cfc-${{ matrix.part }}/report.json
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 1
+      - name: Upload verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfc-report-${{ matrix.part }}
+          path: ${{ runner.temp }}/cfc-${{ matrix.part }}/report.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   signal-alpha-articles:
     if: |

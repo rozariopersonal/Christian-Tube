@@ -1,0 +1,64 @@
+// Re-fetch into an isolated directory. This command never publishes content.
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { MARKER, contains } = require('./lib/content_stage');
+const { bookDirectory, readJson } = require('./lib/book_records');
+
+const [part, stageArg, baselineArg] = process.argv.slice(2);
+if (!['articles', 'books'].includes(part) || !stageArg || !baselineArg) {
+  throw new Error('Usage: node tool/rebuild_cfc_content.js articles|books <new-stage> <published-releases>');
+}
+const repository = path.resolve(__dirname, '..');
+const stage = path.resolve(stageArg);
+const baseline = path.resolve(baselineArg);
+if (contains(repository, stage) || contains(stage, repository) || contains(baseline, stage) || contains(stage, baseline)) {
+  throw new Error('The stage must be separate from the repository and published content');
+}
+if (fs.existsSync(stage)) throw new Error('The stage directory must not already exist');
+if (!fs.existsSync(path.join(baseline, 'manifest.json'))) throw new Error('Published releases directory is invalid');
+fs.mkdirSync(stage, { recursive: true });
+
+const marker = { kind: 'cfc-content-rebuild', part, baseline, imageBookIds: [] };
+if (part === 'books') {
+  const publishedBooks = path.join(baseline, 'books');
+  const catalog = readJson(path.join(publishedBooks, 'catalog.json'), false);
+  for (const book of catalog.filter(entry => entry.lang === 'ta')) {
+    const dir = bookDirectory(publishedBooks, book);
+    const toc = readJson(path.join(dir, 'toc.json'), false);
+    const first = readJson(path.join(dir, 'chapters', `${toc.chapters[0].chapterIndex}.json`), false);
+    if (first.some(line => line.contentType === 'img')) marker.imageBookIds.push(book.id);
+  }
+  const booksDir = path.join(stage, 'releases', 'books');
+  fs.mkdirSync(booksDir, { recursive: true });
+  fs.copyFileSync(path.join(publishedBooks, 'catalog.json'), path.join(booksDir, 'catalog.json'));
+  fs.cpSync(path.join(publishedBooks, 'covers'), path.join(booksDir, 'covers'), { recursive: true });
+  const appCatalog = path.join(stage, 'apps', 'mobile', 'assets', 'books', 'catalog.json');
+  fs.mkdirSync(path.dirname(appCatalog), { recursive: true });
+  fs.copyFileSync(path.join(publishedBooks, 'catalog.json'), appCatalog);
+}
+fs.mkdirSync(path.join(stage, 'releases'), { recursive: true });
+fs.copyFileSync(path.join(baseline, 'book_names.json'), path.join(stage, 'releases', 'book_names.json'));
+fs.writeFileSync(path.join(stage, MARKER), JSON.stringify(marker, null, 2));
+
+function run(script, ...args) {
+  console.log(`Running ${script}`);
+  const result = spawnSync(process.execPath, [path.join(repository, 'tool', script), ...args], {
+    cwd: repository, stdio: 'inherit', env: { ...process.env, CFC_STAGE_ROOT: stage },
+  });
+  if (result.error || result.status !== 0) {
+    throw result.error || new Error(`${script} failed with status ${result.status}`);
+  }
+}
+
+if (part === 'articles') {
+  run('sync_cfc_articles.js', `--rebuild-from=${path.join(baseline, 'articles')}`, '--require-complete');
+  run('preprocess_scripture_tags.js', '--articles');
+} else {
+  run('scrape_and_publish_languages.js');
+  run('scrape_tamil_book.js');
+  run('scrape_tamil_image_books.js');
+  run('preprocess_scripture_tags.js', '--books');
+  run('build_book_packages_from_json.js');
+}
+run('verify_cfc_rebuild.js');

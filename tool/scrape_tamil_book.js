@@ -16,7 +16,9 @@ const path = require("path");
 const zlib = require("zlib");
 const { DatabaseSync } = require("node:sqlite");
 
-const BASE = path.join(__dirname, "..");
+const { contentRoot } = require('./lib/content_stage');
+const { decodeUtf8 } = require('./lib/utf8_stream');
+const BASE = contentRoot(path.join(__dirname, ".."));
 const BOOKS_DIR = path.join(BASE, "releases", "books");
 const APP_CAT = path.join(BASE, "apps", "mobile", "assets", "books", "catalog.json");
 const CAT = path.join(BOOKS_DIR, "catalog.json");
@@ -49,10 +51,10 @@ function clean(html) {
 async function get(url, bin = false, ms = 15000) {
   const r = await fetch(url, {
     signal: AbortSignal.timeout(ms),
-    headers: { "User-Agent": "Mozilla/5.0 ChristianAppBookPipeline/2.0" },
+    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0" },
   });
   if (!r.ok) throw new Error(`HTTP ${r.status} ${url}`);
-  return bin ? Buffer.from(await r.arrayBuffer()) : r.text();
+  return bin ? Buffer.from(await r.arrayBuffer()) : decodeUtf8(await r.arrayBuffer());
 }
 
 function slug(t) {
@@ -171,7 +173,7 @@ async function extractKotobee(kUrl) {
           else if (tag === "blockquote") type = "blockquote";
           elems.push({ type, text });
         }
-      } catch (e) { console.warn(`    ! fetch ${f}: ${e.message}`); }
+      } catch (e) { if (process.env.CFC_STAGE_ROOT) throw e; console.warn(`    ! fetch ${f}: ${e.message}`); }
     }
     if (elems.length > 0) {
       const cleanTitle = cg.title.replace(PREF_RE, "").trim() || cg.title;
@@ -581,6 +583,16 @@ async function main() {
 
   console.log(`Fetching Tamil book list from site...`);
   let books = await listTamilBooks();
+  if (process.env.CFC_STAGE_ROOT) {
+    const { findPublishedBook } = require('./lib/published_book');
+    const { MARKER } = require('./lib/content_stage');
+    const marker = JSON.parse(fs.readFileSync(path.join(BASE, MARKER), 'utf8'));
+    const published = catalog.filter(book => book.lang === LANG);
+    books = books.flatMap(book => {
+      const match = findPublishedBook(published, book.id, book.title);
+      return match && !marker.imageBookIds.includes(match.id) ? [{ ...book, id: match.id }] : [];
+    });
+  }
   console.log(`Site has ${books.length} Tamil books.`);
 
   if (targetId) {
