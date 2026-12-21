@@ -992,9 +992,9 @@ export class SyncService implements OnModuleInit {
       expectedChannelId: channelId,
     });
     let visibility = visibilityMap.get(videoId);
-    if (relayed && visibility?.status === 'error' &&
+    if (relayed && (visibility?.status === 'error' || visibility?.status === 'unavailable') &&
         this.configService.get<string>('productionGeneration') === 'v2') {
-      const item = await this.youtubeService.fetchPublicWebSubVideo(videoId, channelId);
+      const item = await this.youtubeService.fetchPublicWebSubVideo(videoId, channelId, publishedAt);
       if (item) visibility = { videoId, status: 'eligible', item };
     }
 
