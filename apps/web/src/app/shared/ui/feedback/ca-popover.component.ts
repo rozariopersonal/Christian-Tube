@@ -24,6 +24,8 @@ export interface CaMenuItem {
           class="pop-panel"
           [class.align-end]="align() === 'end'"
           [attr.role]="items().length ? 'menu' : 'dialog'"
+          [attr.aria-label]="ariaLabel() || null"
+          tabindex="-1"
           (keydown.escape)="open.set(false)"
         >
           @if (items().length) {
@@ -72,12 +74,18 @@ export interface CaMenuItem {
         inset-inline-start: 0;
         z-index: var(--z-popover);
         min-width: 196px;
-        max-width: 320px;
+        max-width: min(320px, calc(100vw - 2 * var(--space-4)));
         background-color: var(--surface-elevated);
+        color: var(--on-surface);
         border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
         box-shadow: var(--shadow-2);
         padding: 6px;
+      }
+
+      .pop-panel:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .pop-panel.align-end {
@@ -93,6 +101,7 @@ export interface CaMenuItem {
         min-height: 36px;
         padding: 8px 10px;
         border-radius: var(--radius-sm);
+        color: var(--on-surface);
         font-size: var(--text-body-md);
         text-align: start;
         transition: background-color var(--dur-fast) var(--ease-standard);
@@ -100,6 +109,11 @@ export interface CaMenuItem {
 
       .menu-item:hover:not(:disabled) {
         background-color: var(--surface-hover);
+      }
+
+      .menu-item:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
       }
 
       .menu-item.is-destructive {
@@ -110,7 +124,7 @@ export interface CaMenuItem {
       }
 
       .menu-item:disabled {
-        opacity: 0.4;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -123,6 +137,7 @@ export interface CaMenuItem {
 export class CaPopoverComponent {
   readonly items = input<readonly CaMenuItem[]>([]);
   readonly align = input<'start' | 'end'>('start');
+  readonly ariaLabel = input<string | undefined>(undefined);
 
   readonly itemSelected = output<CaMenuItem>();
 

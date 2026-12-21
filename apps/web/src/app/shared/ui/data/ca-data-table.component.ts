@@ -13,17 +13,22 @@ export interface CaTableColumn {
   template: `
     <div class="table-desktop">
       <div class="table-scroll">
-        <table class="ca-table">
+        <table class="ca-table" [attr.aria-label]="ariaLabel() || null">
           <thead>
             <tr>
               @for (col of columns(); track col.key) {
-                <th [style.text-align]="col.align ?? 'start'">{{ col.label }}</th>
+                <th scope="col" [style.text-align]="col.align ?? 'start'">{{ col.label }}</th>
               }
             </tr>
           </thead>
           <tbody>
             @for (row of rows(); track $index) {
-              <tr (click)="rowClick.emit(row)">
+              <tr
+                tabindex="0"
+                (click)="rowClick.emit(row)"
+                (keydown.enter)="rowClick.emit(row)"
+                (keydown.space)="$event.preventDefault(); rowClick.emit(row)"
+              >
                 @for (col of columns(); track col.key) {
                   <td [style.text-align]="col.align ?? 'start'">{{ row[col.key] }}</td>
                 }
@@ -36,7 +41,14 @@ export interface CaTableColumn {
 
     <div class="table-mobile">
       @for (row of rows(); track $index) {
-        <div class="mobile-card" (click)="rowClick.emit(row)">
+        <div
+          class="mobile-card"
+          tabindex="0"
+          role="button"
+          (click)="rowClick.emit(row)"
+          (keydown.enter)="rowClick.emit(row)"
+          (keydown.space)="$event.preventDefault(); rowClick.emit(row)"
+        >
           @for (col of columns(); track col.key) {
             <div class="mobile-row">
               <span class="mobile-label">{{ col.label }}</span>
@@ -102,6 +114,7 @@ export interface CaTableColumn {
       .ca-table td {
         padding: var(--space-3) var(--space-4);
         border-bottom: var(--border-hairline) solid var(--surface-border);
+        color: var(--on-surface);
       }
 
       .ca-table tbody tr:last-child td {
@@ -117,6 +130,11 @@ export interface CaTableColumn {
         background-color: var(--surface-hover);
       }
 
+      .ca-table tbody tr:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
+      }
+
       .mobile-card {
         background-color: var(--surface);
         border: var(--border-hairline) solid var(--surface-border);
@@ -125,23 +143,40 @@ export interface CaTableColumn {
         display: flex;
         flex-direction: column;
         gap: var(--space-2);
+        cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .mobile-card:hover {
+        background-color: var(--surface-hover);
+      }
+
+      .mobile-card:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .mobile-row {
         display: flex;
         justify-content: space-between;
+        align-items: baseline;
         gap: var(--space-3);
+        min-width: 0;
       }
 
       .mobile-label {
         font-size: var(--text-label-md);
         color: var(--on-surface-muted);
+        flex-shrink: 0;
       }
 
       .mobile-val {
         font-size: var(--text-body-sm);
+        color: var(--on-surface);
         font-weight: 500;
         text-align: end;
+        min-width: 0;
+        overflow-wrap: anywhere;
       }
     `,
   ],
@@ -149,6 +184,7 @@ export interface CaTableColumn {
 export class CaDataTableComponent {
   readonly columns = input.required<readonly CaTableColumn[]>();
   readonly rows = input.required<readonly Record<string, unknown>[]>();
+  readonly ariaLabel = input<string | undefined>(undefined);
 
   readonly rowClick = output<Record<string, unknown>>();
 }

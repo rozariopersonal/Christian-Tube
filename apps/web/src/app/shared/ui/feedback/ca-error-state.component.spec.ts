@@ -21,7 +21,9 @@ describe('feedback states', () => {
     fixture.componentRef.setInput('message', 'Test failure');
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
-    expect(element.querySelector('[role=alert]')?.textContent).toContain('Test failure');
+    const alert = element.querySelector('[role=alert]');
+    expect(alert?.textContent).toContain('Test failure');
+    expect(alert?.getAttribute('aria-live')).toBe('assertive');
     expect(element.querySelector('[role=alert] button')).toBeNull();
     const button = element.querySelector('button')!;
     expect(button.textContent).toContain('Retry');
@@ -31,6 +33,19 @@ describe('feedback states', () => {
 
     fixture.componentRef.setInput('retrying', true);
     fixture.detectChanges();
+    expect(button.disabled).toBe(true);
+  });
+
+  it('forwards retrying state to the inline banner variant', () => {
+    const fixture = TestBed.createComponent(CaErrorStateComponent);
+    fixture.componentRef.setInput('variant', 'inline');
+    fixture.componentRef.setInput('message', 'Inline failure');
+    fixture.componentRef.setInput('retrying', true);
+    fixture.detectChanges();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('[role=alert]')?.getAttribute('aria-live')).toBe('assertive');
+    const button = element.querySelector('button')!;
     expect(button.disabled).toBe(true);
   });
 });

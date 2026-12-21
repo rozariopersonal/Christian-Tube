@@ -12,14 +12,14 @@ export type CaScrollFooterState = 'idle' | 'loading' | 'error' | 'end';
     <div class="ca-scroll-footer">
       @switch (state()) {
         @case ('loading') {
-          <span class="footer-spinner" aria-label="Loading more"></span>
+          <span class="footer-spinner" role="progressbar" aria-label="Loading more"></span>
         }
         @case ('error') {
-          <span class="footer-text">Couldn't load more items.</span>
+          <span class="footer-text" role="alert" aria-live="assertive">Couldn't load more items.</span>
           <ca-button variant="ghost" size="sm" label="Retry" (clicked)="retry.emit()" />
         }
         @case ('end') {
-          <span class="footer-end">{{ endLabel() }}</span>
+          <span class="footer-end" role="status" aria-live="polite">{{ endLabel() }}</span>
         }
       }
     </div>
@@ -28,10 +28,12 @@ export type CaScrollFooterState = 'idle' | 'loading' | 'error' | 'end';
     `
       .ca-scroll-footer {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: center;
         gap: var(--space-2);
-        padding-block: var(--space-6);
+        padding: var(--space-6) var(--space-4);
+        text-align: center;
       }
 
       .footer-spinner {
