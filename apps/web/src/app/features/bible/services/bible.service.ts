@@ -120,7 +120,11 @@ export class BibleService {
   readonly books = signal<BibleBook[]>([]);
   readonly verses = signal<BibleVerse[]>([]);
   readonly crossRefs = signal<VerseCrossRefs[]>([]);
+  readonly crossRefsLoading = signal<boolean>(false);
+  readonly crossRefsError = signal<string | null>(null);
   readonly study = signal<ChapterStudy | null>(null);
+  readonly studyLoading = signal<boolean>(false);
+  readonly studyError = signal<string | null>(null);
   readonly loading = signal<boolean>(false);
   readonly error = signal<string | null>(null);
   readonly fallbackNotice = signal<string | null>(null);
@@ -131,6 +135,8 @@ export class BibleService {
   readonly notes = signal<Record<string, string>>({});
 
   private syncedUserId: string | null | undefined = undefined;
+  private crossRefsRequestId = 0;
+  private studyRequestId = 0;
 
   constructor() {
     this.reloadAnnotationsFromCache();
@@ -317,24 +323,101 @@ export class BibleService {
     }
 
     // Load cross-references & study concepts in background
-    const abbrev = BOOK_ABBREVS[bookNum];
-    if (abbrev) {
-      this.releases
-        .getJson<VerseCrossRefs[]>(`cross_references/${abbrev}/${ch}.json`)
-        .then((refs) => this.crossRefs.set(refs))
-        .catch(() => this.crossRefs.set([]));
-    } else {
-      this.crossRefs.set([]);
-    }
-
-    const bb = String(bookNum).padStart(2, '0');
-    const ccc = String(ch).padStart(3, '0');
-    this.releases
-      .getJson<ChapterStudy>(`study/${ver}/chapters/b${bb}_c${ccc}.json`)
-      .then((st) => this.study.set(st))
-      .catch(() => this.study.set(null));
+    void this.loadCrossRefsForChapter(bookNum, ch);
+    void this.loadStudyForChapter(ver, bookNum, ch);
 
     this.preloadBibleInBackground(ver, bookNum, ch);
+  }
+
+  private isNotFoundError(err: unknown): boolean {
+    return (err as { status?: number } | null)?.status === 404;
+  }
+
+  async loadCrossRefsForChapter(bookNum: number, ch: number): Promise<void> {
+    const reqId = ++this.crossRefsRequestId;
+    const abbrev = BOOK_ABBREVS[bookNum];
+    if (!abbrev) {
+      this.crossRefs.set([]);
+      this.crossRefsError.set(null);
+      this.crossRefsLoading.set(false);
+      return;
+    }
+
+    this.crossRefs.set([]);
+    this.crossRefsError.set(null);
+    this.crossRefsLoading.set(true);
+    try {
+      const refs = await this.releases.getJson<VerseCrossRefs[]>(
+        `cross_references/${abbrev}/${ch}.json`,
+      );
+      if (reqId !== this.crossRefsRequestId) return;
+      this.crossRefs.set(Array.isArray(refs) ? refs : []);
+    } catch (err) {
+      if (reqId !== this.crossRefsRequestId) return;
+      this.crossRefs.set([]);
+      if (!this.isNotFoundError(err)) {
+        this.crossRefsError.set('Unable to load cross-references.');
+      }
+    } finally {
+      if (reqId === this.crossRefsRequestId) {
+        this.crossRefsLoading.set(false);
+      }
+    }
+  }
+
+  async retryCrossRefs(): Promise<void> {
+    await this.loadCrossRefsForChapter(this.bookNumber(), this.chapter());
+  }
+
+  async loadStudyForChapter(ver: string, bookNum: number, ch: number): Promise<void> {
+    const reqId = ++this.studyRequestId;
+    const bb = String(bookNum).padStart(2, '0');
+    const ccc = String(ch).padStart(3, '0');
+
+    this.study.set(null);
+    this.studyError.set(null);
+    this.studyLoading.set(true);
+    try {
+      const st = await this.releases.getJson<ChapterStudy>(
+        `study/${ver}/chapters/b${bb}_c${ccc}.json`,
+      );
+      if (reqId !== this.studyRequestId) return;
+      this.study.set(st);
+    } catch (err) {
+      if (reqId !== this.studyRequestId) return;
+      this.study.set(null);
+      if (!this.isNotFoundError(err)) {
+        this.studyError.set('Unable to load study notes.');
+      }
+    } finally {
+      if (reqId === this.studyRequestId) {
+        this.studyLoading.set(false);
+      }
+    }
+  }
+
+  async retryStudy(): Promise<void> {
+    await this.loadStudyForChapter(this.version(), this.bookNumber(), this.chapter());
+  }
+
+  bookNameForNumber(bookNum: number): string {
+    return (
+      this.books().find((b) => b.bookNumber === bookNum)?.name ??
+      ENGLISH_BOOK_NAMES[bookNum] ??
+      BOOK_ABBREVS[bookNum] ??
+      `Book ${bookNum}`
+    );
+  }
+
+  bookNameForAbbrev(abbrev: string, bookNum?: number): string {
+    const resolved =
+      bookNum && bookNum >= 1 && bookNum <= 66
+        ? bookNum
+        : BOOK_ABBREVS.indexOf(abbrev.trim().toUpperCase());
+    if (resolved > 0) {
+      return this.bookNameForNumber(resolved);
+    }
+    return abbrev.toUpperCase();
   }
 
   private preloadBibleInBackground(ver: string, bookNum: number, ch: number): void {

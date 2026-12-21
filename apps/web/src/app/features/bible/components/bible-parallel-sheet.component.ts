@@ -24,13 +24,18 @@ import { OnlineBibleService } from '../services/online-bible.service';
           {{ totalSelected() }} / 3 active
         </span>
         @if (compareIds().length > 0) {
-          <button type="button" class="pill-chip" (click)="cleared.emit()">
+          <button
+            type="button"
+            class="pill-chip"
+            aria-label="Switch back to single translation view"
+            (click)="cleared.emit()"
+          >
             Single View
           </button>
         }
       </div>
 
-      <div class="version-list">
+      <div class="version-list" role="listbox" aria-label="Parallel Bible translations" aria-multiselectable="true">
         @for (v of versions; track v.id) {
           @let isPrimary = v.id === primaryId();
           @let isCompare = compareIds().includes(v.id);
@@ -39,9 +44,12 @@ import { OnlineBibleService } from '../services/online-bible.service';
           <button
             type="button"
             class="version-row"
+            role="option"
             [class.active]="isPrimary || isCompare"
             [class.unavailable]="reason !== null"
             [disabled]="isPrimary || isBlocked"
+            [attr.aria-selected]="isPrimary || isCompare"
+            [attr.aria-disabled]="isPrimary || isBlocked"
             [attr.title]="reason"
             (click)="onToggle(v.id, isPrimary, isBlocked)"
           >
@@ -93,7 +101,15 @@ import { OnlineBibleService } from '../services/online-bible.service';
         border-radius: var(--radius-md);
         border: 1px solid var(--surface-border);
         background-color: var(--surface-variant);
+        color: var(--on-surface);
         text-align: left;
+        cursor: pointer;
+      }
+
+      .version-row:focus-visible,
+      .pill-chip:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .version-row.active {
