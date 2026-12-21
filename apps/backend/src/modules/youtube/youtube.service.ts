@@ -954,7 +954,14 @@ export class YoutubeService {
    */
   async subscribeChannelToWebSub(channelId: string, mode: 'subscribe' | 'unsubscribe' = 'subscribe') {
     try {
-      const apiBaseUrl = this.configService.get<string>('apiBaseUrl') || 'https://christianapp-zjdh.onrender.com';
+      const configuredOrigin = this.configService.get<string>('apiBaseUrl');
+      const isProductionV2 = this.configService.get<string>('productionGeneration') === 'v2';
+      if (isProductionV2 &&
+          configuredOrigin?.replace(/\/$/, '') !== 'https://christianapp-prod-v2.onrender.com') {
+        this.logger.warn('Skipping V2 WebSub subscription: V2 callback origin is not configured');
+        return false;
+      }
+      const apiBaseUrl = configuredOrigin || 'https://christianapp-zjdh.onrender.com';
       const callbackUrl = `${apiBaseUrl.replace(/\/$/, '')}/sync/webhook`;
       const topicUrl = `https://www.youtube.com/xml/feeds/videos.xml?channel_id=${channelId}`;
 

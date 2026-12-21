@@ -74,6 +74,28 @@ mirrored, recent videos after initialization. Enable
 Firebase and the V2 Redis queue must be configured. Device tokens are registered
 by users signing into V2 and are not copied from legacy.
 
+### Planned independent YouTube ingest cutover
+
+The mirror remains the current writer for V2 video rows until cutover. This
+preparation does not enable direct sync or change the mirror. Before cutover:
+
+1. Verify V2's YouTube API credentials, active channel list, distinct database and
+   cache, and exact V2 callback origin. Do not copy legacy secrets into the repo.
+   V2 must not fall back to the legacy callback.
+2. Stop both legacy-to-V2 video writers: the scheduled catalog mirror and the
+   optional post-sync worker mirror. Split catalog ownership first so standalone
+   audio still syncs, audio relations remain valid, and transcription and search
+   remain available. Preserve existing V2 catalog rows and leave legacy ingest
+   and Alpha unchanged.
+3. Enable V2 ingestion using the protected production process. Establish a
+   V2-specific callback and verify a real YouTube subscription handshake. If
+   using a queue for Render cold starts, use a separate V2 relay and queue, not
+   the Alpha relay. Verify that V2 processes an upload into its own database,
+   shows it in the feed, and does not produce duplicate notices.
+4. Treat the mirror and direct V2 ingestion as mutually exclusive video writers.
+   To roll back, stop direct V2 ingest first, then restore the scoped legacy
+   video mirror only if needed. Never reinitialize or wipe V2.
+
 ## Migrating production data
 
 Run `apps/backend/scripts/migrate-prod-v1-to-v2.cjs` from `apps/backend` after

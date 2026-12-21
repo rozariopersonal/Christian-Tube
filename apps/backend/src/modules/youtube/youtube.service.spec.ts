@@ -285,3 +285,28 @@ describe('YoutubeService fault-tolerant scraping', () => {
     expect(streamed).toEqual(['v1', 'v2']);
   });
 });
+
+describe('YoutubeService Production V2 callback ownership', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it.each([undefined, 'https://christianapp-zjdh.onrender.com'])(
+    'does not send a V2 subscription to an unset or legacy API origin (%s)',
+    async (apiBaseUrl) => {
+      const service = makeYoutubeService({ productionGeneration: 'v2', apiBaseUrl });
+      await expect(service.subscribeChannelToWebSub('UC-test')).resolves.toBe(false);
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['v2', 'https://christianapp-prod-v2.onrender.com/', 'https://christianapp-prod-v2.onrender.com'],
+    [undefined, undefined, 'https://christianapp-zjdh.onrender.com'],
+  ])('keeps subscriptions scoped to the right service (%s)', async (productionGeneration, apiBaseUrl, origin) => {
+    mockedAxios.post.mockResolvedValueOnce({ status: 202 });
+    const service = makeYoutubeService({ productionGeneration, apiBaseUrl });
+    await expect(service.subscribeChannelToWebSub('UC-test')).resolves.toBe(true);
+    const [hub, form] = mockedAxios.post.mock.calls[0];
+    expect(hub).toBe('https://pubsubhubbub.appspot.com/subscribe');
+    expect(new URLSearchParams(String(form)).get('hub.callback')).toBe(`${origin}/sync/webhook`);
+  });
+});
