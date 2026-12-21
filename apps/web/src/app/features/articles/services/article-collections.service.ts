@@ -26,6 +26,11 @@ export class ArticleCollectionsService {
       const user = this.auth.currentUser()?.id ?? null;
       untracked(() => this.switchUser(user));
     });
+    effect(() => {
+      if (this.auth.canSync()) {
+        untracked(() => void this.sync());
+      }
+    });
     if (typeof window !== 'undefined') window.addEventListener('online', () => void this.sync());
   }
   key(lang: string, id: string): string { return lang.toLowerCase() + ':' + id; }
