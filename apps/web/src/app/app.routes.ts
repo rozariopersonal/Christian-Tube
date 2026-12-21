@@ -29,7 +29,14 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        redirectTo: () => inject(ContentPreferencesService).defaultRoute(),
+        redirectTo: () => {
+          const prefs = inject(ContentPreferencesService);
+          const auth = inject(AuthService);
+          if (!prefs.hasCompletedOnboarding() && !auth.isAuthenticated()) {
+            return '/onboarding';
+          }
+          return prefs.defaultRoute();
+        },
       },
       { path: 'feed', component: VideoFeedComponent },
       {
