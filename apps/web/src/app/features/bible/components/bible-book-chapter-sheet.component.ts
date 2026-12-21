@@ -145,7 +145,7 @@ export interface BibleSelectionTarget {
       }
 
       .picker-tab.active {
-        color: var(--accent);
+        color: var(--accent-text);
         border-bottom-color: var(--accent);
       }
 
@@ -167,13 +167,14 @@ export interface BibleSelectionTarget {
       }
 
       .book-row.active {
-        color: var(--accent);
+        color: var(--accent-text);
+        background-color: var(--accent-soft);
         font-weight: 700;
       }
 
       .book-row:hover,
       .ch-cell:hover {
-        filter: brightness(1.08);
+        background-color: var(--surface-hover);
       }
 
       button:focus-visible {
@@ -185,6 +186,7 @@ export interface BibleSelectionTarget {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: 8px;
       }
 

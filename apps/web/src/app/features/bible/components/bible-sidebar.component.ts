@@ -197,7 +197,7 @@ import { BibleBook } from '../models/bible.model';
       }
 
       .pin-btn.active {
-        color: var(--accent);
+        color: var(--accent-text);
         background-color: var(--accent-soft);
       }
 
@@ -214,7 +214,7 @@ import { BibleBook } from '../models/bible.model';
         padding: 6px 4px;
         border-radius: var(--radius-sm);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         width: 34px;
       }
 
@@ -243,7 +243,7 @@ import { BibleBook } from '../models/bible.model';
         left: 0;
         z-index: 30;
         background-color: var(--reader-bg, var(--surface));
-        box-shadow: 6px 0 24px color-mix(in srgb, var(--scrim) 18%, transparent);
+        box-shadow: var(--shadow-2);
       }
 
       .bible-sidebar.hidden {
@@ -313,7 +313,7 @@ import { BibleBook } from '../models/bible.model';
       .sidebar-tab.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .sidebar-filter {
@@ -349,12 +349,12 @@ import { BibleBook } from '../models/bible.model';
       }
 
       .sidebar-item:hover {
-        background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+        background-color: var(--surface-hover);
       }
 
       .sidebar-item.active {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 700;
       }
 
@@ -390,7 +390,17 @@ import { BibleBook } from '../models/bible.model';
 
       .sidebar-ch-btn:hover {
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      .rail-toggle-btn:focus-visible,
+      .pin-btn:focus-visible,
+      .sidebar-tab:focus-visible,
+      .sidebar-filter:focus-visible,
+      .sidebar-item:focus-visible,
+      .sidebar-ch-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .sidebar-ch-btn.active {

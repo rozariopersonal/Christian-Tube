@@ -93,8 +93,9 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
         display: inline-flex;
         align-items: center;
         gap: 4px;
+        min-height: 40px;
         max-width: min(100%, 640px);
-        padding: 6px 14px;
+        padding: 8px 14px;
         border-radius: var(--radius-pill);
         background-color: color-mix(
           in srgb,
@@ -108,9 +109,9 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
         line-height: 1.3;
         cursor: pointer;
         transition:
-          border-color 140ms ease,
-          color 140ms ease,
-          background-color 140ms ease;
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
       }
 
       .copyright-pill:hover {
@@ -166,7 +167,7 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
       .license-chip {
         border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .attribution-desc {
@@ -199,14 +200,21 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
         display: inline-flex;
         align-items: center;
         gap: 4px;
+        min-height: 36px;
         font-size: 13px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
         text-decoration: none;
       }
 
       .meta-link:hover {
         text-decoration: underline;
+      }
+
+      .meta-link:focus-visible,
+      .close-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .meta-link .material-symbols-rounded {
@@ -220,11 +228,12 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
       }
 
       .close-btn {
+        min-height: 40px;
         padding: 9px 24px;
         border-radius: var(--radius-pill);
         border: 1px solid var(--surface-border);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 14px;
         font-weight: 600;
         cursor: pointer;

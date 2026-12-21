@@ -129,6 +129,7 @@ import { BibleService } from '../services/bible.service';
         display: inline-flex;
         align-items: center;
         gap: 6px;
+        min-height: 40px;
         padding: 8px 16px;
         border-radius: var(--radius-sm);
         border: 1px solid var(--surface-border);
@@ -195,7 +196,7 @@ import { BibleService } from '../services/bible.service';
         padding: 2px 8px;
         border-radius: var(--radius-sm);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 12px;
         font-weight: 700;
       }
@@ -211,6 +212,7 @@ import { BibleService } from '../services/bible.service';
         font-size: 13.5px;
         line-height: 1.5;
         color: var(--on-surface-muted);
+        overflow-wrap: anywhere;
       }
 
       .ref-placeholder {

@@ -122,8 +122,9 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         color: var(--on-surface-muted);
       }
 
-      .note-textarea:focus {
-        outline: none;
+      .note-textarea:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
         border-color: var(--accent);
       }
 
@@ -161,8 +162,8 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
       }
 
       .pill-chip.danger {
-        background-color: var(--error, var(--accent));
-        color: var(--on-primary, var(--on-surface));
+        background-color: var(--error);
+        color: var(--on-error);
         border-color: transparent;
       }
 
@@ -185,12 +186,12 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        min-height: 36px;
+        min-height: 40px;
         padding: 0 12px;
         border-radius: var(--radius-pill);
         font-size: 13px;
         font-weight: 600;
-        color: var(--error, var(--accent));
+        color: var(--error);
         background: transparent;
         border: 1px solid var(--surface-border);
       }
@@ -200,7 +201,12 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
       }
 
       .delete-btn:hover {
-        border-color: var(--error, var(--accent));
+        border-color: var(--error);
+        background-color: var(--error-soft);
+      }
+
+      .pill-chip {
+        min-height: 40px;
       }
 
       .delete-btn:focus-visible,
