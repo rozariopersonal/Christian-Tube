@@ -38,6 +38,7 @@ import { WhatsNewService } from '../services/whats-new.service';
                   type="button"
                   class="feature-trigger"
                   [attr.aria-expanded]="expandedId() === item.id"
+                  [attr.aria-controls]="'sheet-item-detail-' + item.id"
                   (click)="toggle(item.id)"
                 >
                   <div class="feature-head">
@@ -55,7 +56,7 @@ import { WhatsNewService } from '../services/whats-new.service';
                 </button>
 
                 @if (expandedId() === item.id) {
-                  <div class="feature-detail">
+                  <div class="feature-detail" [id]="'sheet-item-detail-' + item.id">
                     @if (item.detail) {
                       <p>{{ item.detail }}</p>
                     }
@@ -130,8 +131,10 @@ import { WhatsNewService } from '../services/whats-new.service';
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .feature-card:hover {
-        border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
+      @media (hover: hover) {
+        .feature-card:hover {
+          border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
+        }
       }
 
       .feature-card.expanded {
@@ -150,6 +153,11 @@ import { WhatsNewService } from '../services/whats-new.service';
         text-align: start;
         cursor: pointer;
         border-radius: var(--radius-md);
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .feature-trigger:active {
+        background: var(--surface-hover);
       }
 
       .feature-trigger:focus-visible,
@@ -243,8 +251,14 @@ import { WhatsNewService } from '../services/whats-new.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .action-btn:hover {
-        background: color-mix(in srgb, var(--accent) 22%, transparent);
+      .action-btn:active {
+        background: color-mix(in srgb, var(--accent) 28%, transparent);
+      }
+
+      @media (hover: hover) {
+        .action-btn:hover {
+          background: color-mix(in srgb, var(--accent) 22%, transparent);
+        }
       }
 
       .sheet-footer {
@@ -264,8 +278,21 @@ import { WhatsNewService } from '../services/whats-new.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .continue-btn:hover {
-        background: var(--accent-hover);
+      .continue-btn:active {
+        background: var(--accent-pressed);
+      }
+
+      @media (hover: hover) {
+        .continue-btn:hover {
+          background: var(--accent-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .feature-trigger,
+        .action-btn {
+          min-height: 44px;
+        }
       }
     `,
   ],

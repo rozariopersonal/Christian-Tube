@@ -71,6 +71,9 @@ describe('NotificationsPageComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Faith Church: Sermon on Hope');
     expect(service.unreadCount()).toBe(1);
+    expect(el.querySelector('.unread-badge')?.getAttribute('aria-label')).toBe(
+      '1 unread notifications',
+    );
 
     const itemBtn = el.querySelector('.inbox-item') as HTMLButtonElement | null;
     expect(itemBtn).toBeTruthy();

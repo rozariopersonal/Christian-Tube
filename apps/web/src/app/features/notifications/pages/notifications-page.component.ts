@@ -19,7 +19,7 @@ import { NotificationsService } from '../services/notifications.service';
         <div class="head-title-row">
           <h1 class="font-display">Notifications</h1>
           @if (service.unreadCount() > 0 && service.preferences().inAppBadges) {
-            <span class="unread-badge" aria-label="Unread count">
+            <span class="unread-badge" [attr.aria-label]="service.unreadCount() + ' unread notifications'">
               {{ service.unreadCount() }}
             </span>
           }
@@ -31,6 +31,7 @@ import { NotificationsService } from '../services/notifications.service';
               type="button"
               class="text-btn"
               [disabled]="service.markingAll()"
+              [attr.aria-busy]="service.markingAll()"
               (click)="markAllRead()"
             >
               Mark all read
@@ -42,6 +43,7 @@ import { NotificationsService } from '../services/notifications.service';
               class="icon-action-btn"
               aria-label="Refresh notifications"
               [disabled]="service.loading()"
+              [attr.aria-busy]="service.loading()"
               (click)="refresh()"
             >
               <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
@@ -71,7 +73,7 @@ import { NotificationsService } from '../services/notifications.service';
             <a class="cta-link" routerLink="/settings">Go to Settings</a>
           </div>
         } @else if (service.loading() && service.items().length === 0) {
-          <div class="empty-state" role="status" aria-live="polite">
+          <div class="empty-state" role="status" aria-live="polite" aria-busy="true">
             Loading notifications&hellip;
           </div>
         } @else if (service.items().length === 0) {
@@ -253,8 +255,14 @@ import { NotificationsService } from '../services/notifications.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .text-btn:hover:not(:disabled) {
-        background: var(--surface-hover);
+      .text-btn:active:not(:disabled) {
+        background: var(--surface-border);
+      }
+
+      @media (hover: hover) {
+        .text-btn:hover:not(:disabled) {
+          background: var(--surface-hover);
+        }
       }
 
       .text-btn.muted-btn {
@@ -283,9 +291,15 @@ import { NotificationsService } from '../services/notifications.service';
           border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .icon-action-btn:hover:not(:disabled) {
-        background: var(--surface-hover);
-        border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
+      .icon-action-btn:active:not(:disabled) {
+        background: var(--surface-border);
+      }
+
+      @media (hover: hover) {
+        .icon-action-btn:hover:not(:disabled) {
+          background: var(--surface-hover);
+          border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
+        }
       }
 
       .error-banner {
@@ -363,8 +377,14 @@ import { NotificationsService } from '../services/notifications.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .cta-link:hover {
-        background: var(--accent-hover);
+      .cta-link:active {
+        background: var(--accent-pressed);
+      }
+
+      @media (hover: hover) {
+        .cta-link:hover {
+          background: var(--accent-hover);
+        }
       }
 
       .inbox-list {
@@ -395,8 +415,14 @@ import { NotificationsService } from '../services/notifications.service';
         background: var(--accent-soft);
       }
 
-      .inbox-item:hover {
-        background: var(--surface-hover);
+      .inbox-item:active {
+        background: var(--surface-border);
+      }
+
+      @media (hover: hover) {
+        .inbox-item:hover {
+          background: var(--surface-hover);
+        }
       }
 
       .inbox-item:focus-visible,
@@ -554,6 +580,20 @@ import { NotificationsService } from '../services/notifications.service';
         .item-thumb {
           width: 76px;
           height: 43px;
+        }
+      }
+
+      @media (pointer: coarse) {
+        .text-btn,
+        .cta-link,
+        .retry-link,
+        .inbox-item {
+          min-height: 44px;
+        }
+
+        .icon-action-btn {
+          width: 44px;
+          height: 44px;
         }
       }
     `,

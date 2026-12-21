@@ -92,6 +92,10 @@ describe('SettingsComponent', () => {
     expect(root.querySelector('input#font-size-slider')).not.toBeNull();
     expect(root.querySelector('label[for="line-height-slider"]')).not.toBeNull();
     expect(root.querySelector('label[for="letter-spacing-slider"]')).not.toBeNull();
+    expect(root.querySelectorAll('.font-lang-group [role="group"][aria-label]').length).toBeGreaterThan(0);
+    const icons = [...root.querySelectorAll('.btn-icon')];
+    expect(icons.length).toBeGreaterThan(0);
+    expect(icons.every((icon) => icon.getAttribute('aria-hidden') === 'true')).toBe(true);
 
     const sendBtn = [...root.querySelectorAll<HTMLButtonElement>('button')]
       .find((b) => b.textContent?.includes('Send Feedback'))!;

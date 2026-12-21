@@ -246,9 +246,10 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
                 type="button"
                 class="pill-chip"
                 [disabled]="appearance.scanningSystemFonts()"
+                [attr.aria-busy]="appearance.scanningSystemFonts()"
                 (click)="appearance.scanLocalSystemFonts()"
               >
-                <span class="material-symbols-rounded btn-icon">computer</span>
+                <span class="material-symbols-rounded btn-icon" aria-hidden="true">computer</span>
                 {{ appearance.scanningSystemFonts() ? 'Scanning...' : 'Load System Fonts' }}
               </button>
             }
@@ -267,9 +268,10 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
                     type="button"
                     class="pill-chip"
                     [disabled]="appearance.isLanguageDownloading(grp.code)"
+                    [attr.aria-busy]="appearance.isLanguageDownloading(grp.code)"
                     (click)="appearance.downloadLanguageFonts(grp.code)"
                   >
-                    <span class="material-symbols-rounded btn-icon">download</span>
+                    <span class="material-symbols-rounded btn-icon" aria-hidden="true">download</span>
                     {{
                       appearance.isLanguageDownloading(grp.code)
                         ? 'Downloading...'
@@ -278,7 +280,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
                   </button>
                 }
               </div>
-              <div class="chip-wrap">
+              <div class="chip-wrap" role="group" [attr.aria-label]="grp.label + ' fonts'">
                 @for (f of grp.fonts; track f.id) {
                   <button
                     type="button"
@@ -351,11 +353,11 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         <h2>Share, Feedback &amp; Setup</h2>
         <div class="chip-wrap">
           <button type="button" class="pill-chip" (click)="shareApp()">
-            <span class="material-symbols-rounded btn-icon">share</span>
+            <span class="material-symbols-rounded btn-icon" aria-hidden="true">share</span>
             {{ shareCopied() ? 'Link Copied' : 'Share App' }}
           </button>
           <button type="button" class="pill-chip" (click)="openFeedback()">
-            <span class="material-symbols-rounded btn-icon">feedback</span>
+            <span class="material-symbols-rounded btn-icon" aria-hidden="true">feedback</span>
             Send Feedback
           </button>
           <a class="pill-chip" routerLink="/onboarding">Re-run Onboarding</a>
@@ -545,8 +547,19 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .pill-chip:hover:not(:disabled):not(.active) {
-        background-color: var(--surface-hover);
+      .pill-chip:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      .pill-chip:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      @media (hover: hover) {
+        .pill-chip:hover:not(:disabled):not(.active) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .pill-chip.active {
@@ -574,8 +587,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .swatch:hover {
-        transform: scale(1.06);
+      .swatch:active {
+        transform: scale(0.94);
+      }
+
+      @media (hover: hover) {
+        .swatch:hover {
+          transform: scale(1.06);
+        }
       }
 
       .swatch.selected {
@@ -619,6 +638,19 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       @media (max-width: 420px) {
         .settings-card {
           padding: 14px;
+        }
+      }
+
+      @media (pointer: coarse) {
+        .pill-chip,
+        .select-input,
+        .toggle-row {
+          min-height: 44px;
+        }
+
+        .swatch {
+          width: 44px;
+          height: 44px;
         }
       }
     `,

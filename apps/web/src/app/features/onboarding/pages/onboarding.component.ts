@@ -145,7 +145,7 @@ const POPULAR_CHANNEL_LIMIT = 4;
                 {{ lang.name }}
               </button>
             } @empty {
-              <p class="muted">No languages match "{{ languageSearch() }}".</p>
+              <p class="muted" role="status" aria-live="polite">No languages match "{{ languageSearch() }}".</p>
             }
           </div>
         </section>
@@ -256,6 +256,7 @@ const POPULAR_CHANNEL_LIMIT = 4;
             type="button"
             class="start-btn"
             [disabled]="saving()"
+            [attr.aria-busy]="saving()"
             (click)="startExploring()"
           >
             {{ saving() ? 'Setting up...' : 'Start Exploring' }}
@@ -382,8 +383,14 @@ const POPULAR_CHANNEL_LIMIT = 4;
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .sign-out-btn:hover {
-        background-color: var(--accent-soft);
+      .sign-out-btn:active {
+        background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+      }
+
+      @media (hover: hover) {
+        .sign-out-btn:hover {
+          background-color: var(--accent-soft);
+        }
       }
 
       .sign-out-btn:focus-visible {
@@ -440,9 +447,16 @@ const POPULAR_CHANNEL_LIMIT = 4;
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .clear-search-btn:hover {
-        background-color: var(--surface-hover);
+      .clear-search-btn:active {
+        background-color: var(--surface-border);
         color: var(--on-surface);
+      }
+
+      @media (hover: hover) {
+        .clear-search-btn:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
 
       .clear-search-btn:focus-visible {
@@ -465,8 +479,14 @@ const POPULAR_CHANNEL_LIMIT = 4;
         text-align: left;
       }
 
-      .onboarding-wrap .pill-chip:hover:not(:disabled):not(.active) {
-        background-color: var(--surface-hover);
+      .onboarding-wrap .pill-chip:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      @media (hover: hover) {
+        .onboarding-wrap .pill-chip:hover:not(:disabled):not(.active) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .onboarding-wrap .pill-chip.active,
@@ -502,8 +522,14 @@ const POPULAR_CHANNEL_LIMIT = 4;
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .customize-toggle:hover {
-        background-color: var(--surface-hover);
+      .customize-toggle:active {
+        background-color: var(--surface-border);
+      }
+
+      @media (hover: hover) {
+        .customize-toggle:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .customize-toggle:focus-visible {
@@ -588,6 +614,16 @@ const POPULAR_CHANNEL_LIMIT = 4;
           box-shadow var(--dur-instant) var(--ease-standard);
       }
 
+      .color-swatch:active {
+        transform: scale(0.94);
+      }
+
+      @media (hover: hover) {
+        .color-swatch:hover:not(.active) {
+          transform: scale(1.08);
+        }
+      }
+
       .color-swatch.active {
         border-color: var(--on-surface);
         box-shadow: 0 0 0 2px var(--surface), var(--shadow-1);
@@ -625,8 +661,10 @@ const POPULAR_CHANNEL_LIMIT = 4;
           opacity var(--dur-fast) var(--ease-standard);
       }
 
-      .start-btn:hover:not(:disabled) {
-        background-color: var(--accent-hover);
+      @media (hover: hover) {
+        .start-btn:hover:not(:disabled) {
+          background-color: var(--accent-hover);
+        }
       }
 
       .start-btn:active:not(:disabled) {
@@ -641,6 +679,22 @@ const POPULAR_CHANNEL_LIMIT = 4;
       .start-btn:disabled {
         opacity: 0.65;
         cursor: wait;
+      }
+
+      @media (pointer: coarse) {
+        .onboarding-wrap .pill-chip,
+        .sign-out-btn,
+        .customize-toggle,
+        .lang-search-input,
+        .bible-select {
+          min-height: 44px;
+        }
+
+        .clear-search-btn,
+        .color-swatch {
+          min-width: 44px;
+          min-height: 44px;
+        }
       }
     `,
   ],
