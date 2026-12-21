@@ -141,7 +141,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
       .banner-scrim {
         position: absolute;
         inset: 0;
-        background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.3));
+        background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--scrim) 30%, transparent));
       }
 
       .overlapping-avatar {

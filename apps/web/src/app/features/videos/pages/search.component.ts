@@ -681,8 +681,8 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         font-size: 11px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
-        background: rgba(0, 0, 0, 0.82);
-        color: #ffffff;
+        background: color-mix(in srgb, var(--scrim) 82%, transparent);
+        color: var(--on-scrim);
       }
 
       .moment-content {
@@ -943,8 +943,8 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         border-radius: 4px;
         font-size: 11px;
         font-weight: 600;
-        background: rgba(0, 0, 0, 0.85);
-        color: #ffffff;
+        background: color-mix(in srgb, var(--scrim) 85%, transparent);
+        color: var(--on-scrim);
       }
 
       .res-meta {

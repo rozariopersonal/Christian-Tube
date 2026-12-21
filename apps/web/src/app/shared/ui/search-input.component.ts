@@ -53,18 +53,29 @@ import { FormsModule } from '@angular/forms';
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
       .inline-submit {
         flex: none;
         min-block-size: 44px;
-        padding-inline: 8px;
+        padding-inline: 12px;
         border-radius: var(--radius-pill);
         color: var(--accent);
         font-weight: 700;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .inline-submit:focus-visible { outline: 2px solid var(--accent); }
+      .inline-submit:hover {
+        background-color: var(--accent-soft);
+      }
+
+      .inline-submit:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
 
       .search-input-box:focus-within {
         border-color: var(--accent);
@@ -98,17 +109,28 @@ import { FormsModule } from '@angular/forms';
       }
 
       .clear-btn {
-        width: var(--search-input-clear-target, 36px);
-        height: var(--search-input-clear-target, 36px);
+        width: var(--search-input-clear-target, var(--touch-desktop, 40px));
+        height: var(--search-input-clear-target, var(--touch-desktop, 40px));
         border-radius: 999px;
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
         flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (pointer: coarse) {
+        .clear-btn {
+          width: var(--search-input-clear-target, var(--touch-min, 48px));
+          height: var(--search-input-clear-target, var(--touch-min, 48px));
+        }
       }
 
       .clear-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .clear-btn:hover {

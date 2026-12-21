@@ -176,6 +176,11 @@ export type CaButtonSize = 'sm' | 'md' | 'lg';
         background-color: var(--error-hover);
       }
 
+      .ca-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .ca-btn:disabled {
         cursor: not-allowed;
       }

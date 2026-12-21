@@ -1411,7 +1411,7 @@ interface ImageSpread {
         background-color: var(--surface);
         color: var(--on-surface);
         border: 1px solid var(--surface-border);
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+        box-shadow: var(--shadow-3);
         display: flex;
         flex-direction: column;
         z-index: 60;
@@ -1534,7 +1534,7 @@ interface ImageSpread {
         left: 0;
         z-index: 30;
         background-color: var(--reader-bg, var(--surface));
-        box-shadow: 6px 0 24px rgba(0, 0, 0, 0.18);
+        box-shadow: 6px 0 24px color-mix(in srgb, var(--scrim) 18%, transparent);
       }
 
       .book-sidebar.hidden {
@@ -1563,7 +1563,7 @@ interface ImageSpread {
         position: fixed;
         inset: 0;
         z-index: 55;
-        background-color: rgba(0, 0, 0, 0.42);
+        background-color: color-mix(in srgb, var(--scrim) 42%, transparent);
         display: flex;
       }
 
@@ -1574,7 +1574,7 @@ interface ImageSpread {
         flex-direction: column;
         background-color: var(--reader-bg, var(--surface));
         border-right: 1px solid var(--reader-border, var(--surface-border));
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+        box-shadow: var(--shadow-3);
       }
 
       .nav-drawer-top {
@@ -1864,7 +1864,7 @@ interface ImageSpread {
         height: auto;
         object-fit: contain;
         border-radius: var(--radius-sm);
-        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+        box-shadow: var(--shadow-2);
         opacity: 0;
         transition: opacity 140ms ease;
         cursor: zoom-in;
@@ -1975,7 +1975,7 @@ interface ImageSpread {
         width: 100%;
         height: auto;
         border-radius: var(--radius-sm);
-        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+        box-shadow: var(--shadow-1);
       }
 
       .spread-viewport {
@@ -2121,7 +2121,7 @@ interface ImageSpread {
       }
 
       .inline-hl {
-        color: #111827;
+        color: var(--scrim);
         border-radius: 3px;
         padding: 1px 0;
         cursor: pointer;

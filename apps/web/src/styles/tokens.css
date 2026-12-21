@@ -7,7 +7,7 @@
   --bg: #f8fafc;
   --surface: #ffffff;
   --surface-variant: #f1f5f9;
-  --surface-elevated: #ffffff;
+  --surface-elevated: #f8fafc;
   --surface-hover: rgba(15, 23, 42, 0.04);
   --skeleton-highlight: #f8fafc;
   --surface-border: rgba(15, 23, 42, 0.12);
@@ -18,18 +18,23 @@
 
   /* Accent (overridden dynamically by ThemeService) */
   --accent: #3b82f6;
+  --accent-text: color-mix(in srgb, var(--accent) 68%, var(--on-surface));
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--on-surface));
   --accent-pressed: color-mix(in srgb, var(--accent) 78%, var(--on-surface));
   --on-accent: #ffffff;
 
-  /* Semantic Status — Light */
+  /* Semantic Status & Feature Accents — Light */
+  --favourite: #e11d48;
+  --favourite-soft: rgba(225, 29, 72, 0.12);
+  --watch-later: #d97706;
+  --watch-later-soft: rgba(217, 119, 6, 0.12);
   --error: #dc2626;
   --error-soft: rgba(220, 38, 38, 0.12);
   --error-hover: color-mix(in srgb, var(--error) 88%, var(--on-surface));
   --on-error: #ffffff;
-  --success: #16a34a;
-  --success-soft: rgba(22, 163, 74, 0.12);
+  --success: #15803d;
+  --success-soft: rgba(21, 128, 61, 0.12);
   --on-success: #ffffff;
   --warning: #d97706;
   --warning-soft: rgba(217, 119, 6, 0.12);
@@ -188,6 +193,11 @@
   --on-surface-muted: rgba(248, 250, 252, 0.68);
   --on-surface-disabled: rgba(255, 255, 255, 0.38);
 
+  --accent-text: color-mix(in srgb, var(--accent) 72%, var(--on-surface));
+  --favourite: #f43f5e;
+  --favourite-soft: rgba(244, 63, 94, 0.16);
+  --watch-later: #f59e0b;
+  --watch-later-soft: rgba(245, 158, 11, 0.16);
   --error: #f87171;
   --error-soft: rgba(248, 113, 113, 0.16);
   --on-error: #450a0a;

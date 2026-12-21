@@ -238,16 +238,21 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         display: flex;
         align-items: center;
         gap: 8px;
-        height: 40px;
+        min-height: var(--control-md, 40px);
         padding: 0 12px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
       .channel-search:focus-within {
         background-color: var(--surface);
         border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
       }
 
       .search-icon {
@@ -274,10 +279,19 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 24px;
-        height: 24px;
+        width: 32px;
+        height: 32px;
         border-radius: 50%;
         color: var(--on-surface-muted);
+        flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .clear-query-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .clear-query-btn:hover {
@@ -287,6 +301,21 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
 
       .clear-query-btn .material-symbols-rounded {
         font-size: 16px;
+      }
+
+      @media (pointer: coarse) {
+        .channel-search {
+          min-height: var(--touch-min, 48px);
+        }
+
+        .clear-query-btn {
+          width: var(--touch-desktop, 40px);
+          height: var(--touch-desktop, 40px);
+        }
+
+        .channel-row {
+          min-height: var(--touch-min, 48px);
+        }
       }
 
       .channel-list {
@@ -303,6 +332,7 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         align-items: center;
         gap: 10px;
         width: 100%;
+        min-height: var(--control-md, 40px);
         padding: 8px 10px;
         border-radius: var(--radius-md);
         text-align: start;
@@ -311,6 +341,11 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         transition:
           background-color var(--dur-fast) var(--ease-standard),
           border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .channel-row:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
       }
 
       .channel-row:hover {

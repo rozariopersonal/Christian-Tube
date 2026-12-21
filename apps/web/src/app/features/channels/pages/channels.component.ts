@@ -605,7 +605,7 @@ export interface ChannelLanguageSection {
       .confirm-backdrop {
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.55);
+        background: var(--barrier);
         display: grid;
         place-items: center;
         padding: 16px;

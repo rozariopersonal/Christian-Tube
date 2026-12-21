@@ -109,4 +109,67 @@ describe('MainShellComponent visibility & root-tab gating', () => {
     expect(fixture.nativeElement.querySelector('header.yt-topbar')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('aside.yt-sidebar')).not.toBeNull();
   });
+
+  it('applies Material 3 shell classes and pill indicators across compact, medium, and expanded breakpoints', () => {
+    const shell = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    shell.currentUrl.set('/feed');
+
+    // Compact portrait (< 600px): bottom bar with pill indicators.
+    screen.width.set(390);
+    screen.height.set(844);
+    fixture.detectChanges();
+    const shellEl = el.querySelector('.shell') as HTMLElement;
+    expect(shellEl.getAttribute('data-screen-class')).toBe('compact');
+    expect(shellEl.classList.contains('compact-shell')).toBe(true);
+    expect(shellEl.classList.contains('medium-shell')).toBe(false);
+    expect(shellEl.classList.contains('expanded-shell')).toBe(false);
+    expect(el.querySelectorAll('nav.bottom-nav .bottom-item .pill-indicator').length).toBe(6);
+    expect(el.querySelector('app-feedback-modal')).not.toBeNull();
+    expect(shell.sidebarWidthCss()).toBe('0px');
+
+    // Medium (600-839px): compact rail with pill indicators and drawer mode toggle.
+    screen.width.set(768);
+    screen.height.set(1024);
+    fixture.detectChanges();
+    expect(shellEl.getAttribute('data-screen-class')).toBe('medium');
+    expect(shellEl.classList.contains('medium-shell')).toBe(true);
+    expect(el.querySelector('nav.bottom-nav')).toBeNull();
+    expect(el.querySelector('aside#shell-sidebar.yt-sidebar.mini')).not.toBeNull();
+    expect(el.querySelector('.topbar-left .brand-name')).toBeNull();
+    expect(el.querySelectorAll('.mini-rail .rail-link .pill-indicator').length).toBe(
+      shell.miniRailNav.length,
+    );
+    expect(shell.isDrawerMode()).toBe(true);
+    expect(shell.sidebarWidthCss()).toBe('var(--rail-width)');
+
+    const toggleBtn = el.querySelector('button[aria-controls="shell-sidebar"]') as HTMLButtonElement;
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    toggleBtn.click();
+    fixture.detectChanges();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('.drawer-backdrop[aria-hidden="true"]')).not.toBeNull();
+    expect(el.querySelector('aside#shell-sidebar.drawer-open')).not.toBeNull();
+    toggleBtn.click();
+    fixture.detectChanges();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // Expanded (>= 840px): brand visible and inline expanded sidebar toggle.
+    screen.width.set(840);
+    screen.height.set(900);
+    fixture.detectChanges();
+    expect(shellEl.getAttribute('data-screen-class')).toBe('expanded');
+    expect(shellEl.classList.contains('expanded-shell')).toBe(true);
+    expect(shell.isDrawerMode()).toBe(false);
+    expect(el.querySelector('.topbar-left .brand-name')).not.toBeNull();
+    expect(shell.sidebarWidthCss()).toBe('var(--rail-width)');
+
+    toggleBtn.click();
+    fixture.detectChanges();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('aside#shell-sidebar.expanded')).not.toBeNull();
+    expect(el.querySelector('.drawer-backdrop')).toBeNull();
+    expect(shell.sidebarWidthCss()).toBe('var(--ca-sidebar-width)');
+  });
 });
