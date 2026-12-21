@@ -4,7 +4,7 @@ import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
-import { YoutubeService, ExtractedVideo } from '../youtube/youtube.service';
+import { YoutubeService, ExtractedVideo, YOUTUBE_CHANNEL_ID_RE } from '../youtube/youtube.service';
 import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
 import { extractVideoMetadata, isSongChannel } from './metadata-extractor';
@@ -398,6 +398,9 @@ export class SyncService implements OnModuleInit {
     force = false,
     options: { full?: boolean } = {},
   ) {
+    if (this.configService.get<string>('productionGeneration') === 'v2' && !YOUTUBE_CHANNEL_ID_RE.test(channelId)) {
+      throw new Error('Cannot sync an invalid YouTube channel ID');
+    }
     if (!force && !this.isSyncEnabled()) {
       this.logger.log(`YouTube sync disabled; skipping syncChannel(${channelId}).`);
       return;
