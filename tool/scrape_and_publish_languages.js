@@ -20,6 +20,7 @@ const { DatabaseSync } = require('node:sqlite');
 
 const { contentRoot } = require('./lib/content_stage');
 const { decodeUtf8 } = require('./lib/utf8_stream');
+const { getBytes } = require('./lib/http_bytes');
 const { findPublishedBook } = require('./lib/published_book');
 const BASE_DIR = contentRoot(path.join(__dirname, '..'));
 const RELEASES_DIR = path.join(BASE_DIR, 'releases');
@@ -74,19 +75,12 @@ function cleanHtmlText(html) {
     .trim();
 }
 
-async function fetchWithTimeout(url, isBinary = false, timeoutMs = 8000) {
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0',
-    },
+async function fetchWithTimeout(url, isBinary = false, timeoutMs = 30000) {
+  const bytes = await getBytes(url, {
+    timeout: timeoutMs,
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' },
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  if (isBinary) {
-    const ab = await res.arrayBuffer();
-    return Buffer.from(ab);
-  }
-  return decodeUtf8(await res.arrayBuffer());
+  return isBinary ? bytes : decodeUtf8(bytes);
 }
 
 function splitParagraphIntoSentences(text, maxChars = TARGET_CHARS_PER_PAGE) {

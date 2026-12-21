@@ -18,6 +18,7 @@ const { DatabaseSync } = require("node:sqlite");
 
 const { contentRoot } = require('./lib/content_stage');
 const { decodeUtf8 } = require('./lib/utf8_stream');
+const { getBytes } = require('./lib/http_bytes');
 const BASE = contentRoot(path.join(__dirname, ".."));
 const BOOKS_DIR = path.join(BASE, "releases", "books");
 const APP_CAT = path.join(BASE, "apps", "mobile", "assets", "books", "catalog.json");
@@ -48,13 +49,12 @@ function clean(html) {
     .replace(/\r?\n|\r/g, " ").replace(/\s+/g, " ").trim();
 }
 
-async function get(url, bin = false, ms = 15000) {
-  const r = await fetch(url, {
-    signal: AbortSignal.timeout(ms),
-    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0" },
+async function get(url, bin = false, ms = 30000) {
+  const bytes = await getBytes(url, {
+    timeout: ms,
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' },
   });
-  if (!r.ok) throw new Error(`HTTP ${r.status} ${url}`);
-  return bin ? Buffer.from(await r.arrayBuffer()) : decodeUtf8(await r.arrayBuffer());
+  return bin ? bytes : decodeUtf8(bytes);
 }
 
 function slug(t) {

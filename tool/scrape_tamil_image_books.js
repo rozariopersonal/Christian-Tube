@@ -25,6 +25,7 @@ const { DatabaseSync } = require("node:sqlite");
 
 const { contentRoot } = require('./lib/content_stage');
 const { decodeUtf8 } = require('./lib/utf8_stream');
+const { getBytes } = require('./lib/http_bytes');
 const BASE = contentRoot(path.join(__dirname, ".."));
 const BOOKS_DIR = path.join(BASE, "releases", "books");
 const APP_CAT = path.join(BASE, "apps", "mobile", "assets", "books", "catalog.json");
@@ -66,19 +67,19 @@ function clean(s) {
     .trim();
 }
 
-async function get(url, bin = false, ms = 20000, tries = 3) {
-  let lastErr;
-  for (let t = 0; t < tries; t++) {
+async function get(url, bin = false, ms = 30000, tries = 3) {
+  for (let attempt = 0; ; attempt++) {
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0" } });
-      if (!r.ok) throw new Error(`HTTP ${r.status} ${url}`);
-      return bin ? Buffer.from(await r.arrayBuffer()) : decodeUtf8(await r.arrayBuffer());
-    } catch (e) {
-      lastErr = e;
-      if (t < tries - 1) await new Promise((r) => setTimeout(r, 800 * (t + 1)));
+      const bytes = await getBytes(url, {
+        timeout: ms,
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' },
+      });
+      return bin ? bytes : decodeUtf8(bytes);
+    } catch (error) {
+      if (attempt + 1 >= tries || /HTTP 4(?!29)/.test(error.message)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
     }
   }
-  throw lastErr;
 }
 
 function slug(t) {

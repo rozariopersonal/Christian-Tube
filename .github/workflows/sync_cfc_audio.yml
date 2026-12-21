@@ -22,7 +22,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && (inputs.probe_sources || inputs.rebuild_part != 'none') && format('cfc-preview-{0}', github.ref) || 'christianapp-cfc-content-release' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && (inputs.probe_sources || inputs.rebuild_part != 'none') && format('cfc-preview-{0}', github.run_id) || 'christianapp-cfc-content-release' }}
   cancel-in-progress: false
 
 jobs:
