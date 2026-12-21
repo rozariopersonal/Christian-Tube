@@ -1,0 +1,870 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../../../core/auth/auth.service';
+import {
+  SyncUserItem,
+  UserItemsSyncService,
+} from '../../../core/services/user-items-sync.service';
+import { ToastService } from '../../../shared/ui/toast.service';
+
+export type UserItemTypeFilter = 'all' | SyncUserItem['itemType'];
+export type UserItemFeatureFilter = 'all' | SyncUserItem['feature'];
+
+const TYPE_OPTIONS: ReadonlyArray<{
+  value: UserItemTypeFilter;
+  label: string;
+  icon: string;
+}> = [
+  { value: 'all', label: 'All', icon: 'apps' },
+  { value: 'highlight', label: 'Highlights', icon: 'ink_highlighter' },
+  { value: 'bookmark', label: 'Bookmarks', icon: 'bookmarks' },
+  { value: 'note', label: 'Notes', icon: 'edit_note' },
+  { value: 'text_range', label: 'Text Ranges', icon: 'format_ink_highlighter' },
+];
+
+const FEATURE_OPTIONS: ReadonlyArray<{
+  value: UserItemFeatureFilter;
+  label: string;
+}> = [
+  { value: 'all', label: 'All Sources' },
+  { value: 'bible', label: 'Bible' },
+  { value: 'book', label: 'Books' },
+  { value: 'article', label: 'Articles' },
+  { value: 'video', label: 'Videos' },
+  { value: 'short', label: 'Shorts' },
+];
+
+@Component({
+  selector: 'app-user-items',
+  standalone: true,
+  imports: [FormsModule, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="max-width-box user-items-page max-width-box--standard">
+      <header class="page-head">
+        <div class="head-copy">
+          <h1 class="font-display">Saved Items</h1>
+          <p class="subtitle">
+            Highlights, bookmarks, and notes synced across your devices
+          </p>
+        </div>
+
+        @if (auth.currentUser()) {
+          <div class="head-actions">
+            <span
+              class="sync-pill"
+              [class.is-syncing]="itemsSync.isSyncing()"
+              [class.is-error]="!!itemsSync.syncError()"
+              [class.is-pending]="!itemsSync.isSyncing() && itemsSync.pendingCount() > 0"
+              role="status"
+              aria-live="polite"
+            >
+              <span class="material-symbols-rounded sync-ico" aria-hidden="true">
+                @if (itemsSync.isSyncing()) {
+                  sync
+                } @else if (itemsSync.syncError()) {
+                  cloud_off
+                } @else if (itemsSync.pendingCount() > 0) {
+                  cloud_upload
+                } @else {
+                  cloud_done
+                }
+              </span>
+              <span>{{ syncStatusLabel() }}</span>
+            </span>
+
+            <button
+              type="button"
+              class="sync-btn"
+              [disabled]="itemsSync.isSyncing()"
+              aria-label="Sync saved items"
+              (click)="syncNow()"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+              <span>Sync</span>
+            </button>
+          </div>
+        }
+      </header>
+
+      @if (!auth.currentUser()) {
+        <section class="state-card" aria-label="Sign in required">
+          <span class="material-symbols-rounded state-ico" aria-hidden="true">
+            cloud_sync
+          </span>
+          <h2>Sign in to view synced items</h2>
+          <p class="muted">
+            Your Bible highlights, bookmarks, book annotations, and video notes sync automatically when you sign in.
+          </p>
+          <a class="pill-chip active" routerLink="/bible">Open Bible</a>
+        </section>
+      } @else {
+        @if (itemsSync.syncError(); as errMsg) {
+          <div class="error-banner" role="alert">
+            <span class="material-symbols-rounded error-ico" aria-hidden="true">error</span>
+            <p class="error-text">{{ errMsg }}</p>
+            <div class="error-actions">
+              <button
+                type="button"
+                class="pill-chip"
+                (click)="itemsSync.clearSyncError()"
+              >
+                Dismiss
+              </button>
+              <button
+                type="button"
+                class="pill-chip active"
+                (click)="syncNow()"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        }
+
+        @if (lastDeletedItem(); as deleted) {
+          <div class="undo-bar" role="status" aria-live="polite">
+            <span>Removed "{{ itemReference(deleted) }}".</span>
+            <button type="button" class="undo-btn" (click)="undoDelete()">
+              Undo
+            </button>
+          </div>
+        }
+
+        <div class="controls-bar">
+          <div class="filter-box">
+            <span class="material-symbols-rounded filter-ico" aria-hidden="true">search</span>
+            <input
+              type="search"
+              class="filter-input"
+              placeholder="Search saved items..."
+              aria-label="Search saved items"
+              [ngModel]="searchQuery()"
+              (ngModelChange)="searchQuery.set($event)"
+            />
+            @if (searchQuery()) {
+              <button
+                type="button"
+                class="clear-btn"
+                aria-label="Clear search"
+                (click)="searchQuery.set('')"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
+              </button>
+            }
+          </div>
+
+          <div class="type-tabs" role="tablist" aria-label="Filter by item type">
+            @for (opt of typeOptions; track opt.value) {
+              <button
+                type="button"
+                role="tab"
+                class="pill-chip tab-chip"
+                [class.active]="typeFilter() === opt.value"
+                [attr.aria-selected]="typeFilter() === opt.value"
+                (click)="typeFilter.set(opt.value)"
+              >
+                <span>{{ opt.label }}</span>
+                <span class="count-badge">{{ countForType(opt.value) }}</span>
+              </button>
+            }
+          </div>
+
+          <div class="feature-strip" role="group" aria-label="Filter by source">
+            @for (opt of featureOptions; track opt.value) {
+              <button
+                type="button"
+                class="feature-chip"
+                [class.active]="featureFilter() === opt.value"
+                [attr.aria-pressed]="featureFilter() === opt.value"
+                (click)="featureFilter.set(opt.value)"
+              >
+                {{ opt.label }}
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (itemsSync.isSyncing() && allItems().length === 0) {
+          <div class="skeleton-list" aria-busy="true" aria-label="Loading saved items">
+            @for (_ of [1, 2, 3, 4]; track $index) {
+              <div class="sk-card"></div>
+            }
+          </div>
+        } @else if (allItems().length === 0) {
+          <section class="state-card" aria-label="No saved items">
+            <span class="material-symbols-rounded state-ico" aria-hidden="true">
+              bookmarks
+            </span>
+            <h2>No saved items yet</h2>
+            <p class="muted">
+              Highlight verses, bookmark chapters, or save notes while reading and watching. They will appear here automatically.
+            </p>
+            <div class="empty-links">
+              <a class="pill-chip active" routerLink="/bible">Read Bible</a>
+              <a class="pill-chip" routerLink="/library">Browse Library</a>
+            </div>
+          </section>
+        } @else if (filteredItems().length === 0) {
+          <section class="state-card" aria-label="No matching items">
+            <span class="material-symbols-rounded state-ico" aria-hidden="true">
+              search_off
+            </span>
+            <h2>No matching items</h2>
+            <p class="muted">Try adjusting your search or filter selections.</p>
+            <button type="button" class="pill-chip active" (click)="clearFilters()">
+              Clear Filters
+            </button>
+          </section>
+        } @else {
+          <section class="items-list" aria-label="Saved items list">
+            @for (item of filteredItems(); track item.id) {
+              <article class="item-card">
+                <div class="item-main">
+                  <div class="item-meta">
+                    @if (item.color) {
+                      <span
+                        class="color-dot"
+                        [style.background-color]="item.color"
+                        aria-hidden="true"
+                      ></span>
+                    }
+                    <span class="meta-badge">{{ featureLabel(item.feature) }}</span>
+                    <span class="meta-badge subtle">{{ typeLabel(item.itemType) }}</span>
+                    @if (isPending(item.id)) {
+                      <span class="meta-badge pending">Pending</span>
+                    }
+                  </div>
+
+                  <div class="item-title-row">
+                    <strong class="item-ref">{{ itemReference(item) }}</strong>
+                    @if (formattedDate(item.updatedAt); as dateText) {
+                      <span class="item-date">{{ dateText }}</span>
+                    }
+                  </div>
+
+                  @if (item.text) {
+                    <p class="item-text">{{ item.text }}</p>
+                  }
+
+                  @if (item.contextText) {
+                    <p class="item-context">{{ item.contextText }}</p>
+                  }
+                </div>
+
+                <div class="item-actions">
+                  @if (sourceLink(item); as link) {
+                    <a
+                      class="icon-btn"
+                      [routerLink]="link"
+                      [attr.aria-label]="'Open ' + itemReference(item)"
+                      title="Open source"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">
+                        open_in_new
+                      </span>
+                    </a>
+                  }
+                  <button
+                    type="button"
+                    class="icon-btn danger"
+                    [attr.aria-label]="'Delete ' + itemReference(item)"
+                    title="Delete item"
+                    (click)="deleteItem(item)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">delete</span>
+                  </button>
+                </div>
+              </article>
+            }
+          </section>
+        }
+      }
+    </div>
+  `,
+  styles: [
+    `
+      .user-items-page {
+        padding-top: 12px;
+        padding-bottom: 40px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .page-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .head-copy {
+        min-width: 0;
+        flex: 1 1 200px;
+      }
+
+      .page-head h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--on-surface);
+      }
+
+      .subtitle {
+        margin: 2px 0 0;
+        font-size: 13px;
+        color: var(--on-surface-muted);
+      }
+
+      .head-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .sync-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface);
+        color: var(--on-surface-muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .sync-pill.is-pending {
+        border-color: var(--accent);
+        color: var(--accent);
+        background-color: var(--accent-soft);
+      }
+
+      .sync-pill.is-error {
+        border-color: var(--error);
+        color: var(--error);
+      }
+
+      .sync-ico {
+        font-size: 16px;
+      }
+
+      .sync-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface);
+        color: var(--on-surface);
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .sync-btn:hover:not(:disabled) {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .sync-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      .sync-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .error-banner {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 12px 14px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--error);
+        background-color: var(--surface);
+        color: var(--on-surface);
+      }
+
+      .error-ico {
+        color: var(--error);
+        font-size: 20px;
+        flex-shrink: 0;
+      }
+
+      .error-text {
+        flex: 1 1 200px;
+        margin: 0;
+        font-size: 13px;
+      }
+
+      .error-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .undo-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px;
+        border-radius: var(--radius-md);
+        background-color: var(--surface-elevated, var(--surface-variant));
+        border: 1px solid var(--surface-border);
+        color: var(--on-surface);
+        font-size: 13px;
+      }
+
+      .undo-btn {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--accent);
+        padding: 4px 10px;
+        border-radius: var(--radius-pill);
+      }
+
+      .undo-btn:hover {
+        background-color: var(--accent-soft);
+      }
+
+      .controls-bar {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .filter-box {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 12px;
+        min-height: 40px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface);
+      }
+
+      .filter-ico {
+        font-size: 18px;
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+
+      .filter-input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        background: transparent;
+        color: var(--on-surface);
+        font-size: 14px;
+        outline: none;
+      }
+
+      .clear-btn {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+      }
+
+      .clear-btn:hover {
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+      }
+
+      .type-tabs,
+      .feature-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .tab-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .count-badge {
+        padding: 1px 6px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-variant);
+        color: var(--on-surface-muted);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .tab-chip.active .count-badge {
+        background-color: var(--surface);
+        color: var(--accent);
+      }
+
+      .feature-chip {
+        padding: 5px 10px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface);
+        color: var(--on-surface-muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .feature-chip.active {
+        border-color: var(--accent);
+        background-color: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .items-list,
+      .skeleton-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .sk-card {
+        height: 92px;
+        border-radius: var(--radius-md);
+        background-color: var(--surface-variant);
+      }
+
+      .item-card {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 14px;
+        border-radius: var(--radius-md);
+        background-color: var(--surface);
+        border: 1px solid var(--surface-border);
+      }
+
+      .item-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .item-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .color-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: var(--radius-pill);
+        flex-shrink: 0;
+      }
+
+      .meta-badge {
+        padding: 2px 7px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent-soft);
+        color: var(--accent);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .meta-badge.subtle {
+        background-color: var(--surface-variant);
+        color: var(--on-surface-muted);
+      }
+
+      .meta-badge.pending {
+        border: 1px solid var(--accent);
+      }
+
+      .item-title-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .item-ref {
+        font-size: 14px;
+        color: var(--on-surface);
+        word-break: break-word;
+      }
+
+      .item-date {
+        font-size: 12px;
+        color: var(--on-surface-muted);
+      }
+
+      .item-text {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--on-surface);
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .item-context {
+        margin: 0;
+        padding: 6px 10px;
+        border-left: 2px solid var(--accent);
+        border-radius: 4px;
+        background-color: var(--accent-soft);
+        font-size: 12px;
+        color: var(--on-surface);
+        word-break: break-word;
+      }
+
+      .item-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .icon-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+        text-decoration: none;
+      }
+
+      .icon-btn:hover {
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+      }
+
+      .icon-btn.danger:hover {
+        color: var(--error);
+      }
+
+      .state-card {
+        max-width: 460px;
+        margin: 24px auto;
+        padding: 24px;
+        border-radius: var(--radius-lg);
+        background-color: var(--surface);
+        border: 1px solid var(--surface-border);
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .state-ico {
+        font-size: 40px;
+        color: var(--on-surface-muted);
+      }
+
+      .state-card h2 {
+        margin: 0;
+        font-size: 17px;
+        color: var(--on-surface);
+      }
+
+      .muted {
+        margin: 0;
+        font-size: 13px;
+        color: var(--on-surface-muted);
+      }
+
+      .empty-links {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 4px;
+      }
+    `,
+  ],
+})
+export class UserItemsComponent {
+  readonly auth = inject(AuthService);
+  readonly itemsSync = inject(UserItemsSyncService);
+  private readonly toast = inject(ToastService);
+
+  readonly typeOptions = TYPE_OPTIONS;
+  readonly featureOptions = FEATURE_OPTIONS;
+
+  readonly typeFilter = signal<UserItemTypeFilter>('all');
+  readonly featureFilter = signal<UserItemFeatureFilter>('all');
+  readonly searchQuery = signal('');
+  readonly lastDeletedItem = signal<SyncUserItem | null>(null);
+
+  readonly allItems = computed<SyncUserItem[]>(() =>
+    this.itemsSync.mergedItems(),
+  );
+
+  readonly filteredItems = computed<SyncUserItem[]>(() => {
+    const type = this.typeFilter();
+    const feature = this.featureFilter();
+    const q = this.searchQuery().trim().toLowerCase();
+    return this.allItems().filter((item) => {
+      if (type !== 'all' && item.itemType !== type) return false;
+      if (feature !== 'all' && item.feature !== feature) return false;
+      if (!q) return true;
+      return (
+        this.itemReference(item).toLowerCase().includes(q) ||
+        (item.text ?? '').toLowerCase().includes(q) ||
+        (item.contextText ?? '').toLowerCase().includes(q) ||
+        item.feature.toLowerCase().includes(q) ||
+        item.itemType.toLowerCase().includes(q)
+      );
+    });
+  });
+
+  readonly syncStatusLabel = computed<string>(() => {
+    if (this.itemsSync.isSyncing()) return 'Syncing…';
+    if (this.itemsSync.syncError()) return 'Sync issue';
+    const pending = this.itemsSync.pendingCount();
+    if (pending > 0) return `${pending} pending`;
+    if (this.itemsSync.lastSyncedAt()) return 'Synced';
+    return 'Ready';
+  });
+
+  countForType(type: UserItemTypeFilter): number {
+    const items = this.allItems();
+    if (type === 'all') return items.length;
+    return items.filter((item) => item.itemType === type).length;
+  }
+
+  isPending(itemId: string): boolean {
+    return Boolean(this.itemsSync.pendingItems()[itemId]);
+  }
+
+  syncNow(): void {
+    void this.itemsSync.pullAndFlush(true);
+  }
+
+  clearFilters(): void {
+    this.typeFilter.set('all');
+    this.featureFilter.set('all');
+    this.searchQuery.set('');
+  }
+
+  deleteItem(item: SyncUserItem): void {
+    this.lastDeletedItem.set(item);
+    this.itemsSync.deleteItemOptimistically(item);
+    this.toast.show(`Removed "${this.itemReference(item)}"`, 'info');
+  }
+
+  undoDelete(): void {
+    const item = this.lastDeletedItem();
+    if (!item) return;
+    this.itemsSync.restoreItem(item);
+    this.lastDeletedItem.set(null);
+    this.toast.show(`Restored "${this.itemReference(item)}"`, 'success');
+  }
+
+  featureLabel(feature: SyncUserItem['feature']): string {
+    switch (feature) {
+      case 'bible':
+        return 'Bible';
+      case 'book':
+        return 'Book';
+      case 'article':
+        return 'Article';
+      case 'video':
+        return 'Video';
+      case 'short':
+        return 'Short';
+    }
+  }
+
+  typeLabel(itemType: SyncUserItem['itemType']): string {
+    switch (itemType) {
+      case 'highlight':
+        return 'Highlight';
+      case 'bookmark':
+        return 'Bookmark';
+      case 'note':
+        return 'Note';
+      case 'text_range':
+        return 'Text Range';
+    }
+  }
+
+  itemReference(item: SyncUserItem): string {
+    if (item.feature === 'bible' && item.book && item.chapter) {
+      if (item.verseStart) {
+        const range =
+          item.verseEnd && item.verseEnd > item.verseStart
+            ? `${item.verseStart}-${item.verseEnd}`
+            : String(item.verseStart);
+        return `${item.book} ${item.chapter}:${range}`;
+      }
+      return `${item.book} ${item.chapter}`;
+    }
+    if (item.feature === 'book' && item.book) {
+      return item.chapter
+        ? `${item.book} · Chapter ${item.chapter}`
+        : item.book;
+    }
+    return item.targetId || `${this.featureLabel(item.feature)} ${this.typeLabel(item.itemType)}`;
+  }
+
+  sourceLink(item: SyncUserItem): string[] | null {
+    if (item.feature === 'bible') {
+      if (item.versionId && item.book && item.chapter) {
+        return item.verseStart
+          ? ['/bible', item.versionId, item.book, String(item.chapter), String(item.verseStart)]
+          : ['/bible', item.versionId, item.book, String(item.chapter)];
+      }
+      return ['/bible'];
+    }
+    if (item.feature === 'book' && item.book) {
+      return item.chapter
+        ? ['/books', item.book, 'chapter', String(item.chapter)]
+        : ['/books', item.book];
+    }
+    if (item.feature === 'article') {
+      const parts = item.targetId.split(':');
+      const id = parts[0] === 'article' && parts[1] ? parts[1] : item.targetId;
+      return id ? ['/article', id] : ['/articles'];
+    }
+    if (item.feature === 'video' && item.targetId) {
+      return ['/watch', item.targetId];
+    }
+    if (item.feature === 'short') {
+      return ['/shorts'];
+    }
+    return null;
+  }
+
+  formattedDate(iso: string): string {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return '';
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(new Date(ms));
+    } catch {
+      return '';
+    }
+  }
+}
