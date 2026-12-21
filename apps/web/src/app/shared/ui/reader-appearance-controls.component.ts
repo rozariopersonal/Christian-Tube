@@ -355,8 +355,14 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .paper-swatch:hover {
-        border-color: var(--accent);
+      .paper-swatch:active {
+        transform: scale(0.98);
+      }
+
+      @media (hover: hover) {
+        .paper-swatch:hover {
+          border-color: var(--accent);
+        }
       }
 
       .paper-swatch.active {
@@ -406,10 +412,18 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .step-btn:hover:not(:disabled) {
+      .step-btn:active:not(:disabled) {
+        background-color: var(--accent-soft);
         border-color: var(--accent);
-        background-color: var(--surface-hover);
         color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .step-btn:hover:not(:disabled) {
+          border-color: var(--accent);
+          background-color: var(--surface-hover);
+          color: var(--accent-text);
+        }
       }
 
       .step-btn:disabled {
@@ -447,9 +461,15 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .format-btn:hover {
-        background-color: var(--surface-hover);
-        border-color: var(--surface-border);
+      .format-btn:active {
+        background-color: var(--accent-soft);
+      }
+
+      @media (hover: hover) {
+        .format-btn:hover {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border);
+        }
       }
 
       .format-btn.active {

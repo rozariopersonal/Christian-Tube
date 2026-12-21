@@ -145,7 +145,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
 
         <div class="specimen-list">
           @if (filteredGroups().length === 0) {
-            <div class="empty-state">
+            <div class="empty-state" role="status">
               <span class="material-symbols-rounded empty-ic" aria-hidden="true">font_download_off</span>
               <span>No fonts match your current filter.</span>
             </div>
@@ -210,10 +210,12 @@ type CategoryFilter = 'all' | ReaderFontCategory;
                             <span class="material-symbols-rounded badge-ic selected" aria-hidden="true">
                               check_circle
                             </span>
+                            <span class="sr-only">Selected</span>
                           } @else if (isDownloading) {
                             <span class="material-symbols-rounded badge-ic downloading" aria-hidden="true">
                               downloading
                             </span>
+                            <span class="sr-only">Downloading</span>
                           } @else if (!isDownloaded) {
                             <span
                               class="material-symbols-rounded badge-ic cloud"
@@ -222,6 +224,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
                             >
                               cloud_download
                             </span>
+                            <span class="sr-only">Available to download</span>
                           } @else if (f.source === 'system') {
                             <span class="source-tag">System</span>
                           }
@@ -292,8 +295,15 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .browse-link-btn:hover {
+      .browse-link-btn:active {
         background: var(--accent-soft);
+        transform: scale(0.98);
+      }
+
+      @media (hover: hover) {
+        .browse-link-btn:hover {
+          background: var(--accent-soft);
+        }
       }
 
       .browse-arrow {
@@ -318,9 +328,16 @@ type CategoryFilter = 'all' | ReaderFontCategory;
           background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .selected-font-tile:hover {
+      .selected-font-tile:active {
         border-color: var(--accent);
-        background: var(--surface-hover);
+        background: var(--accent-soft);
+      }
+
+      @media (hover: hover) {
+        .selected-font-tile:hover {
+          border-color: var(--accent);
+          background: var(--surface-hover);
+        }
       }
 
       .font-glyph-badge {
@@ -423,10 +440,18 @@ type CategoryFilter = 'all' | ReaderFontCategory;
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .back-btn:hover {
+      .back-btn:active {
+        background: var(--accent-soft);
         border-color: var(--accent);
-        background: var(--surface-hover);
         color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .back-btn:hover {
+          border-color: var(--accent);
+          background: var(--surface-hover);
+          color: var(--accent-text);
+        }
       }
 
       .back-btn .material-symbols-rounded {
@@ -459,10 +484,18 @@ type CategoryFilter = 'all' | ReaderFontCategory;
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .sys-scan-btn:hover:not(:disabled) {
+      .sys-scan-btn:active:not(:disabled) {
+        background: var(--accent-soft);
         border-color: var(--accent);
-        background: var(--surface-hover);
         color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .sys-scan-btn:hover:not(:disabled) {
+          border-color: var(--accent);
+          background: var(--surface-hover);
+          color: var(--accent-text);
+        }
       }
 
       .sys-scan-btn:disabled {
@@ -516,9 +549,16 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         border-radius: var(--radius-pill);
       }
 
-      .clear-search-btn:hover {
-        background: var(--surface-hover);
+      .clear-search-btn:active {
+        background: var(--surface-variant);
         color: var(--on-surface);
+      }
+
+      @media (hover: hover) {
+        .clear-search-btn:hover {
+          background: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
 
       .clear-search-btn .material-symbols-rounded {
@@ -554,9 +594,16 @@ type CategoryFilter = 'all' | ReaderFontCategory;
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .filter-chip:hover {
+      .filter-chip:active {
+        background: var(--accent-soft);
         border-color: var(--accent);
-        background: var(--surface-hover);
+      }
+
+      @media (hover: hover) {
+        .filter-chip:hover {
+          border-color: var(--accent);
+          background: var(--surface-hover);
+        }
       }
 
       .filter-chip.subtle {
@@ -638,6 +685,17 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         transition: opacity var(--dur-fast) var(--ease-standard);
       }
 
+      .dl-all-btn:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      @media (hover: hover) {
+        .dl-all-btn:hover:not(:disabled) {
+          background: var(--accent);
+          color: var(--on-accent);
+        }
+      }
+
       .dl-all-btn:disabled {
         opacity: 0.45;
         cursor: default;
@@ -671,9 +729,16 @@ type CategoryFilter = 'all' | ReaderFontCategory;
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .specimen-card:hover {
+      .specimen-card:active {
+        background: var(--accent-soft);
         border-color: var(--accent);
-        background: var(--surface-hover);
+      }
+
+      @media (hover: hover) {
+        .specimen-card:hover {
+          border-color: var(--accent);
+          background: var(--surface-hover);
+        }
       }
 
       .specimen-card.active {
@@ -783,8 +848,8 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         }
 
         .clear-search-btn {
-          min-inline-size: var(--touch-desktop);
-          min-block-size: var(--touch-desktop);
+          min-inline-size: var(--touch-min);
+          min-block-size: var(--touch-min);
         }
       }
     `,

@@ -33,10 +33,20 @@ import { ReaderFullscreenService } from '../../core/services/reader-fullscreen.s
         background-color var(--dur-fast) var(--ease-standard),
         color var(--dur-fast) var(--ease-standard);
     }
-    .reader-auto-fullscreen-toggle:hover,
     .reader-auto-fullscreen-toggle.active {
       color: var(--accent-text);
       background: var(--accent-soft);
+    }
+    .reader-auto-fullscreen-toggle:active {
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      transform: scale(0.95);
+    }
+    @media (hover: hover) {
+      .reader-auto-fullscreen-toggle:hover {
+        color: var(--accent-text);
+        background: var(--accent-soft);
+      }
     }
     .reader-auto-fullscreen-toggle:focus-visible {
       outline: var(--border-focus) solid var(--accent);

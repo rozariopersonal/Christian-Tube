@@ -103,6 +103,12 @@ import {
               </div>
 
               <div class="font-groups-scroll">
+                @if (visibleFontGroups().length === 0) {
+                  <div class="empty-fonts" role="status">
+                    <span class="material-symbols-rounded" aria-hidden="true">font_download_off</span>
+                    <span>No fonts match your current filter.</span>
+                  </div>
+                }
                 @for (grp of visibleFontGroups(); track grp.code) {
                   <div class="font-group-section">
                     <div class="font-group-header">
@@ -405,9 +411,16 @@ import {
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .typo-btn:hover:not(:disabled) {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      .typo-btn:active:not(:disabled) {
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .typo-btn:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
 
       .typo-btn:disabled {
@@ -547,9 +560,17 @@ import {
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .scan-sys-btn:hover:not(:disabled) {
+      .scan-sys-btn:active:not(:disabled) {
+        background-color: var(--accent-soft);
         border-color: var(--accent);
         color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .scan-sys-btn:hover:not(:disabled) {
+          border-color: var(--accent);
+          color: var(--accent-text);
+        }
       }
 
       .scan-sys-btn:disabled {
@@ -592,9 +613,16 @@ import {
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .lang-chip:hover {
+      .lang-chip:active {
+        background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--on-surface);
+      }
+
+      @media (hover: hover) {
+        .lang-chip:hover {
+          border-color: var(--accent);
+          color: var(--on-surface);
+        }
       }
 
       .lang-chip.active {
@@ -652,8 +680,19 @@ import {
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .group-dl-btn:hover:not(:disabled) {
-        background-color: var(--accent-soft);
+      .group-dl-btn:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      .group-dl-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+
+      @media (hover: hover) {
+        .group-dl-btn:hover:not(:disabled) {
+          background-color: var(--accent-soft);
+        }
       }
 
       .group-dl-btn .material-symbols-rounded {
@@ -676,8 +715,14 @@ import {
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .font-menu-item:hover {
-        background-color: var(--surface-hover);
+      .font-menu-item:active {
+        background-color: var(--accent-soft);
+      }
+
+      @media (hover: hover) {
+        .font-menu-item:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .font-menu-item.active {
@@ -803,9 +848,17 @@ import {
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .step-mini-btn:hover:not(:disabled) {
+      .step-mini-btn:active:not(:disabled) {
+        background-color: var(--accent-soft);
         border-color: var(--accent);
         color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .step-mini-btn:hover:not(:disabled) {
+          border-color: var(--accent);
+          color: var(--accent-text);
+        }
       }
 
       .step-mini-btn:disabled {
@@ -833,8 +886,15 @@ import {
           border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .preset-chip:hover {
+      .preset-chip:active {
+        background-color: var(--accent-soft);
         border-color: var(--accent);
+      }
+
+      @media (hover: hover) {
+        .preset-chip:hover {
+          border-color: var(--accent);
+        }
       }
 
       .preset-chip.active {
@@ -882,15 +942,37 @@ import {
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .style-chip:hover {
+      .style-chip:active {
+        background: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--on-surface);
+      }
+
+      @media (hover: hover) {
+        .style-chip:hover {
+          border-color: var(--accent);
+          color: var(--on-surface);
+        }
       }
 
       .style-chip.active {
         background: var(--accent);
         border-color: var(--accent);
         color: var(--on-accent);
+      }
+
+      .empty-fonts {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-6) var(--space-4);
+        color: var(--on-surface-muted);
+        font-size: var(--text-body-sm);
+        text-align: center;
+      }
+
+      .empty-fonts .material-symbols-rounded {
+        font-size: 24px;
       }
 
       @media (pointer: coarse) {
@@ -902,20 +984,21 @@ import {
 
         .typo-btn,
         .size-step-btn,
-        .spacing-trigger-btn {
-          min-width: 36px;
-          min-height: 36px;
-        }
-
+        .spacing-trigger-btn,
         .step-mini-btn,
         .preset-chip,
         .lang-chip,
-        .style-chip {
-          min-height: 36px;
+        .style-chip,
+        .scan-sys-btn,
+        .group-dl-btn,
+        .font-menu-item {
+          min-height: var(--control-md);
         }
 
+        .size-step-btn,
+        .spacing-trigger-btn,
         .step-mini-btn {
-          min-width: 36px;
+          min-width: var(--control-md);
         }
       }
     `,

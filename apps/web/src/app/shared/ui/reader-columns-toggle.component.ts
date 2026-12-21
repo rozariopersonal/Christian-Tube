@@ -117,15 +117,24 @@ import { ReaderAppearanceService } from '../../core/services/reader-appearance.s
         color: var(--on-surface-muted);
         display: grid;
         place-items: center;
+        cursor: pointer;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .col-btn:hover,
-      .layout-btn:hover {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      .col-btn:active,
+      .layout-btn:active {
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .col-btn:hover,
+        .layout-btn:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
 
       .col-btn:focus-visible,
@@ -154,7 +163,7 @@ import { ReaderAppearanceService } from '../../core/services/reader-appearance.s
       @media (pointer: coarse) {
         .cols-seg {
           height: auto;
-          min-height: var(--control-md);
+          min-height: var(--touch-min);
           padding-block: var(--space-1);
         }
 
