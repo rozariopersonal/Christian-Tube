@@ -74,7 +74,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
             }
           </button>
 
-          <div class="filter-strip">
+          <div class="filter-strip" role="group" aria-label="Feed filters">
             <button
               type="button"
               class="pill-chip"
@@ -82,7 +82,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
               [attr.aria-pressed]="favouriteOnly()"
               (click)="selectFavourite()"
             >
-              <span class="material-symbols-rounded" [class.filled]="favouriteOnly()">favorite</span> Favourite
+              <span class="material-symbols-rounded" [class.filled]="favouriteOnly()" aria-hidden="true">favorite</span> Favourite
             </button>
 
             <button
@@ -92,13 +92,14 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
               [attr.aria-pressed]="watchLaterOnly()"
               (click)="selectWatchLater()"
             >
-              <span class="material-symbols-rounded" [class.filled]="watchLaterOnly()">watch_later</span> Watch Later
+              <span class="material-symbols-rounded" [class.filled]="watchLaterOnly()" aria-hidden="true">watch_later</span> Watch Later
             </button>
 
             <button
               type="button"
               class="pill-chip"
               [class.active]="!hasActiveFilters()"
+              [attr.aria-pressed]="!hasActiveFilters()"
               (click)="selectAll()"
             >
               All
@@ -750,7 +751,9 @@ export class VideoFeedComponent implements OnInit {
       }
       const ids = this.userSync.favouriteIds('favourite_video');
       for (const video of feedList) {
-        if (ids.has(video.id)) byId.set(video.id, video);
+        if (ids.has(video.id) || this.library.isFavourite(video.id)) {
+          byId.set(video.id, video);
+        }
       }
       source = [...byId.values()];
       if (this.watchLaterOnly()) {
