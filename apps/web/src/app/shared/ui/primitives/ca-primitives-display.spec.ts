@@ -95,7 +95,11 @@ describe('CaBadgeComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.ca-badge')?.classList.contains('variant-live')).toBe(true);
+    expect(el.querySelector('.badge-icon.pulse')?.textContent?.trim()).toBe('sensors');
+    fixture.componentRef.setInput('leadingDot', true);
+    fixture.detectChanges();
     expect(el.querySelector('.badge-dot.pulse')).not.toBeNull();
+    fixture.componentRef.setInput('leadingDot', false);
 
     fixture.componentRef.setInput('variant', 'accent');
     fixture.componentRef.setInput('label', 'New');

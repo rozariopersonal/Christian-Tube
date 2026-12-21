@@ -974,6 +974,9 @@ import { ToastService } from '../../../shared/ui/toast.service';
 export class ArticleReaderComponent implements OnInit, AfterViewInit {
   readonly collections = inject(ArticleCollectionsService);
   private progressTimer?: ReturnType<typeof setTimeout>;
+  private spreadMetricsTimer?: ReturnType<typeof setTimeout>;
+  private restoreTimer?: ReturnType<typeof setTimeout>;
+  private selectionTimer?: ReturnType<typeof setTimeout>;
   private pendingProgress?: () => void;
   private restoring = false;
   private get collectionKey(): string {
@@ -1052,7 +1055,13 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     this.destroyRef.onDestroy(this.readerFullscreen.registerReader('article', () => this.immersive.set(true)));
     effect(() => this.readerFullscreen.setFullscreen('article', this.immersive()));
     this.destroyRef.onDestroy(() => this.headerSlot.clear());
-    this.destroyRef.onDestroy(() => this.flushProgress());
+    this.destroyRef.onDestroy(() => {
+      this.loadSeq++;
+      clearTimeout(this.spreadMetricsTimer);
+      clearTimeout(this.restoreTimer);
+      clearTimeout(this.selectionTimer);
+      this.flushProgress();
+    });
     effect(() => {
       if (!this.viewInitialized()) return;
       if (this.screen.isMediumOrExpanded() && !this.immersive()) {
@@ -1074,9 +1083,10 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       this.appearance.fontId();
       this.appearance.bookMargin();
       this.article();
+      clearTimeout(this.spreadMetricsTimer);
       if (paginated) {
         window.scrollTo({ top: 0, behavior: 'auto' });
-        setTimeout(() => this.refreshSpreadMetrics(), 60);
+        this.spreadMetricsTimer = setTimeout(() => this.refreshSpreadMetrics(), 60);
       }
     });
   }
@@ -1164,7 +1174,8 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   });
 
   onTextSelectionChange(): void {
-    setTimeout(() => {
+    clearTimeout(this.selectionTimer);
+    this.selectionTimer = setTimeout(() => {
       this.selectionAnchor.set(extractLineTextSelection());
     }, 10);
   }
@@ -1312,6 +1323,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
 
   private async load(id: string, lang: string): Promise<void> {
     this.flushProgress();
+    clearTimeout(this.restoreTimer);
     const seq = ++this.loadSeq;
     this.currentId = id;
     this.lang.set(lang);
@@ -1326,7 +1338,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       this.collections.start(key);
       const percent = this.collections.get(key).progress?.percent ?? 0;
       this.restoring = true;
-      setTimeout(() => {
+      this.restoreTimer = setTimeout(() => {
         if (seq !== this.loadSeq) return;
         if (this.isPaginated()) {
           this.refreshSpreadMetrics();

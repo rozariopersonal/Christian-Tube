@@ -139,6 +139,22 @@ describe('ArticleReaderComponent parity', () => {
     expect(fixture.componentInstance.readingProgress()).toBe(50);
   });
 
+  it('cancels pending spread restoration when the reader is destroyed', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    appearance.singleColPaginated.set(true);
+    const fixture = TestBed.createComponent(ArticleReaderComponent);
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    const vp = fixture.nativeElement.querySelector('.spread-viewport') as HTMLElement;
+    const scrollTo = stubViewportDimensions(vp, 5);
+    fixture.destroy();
+    vi.advanceTimersByTime(200);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
   it('renders the top reading progress bar and updates it for paginated spreads', async () => {
     appearance.singleColPaginated.set(true);
 
