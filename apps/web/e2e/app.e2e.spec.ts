@@ -308,7 +308,7 @@ test.describe('ChristianApp Web E2E', () => {
     await page.keyboard.press('Enter');
     await expect(actions).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('menuitem', { name: /Add to queue/ }).first()).toBeFocused();
+    await expect(page.getByRole('menuitem', { name: 'Play now' }).first()).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(actions).toBeFocused();
     await expect(actions).toHaveAttribute('aria-expanded', 'false');
@@ -608,8 +608,8 @@ test.describe('Bible touch reading', () => {
     const toolbar = page.getByRole('toolbar', { name: 'Reader actions' });
     const goToChapter = async (chapter: number) => {
       await page.getByRole('button', { name: /Book and chapter selector:/ }).click();
-      await page.getByRole('button', { name: 'CHAPTERS', exact: true }).click();
-      await page.getByRole('button', { name: String(chapter), exact: true }).click();
+      await page.getByRole('tab', { name: 'CHAPTERS', exact: true }).click();
+      await page.getByRole('button', { name: `Chapter ${chapter}`, exact: true }).click();
       await page.getByRole('button', { name: 'Read Chapter', exact: true }).click();
     };
     await first.tap();
