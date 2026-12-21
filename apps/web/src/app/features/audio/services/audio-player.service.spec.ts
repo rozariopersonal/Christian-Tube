@@ -81,6 +81,30 @@ describe('AudioPlayerService', () => {
     TestBed.resetTestingModule();
   });
 
+  it('updates playback state from media events and stops at the end-of-track timer', () => {
+    const track = makeTrack();
+    service.playTrack(track, [track]);
+    const audio = service['audio']!;
+    audio.dispatchEvent(new Event('waiting'));
+    expect(service.isLoading()).toBe(true);
+    audio.dispatchEvent(new Event('canplay'));
+    expect(service.isLoading()).toBe(false);
+    audio.dispatchEvent(new Event('play'));
+    expect(service.isPlaying()).toBe(true);
+    audio.currentTime = 42;
+    audio.dispatchEvent(new Event('timeupdate'));
+    expect(service.position()).toBe(42);
+    audio.dispatchEvent(new Event('pause'));
+    expect(service.isPlaying()).toBe(false);
+    expect(service.getSavedPosition(track.id)).toBe(42);
+    service.setSleepTimer('end_of_track');
+    audio.dispatchEvent(new Event('ended'));
+    expect(service.sleepTimerActive()).toBe(false);
+    expect(service.position()).toBe(0);
+    audio.dispatchEvent(new Event('error'));
+    expect(service.error()).toContain('Unable to play');
+  });
+
   it('includes 0.8x in playbackRates and updates playbackRate', () => {
     expect(PLAYBACK_RATES).toEqual([0.8, 1, 1.25, 1.5, 2]);
     service.setRate(0.8);

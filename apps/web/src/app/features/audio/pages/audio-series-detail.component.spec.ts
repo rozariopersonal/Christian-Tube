@@ -156,4 +156,105 @@ describe('AudioSeriesDetailComponent', () => {
     expect(empty).not.toBeNull();
     expect(empty?.textContent).toContain('No matching tracks');
   });
+
+  it('appends the next page and stops loading when the series is complete', async () => {
+    const first = makeTrack();
+    const second = makeTrack({ id: 't-2' });
+    fetchSeriesPage
+      .mockResolvedValueOnce(makeSeries({ tracks: [first], hasMore: true }))
+      .mockResolvedValueOnce(makeSeries({ tracks: [second], hasMore: false }));
+    fixture = TestBed.createComponent(AudioSeriesDetailComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await component.loadMore();
+    expect(fetchSeriesPage).toHaveBeenLastCalledWith('s-1', 2, 50, 'newest', '');
+    expect(component.series()?.tracks).toEqual([first, second]);
+    expect(component.loadingMore()).toBe(false);
+    await component.loadMore();
+    expect(fetchSeriesPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('expands the playback queue in the background without duplicate tracks', async () => {
+    const first = makeTrack();
+    const second = makeTrack({ id: 't-2' });
+    fetchSeriesPage
+      .mockResolvedValueOnce(makeSeries({ tracks: [first], hasMore: true }))
+      .mockResolvedValueOnce(makeSeries({ tracks: [first, second], hasMore: false }));
+    fixture = TestBed.createComponent(AudioSeriesDetailComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const player = TestBed.inject(AudioPlayerService);
+    component.playAll();
+    await vi.waitFor(() => expect(player.updateQueueForSeries).toHaveBeenCalledWith('s-1', [first, second]));
+    expect(player.playTrack).toHaveBeenCalledWith(first, [first]);
+  });
+
+  it('delegates track actions and ignores videos without a link', async () => {
+    const track = makeTrack();
+    fetchSeriesPage.mockResolvedValue(makeSeries({ tracks: [track] }));
+    fixture = TestBed.createComponent(AudioSeriesDetailComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const player = TestBed.inject(AudioPlayerService);
+    component.playTrack(track);
+    component.playNext(track);
+    component.addToQueue(track);
+    component.watchVideo(track);
+    expect(player.playTrack).toHaveBeenCalledWith(track, [track]);
+    expect(player.playNext).toHaveBeenCalledWith(track);
+    expect(player.addToQueue).toHaveBeenCalledWith(track);
+  });
+
+  it('renders a resumable track with artwork and video actions and expands long descriptions', async () => {
+    const track = makeTrack({
+      thumbnailUrl: 'https://example.com/thumb.jpg',
+      publishedAt: '2025-01-20',
+      youtubeVideoId: 'video-1',
+    });
+    fetchSeriesPage.mockResolvedValue(makeSeries({
+      coverUrl: 'https://example.com/cover.jpg',
+      description: 'A long description. '.repeat(30),
+      tracks: [track],
+    }));
+    const player = TestBed.inject(AudioPlayerService);
+    vi.mocked(player.getSavedPosition).mockReturnValue(30);
+    vi.mocked(player.getRemainingSeconds).mockReturnValue(155);
+    vi.mocked(player.getTrackProgress).mockReturnValue(16);
+    currentTrack.set(track);
+    isPlaying.set(true);
+    fixture = TestBed.createComponent(AudioSeriesDetailComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.hero-cover')?.getAttribute('src')).toContain('cover.jpg');
+    expect(root.querySelector('.track-thumb')).not.toBeNull();
+    expect(root.querySelector('.track-remaining')?.textContent).toContain('2:35');
+    expect(root.querySelector('.resume-bar-fill')).not.toBeNull();
+    expect(root.querySelector('[aria-label="Watch Video: Grace Alone"]')).not.toBeNull();
+    (root.querySelector('.desc-toggle') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(root.querySelector('.desc-toggle')?.getAttribute('aria-expanded')).toBe('true');
+    root.querySelector('.hero-cover')?.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(root.querySelector('.hero-cover-fallback')).not.toBeNull();
+  });
+
+  it('shows a retry for an unknown series and an empty state for a series without tracks', async () => {
+    fetchSeriesPage.mockResolvedValueOnce(null).mockResolvedValueOnce(makeSeries({ tracks: [] }));
+    fixture = TestBed.createComponent(AudioSeriesDetailComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Audio series not found.');
+    component.retryLoad();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No tracks in this series yet.');
+  });
 });
