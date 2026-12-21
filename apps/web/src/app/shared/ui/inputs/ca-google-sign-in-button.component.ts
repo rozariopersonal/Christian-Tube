@@ -37,6 +37,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
     `
       :host {
         display: inline-flex;
+        max-width: 100%;
       }
 
       .ca-google-btn {
@@ -44,6 +45,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         align-items: center;
         justify-content: center;
         gap: var(--space-3);
+        max-width: 100%;
         height: 44px;
         padding-inline: var(--space-5);
         border-radius: var(--radius-pill);
@@ -53,7 +55,19 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         font-family: 'Roboto', var(--font-sans);
         font-size: 14px;
         font-weight: 500;
+        white-space: nowrap;
         transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .ca-google-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (pointer: coarse) {
+        .ca-google-btn {
+          min-height: var(--touch-min);
+        }
       }
 
       .ca-google-btn:hover:not(:disabled) {

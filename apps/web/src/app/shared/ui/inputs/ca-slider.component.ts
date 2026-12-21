@@ -36,6 +36,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
           [step]="step()"
           [value]="value()"
           [disabled]="disabled()"
+          [attr.aria-label]="label() || null"
+          [attr.aria-valuetext]="unit() ? formattedValue() : null"
           [style.--pct.%]="percent()"
           (input)="onInput($event)"
           (change)="onCommit($event)"
@@ -79,20 +81,24 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       }
 
       .slider-label {
+        min-width: 0;
         font-size: var(--text-label-md);
         font-weight: 600;
+        color: var(--on-surface);
       }
 
       .slider-value {
+        flex-shrink: 0;
         font-size: var(--text-label-md);
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .slider-row {
         display: flex;
         align-items: center;
         gap: var(--space-2);
+        min-width: 0;
       }
 
       .stepper-btn {
@@ -106,9 +112,13 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         justify-content: center;
         color: var(--on-surface);
         flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
       .stepper-btn:hover:not(:disabled) {
         background-color: var(--surface-hover);
+        border-color: var(--surface-border-strong);
       }
       .stepper-btn:disabled {
         opacity: 0.4;
@@ -122,9 +132,20 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         -webkit-appearance: none;
         appearance: none;
         flex: 1;
+        min-width: 0;
         height: 32px;
         background: transparent;
         cursor: pointer;
+        border-radius: var(--radius-xs);
+      }
+
+      .slider-input:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .slider-input:disabled {
+        cursor: not-allowed;
       }
 
       .slider-input::-webkit-slider-runnable-track {
@@ -149,6 +170,38 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         background-color: var(--accent);
         border: 2px solid var(--surface);
         box-shadow: var(--shadow-1);
+      }
+
+      .slider-input::-moz-range-track {
+        height: 4px;
+        border-radius: var(--radius-pill);
+        background: linear-gradient(
+          to right,
+          var(--accent) 0%,
+          var(--accent) var(--pct, 0%),
+          var(--surface-border) var(--pct, 0%),
+          var(--surface-border) 100%
+        );
+      }
+
+      .slider-input::-moz-range-thumb {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background-color: var(--accent);
+        border: 2px solid var(--surface);
+        box-shadow: var(--shadow-1);
+      }
+
+      @media (pointer: coarse) {
+        .stepper-btn {
+          width: var(--touch-desktop);
+          height: var(--touch-desktop);
+        }
+
+        .slider-input {
+          height: var(--touch-desktop);
+        }
       }
     `,
   ],

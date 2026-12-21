@@ -35,7 +35,8 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: var(--space-3);
+        flex-wrap: wrap;
+        gap: var(--space-1) var(--space-3);
         padding-block: var(--space-4) var(--space-3);
       }
 
@@ -49,12 +50,15 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
         font-size: var(--text-headline-md);
         font-weight: 600;
         line-height: 1.3;
+        color: var(--on-surface);
+        overflow-wrap: anywhere;
       }
 
       .header-subtitle {
         margin: 2px 0 0;
         font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
+        overflow-wrap: anywhere;
       }
     `,
   ],
