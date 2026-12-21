@@ -1,0 +1,234 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
+import { AuthService } from '../../../core/auth/auth.service';
+import { UserSyncService } from '../../../core/services/user-sync.service';
+import { AudioTrack } from '../models/audio.model';
+import { AudioLibraryService } from './audio-library.service';
+import { AudioPlayerService, PLAYBACK_RATES } from './audio-player.service';
+
+function makeTrack(overrides: Partial<AudioTrack> = {}): AudioTrack {
+  return {
+    id: 'track-1',
+    title: 'Grace Alone',
+    seriesId: 'series-1',
+    seriesTitle: 'Foundations',
+    speaker: 'Speaker A',
+    durationSeconds: 600,
+    audioUrl: 'https://example.com/t1.mp3',
+    ...overrides,
+  };
+}
+
+describe('AudioPlayerService', () => {
+  let service: AudioPlayerService;
+  const resolveStreamUrl = vi.fn((_id: string, direct?: string) => direct ?? '');
+  const enqueueWatchItem = vi.fn();
+  const currentUser = signal<unknown>(null);
+  const remoteState = signal<unknown>(null);
+  const pendingOps = signal<Record<string, boolean>>({});
+
+  beforeEach(() => {
+    localStorage.clear();
+    resolveStreamUrl.mockClear();
+    enqueueWatchItem.mockClear();
+    currentUser.set(null);
+    remoteState.set(null);
+    pendingOps.set({});
+
+    // Stub HTMLAudioElement play() for jsdom/happy-dom
+    if (typeof HTMLMediaElement !== 'undefined') {
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+      vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+    }
+
+    TestBed.configureTestingModule({
+      providers: [
+        AudioPlayerService,
+        {
+          provide: AudioLibraryService,
+          useValue: { resolveStreamUrl },
+        },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser,
+            isAuthenticated: () => currentUser() !== null,
+          },
+        },
+        {
+          provide: UserSyncService,
+          useValue: {
+            remoteState,
+            pendingOps,
+            enqueueWatchItem,
+          },
+        },
+      ],
+    });
+
+    service = TestBed.inject(AudioPlayerService);
+  });
+
+  afterEach(() => {
+    service.ngOnDestroy();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
+
+  it('includes 0.8x in playbackRates and updates playbackRate', () => {
+    expect(PLAYBACK_RATES).toEqual([0.8, 1, 1.25, 1.5, 2]);
+    service.setRate(0.8);
+    expect(service.playbackRate()).toBe(0.8);
+  });
+
+  it('persists per-track position, inProgressSeriesIds, and audio_history_ids in localStorage', () => {
+    const t1 = makeTrack({ id: 't1', seriesId: 's1', durationSeconds: 300 });
+    const t2 = makeTrack({ id: 't2', seriesId: 's2', durationSeconds: 400 });
+
+    service.playTrack(t1, [t1, t2]);
+    service.seekTo(120);
+
+    expect(localStorage.getItem('audio_pos_t1')).toBe('120');
+    expect(service.getSavedPosition('t1')).toBe(120);
+    expect(service.getTrackProgress('t1', 300)).toBe(40);
+    expect(service.getRemainingSeconds('t1', 300)).toBe(180);
+
+    expect(service.inProgressSeriesIds()).toEqual(['s1']);
+    expect(JSON.parse(localStorage.getItem('audio_in_progress_series_ids')!)).toEqual([
+      's1',
+    ]);
+    expect(service.historyIds()).toEqual(['t1']);
+    expect(JSON.parse(localStorage.getItem('audio_history_ids')!)).toEqual(['t1']);
+
+    service.playTrack(t2, [t1, t2]);
+    expect(service.inProgressSeriesIds()).toEqual(['s2', 's1']);
+    expect(service.historyIds()).toEqual(['t2', 't1']);
+    expect(JSON.parse(localStorage.getItem('audio_history_ids')!)).toEqual([
+      't2',
+      't1',
+    ]);
+  });
+
+  it('supports queue management: playNow, playNext, addToQueue, removeFromQueue, reorderQueue, clearQueue', () => {
+    const t1 = makeTrack({ id: 't1' });
+    const t2 = makeTrack({ id: 't2' });
+    const t3 = makeTrack({ id: 't3' });
+    const t4 = makeTrack({ id: 't4' });
+
+    service.playTrack(t1, [t1, t2]);
+    service.addToQueue(t3);
+    expect(service.queue().map((t) => t.id)).toEqual(['t1', 't2', 't3']);
+
+    // Duplicate addToQueue is ignored
+    service.addToQueue(t3);
+    expect(service.queue().map((t) => t.id)).toEqual(['t1', 't2', 't3']);
+
+    // playNext inserts immediately after currentTrack (t1)
+    service.playNext(t4);
+    expect(service.queue().map((t) => t.id)).toEqual(['t1', 't4', 't2', 't3']);
+
+    // reorderQueue moves index 3 (t3) to index 1
+    service.reorderQueue(3, 1);
+    expect(service.queue().map((t) => t.id)).toEqual(['t1', 't3', 't4', 't2']);
+
+    // removeFromQueue removes t4
+    service.removeFromQueue('t4');
+    expect(service.queue().map((t) => t.id)).toEqual(['t1', 't3', 't2']);
+
+    // playNow switches currentTrack to a new track and inserts it in queue
+    const t5 = makeTrack({ id: 't5' });
+    service.playNow(t5);
+    expect(service.currentTrack()?.id).toBe('t5');
+    expect(service.queue().some((t) => t.id === 't5')).toBe(true);
+
+    // clearQueue empties queue
+    service.clearQueue();
+    expect(service.queue()).toEqual([]);
+  });
+
+  it('updates queue for a series while preserving tracks from other series', () => {
+    const s1t1 = makeTrack({ id: 's1-1', seriesId: 's1' });
+    const s1t2 = makeTrack({ id: 's1-2', seriesId: 's1' });
+    const s1t3 = makeTrack({ id: 's1-3', seriesId: 's1' });
+    const other = makeTrack({ id: 's2-1', seriesId: 's2' });
+
+    service.playTrack(s1t1, [s1t1, other]);
+    service.updateQueueForSeries('s1', [s1t1, s1t2, s1t3]);
+
+    expect(service.queue().map((t) => t.id)).toEqual([
+      's1-1',
+      's1-2',
+      's1-3',
+      's2-1',
+    ]);
+  });
+
+  it('clamps seekRelative within [0, duration]', () => {
+    const t1 = makeTrack({ id: 't1', durationSeconds: 100 });
+    service.playTrack(t1, [t1]);
+    service.seekTo(15);
+
+    service.seekRelative(-30);
+    expect(service.position()).toBe(0);
+
+    service.seekRelative(30);
+    expect(service.position()).toBe(30);
+
+    service.seekRelative(200);
+    expect(service.position()).toBe(100);
+  });
+
+  it('dismissMiniPlayer clears current track, resets state, and removes audio_last_track', () => {
+    const t1 = makeTrack({ id: 't1', durationSeconds: 300 });
+    service.playTrack(t1, [t1]);
+    service.seekTo(50);
+    service.expanded.set(true);
+    service.setSleepTimer(15);
+
+    service.dismissMiniPlayer();
+
+    expect(service.currentTrack()).toBeNull();
+    expect(service.position()).toBe(0);
+    expect(service.duration()).toBe(0);
+    expect(service.expanded()).toBe(false);
+    expect(service.sleepTimerActive()).toBe(false);
+    expect(localStorage.getItem('audio_last_track')).toBeNull();
+    // Saved position for the track itself is retained for future resume
+    expect(localStorage.getItem('audio_pos_t1')).toBe('50');
+  });
+
+  it('manages sleep timer countdown and clears when finished', () => {
+    vi.useFakeTimers();
+    const t1 = makeTrack({ id: 't1', durationSeconds: 600 });
+    service.playTrack(t1, [t1]);
+    service.isPlaying.set(true);
+
+    service.setSleepTimer(1);
+    expect(service.sleepTimerActive()).toBe(true);
+    expect(service.sleepTimerMode()).toBe(1);
+    expect(service.sleepTimerRemaining()).toBe(60);
+
+    vi.advanceTimersByTime(10_000);
+    expect(service.sleepTimerRemaining()).toBe(50);
+
+    vi.advanceTimersByTime(50_000);
+    expect(service.sleepTimerActive()).toBe(false);
+    expect(service.sleepTimerRemaining()).toBeNull();
+    expect(service.isPlaying()).toBe(false);
+  });
+
+  it('supports end_of_track and cancelling sleep timer', () => {
+    service.setSleepTimer('end_of_track');
+    expect(service.sleepTimerActive()).toBe(true);
+    expect(service.sleepTimerMode()).toBe('end_of_track');
+    expect(service.sleepTimerRemaining()).toBeNull();
+
+    service.setSleepTimer(null);
+    expect(service.sleepTimerActive()).toBe(false);
+    expect(service.sleepTimerMode()).toBeNull();
+  });
+});

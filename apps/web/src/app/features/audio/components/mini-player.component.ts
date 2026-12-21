@@ -1,12 +1,15 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { formatDuration } from '../models/audio.model';
+import { Router } from '@angular/router';
+import { AudioTrack, formatDuration } from '../models/audio.model';
 import { AudioPlayerService } from '../services/audio-player.service';
+import { PlaybackQueueModalComponent } from './playback-queue-modal.component';
+import { SleepTimerModalComponent } from './sleep-timer-modal.component';
 
 @Component({
   selector: 'app-mini-player',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, PlaybackQueueModalComponent, SleepTimerModalComponent],
   template: `
     @if (player.currentTrack(); as track) {
       <div class="mini-player" (click)="player.expanded.set(true)">
@@ -30,10 +33,27 @@ import { AudioPlayerService } from '../services/audio-player.service';
               @if (player.error()) {
                 <span class="mini-err">{{ player.error() }}</span>
               } @else {
-                {{ track.speaker }} · {{ track.seriesTitle }}
+                <span class="mini-time">
+                  {{ formatTime(player.position()) }} / {{ formatTime(player.duration() || track.durationSeconds) }}
+                </span>
+                @if (track.speaker) {
+                  <span> · {{ track.speaker }}</span>
+                }
               }
             </span>
           </div>
+
+          <button
+            type="button"
+            class="icon-btn queue-btn"
+            aria-label="Open playback queue"
+            (click)="$event.stopPropagation(); showQueue.set(true)"
+          >
+            <span class="material-symbols-rounded">queue_music</span>
+            @if (player.queueCount() > 0) {
+              <span class="queue-badge">{{ player.queueCount() }}</span>
+            }
+          </button>
 
           <button
             type="button"
@@ -45,6 +65,15 @@ import { AudioPlayerService } from '../services/audio-player.service';
               {{ player.isPlaying() ? 'pause' : 'play_arrow' }}
             </span>
           </button>
+
+          <button
+            type="button"
+            class="icon-btn dismiss-btn"
+            aria-label="Dismiss player"
+            (click)="$event.stopPropagation(); player.dismissMiniPlayer()"
+          >
+            <span class="material-symbols-rounded">close</span>
+          </button>
         </div>
       </div>
 
@@ -53,10 +82,29 @@ import { AudioPlayerService } from '../services/audio-player.service';
           <div class="modal-panel full-player" (click)="$event.stopPropagation()">
             <div class="fp-head">
               <span class="fp-series">{{ track.seriesTitle }}</span>
-              <button type="button" class="icon-btn" (click)="player.expanded.set(false)">
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Collapse player"
+                (click)="player.expanded.set(false)"
+              >
                 <span class="material-symbols-rounded">keyboard_arrow_down</span>
               </button>
             </div>
+
+            @if (player.error(); as err) {
+              <div class="fp-error-banner" role="alert">
+                <span class="material-symbols-rounded">error_outline</span>
+                <span class="fp-error-text">{{ err }}</span>
+                <button
+                  type="button"
+                  class="pill-chip retry-btn"
+                  (click)="player.retry()"
+                >
+                  Retry
+                </button>
+              </div>
+            }
 
             @if (track.thumbnailUrl || track.coverUrl) {
               <img
@@ -86,21 +134,52 @@ import { AudioPlayerService } from '../services/audio-player.service';
             </div>
 
             <div class="fp-controls">
-              <button type="button" class="icon-btn" (click)="player.previous()">
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Previous track"
+                (click)="player.previous()"
+              >
                 <span class="material-symbols-rounded">skip_previous</span>
               </button>
-              <button type="button" class="fp-play-btn" (click)="player.togglePlay()">
+              <button
+                type="button"
+                class="icon-btn skip-btn"
+                aria-label="Rewind 10 seconds"
+                (click)="player.seekRelative(-10)"
+              >
+                <span class="material-symbols-rounded">replay_10</span>
+              </button>
+              <button
+                type="button"
+                class="fp-play-btn"
+                aria-label="Play or pause"
+                (click)="player.togglePlay()"
+              >
                 <span class="material-symbols-rounded filled">
                   {{ player.isPlaying() ? 'pause' : 'play_arrow' }}
                 </span>
               </button>
-              <button type="button" class="icon-btn" (click)="player.next()">
+              <button
+                type="button"
+                class="icon-btn skip-btn"
+                aria-label="Forward 30 seconds"
+                (click)="player.seekRelative(30)"
+              >
+                <span class="material-symbols-rounded">forward_30</span>
+              </button>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Next track"
+                (click)="player.next()"
+              >
                 <span class="material-symbols-rounded">skip_next</span>
               </button>
             </div>
 
             <div class="rate-row">
-              @for (r of [1, 1.25, 1.5, 2]; track r) {
+              @for (r of player.playbackRates; track r) {
                 <button
                   type="button"
                   class="pill-chip"
@@ -111,8 +190,88 @@ import { AudioPlayerService } from '../services/audio-player.service';
                 </button>
               }
             </div>
+
+            <div class="fp-utility-row">
+              <button
+                type="button"
+                class="pill-chip utility-chip"
+                [class.active]="player.sleepTimerActive()"
+                (click)="showSleepTimer.set(true)"
+              >
+                <span class="material-symbols-rounded">bedtime</span>
+                @if (player.sleepTimerMode() === 'end_of_track') {
+                  <span>End</span>
+                } @else if (player.sleepTimerRemaining(); as rem) {
+                  <span>{{ formatTime(rem) }}</span>
+                } @else {
+                  <span>Sleep Timer</span>
+                }
+              </button>
+
+              <button
+                type="button"
+                class="pill-chip utility-chip"
+                (click)="showQueue.set(true)"
+              >
+                <span class="material-symbols-rounded">queue_music</span>
+                <span>Queue ({{ player.queueCount() }})</span>
+              </button>
+
+              <button
+                type="button"
+                class="pill-chip utility-chip"
+                (click)="shareTrack(track)"
+              >
+                <span class="material-symbols-rounded">share</span>
+                <span>{{ shareLabel() }}</span>
+              </button>
+
+              @if (track.seriesId) {
+                <button
+                  type="button"
+                  class="pill-chip utility-chip"
+                  (click)="viewSeries(track.seriesId)"
+                >
+                  <span class="material-symbols-rounded">library_music</span>
+                  <span>View Series</span>
+                </button>
+              }
+            </div>
+
+            @if (track.youtubeVideoId || hasScripture(track)) {
+              <div class="fp-cta-row">
+                @if (track.youtubeVideoId) {
+                  <button
+                    type="button"
+                    class="pill-chip cta-chip"
+                    (click)="watchVideo(track)"
+                  >
+                    <span class="material-symbols-rounded filled">play_circle</span>
+                    <span>Watch Video</span>
+                  </button>
+                }
+                @if (hasScripture(track)) {
+                  <button
+                    type="button"
+                    class="pill-chip cta-chip"
+                    (click)="openBibleReader(track)"
+                  >
+                    <span class="material-symbols-rounded">menu_book</span>
+                    <span>Read {{ scriptureRef(track) }} in Bible Reader</span>
+                  </button>
+                }
+              </div>
+            }
           </div>
         </div>
+      }
+
+      @if (showQueue()) {
+        <app-playback-queue-modal (closed)="showQueue.set(false)" />
+      }
+
+      @if (showSleepTimer()) {
+        <app-sleep-timer-modal (closed)="showSleepTimer.set(false)" />
       }
     }
   `,
@@ -142,8 +301,8 @@ import { AudioPlayerService } from '../services/audio-player.service';
         flex: 1;
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 0 14px;
+        gap: 8px;
+        padding: 0 10px 0 14px;
       }
 
       .mini-art {
@@ -184,9 +343,46 @@ import { AudioPlayerService } from '../services/audio-player.service';
         text-overflow: ellipsis;
       }
 
+      .mini-time {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .mini-err {
+        color: #ef4444;
+      }
+
+      .queue-btn {
+        position: relative;
+      }
+
+      .queue-badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background-color: var(--accent);
+        color: var(--on-accent);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
+      }
+
+      .dismiss-btn .material-symbols-rounded {
+        font-size: 20px;
+      }
+
       .full-player {
+        width: min(460px, 100%);
+        max-height: 92vh;
+        overflow-y: auto;
         padding: 20px;
-        gap: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
         align-items: center;
         text-align: center;
       }
@@ -204,9 +400,34 @@ import { AudioPlayerService } from '../services/audio-player.service';
         color: var(--on-surface-muted);
       }
 
+      .fp-error-banner {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        border: 1px solid rgba(239, 68, 68, 0.4);
+        background-color: rgba(239, 68, 68, 0.1);
+        color: #ef4444;
+        font-size: 13px;
+        text-align: left;
+      }
+
+      .fp-error-text {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .retry-btn {
+        flex-shrink: 0;
+        font-size: 12px;
+        padding: 4px 12px;
+      }
+
       .fp-art {
-        width: 200px;
-        height: 200px;
+        width: 188px;
+        height: 188px;
         border-radius: var(--radius-lg);
         object-fit: cover;
       }
@@ -237,12 +458,17 @@ import { AudioPlayerService } from '../services/audio-player.service';
         justify-content: space-between;
         font-size: 12px;
         color: var(--on-surface-muted);
+        font-variant-numeric: tabular-nums;
       }
 
       .fp-controls {
         display: flex;
         align-items: center;
-        gap: 20px;
+        gap: 12px;
+      }
+
+      .skip-btn .material-symbols-rounded {
+        font-size: 26px;
       }
 
       .fp-play-btn {
@@ -257,12 +483,104 @@ import { AudioPlayerService } from '../services/audio-player.service';
 
       .rate-row {
         display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      .fp-utility-row,
+      .fp-cta-row {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
         gap: 8px;
+      }
+
+      .utility-chip,
+      .cta-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+      }
+
+      .utility-chip .material-symbols-rounded,
+      .cta-chip .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .cta-chip {
+        border-color: var(--accent);
+        color: var(--accent);
       }
     `,
   ],
 })
 export class MiniPlayerComponent {
   readonly player = inject(AudioPlayerService);
+  private readonly router = inject(Router);
+
+  readonly showQueue = signal(false);
+  readonly showSleepTimer = signal(false);
+  readonly shareLabel = signal('Share');
   formatTime = formatDuration;
+
+  hasScripture(track: AudioTrack): boolean {
+    return Boolean(track.scriptureBook && track.scriptureChapter);
+  }
+
+  scriptureRef(track: AudioTrack): string {
+    const base = `${track.scriptureBook} ${track.scriptureChapter}`;
+    return track.scriptureVerse ? `${base}:${track.scriptureVerse}` : base;
+  }
+
+  viewSeries(seriesId: string): void {
+    this.player.expanded.set(false);
+    void this.router.navigate(['/audio/series', seriesId]);
+  }
+
+  watchVideo(track: AudioTrack): void {
+    if (!track.youtubeVideoId) return;
+    const start = Math.floor(this.player.position());
+    this.player.pause();
+    this.player.expanded.set(false);
+    void this.router.navigate(['/watch', track.youtubeVideoId], {
+      queryParams: start > 0 ? { start } : undefined,
+    });
+  }
+
+  openBibleReader(track: AudioTrack): void {
+    if (!this.hasScripture(track)) return;
+    this.player.expanded.set(false);
+    void this.router.navigate(['/bible'], {
+      queryParams: {
+        book: track.scriptureBook,
+        chapter: track.scriptureChapter,
+        ...(track.scriptureVerse ? { verse: track.scriptureVerse } : {}),
+      },
+    });
+  }
+
+  async shareTrack(track: AudioTrack): Promise<void> {
+    const url =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/audio/series/${track.seriesId}`
+        : `/audio/series/${track.seriesId}`;
+    const text = `${track.title}${track.speaker ? ` — ${track.speaker}` : ''}`;
+
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: track.title, text, url });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(`${text}\n${url}`);
+        this.shareLabel.set('Copied');
+        setTimeout(() => this.shareLabel.set('Share'), 2000);
+      }
+    } catch {
+      // ignore user cancel or clipboard denial
+    }
+  }
 }
