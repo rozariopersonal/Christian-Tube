@@ -45,6 +45,16 @@ import { BooksService } from '../services/books.service';
       <div class="book-meta">
         <h3 class="book-title">{{ book().title }}</h3>
         <p class="book-author">{{ book().author }}</p>
+        @if (book().subject || footerLabel()) {
+          <div class="book-footer">
+            @if (book().subject) {
+              <span class="book-subject-pill">{{ book().subject }}</span>
+            }
+            @if (footerLabel(); as label) {
+              <span class="book-footer-meta">{{ label }}</span>
+            }
+          </div>
+        }
       </div>
     </a>
   `,
@@ -130,6 +140,37 @@ import { BooksService } from '../services/books.service';
         font-size: 12px;
         color: var(--on-surface-muted);
       }
+
+      .book-footer {
+        margin-top: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .book-subject-pill {
+        font-size: 11px;
+        line-height: 1.2;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background-color: var(--surface-variant);
+        color: var(--on-surface-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+      }
+
+      .book-footer-meta {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--on-surface-muted);
+        white-space: nowrap;
+        flex-shrink: 0;
+        margin-left: auto;
+      }
     `,
   ],
 })
@@ -163,6 +204,18 @@ export class BookCardComponent {
   readonly progressPercent = computed(() => {
     const p = this.progress();
     if (!p || p.totalChapters <= 0) return null;
-    return (p.chapterIndex / p.totalChapters) * 100;
+    return Math.min(100, Math.max(0, (p.chapterIndex / p.totalChapters) * 100));
+  });
+
+  readonly footerLabel = computed<string | null>(() => {
+    const pct = this.progressPercent();
+    if (pct !== null) {
+      return `${Math.round(pct)}%`;
+    }
+    const pages = this.book().totalPages;
+    if (pages && pages > 0) {
+      return `${pages}p`;
+    }
+    return null;
   });
 }

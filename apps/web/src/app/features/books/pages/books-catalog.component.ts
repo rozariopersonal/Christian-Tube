@@ -13,23 +13,47 @@ import { RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
 import {
   canonicalLanguageCode,
   languageMetaFromCode,
 } from '../../../shared/ui/language-meta';
 import { BookCardComponent } from '../components/book-card.component';
+import { BookCatalogItem, BookReadingProgress } from '../models/book.model';
 import { BooksService } from '../services/books.service';
+
+const KEY_VIEW_BY_SUBJECTS = 'books_catalog_view_by_subjects';
+
+interface SubjectShelf {
+  subject: string;
+  books: BookCatalogItem[];
+}
 
 @Component({
   selector: 'app-books-catalog',
   standalone: true,
-  imports: [FormsModule, RouterLink, LanguageDropdownComponent, BookCardComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    LanguageDropdownComponent,
+    BookCardComponent,
+    CaSkeletonComponent,
+    CaErrorStateComponent,
+    CaEmptyStateComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="books-page max-width-box">
       <header class="page-head">
-        <h1 class="font-display">Books Library</h1>
+        <div class="page-title-group">
+          <h1 class="font-display">Books Library</h1>
+          @if (!booksService.loading() && booksService.catalog().length > 0) {
+            <p class="page-subtitle">{{ bookCountLabel() }}</p>
+          }
+        </div>
 
         <div class="header-filters">
           @if (screen.isCompact()) {
@@ -37,12 +61,42 @@ import { BooksService } from '../services/books.service';
               <span class="material-symbols-rounded">search</span>
               <input
                 type="search"
-                placeholder="Search books or authors..."
+                placeholder="Search books, authors, or subjects..."
                 [ngModel]="search()"
                 (ngModelChange)="search.set($event)"
               />
             </div>
           }
+
+          <button
+            type="button"
+            class="pill-chip icon-chip"
+            [class.active]="viewBySubjects()"
+            [attr.aria-pressed]="viewBySubjects()"
+            (click)="toggleViewBySubjects()"
+          >
+            <span class="material-symbols-rounded chip-icon" aria-hidden="true">
+              {{ viewBySubjects() ? 'view_agenda' : 'grid_view' }}
+            </span>
+            <span>By subject</span>
+          </button>
+
+          <button
+            type="button"
+            class="pill-chip icon-chip refresh-btn"
+            aria-label="Refresh books catalog"
+            [disabled]="booksService.loading()"
+            (click)="refreshCatalog()"
+          >
+            <span
+              class="material-symbols-rounded chip-icon"
+              [class.spinning]="booksService.loading()"
+              aria-hidden="true"
+            >
+              refresh
+            </span>
+            <span>Refresh</span>
+          </button>
 
           <div class="lang-strip">
             <button
@@ -108,7 +162,24 @@ import { BooksService } from '../services/books.service';
                   <strong>{{ p.title }}</strong>
                   <span class="muted">
                     Ch. {{ p.chapterIndex }} / {{ p.totalChapters }}
+                    @if (recentProgressPercent(p) !== null) {
+                      · {{ recentProgressPercent(p) }}%
+                    }
                   </span>
+                  @if (recentProgressPercent(p); as pct) {
+                    <div
+                      class="recent-progress-track"
+                      role="progressbar"
+                      [attr.aria-valuenow]="pct"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                    >
+                      <div
+                        class="recent-progress-fill"
+                        [style.width.%]="pct"
+                      ></div>
+                    </div>
+                  }
                 </div>
               </a>
             }
@@ -117,18 +188,51 @@ import { BooksService } from '../services/books.service';
       }
 
       @if (booksService.loading()) {
-        <p class="status-msg">Loading library...</p>
-      } @else if (booksService.error()) {
-        <div class="status-msg">
-          <p>{{ booksService.error() }}</p>
-          <button
-            type="button"
-            class="pill-chip active"
-            (click)="booksService.loadCatalog()"
-          >
-            Retry
-          </button>
+        <div class="books-grid skeleton-grid" aria-label="Loading books">
+          @for (item of skeletonSlots; track item) {
+            <div class="skeleton-card">
+              <ca-skeleton preset="rect" width="100%" height="200px" />
+              <ca-skeleton preset="text" />
+            </div>
+          }
         </div>
+      } @else if (booksService.error()) {
+        <ca-error-state
+          title="Unable to load books library"
+          [message]="booksService.error()!"
+          retryLabel="Retry"
+          (retry)="refreshCatalog()"
+        />
+      } @else if (filteredBooks().length === 0) {
+        <ca-empty-state
+          icon="menu_book"
+          title="No books found"
+          [description]="
+            hasActiveFilters()
+              ? 'Try adjusting your search, subject, or language filters.'
+              : 'The books library is currently empty.'
+          "
+          [actionLabel]="hasActiveFilters() ? 'Clear filters' : undefined"
+          (actionClick)="clearFilters()"
+        />
+      } @else if (showSubjectShelves()) {
+        @for (shelf of subjectShelves(); track shelf.subject) {
+          <section class="section subject-shelf">
+            <div class="shelf-head">
+              <h2 class="section-title">{{ shelf.subject }}</h2>
+              <span class="muted">{{ shelf.books.length }}</span>
+            </div>
+            <div class="books-grid">
+              @for (book of shelf.books; track book.id) {
+                <app-book-card
+                  [book]="book"
+                  [progress]="booksService.progressMap()[book.id]"
+                  [coverUrl]="book.coverFile ? booksService.coverUrl(book.coverFile) : null"
+                />
+              }
+            </div>
+          </section>
+        }
       } @else {
         <div class="books-grid">
           @for (book of filteredBooks(); track book.id) {
@@ -158,10 +262,45 @@ import { BooksService } from '../services/books.service';
         margin-bottom: 12px;
       }
 
+      .page-title-group {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
       .page-head h1 {
         margin: 0;
         font-size: 22px;
         font-weight: 700;
+      }
+
+      .page-subtitle {
+        margin: 0;
+        font-size: 13px;
+        color: var(--on-surface-muted);
+      }
+
+      .icon-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .chip-icon {
+        font-size: 18px;
+      }
+
+      .spinning {
+        animation: spin 0.9s linear infinite;
+      }
+
+      @keyframes spin {
+        from {
+          transform: rotate(0deg);
+        }
+        to {
+          transform: rotate(360deg);
+        }
       }
 
       .header-filters {
@@ -255,6 +394,7 @@ import { BooksService } from '../services/books.service';
 
       .recent-info {
         display: flex;
+        flex: 1;
         flex-direction: column;
         gap: 4px;
         min-width: 0;
@@ -267,9 +407,34 @@ import { BooksService } from '../services/books.service';
         white-space: nowrap;
       }
 
+      .recent-progress-track {
+        height: 4px;
+        border-radius: 999px;
+        background-color: var(--surface-variant);
+        overflow: hidden;
+        margin-top: 2px;
+      }
+
+      .recent-progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        background-color: var(--accent);
+      }
+
       .muted {
         font-size: 12px;
         color: var(--on-surface-muted);
+      }
+
+      .shelf-head {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .shelf-head .section-title {
+        margin: 0;
       }
 
       .books-grid {
@@ -278,10 +443,10 @@ import { BooksService } from '../services/books.service';
         gap: 18px 14px;
       }
 
-      .status-msg {
-        text-align: center;
-        padding: 36px 0;
-        color: var(--on-surface-muted);
+      .skeleton-card {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
       }
     `,
   ],
@@ -296,11 +461,48 @@ export class BooksCatalogComponent implements OnInit {
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
   readonly selectedSubject = signal<string>('All');
+  readonly viewBySubjects = signal<boolean>(this.readViewBySubjects());
+  readonly skeletonSlots = [1, 2, 3, 4, 5, 6];
 
   constructor() {
     effect(() => {
       this.selectedLanguages.set(this.prefs.preferredLanguages());
     });
+  }
+
+  toggleViewBySubjects(): void {
+    const next = !this.viewBySubjects();
+    this.viewBySubjects.set(next);
+    try {
+      localStorage.setItem(KEY_VIEW_BY_SUBJECTS, String(next));
+    } catch {
+      // ignore
+    }
+  }
+
+  refreshCatalog(): void {
+    void this.booksService.loadCatalog(true);
+  }
+
+  clearFilters(): void {
+    this.search.set('');
+    this.selectedSubject.set('All');
+    this.selectedLanguages.set(['All']);
+  }
+
+  recentProgressPercent(progress: BookReadingProgress): number | null {
+    if (!progress || progress.totalChapters <= 0) return null;
+    return Math.round(
+      Math.min(100, Math.max(0, (progress.chapterIndex / progress.totalChapters) * 100)),
+    );
+  }
+
+  private readViewBySubjects(): boolean {
+    try {
+      return localStorage.getItem(KEY_VIEW_BY_SUBJECTS) === 'true';
+    } catch {
+      return false;
+    }
   }
 
   readonly quickLanguages = computed(() => {
@@ -378,6 +580,14 @@ export class BooksCatalogComponent implements OnInit {
     return [...set];
   });
 
+  readonly hasActiveFilters = computed(() => {
+    const hasSearch = this.search().trim().length > 0;
+    const hasSubject = this.selectedSubject() !== 'All';
+    const langs = this.selectedLanguages();
+    const hasLangFilter = langs.length > 0 && !langs.includes('All');
+    return hasSearch || hasSubject || hasLangFilter;
+  });
+
   readonly filteredBooks = computed(() => {
     const q = this.search().trim().toLowerCase();
     const selLangs = this.selectedLanguages();
@@ -392,7 +602,9 @@ export class BooksCatalogComponent implements OnInit {
       if (
         q &&
         !b.title.toLowerCase().includes(q) &&
-        !b.author.toLowerCase().includes(q)
+        !b.author.toLowerCase().includes(q) &&
+        !(b.subject ?? '').toLowerCase().includes(q) &&
+        !(b.categories ?? []).some((c) => c.toLowerCase().includes(q))
       ) {
         return false;
       }
@@ -400,10 +612,37 @@ export class BooksCatalogComponent implements OnInit {
     });
   });
 
+  readonly bookCountLabel = computed(() => {
+    const total = this.booksService.catalog().length;
+    const shown = this.filteredBooks().length;
+    const noun = total === 1 ? 'book' : 'books';
+    if (shown !== total) {
+      return `${shown} of ${total} ${noun}`;
+    }
+    return `${total} ${noun}`;
+  });
+
+  readonly showSubjectShelves = computed(
+    () => this.viewBySubjects() && this.selectedSubject() === 'All',
+  );
+
+  readonly subjectShelves = computed<SubjectShelf[]>(() => {
+    const groups = new Map<string, BookCatalogItem[]>();
+    for (const book of this.filteredBooks()) {
+      const key = book.subject?.trim() || 'General';
+      const list = groups.get(key) ?? [];
+      list.push(book);
+      groups.set(key, list);
+    }
+    return [...groups.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([subject, books]) => ({ subject, books }));
+  });
+
   ngOnInit(): void {
     void this.booksService.loadCatalog();
     const unregister = this.headerSearch.register({
-      placeholder: 'Search books or authors...',
+      placeholder: 'Search books, authors, or subjects...',
       onChange: (q) => this.search.set(q),
     });
     this.destroyRef.onDestroy(unregister);
