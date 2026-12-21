@@ -127,6 +127,11 @@ export type CaIconButtonSize = 'sm' | 'md' | 'lg';
         opacity: 0.9;
       }
 
+      .ca-icon-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .ca-icon-btn:disabled {
         cursor: not-allowed;
         opacity: 0.38;

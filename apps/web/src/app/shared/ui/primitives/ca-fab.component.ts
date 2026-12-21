@@ -47,6 +47,11 @@ export type CaFabTone = 'accent' | 'surface';
         transform: translateY(0);
       }
 
+      .ca-fab:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .is-fixed {
         position: fixed;
         z-index: var(--z-mini-player);

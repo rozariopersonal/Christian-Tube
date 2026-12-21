@@ -17,6 +17,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       [attr.tabindex]="interactive() && !disabled() ? 0 : null"
       (click)="onClick($event)"
       (keydown.enter)="onClick($event)"
+      (keydown.space)="onKeySpace($event)"
     >
       <div class="tile-leading">
         @if (leadingIcon()) {
@@ -71,6 +72,10 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
       .is-interactive:hover {
         background-color: var(--surface-hover);
+      }
+      .is-interactive:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .is-selected {
@@ -165,6 +170,12 @@ export class CaListTileComponent {
 
   protected onClick(event: Event): void {
     if (!this.interactive() || this.disabled()) return;
+    this.clicked.emit(event);
+  }
+
+  protected onKeySpace(event: Event): void {
+    if (!this.interactive() || this.disabled()) return;
+    event.preventDefault();
     this.clicked.emit(event);
   }
 }
