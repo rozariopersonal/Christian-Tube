@@ -12,6 +12,10 @@ on:
         description: Check CFC source access without publishing
         type: boolean
         default: false
+      probe_book:
+        description: Optional published Tamil book ID to diagnose
+        type: string
+        default: ''
       rebuild_part:
         description: Re-fetch into isolated staging artifacts
         type: choice
@@ -172,7 +176,20 @@ jobs:
       - name: Test UTF-8 decoding
         run: node --test tool/test/utf8_stream.test.js
       - name: Check CFC article and book catalogs
+        if: inputs.probe_book == ''
         run: node tool/probe_cfc_sources.js
+      - uses: actions/checkout@v4
+        if: inputs.probe_book != ''
+        with:
+          repository: rozariopersonal/Christian-Tube-Releases
+          ref: main
+          path: content-baseline
+          persist-credentials: false
+      - name: Diagnose a published Tamil book
+        if: inputs.probe_book != ''
+        env:
+          BOOK_ID: ${{ inputs.probe_book }}
+        run: node tool/probe_cfc_book.js "$GITHUB_WORKSPACE/content-baseline" "$BOOK_ID"
 
   rebuild-content:
     if: github.event_name == 'workflow_dispatch' && !inputs.probe_sources && inputs.rebuild_part != 'none'
