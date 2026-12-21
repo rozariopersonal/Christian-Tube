@@ -117,8 +117,10 @@ export interface CaSelectOption<T = string> {
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .select-trigger:hover:not(:disabled):not(.is-open) {
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .select-trigger:hover:not(:disabled):not(.is-open) {
+          border-color: var(--surface-border-strong);
+        }
       }
 
       .select-trigger.is-open {
@@ -196,8 +198,10 @@ export interface CaSelectOption<T = string> {
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .select-option:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .select-option:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .select-option.is-selected {

@@ -837,7 +837,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       @media (min-width: 600px) {
         .compare-grid.cols-2,
         .compare-grid.cols-3 {
-          grid-template-columns: repeat(2, 1fr);
+          grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 24px;
           align-items: start;
         }
@@ -856,7 +856,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
       @media (min-width: 960px) {
         .compare-grid.cols-3 {
-          grid-template-columns: repeat(3, 1fr);
+          grid-template-columns: repeat(3, minmax(0, 1fr));
         }
       }
 

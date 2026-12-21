@@ -467,8 +467,10 @@ import { SongsService } from '../../songs/services/songs.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .resume-btn:hover {
-        background-color: var(--accent-hover);
+      @media (hover: hover) {
+        .resume-btn:hover {
+          background-color: var(--accent-hover);
+        }
       }
 
       .resume-btn:active {
@@ -515,9 +517,11 @@ import { SongsService } from '../../songs/services/songs.service';
           transform var(--dur-fast) var(--ease-standard);
       }
 
-      .kpi-card:hover {
-        border-color: var(--accent);
-        background-color: var(--surface-elevated);
+      @media (hover: hover) {
+        .kpi-card:hover {
+          border-color: var(--accent);
+          background-color: var(--surface-elevated);
+        }
       }
 
       .kpi-card:active {
@@ -652,8 +656,10 @@ import { SongsService } from '../../songs/services/songs.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .see-all-link:hover {
-        background-color: var(--accent-soft);
+      @media (hover: hover) {
+        .see-all-link:hover {
+          background-color: var(--accent-soft);
+        }
       }
 
       .see-all-link:focus-visible {
@@ -707,9 +713,11 @@ import { SongsService } from '../../songs/services/songs.service';
           background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .song-shelf-card:hover {
-        border-color: var(--accent);
-        background-color: var(--surface-elevated);
+      @media (hover: hover) {
+        .song-shelf-card:hover {
+          border-color: var(--accent);
+          background-color: var(--surface-elevated);
+        }
       }
 
       .song-shelf-card:focus-visible {
@@ -778,9 +786,11 @@ import { SongsService } from '../../songs/services/songs.service';
           background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .article-row-card:hover {
-        border-color: var(--accent);
-        background-color: var(--surface-elevated);
+      @media (hover: hover) {
+        .article-row-card:hover {
+          border-color: var(--accent);
+          background-color: var(--surface-elevated);
+        }
       }
 
       .article-row-card:focus-visible {

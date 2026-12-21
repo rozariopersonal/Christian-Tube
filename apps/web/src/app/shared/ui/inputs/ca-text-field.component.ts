@@ -144,8 +144,10 @@ let nextFieldId = 0;
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .ca-field:not(.is-disabled):not(.is-readonly):not(.has-error) .field-box:hover:not(:focus-within) {
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .ca-field:not(.is-disabled):not(.is-readonly):not(.has-error) .field-box:hover:not(:focus-within) {
+          border-color: var(--surface-border-strong);
+        }
       }
 
       .is-readonly .field-box {
@@ -212,9 +214,11 @@ let nextFieldId = 0;
           background-color var(--dur-fast) var(--ease-standard),
           color var(--dur-fast) var(--ease-standard);
       }
-      .field-action:hover {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .field-action:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
       .field-action:focus-visible {
         outline: var(--border-focus) solid var(--accent);

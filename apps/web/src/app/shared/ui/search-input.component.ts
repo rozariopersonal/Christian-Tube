@@ -61,8 +61,10 @@ import { FormsModule } from '@angular/forms';
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .search-input-box:hover:not(:focus-within):not(.is-disabled) {
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .search-input-box:hover:not(:focus-within):not(.is-disabled) {
+          border-color: var(--surface-border-strong);
+        }
       }
 
       .search-input-box.is-disabled {
@@ -80,8 +82,10 @@ import { FormsModule } from '@angular/forms';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .inline-submit:hover:not(:disabled) {
-        background-color: var(--accent-soft);
+      @media (hover: hover) {
+        .inline-submit:hover:not(:disabled) {
+          background-color: var(--accent-soft);
+        }
       }
 
       .inline-submit:disabled {
@@ -150,9 +154,11 @@ import { FormsModule } from '@angular/forms';
         outline-offset: 2px;
       }
 
-      .clear-btn:hover {
-        background-color: var(--surface);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-btn:hover {
+          background-color: var(--surface);
+          color: var(--on-surface);
+        }
       }
 
       .clear-btn .material-symbols-rounded {

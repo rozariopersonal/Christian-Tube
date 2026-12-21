@@ -256,8 +256,10 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         transition: border-color 140ms ease;
       }
 
-      .result-row:hover {
-        border-color: var(--accent);
+      @media (hover: hover) {
+        .result-row:hover {
+          border-color: var(--accent);
+        }
       }
 
       .res-head {

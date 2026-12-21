@@ -11,7 +11,6 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import {
   BIBLE_VERSIONS,
   BibleVersionInfo,
@@ -276,9 +275,11 @@ export interface BibleVersionSelectionEvent {
           border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .version-trigger:hover {
-        background-color: var(--surface-hover);
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .version-trigger:hover {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong);
+        }
       }
 
       .version-trigger:focus-visible,
@@ -401,16 +402,20 @@ export interface BibleVersionSelectionEvent {
         flex-shrink: 0;
       }
 
-      .ver-row:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .ver-row:hover {
+          background-color: var(--surface-variant);
+        }
       }
 
       .ver-row.unavailable {
         opacity: 0.58;
       }
 
-      .ver-row.unavailable:hover {
-        background-color: transparent;
+      @media (hover: hover) {
+        .ver-row.unavailable:hover {
+          background-color: transparent;
+        }
       }
 
       .availability-status {
@@ -454,8 +459,10 @@ export interface BibleVersionSelectionEvent {
         flex-shrink: 0;
       }
 
-      .ver-compare-btn:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .ver-compare-btn:hover {
+          background-color: var(--surface-variant);
+        }
       }
 
       .muted-ico {
@@ -513,9 +520,11 @@ export interface BibleVersionSelectionEvent {
         flex-shrink: 0;
       }
 
-      .pin-btn:hover {
-        background-color: var(--surface);
-        color: var(--accent-text);
+      @media (hover: hover) {
+        .pin-btn:hover {
+          background-color: var(--surface);
+          color: var(--accent-text);
+        }
       }
 
       .pin-btn .material-symbols-rounded {
@@ -535,8 +544,10 @@ export interface BibleVersionSelectionEvent {
         color: var(--on-surface-muted);
       }
 
-      .more-toggle:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .more-toggle:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .empty-msg {

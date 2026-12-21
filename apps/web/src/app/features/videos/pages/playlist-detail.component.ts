@@ -407,9 +407,11 @@ interface RemovedPlaylistTrack {
         font-size: 18px;
       }
 
-      .danger-outline:hover {
-        border-color: var(--error);
-        color: var(--error);
+      @media (hover: hover) {
+        .danger-outline:hover {
+          border-color: var(--error);
+          color: var(--error);
+        }
       }
 
       .undo-banner {
@@ -471,7 +473,7 @@ interface RemovedPlaylistTrack {
         padding: var(--space-2) 0;
       }
 
-      .search-input:focus {
+      .search-input:focus:not(:focus-visible) {
         outline: none;
       }
 
@@ -585,8 +587,10 @@ interface RemovedPlaylistTrack {
         font-size: 18px;
       }
 
-      .danger-btn:hover {
-        color: var(--error);
+      @media (hover: hover) {
+        .danger-btn:hover {
+          color: var(--error);
+        }
       }
 
       .state-card {
@@ -635,8 +639,11 @@ interface RemovedPlaylistTrack {
       }
 
       .text-input:focus {
-        outline: none;
         border-color: var(--accent);
+      }
+
+      .text-input:focus:not(:focus-visible) {
+        outline: none;
       }
 
       .text-input.input-error {

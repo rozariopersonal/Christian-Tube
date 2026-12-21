@@ -126,8 +126,10 @@ export interface CaTableColumn {
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .ca-table tbody tr:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .ca-table tbody tr:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .ca-table tbody tr:focus-visible {
@@ -147,8 +149,10 @@ export interface CaTableColumn {
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .mobile-card:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .mobile-card:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .mobile-card:focus-visible {

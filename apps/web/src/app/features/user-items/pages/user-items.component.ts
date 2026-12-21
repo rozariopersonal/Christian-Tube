@@ -386,10 +386,12 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .sync-btn:hover:not(:disabled) {
-        border-color: var(--accent);
-        background-color: var(--surface-hover);
-        color: var(--accent-text);
+      @media (hover: hover) {
+        .sync-btn:hover:not(:disabled) {
+          border-color: var(--accent);
+          background-color: var(--surface-hover);
+          color: var(--accent-text);
+        }
       }
 
       .sync-btn:disabled {
@@ -456,8 +458,10 @@ const FEATURE_OPTIONS: ReadonlyArray<{
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .undo-btn:hover {
-        background-color: var(--accent-soft);
+      @media (hover: hover) {
+        .undo-btn:hover {
+          background-color: var(--accent-soft);
+        }
       }
 
       .controls-bar {
@@ -512,9 +516,11 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .clear-btn:hover {
-        background-color: var(--surface-variant);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
       }
 
       .type-tabs,
@@ -562,9 +568,11 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .feature-chip:hover:not(.active) {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .feature-chip:hover:not(.active) {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
 
       .feature-chip.active {
@@ -600,9 +608,11 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .item-card:hover {
-        border-color: color-mix(in srgb, var(--accent) 35%, var(--surface-border));
-        box-shadow: var(--shadow-1);
+      @media (hover: hover) {
+        .item-card:hover {
+          border-color: color-mix(in srgb, var(--accent) 35%, var(--surface-border));
+          box-shadow: var(--shadow-1);
+        }
       }
 
       .item-main {
@@ -704,14 +714,16 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .icon-btn:hover {
-        background-color: var(--surface-variant);
-        color: var(--on-surface);
-      }
+      @media (hover: hover) {
+        .icon-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
 
-      .icon-btn.danger:hover {
-        background-color: var(--error-soft);
-        color: var(--error);
+        .icon-btn.danger:hover {
+          background-color: var(--error-soft);
+          color: var(--error);
+        }
       }
 
       .sync-btn:focus-visible,

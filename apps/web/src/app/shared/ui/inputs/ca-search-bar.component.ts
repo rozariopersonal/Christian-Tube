@@ -115,8 +115,10 @@ export interface CaSearchSuggestion {
         height: 40px;
       }
 
-      .ca-search-wrap:not(.is-disabled) .search-box:hover:not(:focus-within) {
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .ca-search-wrap:not(.is-disabled) .search-box:hover:not(:focus-within) {
+          border-color: var(--surface-border-strong);
+        }
       }
 
       .is-disabled .search-box {
@@ -171,9 +173,11 @@ export interface CaSearchSuggestion {
           background-color var(--dur-fast) var(--ease-standard),
           color var(--dur-fast) var(--ease-standard);
       }
-      .clear-btn:hover {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-btn:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
       .clear-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
@@ -236,9 +240,14 @@ export interface CaSearchSuggestion {
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .suggestion-item:hover,
       .suggestion-item.is-active {
         background-color: var(--surface-hover);
+      }
+
+      @media (hover: hover) {
+        .suggestion-item:hover {
+          background-color: var(--surface-hover);
+        }
       }
 
       .suggestion-item:focus-visible {

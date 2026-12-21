@@ -274,8 +274,10 @@ import {
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .category-pill:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .category-pill:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .category-pill:focus-visible {
@@ -485,9 +487,11 @@ import {
         padding-inline: 12px;
       }
 
-      .btn-text:hover:not(:disabled) {
-        color: var(--on-surface);
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .btn-text:hover:not(:disabled) {
+          color: var(--on-surface);
+          background-color: var(--surface-hover);
+        }
       }
 
       .btn-outline {
@@ -496,8 +500,10 @@ import {
         color: var(--on-surface);
       }
 
-      .btn-outline:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .btn-outline:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .btn-primary {
@@ -506,8 +512,10 @@ import {
         padding-inline: 24px;
       }
 
-      .btn-primary:hover:not(:disabled) {
-        background-color: var(--accent-hover);
+      @media (hover: hover) {
+        .btn-primary:hover:not(:disabled) {
+          background-color: var(--accent-hover);
+        }
       }
 
       .btn-text:focus-visible,
@@ -579,8 +587,10 @@ import {
         text-decoration: none;
       }
 
-      .issue-link:hover {
-        text-decoration: underline;
+      @media (hover: hover) {
+        .issue-link:hover {
+          text-decoration: underline;
+        }
       }
 
       .issue-link:focus-visible {

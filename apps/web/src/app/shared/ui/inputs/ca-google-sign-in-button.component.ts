@@ -71,8 +71,10 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         }
       }
 
-      .ca-google-btn:hover:not(:disabled) {
-        background-color: #f8fafc;
+      @media (hover: hover) {
+        .ca-google-btn:hover:not(:disabled) {
+          background-color: #f8fafc;
+        }
       }
 
       :host-context([data-theme='dark']) .ca-google-btn {
@@ -81,8 +83,10 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         color: #e3e3e3;
       }
 
-      :host-context([data-theme='dark']) .ca-google-btn:hover:not(:disabled) {
-        background-color: #1f1f21;
+      @media (hover: hover) {
+        :host-context([data-theme='dark']) .ca-google-btn:hover:not(:disabled) {
+          background-color: #1f1f21;
+        }
       }
 
       .full-width {

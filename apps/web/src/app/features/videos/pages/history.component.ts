@@ -173,6 +173,9 @@ import { VideoLibraryService } from '../services/video-library.service';
         background: transparent;
         color: var(--on-surface);
         font-size: 14px;
+      }
+
+      .search-input:focus:not(:focus-visible) {
         outline: none;
       }
 
@@ -192,8 +195,10 @@ import { VideoLibraryService } from '../services/video-library.service';
         border-radius: var(--radius-pill);
       }
 
-      .clear-search-btn:hover {
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-search-btn:hover {
+          color: var(--on-surface);
+        }
       }
 
       .clear-search-btn .material-symbols-rounded {
@@ -224,8 +229,10 @@ import { VideoLibraryService } from '../services/video-library.service';
         color: var(--on-surface-muted);
       }
 
-      .remove-link:hover {
-        color: var(--error);
+      @media (hover: hover) {
+        .remove-link:hover {
+          color: var(--error);
+        }
       }
 
       .state-card {

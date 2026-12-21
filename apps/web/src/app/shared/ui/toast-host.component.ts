@@ -119,9 +119,11 @@ import { ToastService } from './toast.service';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .toast-close:hover {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .toast-close:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
 
       .toast-close:focus-visible {
