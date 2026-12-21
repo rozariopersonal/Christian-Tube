@@ -11,6 +11,8 @@ import {
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
 import {
   canonicalLanguageCode,
@@ -50,6 +52,8 @@ export interface ChannelLanguageSection {
     LanguageDropdownComponent,
     ChannelCardComponent,
     ChannelRequestModalComponent,
+    CaEmptyStateComponent,
+    CaSkeletonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -179,12 +183,19 @@ export interface ChannelLanguageSection {
         </div>
 
         @if (channelService.isLoading() && channelService.channels().length === 0) {
-          <p class="empty-msg" role="status" aria-live="polite">Loading channels...</p>
+          <div class="channels-skeleton-grid" aria-busy="true">
+            <span class="sr-only" role="status" aria-live="polite">Loading channels...</span>
+            @for (n of [1, 2, 3, 4, 5, 6]; track n) {
+              <ca-skeleton preset="videoCard" />
+            }
+          </div>
         } @else if (filteredChannels().length === 0) {
-          <div class="empty-card">
-            <span class="material-symbols-rounded empty-icon" aria-hidden="true">tv_off</span>
-            <h2>No channels found</h2>
-            <p class="muted">Try adjusting your search or language filter.</p>
+          <div class="empty-wrap">
+            <ca-empty-state
+              icon="tv_off"
+              title="No channels found"
+              description="Try adjusting your search or language filter."
+            />
             @if (search().trim().length >= 2) {
               <button
                 type="button"
@@ -231,9 +242,14 @@ export interface ChannelLanguageSection {
             channelService.isLoadingRequests() &&
             channelService.channelRequests().length === 0
           ) {
-            <p class="empty-msg" role="status" aria-live="polite">Loading channel requests...</p>
+            <div class="requests-skeleton" aria-busy="true">
+              <span class="sr-only" role="status" aria-live="polite">Loading channel requests...</span>
+              @for (n of [1, 2, 3]; track n) {
+                <ca-skeleton preset="listTile" />
+              }
+            </div>
           } @else if (channelService.channelRequests().length === 0) {
-            <p class="empty-msg" role="status">No channel requests yet.</p>
+            <ca-empty-state icon="inbox" title="No channel requests yet." />
           } @else {
             @for (req of channelService.channelRequests(); track req.id) {
               <div class="request-row">
@@ -571,25 +587,46 @@ export interface ChannelLanguageSection {
         font-weight: 600;
       }
 
-      .empty-card {
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--radius-lg);
-        padding: 36px 24px;
-        text-align: center;
+      .empty-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
       }
 
       .empty-cta {
-        margin-top: 12px;
+        margin-top: -4px;
+        margin-bottom: 16px;
       }
 
-      .empty-icon {
-        font-size: 48px;
-        color: var(--on-surface-disabled);
+      .channels-skeleton-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 16px;
       }
 
-      .muted {
-        color: var(--on-surface-muted);
+      @media (max-width: 599px) {
+        .channels-skeleton-grid {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+      }
+
+      .requests-skeleton {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
       }
 
       .requests-list {
@@ -667,7 +704,7 @@ export interface ChannelLanguageSection {
         display: grid;
         place-items: center;
         padding: 16px;
-        z-index: 80;
+        z-index: var(--z-modal-backdrop);
       }
 
       .confirm-modal {

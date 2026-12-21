@@ -1,9 +1,19 @@
-import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnDestroy,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../../../core/api/api.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { VideoCardComponent } from '../../../shared/ui/video-card.component';
 import { Video, formatTimeAgo, formatViewCount } from '../../videos/models/video.model';
@@ -22,20 +32,44 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
     RouterLink,
     VideoCardComponent,
     InfiniteScrollTriggerDirective,
+    CaEmptyStateComponent,
+    CaErrorStateComponent,
+    CaSkeletonComponent,
   ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="channel-detail max-width-box">
       @if (loading()) {
-        <p class="status-msg" role="status" aria-live="polite">Loading channel...</p>
-      } @else if (!channel()) {
-        <div class="status-empty" [attr.role]="loadError() ? 'alert' : 'status'">
-          <p class="status-msg">
-            {{ loadError() ? 'Failed to load channel.' : 'Channel not found.' }}
-          </p>
-          <button type="button" class="pill-chip active" (click)="retryLoad()">
-            Retry
-          </button>
+        <div class="channel-skeleton" aria-busy="true">
+          <span class="sr-only" role="status" aria-live="polite">Loading channel...</span>
+          <ca-skeleton preset="rect" height="160px" />
+          <div class="channel-skeleton-head">
+            <ca-skeleton preset="circle" width="80px" height="80px" />
+            <div class="channel-skeleton-meta">
+              <ca-skeleton preset="text" />
+            </div>
+          </div>
+          <div class="video-grid">
+            @for (n of [1, 2, 3, 4]; track n) {
+              <ca-skeleton preset="videoCard" />
+            }
+          </div>
         </div>
+      } @else if (!channel()) {
+        @if (loadError()) {
+          <ca-error-state
+            title="Failed to load channel"
+            message="Please check your connection and try again."
+            (retry)="retryLoad()"
+          />
+        } @else {
+          <ca-empty-state
+            icon="tv_off"
+            title="Channel not found."
+            actionLabel="Retry"
+            (actionClick)="retryLoad()"
+          />
+        }
       } @else {
         @if (channel()!.bannerUrl) {
           <img class="banner" [src]="channel()!.bannerUrl" [alt]="channel()!.title" />
@@ -70,11 +104,12 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
               <div class="header-actions">
                 <button
                   type="button"
-                  class="pill-chip"
+                  class="pill-chip follow-btn"
                   [class.active]="!isSubscribed()"
                   [attr.aria-pressed]="isSubscribed()"
                   (click)="channelService.toggleSubscribe(channel()!.id)"
                 >
+                  <span class="material-symbols-rounded follow-icon" aria-hidden="true">{{ isSubscribed() ? 'check' : 'add' }}</span>
                   {{ isSubscribed() ? 'Following' : 'Follow' }}
                 </button>
               </div>
@@ -152,9 +187,19 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
               </div>
               <div class="shorts-strip">
                 @for (s of homeShorts(); track s.id) {
-                  <a class="short-tile" [routerLink]="['/watch', s.id]">
-                    <img class="short-thumb" [src]="s.thumbnailUrl" [alt]="s.title" />
-                    <span class="short-title">{{ s.title }}</span>
+                  <a class="short-tile" [routerLink]="['/shorts']" [queryParams]="{ shortId: s.id }">
+                    <div class="short-thumb-wrap">
+                      <img class="short-thumb" [src]="s.thumbnailUrl" [alt]="s.title" loading="lazy" />
+                      @if (s.duration && s.duration !== '0:00') {
+                        <span class="short-dur-badge">{{ s.duration }}</span>
+                      }
+                      <div class="short-overlay">
+                        <span class="short-title">{{ s.title }}</span>
+                        @if (s.viewCount > 0) {
+                          <span class="short-stats">{{ formatViews(s.viewCount) }}</span>
+                        }
+                      </div>
+                    </div>
                   </a>
                 }
               </div>
@@ -162,7 +207,23 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
           }
         } @else if (activeTab() === 'about') {
           <div class="about-card">
-            <p>{{ channel()!.description || 'No description provided.' }}</p>
+            <section class="about-section">
+              <h3 class="about-heading">Description</h3>
+              <p class="about-desc">{{ channel()!.description || 'No description provided.' }}</p>
+            </section>
+            <section class="about-section about-stats">
+              <h3 class="about-heading">Stats</h3>
+              <dl class="stats-list">
+                <div class="stat-item">
+                  <dt>Followers</dt>
+                  <dd>{{ formatFollowers(channel()!.subscriberCount) }} followers</dd>
+                </div>
+                <div class="stat-item">
+                  <dt>Videos</dt>
+                  <dd>{{ channel()!.videoCount }} {{ channel()!.videoCount === 1 ? 'video' : 'videos' }}</dd>
+                </div>
+              </dl>
+            </section>
           </div>
         } @else {
           @if (activeTab() === 'videos') {
@@ -181,14 +242,51 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
             </div>
           }
 
-          <div class="video-grid">
-            @for (v of visibleItems(); track v.id) {
-              <app-video-card [video]="v" />
+          @if (tabLoading() && visibleItems().length === 0) {
+            @if (activeTab() === 'shorts') {
+              <div class="shorts-grid" aria-busy="true">
+                <span class="sr-only" role="status" aria-live="polite">Loading shorts...</span>
+                @for (n of [1, 2, 3, 4, 5, 6]; track n) {
+                  <ca-skeleton preset="rect" height="260px" />
+                }
+              </div>
+            } @else {
+              <div class="video-grid" aria-busy="true">
+                <span class="sr-only" role="status" aria-live="polite">Loading {{ activeTab() }}...</span>
+                @for (n of [1, 2, 3, 4]; track n) {
+                  <ca-skeleton preset="videoCard" />
+                }
+              </div>
             }
-          </div>
+          } @else if (activeTab() === 'shorts') {
+            <div class="shorts-grid">
+              @for (s of visibleItems(); track s.id) {
+                <a class="short-tile" [routerLink]="['/shorts']" [queryParams]="{ shortId: s.id }">
+                  <div class="short-thumb-wrap">
+                    <img class="short-thumb" [src]="s.thumbnailUrl" [alt]="s.title" loading="lazy" />
+                    @if (s.duration && s.duration !== '0:00') {
+                      <span class="short-dur-badge">{{ s.duration }}</span>
+                    }
+                    <div class="short-overlay">
+                      <span class="short-title">{{ s.title }}</span>
+                      @if (s.viewCount > 0) {
+                        <span class="short-stats">{{ formatViews(s.viewCount) }}</span>
+                      }
+                    </div>
+                  </div>
+                </a>
+              }
+            </div>
+          } @else {
+            <div class="video-grid">
+              @for (v of visibleItems(); track v.id) {
+                <app-video-card [video]="v" />
+              }
+            </div>
+          }
 
           @if (visibleItems().length === 0 && !tabLoading()) {
-            <p class="status-msg" role="status">No {{ activeTab() }} found.</p>
+            <ca-empty-state icon="video_library" [title]="'No ' + activeTab() + ' found.'" />
           }
 
           @if (hasMore()) {
@@ -292,6 +390,24 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         margin-top: 4px;
       }
 
+      .follow-btn {
+        min-height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+      }
+
+      .follow-btn.active {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .follow-icon {
+        font-size: 16px;
+      }
+
       .tab-bar {
         display: flex;
         align-items: center;
@@ -373,7 +489,8 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
 
       .channel-search:focus-within {
         border-color: var(--accent);
-        box-shadow: 0 0 0 1px var(--accent);
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .channel-search .material-symbols-rounded {
@@ -488,26 +605,77 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         overflow-x: auto;
       }
 
+      .shorts-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 12px;
+      }
+
       .short-tile {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
+        display: block;
+        border-radius: var(--radius-md);
+      }
+
+      .short-thumb-wrap {
+        position: relative;
+        aspect-ratio: 9 / 16;
+        border-radius: var(--radius-md);
+        overflow: hidden;
+        background-color: var(--surface-variant);
       }
 
       .short-thumb {
-        aspect-ratio: 9 / 16;
         width: 100%;
+        height: 100%;
         object-fit: cover;
-        border-radius: var(--radius-md);
+        display: block;
+      }
+
+      .short-dur-badge {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        padding: 2px 6px;
+        border-radius: var(--radius-xs);
+        background: color-mix(in srgb, var(--scrim) 52%, transparent);
+        backdrop-filter: blur(var(--blur-sm));
+        -webkit-backdrop-filter: blur(var(--blur-sm));
+        border: var(--border-hairline) solid color-mix(in srgb, var(--on-scrim) 18%, transparent);
+        color: var(--on-scrim);
+        font-size: var(--text-label-sm);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .short-overlay {
+        position: absolute;
+        inset-inline: 0;
+        bottom: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 28px 8px 8px;
+        background: linear-gradient(
+          to bottom,
+          transparent 0%,
+          color-mix(in srgb, var(--scrim) 82%, transparent) 100%
+        );
       }
 
       .short-title {
         font-size: 12px;
         font-weight: 600;
+        line-height: 1.3;
+        color: var(--on-scrim);
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
+      }
+
+      .short-stats {
+        font-size: 11px;
+        color: var(--on-scrim-muted);
       }
 
       .video-grid {
@@ -526,8 +694,91 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
-        padding: 16px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .about-section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .about-heading {
+        margin: 0;
+        font-size: var(--text-title-sm);
+        font-weight: 700;
+        color: var(--on-surface);
+      }
+
+      .about-desc {
+        margin: 0;
         white-space: pre-wrap;
+        line-height: 1.5;
+        color: var(--on-surface);
+      }
+
+      .about-stats {
+        padding-top: 16px;
+        border-top: var(--border-hairline) solid var(--surface-border);
+      }
+
+      .stats-list {
+        margin: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px 32px;
+      }
+
+      .stat-item {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .stat-item dt {
+        font-size: var(--text-label-sm);
+        color: var(--on-surface-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .stat-item dd {
+        margin: 0;
+        font-size: var(--text-body-md);
+        font-weight: 600;
+        color: var(--on-surface);
+      }
+
+      .channel-skeleton {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .channel-skeleton-head {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .channel-skeleton-meta {
+        flex: 1;
+        max-width: 320px;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
       }
 
       .load-more-wrap {
@@ -538,24 +789,10 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         margin-top: 24px;
       }
 
-      .loading-more,
-      .status-msg {
+      .loading-more {
         text-align: center;
         color: var(--on-surface-muted);
         padding: 24px 0;
-      }
-
-      .status-empty {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 8px;
-        padding: 24px 0;
-      }
-
-      .status-empty .status-msg {
-        padding: 0;
-        margin: 0;
       }
     `,
   ],
@@ -563,7 +800,6 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
 export class ChannelDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly api = inject(ApiService);
   private readonly videoService = inject(VideoService);
   readonly channelService = inject(ChannelService);
   readonly screen = inject(ScreenClassService);

@@ -52,6 +52,13 @@ describe('Moments Ask AI', () => {
           addRecentSearch: saved,
           removeRecentSearch: vi.fn(),
           clearRecentSearches: cleared,
+          queue: () => [],
+          autoplay: () => false,
+          isWatched: () => false,
+          isInProgress: () => false,
+          progressFraction: () => 0,
+          isWatchLater: () => false,
+          isFavourite: () => false,
         } },
         { provide: WebAnalyticsService, useValue: { trackFeatureAction: tracks } },
         { provide: ChannelService, useValue: {
@@ -248,7 +255,7 @@ describe('Moments Ask AI', () => {
 
   it('handles ?filter=shorts by defaulting to Shorts-only mode, updating placeholder, and hiding Moments chip', async () => {
     const shorts = [
-      { id: 's-1', title: 'Short Clip', channelTitle: 'Church', viewCount: 5, thumbnailUrl: '' } as Video,
+      { id: 's-1', title: 'Short Clip', channelTitle: 'Church', viewCount: 5, duration: '0:42', thumbnailUrl: '' } as Video,
     ];
     searchVideos.mockResolvedValueOnce(shorts);
     params.next(convertToParamMap({ filter: 'shorts', q: 'faith' }));
@@ -265,6 +272,9 @@ describe('Moments Ask AI', () => {
     expect([...root.querySelectorAll('.filter-chips button')].map((b) => b.textContent?.trim()))
       .toEqual(['Videos', 'Shorts', 'Channels', 'Bible']);
     expect(root.querySelector('.shorts-grid .short-card')?.getAttribute('href')).toContain('/shorts?shortId=s-1');
+    expect(root.querySelector('.short-dur-badge')?.textContent?.trim()).toBe('0:42');
+    expect(root.querySelector('.short-overlay .short-title')?.textContent?.trim()).toBe('Short Clip');
+    expect(root.querySelector('.short-overlay .short-stats')?.textContent?.trim()).toContain('5');
     expect(search).not.toHaveBeenCalled();
   });
 

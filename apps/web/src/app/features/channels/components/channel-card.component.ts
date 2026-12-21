@@ -94,6 +94,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
               [attr.aria-pressed]="channel().isSubscribed"
               (click)="subscribeToggled.emit(channel().id)"
             >
+              <span class="material-symbols-rounded follow-icon" aria-hidden="true">{{ channel().isSubscribed ? 'check' : 'add' }}</span>
               {{ channel().isSubscribed ? 'Following' : 'Follow' }}
             </button>
             <button
@@ -320,6 +321,17 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        gap: 4px;
+      }
+
+      .follow-btn.active {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .follow-icon {
+        font-size: 16px;
       }
 
       .fav-btn {

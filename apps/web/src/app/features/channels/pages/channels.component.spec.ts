@@ -14,6 +14,8 @@ describe('ChannelsComponent', () => {
   let isAdminSig: ReturnType<typeof signal<boolean>>;
   let preferredLanguagesSig: ReturnType<typeof signal<string[]>>;
   let channelsSig: ReturnType<typeof signal<Channel[]>>;
+  let isLoadingSig: ReturnType<typeof signal<boolean>>;
+  let isLoadingRequestsSig: ReturnType<typeof signal<boolean>>;
   let subscribedIdsSig: ReturnType<typeof signal<string[]>>;
   let favouriteIdsSig: ReturnType<typeof signal<string[]>>;
 
@@ -53,6 +55,8 @@ describe('ChannelsComponent', () => {
     isAdminSig = signal(false);
     preferredLanguagesSig = signal<string[]>(['ta']);
     channelsSig = signal<Channel[]>(sampleChannels);
+    isLoadingSig = signal(false);
+    isLoadingRequestsSig = signal(false);
     subscribedIdsSig = signal<string[]>(['ch-fr']);
     favouriteIdsSig = signal<string[]>(['ch-ta-hi']);
 
@@ -62,8 +66,8 @@ describe('ChannelsComponent', () => {
       subscribedIds: subscribedIdsSig,
       favouriteIds: favouriteIdsSig,
       channelRequests: signal([]),
-      isLoading: signal(false),
-      isLoadingRequests: signal(false),
+      isLoading: isLoadingSig,
+      isLoadingRequests: isLoadingRequestsSig,
       isFavourite: (id: string) => favouriteIdsSig().includes(id),
       toggleFavourite: vi.fn((id: string) => {
         const cur = new Set(favouriteIdsSig());
@@ -176,5 +180,37 @@ describe('ChannelsComponent', () => {
     fixture.detectChanges();
     expect(tabs[0].getAttribute('aria-selected')).toBe('false');
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('renders ca-skeleton while loading and ca-empty-state when empty on browse and requests tabs', () => {
+    const el = fixture.nativeElement as HTMLElement;
+
+    channelsSig.set([]);
+    isLoadingSig.set(true);
+    fixture.detectChanges();
+    expect(el.querySelector('.channels-skeleton-grid ca-skeleton')).not.toBeNull();
+
+    isLoadingSig.set(false);
+    fixture.detectChanges();
+    expect(el.querySelector('ca-empty-state')?.textContent).toContain('No channels found');
+
+    isAdminSig.set(true);
+    component.activeTab.set('requests');
+    isLoadingRequestsSig.set(true);
+    fixture.detectChanges();
+    expect(el.querySelector('.requests-skeleton ca-skeleton')).not.toBeNull();
+
+    isLoadingRequestsSig.set(false);
+    fixture.detectChanges();
+    expect(el.querySelector('.requests-list ca-empty-state')?.textContent).toContain('No channel requests yet.');
+  });
+
+  it('renders Follow button with add/check icon in ChannelCardComponent', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const followBtns = [...el.querySelectorAll<HTMLButtonElement>('app-channel-card .follow-btn')];
+    expect(followBtns.length).toBeGreaterThan(0);
+    const unfollowed = followBtns.find((b) => b.getAttribute('aria-pressed') === 'false')!;
+    expect(unfollowed.classList.contains('active')).toBe(true);
+    expect(unfollowed.querySelector('.follow-icon')?.textContent?.trim()).toBe('add');
   });
 });

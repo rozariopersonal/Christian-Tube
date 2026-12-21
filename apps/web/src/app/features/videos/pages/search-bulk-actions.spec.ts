@@ -1,10 +1,11 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { BibleService } from '../../bible/services/bible.service';
 import { ChannelService } from '../../channels/services/channel.service';
@@ -16,7 +17,7 @@ import { VideoLibraryService } from '../services/video-library.service';
 import { VideoService } from '../services/video.service';
 import { SearchComponent } from './search.component';
 
-const makeVideo = (id: string, title: string): Video => ({
+const makeVideo = (id: string, title: string, extra?: Partial<Video>): Video => ({
   id,
   title,
   description: '',
@@ -27,10 +28,14 @@ const makeVideo = (id: string, title: string): Video => ({
   duration: '10:00',
   viewCount: 100,
   isLive: false,
+  ...extra,
 });
 
 describe('SearchComponent Bulk Actions', () => {
-  const videos = [makeVideo('v1', 'Grace Sermon'), makeVideo('v2', 'Faith Teaching')];
+  const videos = [
+    makeVideo('v1', 'Grace Sermon', { groupName: 'Sunday Series' }),
+    makeVideo('v2', 'Faith Teaching'),
+  ];
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let queueSig: ReturnType<typeof signal<Video[]>>;
   let watchLaterIds: Set<string>;
@@ -42,6 +47,7 @@ describe('SearchComponent Bulk Actions', () => {
   let toggleFavourite: ReturnType<typeof vi.fn>;
   let addVideoToPlaylist: ReturnType<typeof vi.fn>;
   let createPlaylist: ReturnType<typeof vi.fn>;
+  let saveModalOpen: ReturnType<typeof vi.fn>;
   let searchVideos: ReturnType<typeof vi.fn<VideoService['searchVideos']>>;
 
   beforeEach(() => {
@@ -63,6 +69,7 @@ describe('SearchComponent Bulk Actions', () => {
       },
     ]);
     toastShow = vi.fn();
+    saveModalOpen = vi.fn();
     addToQueue = vi.fn((v: Video) => queueSig.update((list) => [...list, v]));
     toggleWatchLater = vi.fn((v: Video) => {
       if (watchLaterIds.has(v.id)) {
@@ -129,8 +136,16 @@ describe('SearchComponent Bulk Actions', () => {
             toggleWatchLater,
             isFavourite: (id: string) => favouriteIds.has(id),
             toggleFavourite,
+            isWatched: () => false,
+            isInProgress: () => false,
+            progressFraction: () => 0,
+            autoplay: signal(false),
+            removeFromQueue: vi.fn(),
+            clearQueue: vi.fn(),
+            setAutoplay: vi.fn(),
           },
         },
+        { provide: SaveToPlaylistModalService, useValue: { open: saveModalOpen } },
         {
           provide: PlaylistService,
           useValue: {
@@ -290,5 +305,70 @@ describe('SearchComponent Bulk Actions', () => {
     expect(addVideoToPlaylist).toHaveBeenCalledWith('pl-new', videos[1]);
     expect(toastShow).toHaveBeenLastCalledWith('Created "Morning Devotional" with 2 videos', 'success');
     expect(component.selectionMode()).toBe(false);
+  });
+
+  it('queues and navigates via Play all button and bulk Play Now / 1-step Create Playlist', async () => {
+    const router = TestBed.inject(Router);
+    const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const { fixture, component, root } = await renderLoaded();
+
+    const playAllBtn = root.querySelector<HTMLButtonElement>('.play-all-btn')!;
+    expect(playAllBtn).not.toBeNull();
+    playAllBtn.click();
+    expect(queueSig().map((v) => v.id)).toEqual(['v1', 'v2']);
+    expect(nav).toHaveBeenCalledWith(['/watch', 'v1']);
+
+    // Bulk Play Now
+    nav.mockClear();
+    component.enterSelectionMode();
+    component.toggleVideoSelection('v2');
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('.bulk-play-now-btn')!.click();
+    expect(queueSig().map((v) => v.id)).toEqual(['v2']);
+    expect(nav).toHaveBeenCalledWith(['/watch', 'v2']);
+    expect(component.selectionMode()).toBe(false);
+
+    // 1-step Create Playlist pre-filled from search query
+    component.enterSelectionMode();
+    component.toggleSelectAllVideos();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('.bulk-create-playlist-btn')!.click();
+    expect(createPlaylist).toHaveBeenCalledWith('Grace');
+    expect(addVideoToPlaylist).toHaveBeenCalledWith('pl-new', videos[0]);
+    expect(addVideoToPlaylist).toHaveBeenCalledWith('pl-new', videos[1]);
+    expect(component.selectionMode()).toBe(false);
+  });
+
+  it('renders watched overlays, groupName, and quick options menu on video result cards', async () => {
+    const { fixture, root } = await renderLoaded();
+
+    expect(root.querySelectorAll('app-video-watched-overlays')).toHaveLength(2);
+    expect(root.querySelector('.res-channel')?.textContent).toContain('Sunday Series');
+
+    const moreBtn = root.querySelector<HTMLButtonElement>('.res-more-btn')!;
+    expect(moreBtn).not.toBeNull();
+    moreBtn.click();
+    fixture.detectChanges();
+
+    const menuItems = [...root.querySelectorAll<HTMLButtonElement>('.res-menu-item')];
+    expect(menuItems.map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'play_arrow Play now',
+      'queue_play_next Play next',
+      'queue_music Add to queue',
+      'watch_later Watch Later',
+      'playlist_add Save',
+      'share Share',
+    ]);
+
+    menuItems[4].click();
+    expect(saveModalOpen).toHaveBeenCalledWith(videos[0]);
+  });
+
+  it('renders ca-skeleton placeholders while loading search results', () => {
+    searchVideos.mockReturnValue(new Promise(() => {}));
+    const fixture = TestBed.createComponent(SearchComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.search-shimmer ca-skeleton')).not.toBeNull();
   });
 });
