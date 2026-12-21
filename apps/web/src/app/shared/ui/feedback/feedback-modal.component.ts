@@ -225,7 +225,7 @@ import {
 
       .chip-icon {
         font-size: var(--icon-sm);
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
@@ -268,21 +268,29 @@ import {
         font-size: var(--text-label-md);
         font-weight: 600;
         cursor: pointer;
-        transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .category-pill:hover:not(:disabled) {
         background-color: var(--surface-hover);
       }
 
+      .category-pill:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .category-pill.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .category-pill:disabled {
-        opacity: 0.6;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -398,6 +406,12 @@ import {
         cursor: pointer;
       }
 
+      .diagnostics-preview summary:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+        border-radius: var(--radius-xs);
+      }
+
       .diag-list {
         margin: var(--space-2) 0 0;
         display: grid;
@@ -496,10 +510,17 @@ import {
         background-color: var(--accent-hover);
       }
 
+      .btn-text:focus-visible,
+      .btn-outline:focus-visible,
+      .btn-primary:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .btn-text:disabled,
       .btn-outline:disabled,
       .btn-primary:disabled {
-        opacity: 0.55;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -552,7 +573,7 @@ import {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: var(--text-label-lg);
         font-weight: 600;
         text-decoration: none;
@@ -560,6 +581,12 @@ import {
 
       .issue-link:hover {
         text-decoration: underline;
+      }
+
+      .issue-link:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+        border-radius: var(--radius-xs);
       }
     `,
   ],

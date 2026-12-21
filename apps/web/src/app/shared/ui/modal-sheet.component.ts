@@ -48,11 +48,16 @@ import { NativeModalDirective } from './native-modal.directive';
         max-width: 640px;
         max-height: 88dvh;
         height: fit-content;
-        padding: 12px 18px 20px;
-        gap: 12px;
+        padding: var(--space-3) var(--space-5) var(--space-5);
+        gap: var(--space-3);
         border-radius: var(--radius-xl) var(--radius-xl) 0 0;
         overflow-y: auto;
         overscroll-behavior: contain;
+      }
+
+      .sheet-panel:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       @media (min-width: 600px) {
@@ -70,10 +75,10 @@ import { NativeModalDirective } from './native-modal.directive';
       }
 
       .drag-handle {
-        width: 36px;
+        width: 38px;
         height: 4px;
-        border-radius: 999px;
-        background-color: var(--surface-border);
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-border-strong);
         margin: 0 auto 2px;
         flex-shrink: 0;
       }
@@ -93,8 +98,9 @@ import { NativeModalDirective } from './native-modal.directive';
         margin: 0;
         flex: 1;
         min-width: 0;
-        font-size: 18px;
+        font-size: var(--text-title-lg);
         line-height: 1.3;
+        overflow-wrap: anywhere;
       }
 
       .close-btn {

@@ -12,9 +12,12 @@ export interface CaMenuItem {
   selector: 'ca-popover',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(keydown.escape)': 'onEscape()',
+  },
   template: `
     <div class="ca-pop-wrap">
-      <div class="pop-trigger" (click)="toggle()">
+      <div class="pop-trigger" [attr.aria-expanded]="open()" (click)="toggle()">
         <ng-content select="[popoverTrigger]" />
       </div>
 
@@ -142,6 +145,10 @@ export class CaPopoverComponent {
   readonly itemSelected = output<CaMenuItem>();
 
   protected readonly open = signal(false);
+
+  protected onEscape(): void {
+    if (this.open()) this.open.set(false);
+  }
 
   protected toggle(): void {
     this.open.set(!this.open());
