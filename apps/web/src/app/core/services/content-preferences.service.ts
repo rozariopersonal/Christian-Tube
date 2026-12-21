@@ -35,7 +35,7 @@ export function resolveDefaultWebRoute(page: string | null | undefined): string 
     case 'words':
       return 'words';
     case 'library':
-      return 'books';
+      return 'library';
     case 'articles':
       return 'articles';
     case 'audio':
