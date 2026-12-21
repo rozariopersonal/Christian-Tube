@@ -308,13 +308,13 @@ test.describe('ChristianApp Web E2E', () => {
     await page.keyboard.press('Enter');
     await expect(actions).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: /Add to queue/ }).first()).toBeFocused();
+    await expect(page.getByRole('menuitem', { name: /Add to queue/ }).first()).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(actions).toBeFocused();
     await expect(actions).toHaveAttribute('aria-expanded', 'false');
 
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: /Save to playlist/ }).click();
+    await page.getByRole('menuitem', { name: /Save to playlist/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Save video to...' });
     await expect(sheet).toBeVisible();
     await sheet.getByRole('button', { name: 'Close', exact: true }).click();
