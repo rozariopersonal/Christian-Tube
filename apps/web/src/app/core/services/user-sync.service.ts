@@ -773,32 +773,39 @@ export class UserSyncService {
         continue;
       }
       const ts = op.clientUpdatedAt;
-      if (op.itemType === 'watch_later' || op.itemType === 'video_history') {
-        const isWatchLater = op.itemType === 'watch_later';
-        const itemsKey = isWatchLater ? 'watchLater' : 'videoHistory';
-        const tombstonesKey = isWatchLater ? 'watchLaterTombstones' : 'videoHistoryTombstones';
+      if (op.itemType === 'watch_later') {
         const video = this.snapshotVideoForOp(op);
-        const rows = (next[itemsKey] ?? []).filter(
+        const rows = (next.watchLater ?? []).filter(
           (item) => String(item.video['id'] ?? '') !== op.itemId,
-        ) as any[];
-        const tombstones = { ...(next[tombstonesKey] ?? {}) };
+        );
+        const tombstones = { ...(next.watchLaterTombstones ?? {}) };
         if (op.isDeleted) {
           tombstones[op.itemId] = ts;
         } else {
           delete tombstones[op.itemId];
-          rows.unshift(
-            isWatchLater
-              ? { video, updatedAt: ts }
-              : {
-                  video,
-                  progressSeconds: op.positionSeconds ?? 0,
-                  durationSeconds: op.durationSeconds ?? 0,
-                  watchedAt: ts,
-                },
-          );
+          rows.unshift({ video, updatedAt: ts });
         }
-        (next as any)[itemsKey] = rows;
-        (next as any)[tombstonesKey] = tombstones;
+        next.watchLater = rows;
+        next.watchLaterTombstones = tombstones;
+      } else if (op.itemType === 'video_history') {
+        const video = this.snapshotVideoForOp(op);
+        const rows = (next.videoHistory ?? []).filter(
+          (item) => String(item.video['id'] ?? '') !== op.itemId,
+        );
+        const tombstones = { ...(next.videoHistoryTombstones ?? {}) };
+        if (op.isDeleted) {
+          tombstones[op.itemId] = ts;
+        } else {
+          delete tombstones[op.itemId];
+          rows.unshift({
+            video,
+            progressSeconds: op.positionSeconds ?? 0,
+            durationSeconds: op.durationSeconds ?? 0,
+            watchedAt: ts,
+          });
+        }
+        next.videoHistory = rows;
+        next.videoHistoryTombstones = tombstones;
       } else if (op.itemType === 'video_playhead') {
         next.videoPlayheads = {
           ...(next.videoPlayheads ?? {}),

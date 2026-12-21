@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ContentPreferencesService } from '../../core/services/content-preferences.service';
 import { NativeModalDirective } from './native-modal.directive';
@@ -7,6 +7,7 @@ import { countNoun, languageMetaFromCode } from './language-meta';
 @Component({
   selector: 'app-language-dropdown',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, NativeModalDirective],
   template: `
     <button

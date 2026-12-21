@@ -25,7 +25,6 @@ import { ReaderFullscreenService } from '../../../core/services/reader-fullscree
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 import { ReaderColumnsToggleComponent } from '../../../shared/ui/reader-columns-toggle.component';
-import { ReaderTypographyToggleComponent } from '../../../shared/ui/reader-typography-toggle.component';
 import { ReaderSpreadFooterComponent } from '../../../shared/ui/reader-spread-footer.component';
 import {
   computeSpreadMetrics,

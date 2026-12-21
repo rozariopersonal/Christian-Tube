@@ -28,7 +28,6 @@ export * from './navigation/ca-top-bar.component';
 export * from './navigation/ca-tabs.component';
 export * from './navigation/ca-section-header.component';
 export * from './navigation/ca-accordion.component';
-export * from './navigation/ca-max-width-box.component';
 export * from './navigation/ca-responsive-grid.component';
 
 // Overlays & Feedback
