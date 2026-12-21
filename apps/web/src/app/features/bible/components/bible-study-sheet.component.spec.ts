@@ -19,11 +19,15 @@ describe('BibleStudySheetComponent', () => {
   const studyLoading = signal(false);
   const studyError = signal<string | null>(null);
   const retryStudy = vi.fn().mockResolvedValue(undefined);
+  const fetchChapterVerses = vi.fn().mockResolvedValue([
+    { verse: 1, text: 'In the beginning was the Word.' },
+  ]);
 
   beforeEach(async () => {
     studyLoading.set(false);
     studyError.set(null);
     retryStudy.mockReset();
+    fetchChapterVerses.mockClear();
 
     await TestBed.configureTestingModule({
       imports: [BibleStudySheetComponent],
@@ -34,6 +38,9 @@ describe('BibleStudySheetComponent', () => {
             studyLoading,
             studyError,
             retryStudy,
+            version: () => 'kjv',
+            bookNameForAbbrev: (abbrev: string) => (abbrev === 'JHN' ? 'John' : abbrev),
+            fetchChapterVerses,
           },
         },
       ],
@@ -140,5 +147,43 @@ describe('BibleStudySheetComponent', () => {
 
     expect(writeText).toHaveBeenCalledWith('Agape: Self-giving covenant love.');
     expect(copyBtn.textContent).toContain('Copied');
+  });
+
+  it('switches to References (N) tab, resolves previews, and emits jumpToCrossRef', async () => {
+    fixture.componentRef.setInput('terms', []);
+    fixture.componentRef.setInput('crossRefs', [{ b: 43, bt: 'JHN', c: 1, v: 1 }]);
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const refsTab = el.querySelector('#study-tab-references') as HTMLButtonElement;
+    expect(refsTab.textContent?.trim()).toBe('References (1)');
+
+    const jumpSpy = vi.fn();
+    component.jumpToCrossRef.subscribe(jumpSpy);
+
+    refsTab.click();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('John 1:1');
+    expect(el.textContent).toContain('In the beginning was the Word.');
+
+    (el.querySelector('.ref-card') as HTMLButtonElement).click();
+    expect(jumpSpy).toHaveBeenCalledWith({ abbrev: 'JHN', chapter: 1 });
+  });
+
+  it('shows empty state on References tab when there are no cross-references', () => {
+    fixture.componentRef.setInput('terms', []);
+    fixture.componentRef.setInput('crossRefs', []);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('#study-tab-references') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('No cross-references for this verse.');
   });
 });

@@ -489,10 +489,18 @@ interface AppendedBibleChapter {
                           <span class="verse-num">{{ v.verse }}</span>
                           <span>{{ v.text }}</span>
                           @if (bookmarked) {
-                            <span class="material-symbols-rounded verse-mark-inline">bookmark</span>
+                            <span
+                              class="material-symbols-rounded verse-mark-inline"
+                              title="Bookmarked"
+                              aria-label="Bookmarked"
+                              >bookmark</span
+                            >
                           }
                           @if (note) {
-                            <span class="material-symbols-rounded verse-mark-inline"
+                            <span
+                              class="material-symbols-rounded verse-mark-inline"
+                              [attr.title]="'Note: ' + note"
+                              aria-label="Has note"
                               >sticky_note_2</span
                             >
                           }
@@ -524,10 +532,18 @@ interface AppendedBibleChapter {
                         <sup class="verse-sup">{{ v.verse }}</sup>
                         <span>{{ v.text }}</span>
                         @if (bookmarked) {
-                          <span class="material-symbols-rounded verse-mark-inline">bookmark</span>
+                          <span
+                            class="material-symbols-rounded verse-mark-inline"
+                            title="Bookmarked"
+                            aria-label="Bookmarked"
+                            >bookmark</span
+                          >
                         }
                         @if (note) {
-                          <span class="material-symbols-rounded verse-mark-inline"
+                          <span
+                            class="material-symbols-rounded verse-mark-inline"
+                            [attr.title]="'Note: ' + note"
+                            aria-label="Has note"
                             >sticky_note_2</span
                           >
                         }
@@ -560,10 +576,20 @@ interface AppendedBibleChapter {
                         @if (bookmarked || note) {
                           <div class="verse-badges">
                             @if (bookmarked) {
-                              <span class="material-symbols-rounded verse-mark">bookmark</span>
+                              <span
+                                class="material-symbols-rounded verse-mark"
+                                title="Bookmarked"
+                                aria-label="Bookmarked"
+                                >bookmark</span
+                              >
                             }
                             @if (note) {
-                              <span class="material-symbols-rounded verse-mark">sticky_note_2</span>
+                              <span
+                                class="material-symbols-rounded verse-mark"
+                                [attr.title]="'Note: ' + note"
+                                aria-label="Has note"
+                                >sticky_note_2</span
+                              >
                             }
                           </div>
                         }
@@ -610,6 +636,7 @@ interface AppendedBibleChapter {
               @let bookmarked = bible.isBookmarked(v.verse);
               @let highlighted = !!state.highlightColorFor(v.verse);
               @let studyCount = state.studyCountMap().get(v.verse) ?? 0;
+              @let crossRefCount = state.crossRefCountMap().get(v.verse) ?? 0;
 
               @if (bible.compareVersions().length > 0) {
                 <div
@@ -631,11 +658,45 @@ interface AppendedBibleChapter {
                   <div class="parallel-cell">
                     <span class="verse-num">{{ v.verse }}</span>
                     <span>{{ v.text }}</span>
+                    @if (studyCount > 0) {
+                      <button
+                        type="button"
+                        class="mini-badge mini-badge-inline study-badge"
+                        title="Study & Lexicon"
+                        [attr.aria-label]="studyCount + ' study concepts'"
+                        (click)="$event.stopPropagation(); openVerseStudy(v)"
+                      >
+                        <span class="material-symbols-rounded badge-ic" aria-hidden="true">school</span>
+                        {{ studyCount }}
+                      </button>
+                    }
+                    @if (crossRefCount > 0) {
+                      <button
+                        type="button"
+                        class="mini-badge mini-badge-inline xref-badge"
+                        title="Cross-References"
+                        [attr.aria-label]="crossRefCount + ' cross-references'"
+                        (click)="$event.stopPropagation(); openVerseCrossRefs(v)"
+                      >
+                        <span class="material-symbols-rounded badge-ic" aria-hidden="true">link</span>
+                        {{ crossRefCount }}
+                      </button>
+                    }
                     @if (bookmarked) {
-                      <span class="material-symbols-rounded verse-mark-inline">bookmark</span>
+                      <span
+                        class="material-symbols-rounded verse-mark-inline"
+                        title="Bookmarked"
+                        aria-label="Bookmarked"
+                        >bookmark</span
+                      >
                     }
                     @if (note) {
-                      <span class="material-symbols-rounded verse-mark-inline">sticky_note_2</span>
+                      <span
+                        class="material-symbols-rounded verse-mark-inline"
+                        [attr.title]="'Note: ' + note"
+                        aria-label="Has note"
+                        >sticky_note_2</span
+                      >
                     }
                   </div>
                   @for (compId of bible.compareVersions(); track compId) {
@@ -664,11 +725,45 @@ interface AppendedBibleChapter {
                 >
                   <sup class="verse-sup">{{ v.verse }}</sup>
                   <span>{{ v.text }}</span>
+                  @if (studyCount > 0) {
+                    <button
+                      type="button"
+                      class="mini-badge mini-badge-inline study-badge"
+                      title="Study & Lexicon"
+                      [attr.aria-label]="studyCount + ' study concepts'"
+                      (click)="$event.stopPropagation(); openVerseStudy(v)"
+                    >
+                      <span class="material-symbols-rounded badge-ic" aria-hidden="true">school</span>
+                      {{ studyCount }}
+                    </button>
+                  }
+                  @if (crossRefCount > 0) {
+                    <button
+                      type="button"
+                      class="mini-badge mini-badge-inline xref-badge"
+                      title="Cross-References"
+                      [attr.aria-label]="crossRefCount + ' cross-references'"
+                      (click)="$event.stopPropagation(); openVerseCrossRefs(v)"
+                    >
+                      <span class="material-symbols-rounded badge-ic" aria-hidden="true">link</span>
+                      {{ crossRefCount }}
+                    </button>
+                  }
                   @if (bookmarked) {
-                    <span class="material-symbols-rounded verse-mark-inline">bookmark</span>
+                    <span
+                      class="material-symbols-rounded verse-mark-inline"
+                      title="Bookmarked"
+                      aria-label="Bookmarked"
+                      >bookmark</span
+                    >
                   }
                   @if (note) {
-                    <span class="material-symbols-rounded verse-mark-inline">sticky_note_2</span>
+                    <span
+                      class="material-symbols-rounded verse-mark-inline"
+                      [attr.title]="'Note: ' + note"
+                      aria-label="Has note"
+                      >sticky_note_2</span
+                    >
                   }
                   {{ ' ' }}
                 </span>
@@ -706,17 +801,40 @@ interface AppendedBibleChapter {
                         type="button"
                         class="mini-badge study-badge"
                         title="Study & Lexicon"
+                        [attr.aria-label]="studyCount + ' study concepts'"
                         (click)="$event.stopPropagation(); openVerseStudy(v)"
                       >
-                        <span class="material-symbols-rounded badge-ic">school</span>
+                        <span class="material-symbols-rounded badge-ic" aria-hidden="true">school</span>
                         {{ studyCount }}
                       </button>
                     }
+                    @if (crossRefCount > 0) {
+                      <button
+                        type="button"
+                        class="mini-badge xref-badge"
+                        title="Cross-References"
+                        [attr.aria-label]="crossRefCount + ' cross-references'"
+                        (click)="$event.stopPropagation(); openVerseCrossRefs(v)"
+                      >
+                        <span class="material-symbols-rounded badge-ic" aria-hidden="true">link</span>
+                        {{ crossRefCount }}
+                      </button>
+                    }
                     @if (bible.isBookmarked(v.verse)) {
-                      <span class="material-symbols-rounded verse-mark">bookmark</span>
+                      <span
+                        class="material-symbols-rounded verse-mark"
+                        title="Bookmarked"
+                        aria-label="Bookmarked"
+                        >bookmark</span
+                      >
                     }
                     @if (note) {
-                      <span class="material-symbols-rounded verse-mark">sticky_note_2</span>
+                      <span
+                        class="material-symbols-rounded verse-mark"
+                        [attr.title]="'Note: ' + note"
+                        aria-label="Has note"
+                        >sticky_note_2</span
+                      >
                     }
                   </div>
                 </div>
@@ -842,6 +960,8 @@ interface AppendedBibleChapter {
         <app-bible-study-sheet
           [verseNumber]="selected.verse"
           [terms]="state.selectedStudyTerms()"
+          [crossRefs]="state.selectedCrossRefs()"
+          (jumpToCrossRef)="jumpToCrossRef($event.abbrev, $event.chapter)"
           (closed)="showStudy.set(false)"
         />
       }
@@ -858,13 +978,18 @@ interface AppendedBibleChapter {
         <app-bible-note-sheet
           [referenceLabel]="selectedRefLabel()"
           [initialNote]="selectionNote()"
+          [verseText]="selectionVerseText()"
           (saved)="saveSelectionNote($event)"
           (closed)="showNoteModal.set(false)"
         />
       }
 
       @if (lookupWord(); as word) {
-        <app-dictionary-sheet [word]="word" (closed)="lookupWord.set(null)" />
+        <app-dictionary-sheet
+          [word]="word"
+          [preferredLanguage]="currentLanguage()"
+          (closed)="lookupWord.set(null)"
+        />
       }
     </div>
   `,
@@ -1828,8 +1953,16 @@ interface AppendedBibleChapter {
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .mini-badge.study-badge:hover {
+      .mini-badge.study-badge:hover,
+      .mini-badge.xref-badge:hover {
         border-color: var(--accent);
+      }
+
+      .mini-badge-inline {
+        vertical-align: middle;
+        margin-left: 4px;
+        min-height: 20px;
+        padding: 1px 6px;
       }
 
       .badge-ic {
@@ -2001,6 +2134,9 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   });
 
   readonly selectedRefLabel = computed(() => verseSelectionReference(this.state.selection()));
+  readonly currentLanguage = computed(
+    () => BIBLE_VERSION_TO_LANGUAGE[this.bible.version()] ?? 'en',
+  );
   readonly verseId = verseSelectionKey;
   private readonly routeVerse = signal<number | undefined>(undefined);
 
@@ -2702,6 +2838,12 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     this.showStudy.set(true);
   }
 
+  openVerseCrossRefs(v: BibleVerse): void {
+    this.state.selection.set([this.verseTarget(v)]);
+    this.refreshVerseToolbarAnchor();
+    this.showCrossRefs.set(true);
+  }
+
   lookupFromSelection(): void {
     const raw = window.getSelection()?.toString().trim() ?? '';
     const firstWord = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
@@ -2749,6 +2891,14 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   selectionNote(): string {
     const notes = this.state.selection().map((v) => this.state.noteFor(v.verse, v));
     return notes.every((note) => note === notes[0]) ? (notes[0] ?? '') : '';
+  }
+
+  selectionVerseText(): string {
+    return this.state
+      .selection()
+      .map((v) => v.text)
+      .filter(Boolean)
+      .join(' ');
   }
 
   saveSelectionNote(text: string): void {
@@ -2886,6 +3036,7 @@ ${url}`
 
   jumpToCrossRef(abbrev: string, ch: number): void {
     this.showCrossRefs.set(false);
+    this.showStudy.set(false);
     this.state.clearSelection();
     this.resetInfiniteChapters();
     this.bible.jumpToAbbrev(abbrev, ch);
