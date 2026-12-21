@@ -107,4 +107,35 @@ describe('WhatsNewPageComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('No release notes yet');
   });
+
+  it('renders simple markdown bold and bullet lists safely without literal tokens', async () => {
+    const releasesApi = TestBed.inject(ReleaseDataService);
+    vi.spyOn(releasesApi, 'getJson').mockResolvedValue({
+      releases: [
+        {
+          version: '2.6.0',
+          showOnUpdate: true,
+          items: [
+            {
+              id: 'md-1',
+              badge: 'improved',
+              title: 'Formatted Notes',
+              summary: 'Now supports markdown.',
+              detail: 'Intro **bold text** here.\n- First **item**\n- Second item',
+            },
+          ],
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(WhatsNewPageComponent);
+    fixture.detectChanges();
+    await fixture.componentInstance.reload();
+    fixture.detectChanges();
+
+    const detail = (fixture.nativeElement as HTMLElement).querySelector('.detail-body')!;
+    expect(detail.textContent).not.toContain('**');
+    expect(detail.querySelectorAll('strong').length).toBe(2);
+    expect(detail.querySelectorAll('ul.detail-list li').length).toBe(2);
+  });
 });

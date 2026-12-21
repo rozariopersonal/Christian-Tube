@@ -332,7 +332,7 @@ export interface BibleVersionSelectionEvent {
 
       .dropdown-panel {
         position: fixed;
-        z-index: 200;
+        z-index: var(--z-popover);
         padding: 12px;
         border-radius: var(--radius-lg);
         background-color: var(--surface);

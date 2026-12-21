@@ -201,4 +201,27 @@ describe('MainShellComponent visibility & root-tab gating', () => {
     fixture.detectChanges();
     expect(shell.drawerOpen()).toBe(false);
   });
+
+  it('aligns compact bottom nav labels/icons and exposes notifications, saved, and whats-new links', () => {
+    const shell = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    shell.currentUrl.set('/feed');
+    screen.width.set(390);
+    screen.height.set(844);
+    fixture.detectChanges();
+
+    const bottomItems = Array.from(el.querySelectorAll('nav.bottom-nav .bottom-item'));
+    expect(bottomItems[0].textContent).toContain('Videos');
+    expect(bottomItems[1].textContent).toContain('bolt');
+    expect(bottomItems[1].textContent).toContain('Shorts');
+
+    screen.width.set(1280);
+    screen.height.set(800);
+    shell.sidebarExpanded.set(true);
+    fixture.detectChanges();
+
+    expect(el.querySelector('a.notif-btn[href="/notifications"]')).not.toBeNull();
+    expect(el.querySelector('aside#shell-sidebar a[href="/saved"]')).not.toBeNull();
+    expect(el.querySelector('aside#shell-sidebar a[href="/whats-new"]')).not.toBeNull();
+  });
 });

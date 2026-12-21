@@ -19,6 +19,7 @@ import { HeaderSlotService } from '../services/header-slot.service';
 import { ThemeService } from '../theme/theme.service';
 import { MiniPlayerComponent } from '../../features/audio/components/mini-player.component';
 import { ChannelService } from '../../features/channels/services/channel.service';
+import { NotificationsService } from '../../features/notifications/services/notifications.service';
 import { VideoMiniPlayerComponent } from '../../features/videos/components/video-mini-player.component';
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { ScreenClassService } from './screen-class.service';
@@ -43,6 +44,8 @@ const PRIMARY_NAV: readonly NavDestination[] = [
 
 const YOU_NAV: readonly NavDestination[] = [
   { label: 'Subscriptions', route: '/subscriptions', icon: 'subscriptions' },
+  { label: 'Saved Items', route: '/saved', icon: 'bookmark' },
+  { label: "What's New", route: '/whats-new', icon: 'new_releases' },
   { label: 'History', route: '/history', icon: 'history' },
   { label: 'Watch Later', route: '/watch-later', icon: 'watch_later' },
   { label: 'Playlists', route: '/playlists', icon: 'playlist_play' },
@@ -61,8 +64,8 @@ const STUDY_NAV: readonly NavDestination[] = [
 ];
 
 const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
-  { label: 'Feed', route: '/feed', icon: 'home' },
-  { label: 'Shorts', route: '/shorts', icon: 'smart_display' },
+  { label: 'Videos', route: '/feed', icon: 'home' },
+  { label: 'Shorts', route: '/shorts', icon: 'bolt' },
   { label: 'Bible', route: '/bible', icon: 'menu_book' },
   { label: 'Library', route: '/library', icon: 'local_library' },
   { label: 'Words', route: '/words', icon: 'auto_awesome' },
@@ -223,6 +226,23 @@ const ROOT_TAB_PATHS = new Set<string>([
               <ng-container *ngTemplateOutlet="rTpl" />
               <span class="topbar-divider" aria-hidden="true"></span>
             }
+            <a
+              class="icon-btn notif-btn"
+              routerLink="/notifications"
+              title="Notifications"
+              [attr.aria-label]="
+                notifications.unreadCount() > 0 && notifications.preferences().inAppBadges
+                  ? 'Notifications (' + notifications.unreadCount() + ' unread)'
+                  : 'Notifications'
+              "
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">notifications</span>
+              @if (notifications.unreadCount() > 0 && notifications.preferences().inAppBadges) {
+                <span class="notif-badge" aria-hidden="true">
+                  {{ notifications.unreadCount() > 99 ? '99+' : notifications.unreadCount() }}
+                </span>
+              }
+            </a>
             <button
               type="button"
               class="icon-btn"
@@ -686,6 +706,28 @@ const ROOT_TAB_PATHS = new Set<string>([
         flex-shrink: 0;
       }
 
+      .notif-btn {
+        position: relative;
+      }
+
+      .notif-badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        border: 2px solid var(--surface);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1;
+        display: grid;
+        place-items: center;
+      }
+
       .topbar-divider {
         width: var(--border-hairline);
         height: 20px;
@@ -847,7 +889,7 @@ const ROOT_TAB_PATHS = new Set<string>([
         font-size: 11px;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .side-label-trunc {
@@ -1026,52 +1068,10 @@ const ROOT_TAB_PATHS = new Set<string>([
         outline-offset: -2px;
       }
 
-      .more-section {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-
-      .more-heading {
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--on-surface-muted);
-      }
-
-      .more-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
-      }
-
-      .more-tile {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        padding: 12px 8px;
-        border-radius: var(--radius-md);
-        background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-        font-size: 12px;
-        font-weight: 600;
-        text-align: center;
-        color: var(--on-surface);
-      }
-
-      .more-tile.active {
-        background-color: var(--accent-soft);
-        border-color: var(--accent);
-        color: var(--accent-text);
-      }
-
       .shell.reader-fullscreen {
         position: fixed;
         inset: 0;
-        z-index: 1000;
+        z-index: var(--z-modal);
         height: 100dvh;
         min-height: 100dvh;
         overflow: hidden;
@@ -1116,6 +1116,7 @@ export class MainShellComponent implements OnInit {
   readonly screen = inject(ScreenClassService);
   readonly auth = inject(AuthService);
   readonly channels = inject(ChannelService);
+  readonly notifications = inject(NotificationsService);
   readonly library = inject(VideoLibraryService);
   readonly headerSearch = inject(HeaderSearchService);
   readonly headerSlot = inject(HeaderSlotService);
@@ -1206,6 +1207,7 @@ export class MainShellComponent implements OnInit {
     this.analytics.init();
     void this.channels.loadSubscriptions();
     void this.channels.fetchChannels();
+    void this.notifications.refresh();
     this.router.events
       .pipe(filter((ev): ev is NavigationEnd => ev instanceof NavigationEnd))
       .subscribe((ev) => {
