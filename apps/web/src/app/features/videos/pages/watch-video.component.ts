@@ -19,9 +19,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
 import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
 import { ToastService } from '../../../shared/ui/toast.service';
+import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
 import { AudioTrack } from '../../audio/models/audio.model';
 import { AudioLibraryService } from '../../audio/services/audio-library.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
@@ -125,10 +128,13 @@ function ensureYouTubeIframeApi(): Promise<void> {
   imports: [
     RouterLink,
     FormsModule,
+    CaEmptyStateComponent,
+    CaSkeletonComponent,
     NoteEditorModalComponent,
     MomentBannerComponent,
     MomentListSectionComponent,
     WatchQueuePanelComponent,
+    VideoWatchedOverlaysComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -137,9 +143,39 @@ function ensureYouTubeIframeApi(): Promise<void> {
       [class.two-col]="screen.isDesktop()"
     >
       @if (loading()) {
-        <div class="loading-box" role="status" aria-live="polite">Loading video...</div>
+        <div class="watch-columns" [class.two-col]="screen.isDesktop()" aria-busy="true">
+          <span class="sr-only" role="status" aria-live="polite">Loading video...</span>
+          <div class="primary-col">
+            <ca-skeleton preset="rect" height="0" class="skeleton-player" />
+            <div class="skeleton-info">
+              <ca-skeleton preset="text" />
+              <div class="skeleton-channel-row">
+                <ca-skeleton preset="circle" width="40px" height="40px" />
+                <div class="skeleton-channel-meta">
+                  <ca-skeleton preset="rect" width="160px" height="14px" />
+                  <ca-skeleton preset="rect" width="100px" height="11px" />
+                </div>
+              </div>
+              <ca-skeleton preset="rect" height="84px" />
+            </div>
+          </div>
+          <aside class="sidebar-col" aria-hidden="true">
+            <ca-skeleton preset="listTile" />
+            <ca-skeleton preset="listTile" />
+            <ca-skeleton preset="listTile" />
+            <ca-skeleton preset="listTile" />
+          </aside>
+        </div>
       } @else if (!video()) {
-        <div class="loading-box" role="alert">Video not found.</div>
+        <div class="empty-state-box">
+          <ca-empty-state
+            icon="videocam_off"
+            title="Video not found"
+            description="This video may have been removed or the link is incorrect."
+            actionLabel="Back to Feed"
+            (actionClick)="goToFeed()"
+          />
+        </div>
       } @else {
         <div class="watch-columns" [class.two-col]="screen.isDesktop()">
           <div class="primary-col">
@@ -209,8 +245,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     }
                     <div class="ch-meta">
                       <span class="ch-name">{{ video()!.channelTitle }}</span>
-                      @if (video()!.subscriberCount) {
-                        <span class="ch-subs">{{ video()!.subscriberCount }}</span>
+                      @if (channelSubtitle()) {
+                        <span class="ch-subs">{{ channelSubtitle() }}</span>
                       }
                     </div>
                   </a>
@@ -229,8 +265,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     }
                     <div class="ch-meta">
                       <span class="ch-name">{{ video()!.channelTitle }}</span>
-                      @if (video()!.groupName) {
-                        <span class="ch-subs">{{ video()!.groupName }}</span>
+                      @if (channelSubtitle()) {
+                        <span class="ch-subs">{{ channelSubtitle() }}</span>
                       }
                     </div>
                   </div>
@@ -239,11 +275,14 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 @if (video()!.channelId) {
                   <button
                     type="button"
-                    class="pill-chip"
+                    class="pill-chip follow-btn"
                     [class.active]="!isSubscribed()"
                     [attr.aria-pressed]="isSubscribed()"
                     (click)="toggleSubscribe()"
                   >
+                    <span class="material-symbols-rounded follow-icon" aria-hidden="true">
+                      {{ isSubscribed() ? 'check' : 'add' }}
+                    </span>
                     {{ isSubscribed() ? 'Following' : 'Follow' }}
                   </button>
                 }
@@ -352,6 +391,9 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   @if (video()!.viewCount > 0) {
                     <span>{{ formatViews(video()!.viewCount) }}</span>
                   }
+                  @if (video()!.viewCount > 0 && video()!.publishedAt) {
+                    <span class="meta-sep" aria-hidden="true">•</span>
+                  }
                   @if (video()!.publishedAt) {
                     <span>{{ formatTime(video()!.publishedAt) }}</span>
                   }
@@ -405,6 +447,64 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   <span class="playlist-progress">
                     {{ playlistTrackIndex() >= 0 ? playlistTrackIndex() + 1 : '-' }}/{{ pl.videos.length }}
                   </span>
+                </div>
+                <div class="playlist-controls" role="toolbar" aria-label="Playlist playback controls">
+                  <div class="playlist-ctrl-group">
+                    <button
+                      type="button"
+                      class="pl-ctrl-btn"
+                      aria-label="Previous video in playlist"
+                      title="Previous"
+                      [disabled]="!prevPlaylistTrack()"
+                      (click)="playPlaylistTrack(prevPlaylistTrack())"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">skip_previous</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="pl-ctrl-btn"
+                      aria-label="Next video in playlist"
+                      title="Next"
+                      [disabled]="!nextPlaylistTrack()"
+                      (click)="playPlaylistTrack(nextPlaylistTrack())"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">skip_next</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="pl-ctrl-btn"
+                      [class.active]="playlistLoopMode() !== 'off'"
+                      [attr.aria-pressed]="playlistLoopMode() !== 'off'"
+                      [attr.aria-label]="loopModeLabel()"
+                      [title]="loopModeLabel()"
+                      (click)="cyclePlaylistLoop()"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">
+                        {{ playlistLoopMode() === 'one' ? 'repeat_one' : 'repeat' }}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="pl-ctrl-btn"
+                      [class.active]="playlistShuffle()"
+                      [attr.aria-pressed]="playlistShuffle()"
+                      aria-label="Shuffle playlist"
+                      title="Shuffle"
+                      (click)="togglePlaylistShuffle()"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">shuffle</span>
+                    </button>
+                  </div>
+                  <label class="autoplay-toggle">
+                    <span>Autoplay</span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      class="app-selection-control"
+                      [ngModel]="library.autoplay()"
+                      (ngModelChange)="setAutoplay($event)"
+                    />
+                  </label>
                 </div>
                 <div class="related-list playlist-tracks">
                   @for (track of pl.videos; track track.id; let idx = $index) {
@@ -475,41 +575,103 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   <div #previousEnd></div>
                 }
                 @for (item of watchList(); track item.id) {
-                  <a
-                    class="related-row"
-                    [class.now-playing]="item.id === video()!.id"
-                    [attr.aria-current]="item.id === video()!.id ? 'true' : null"
-                    [routerLink]="['/watch', item.id]"
-                  >
-                    <div class="rel-thumb-wrap">
-                      <img
-                        class="rel-thumb"
-                        [src]="item.thumbnailUrl"
-                        [alt]="item.title"
-                        loading="lazy"
-                      />
-                      @if (item.id === video()!.id) {
-                        <span class="rel-playing">Playing</span>
-                      } @else if (item.duration && item.duration !== '0:00') {
-                        <span class="rel-dur">{{ item.duration }}</span>
-                      }
-                    </div>
-                    <div class="rel-meta">
-                      <span class="rel-title">{{ item.title }}</span>
-                      <span class="rel-sub">{{ item.channelTitle }}</span>
-                      <span class="rel-sub">
-                        @if (item.viewCount > 0) {
-                          {{ formatViews(item.viewCount) }}
+                  <div class="related-item-wrap">
+                    <a
+                      class="related-row"
+                      [class.now-playing]="item.id === video()!.id"
+                      [attr.aria-current]="item.id === video()!.id ? 'true' : null"
+                      [routerLink]="['/watch', item.id]"
+                    >
+                      <div class="rel-thumb-wrap">
+                        <img
+                          class="rel-thumb"
+                          [src]="item.thumbnailUrl"
+                          [alt]="item.title"
+                          loading="lazy"
+                        />
+                        <app-video-watched-overlays [videoId]="item.id" />
+                        @if (item.id === video()!.id) {
+                          <span class="rel-playing">Playing</span>
+                        } @else if (item.duration && item.duration !== '0:00') {
+                          <span class="rel-dur">{{ item.duration }}</span>
                         }
-                        @if (item.viewCount > 0 && item.publishedAt) {
-                          ·
-                        }
-                        @if (item.publishedAt) {
-                          {{ formatTime(item.publishedAt) }}
-                        }
-                      </span>
-                    </div>
-                  </a>
+                      </div>
+                      <div class="rel-meta">
+                        <span class="rel-title">{{ item.title }}</span>
+                        <span class="rel-sub">{{ item.channelTitle }}</span>
+                        <span class="rel-sub">
+                          @if (item.viewCount > 0) {
+                            {{ formatViews(item.viewCount) }}
+                          }
+                          @if (item.viewCount > 0 && item.publishedAt) {
+                            •
+                          }
+                          @if (item.publishedAt) {
+                            {{ formatTime(item.publishedAt) }}
+                          }
+                        </span>
+                      </div>
+                    </a>
+                    <button
+                      type="button"
+                      class="rel-more-btn"
+                      [attr.aria-label]="'More actions for ' + item.title"
+                      aria-haspopup="menu"
+                      [attr.aria-expanded]="openMenuVideoId() === item.id"
+                      (click)="toggleRelatedMenu(item.id, $event)"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">more_vert</span>
+                    </button>
+                    @if (openMenuVideoId() === item.id) {
+                      <div
+                        class="rel-menu"
+                        role="menu"
+                        [attr.aria-label]="'Actions for ' + item.title"
+                        (click)="$event.stopPropagation()"
+                      >
+                        <button
+                          type="button"
+                          class="rel-menu-item"
+                          role="menuitem"
+                          (click)="onRelatedAddToQueue(item)"
+                        >
+                          <span class="material-symbols-rounded" aria-hidden="true">
+                            {{ watchQueue.isInQueue(item.id) ? 'playlist_add_check' : 'queue_music' }}
+                          </span>
+                          {{ watchQueue.isInQueue(item.id) ? 'In Queue' : 'Add to Queue' }}
+                        </button>
+                        <button
+                          type="button"
+                          class="rel-menu-item"
+                          role="menuitem"
+                          (click)="onRelatedToggleWatchLater(item)"
+                        >
+                          <span class="material-symbols-rounded" aria-hidden="true">
+                            {{ library.isWatchLater(item.id) ? 'bookmark_added' : 'watch_later' }}
+                          </span>
+                          {{ library.isWatchLater(item.id) ? 'Remove Watch Later' : 'Watch Later' }}
+                        </button>
+                        <button
+                          type="button"
+                          class="rel-menu-item"
+                          role="menuitem"
+                          (click)="onRelatedSave(item)"
+                        >
+                          <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          class="rel-menu-item"
+                          role="menuitem"
+                          (click)="onRelatedShare(item)"
+                        >
+                          <span class="material-symbols-rounded" aria-hidden="true">share</span>
+                          Share
+                        </button>
+                      </div>
+                    }
+                  </div>
                 }
                 @if (recommendationsHasMore()) {
                   <div
@@ -558,6 +720,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
             class="modal-panel share-modal"
             role="dialog"
             aria-modal="true"
+            aria-label="Share video"
             aria-labelledby="share-modal-title"
             (click)="$event.stopPropagation()"
           >
@@ -573,7 +736,13 @@ function ensureYouTubeIframeApi(): Promise<void> {
               </button>
             </div>
             <div class="share-url-row">
-              <input type="text" readonly class="share-input" [value]="shareUrl()" />
+              <input
+                type="text"
+                readonly
+                class="share-input"
+                aria-label="Share link"
+                [value]="shareUrl()"
+              />
               <button type="button" class="pill-chip active" (click)="copyShareUrl()">
                 {{ copied() ? 'Copied' : 'Copy' }}
               </button>
@@ -796,7 +965,24 @@ function ensureYouTubeIframeApi(): Promise<void> {
         place-items: center;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      .follow-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-weight: 600;
+      }
+
+      .follow-btn.active {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .follow-icon {
+        font-size: 16px;
       }
 
       .ch-meta {
@@ -831,11 +1017,15 @@ function ensureYouTubeIframeApi(): Promise<void> {
         margin-bottom: 6px;
       }
 
+      .meta-sep {
+        color: var(--on-surface-muted);
+      }
+
       .cat-badge {
         padding: 2px 8px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 11px;
       }
 
@@ -846,7 +1036,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
         padding: 2px 8px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 11px;
       }
 
@@ -870,7 +1060,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
       }
 
       .ts-link {
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -908,7 +1098,69 @@ function ensureYouTubeIframeApi(): Promise<void> {
 
       @media (hover: hover) {
         .playlist-link:hover {
-          color: var(--accent);
+          color: var(--accent-text);
+        }
+      }
+
+      .playlist-controls {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--surface-border);
+      }
+
+      .playlist-ctrl-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .pl-ctrl-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+        cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .pl-ctrl-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .pl-ctrl-btn.active {
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+      }
+
+      .pl-ctrl-btn:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
+      .pl-ctrl-btn:focus-visible,
+      .rel-more-btn:focus-visible,
+      .rel-menu-item:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (hover: hover) {
+        .pl-ctrl-btn:hover:not(:disabled) {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+
+        .pl-ctrl-btn.active:hover:not(:disabled) {
+          background-color: var(--accent-soft);
+          color: var(--accent-text);
         }
       }
 
@@ -952,7 +1204,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
         border: 0;
         padding: 4px;
         background: transparent;
-        color: var(--accent);
+        color: var(--accent-text);
         font: inherit;
         font-size: 12px;
         cursor: pointer;
@@ -960,7 +1212,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
 
       .clear-q {
         font-size: 12px;
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -994,9 +1246,85 @@ function ensureYouTubeIframeApi(): Promise<void> {
         border: 0;
         padding: 4px 8px;
         background: transparent;
-        color: var(--accent);
+        color: var(--accent-text);
         font: inherit;
         cursor: pointer;
+      }
+
+      .related-item-wrap {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .rel-more-btn {
+        flex-shrink: 0;
+        width: 32px;
+        height: 32px;
+        margin-top: 4px;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+        cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .rel-more-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      @media (hover: hover) {
+        .rel-more-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+      }
+
+      .rel-menu {
+        position: absolute;
+        top: 36px;
+        right: 0;
+        min-width: 196px;
+        padding: 6px;
+        background-color: var(--surface-elevated);
+        border: 1px solid var(--surface-border);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-2);
+        z-index: var(--z-popover);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .rel-menu-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 8px 10px;
+        border-radius: var(--radius-sm);
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--on-surface);
+        text-align: left;
+        cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .rel-menu-item .material-symbols-rounded {
+        font-size: 18px;
+        color: var(--on-surface-muted);
+      }
+
+      @media (hover: hover) {
+        .rel-menu-item:hover {
+          background-color: var(--surface-variant);
+        }
       }
 
       .queue-row {
@@ -1052,8 +1380,9 @@ function ensureYouTubeIframeApi(): Promise<void> {
         position: absolute;
         left: 4px;
         bottom: 4px;
+        z-index: 2;
         padding: 1px 6px;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         font-size: 10px;
         font-weight: 700;
         background: var(--accent);
@@ -1063,6 +1392,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
       .rel-thumb-wrap {
         position: relative;
         flex-shrink: 0;
+        overflow: hidden;
+        border-radius: var(--radius-sm);
       }
 
       .rel-thumb {
@@ -1078,8 +1409,9 @@ function ensureYouTubeIframeApi(): Promise<void> {
         position: absolute;
         right: 4px;
         bottom: 4px;
+        z-index: 2;
         padding: 1px 5px;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         font-size: 10px;
         font-weight: 600;
         background: color-mix(in srgb, var(--scrim) 85%, transparent);
@@ -1111,10 +1443,50 @@ function ensureYouTubeIframeApi(): Promise<void> {
         text-overflow: ellipsis;
       }
 
-      .loading-box {
+      .skeleton-player {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border-radius: var(--radius-md);
+        overflow: hidden;
+      }
+
+      .skeleton-player ::ng-deep .sk-block {
+        height: 100% !important;
+      }
+
+      .skeleton-info {
+        padding-top: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .skeleton-channel-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .skeleton-channel-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .empty-state-box {
         padding: 48px 16px;
-        text-align: center;
-        color: var(--on-surface-muted);
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
       }
 
       .share-modal {
@@ -1257,6 +1629,9 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     return active ? `Share at ${formatMomentTime(active.startSeconds)}` : 'Share';
   });
   readonly activePlaylistId = signal<string | null>(null);
+  readonly playlistLoopMode = signal<'off' | 'all' | 'one'>('off');
+  readonly playlistShuffle = signal<boolean>(false);
+  readonly openMenuVideoId = signal<string | null>(null);
   readonly activePlaylist = computed(() => {
     const id = this.activePlaylistId();
     return id ? this.playlistService.playlistById(id) : null;
@@ -1267,11 +1642,43 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     if (!pl || !vid) return -1;
     return pl.videos.findIndex((item) => item.id === vid);
   });
+  readonly loopModeLabel = computed(() => {
+    const mode = this.playlistLoopMode();
+    if (mode === 'all') return 'Loop playlist: All (click to loop one)';
+    if (mode === 'one') return 'Loop playlist: One (click to turn off)';
+    return 'Loop playlist: Off (click to loop all)';
+  });
+  readonly prevPlaylistTrack = computed<Video | null>(() => {
+    const pl = this.activePlaylist();
+    const idx = this.playlistTrackIndex();
+    if (!pl || pl.videos.length === 0 || idx < 0) return null;
+    if (idx > 0) return pl.videos[idx - 1];
+    if (this.playlistLoopMode() === 'all' && pl.videos.length > 1) {
+      return pl.videos[pl.videos.length - 1];
+    }
+    return null;
+  });
   readonly nextPlaylistTrack = computed<Video | null>(() => {
     const pl = this.activePlaylist();
     const idx = this.playlistTrackIndex();
-    if (!pl || idx < 0 || idx + 1 >= pl.videos.length) return null;
-    return pl.videos[idx + 1];
+    if (!pl || pl.videos.length === 0 || idx < 0) return null;
+    if (this.playlistShuffle() && pl.videos.length > 1) {
+      const candidates = pl.videos.filter((_, i) => i !== idx);
+      return candidates[Math.floor(Math.random() * candidates.length)] ?? null;
+    }
+    if (idx + 1 < pl.videos.length) return pl.videos[idx + 1];
+    if (this.playlistLoopMode() === 'all' && pl.videos.length > 1) {
+      return pl.videos[0];
+    }
+    return null;
+  });
+  readonly channelSubtitle = computed<string | null>(() => {
+    const v = this.video();
+    if (!v) return null;
+    const parts: string[] = [];
+    if (v.subscriberCount) parts.push(v.subscriberCount);
+    if (v.groupName) parts.push(v.groupName);
+    return parts.length > 0 ? parts.join(' · ') : null;
   });
   readonly related = signal<Video[]>([]);
   readonly previousVideos = signal<Video[]>([]);
@@ -1452,7 +1859,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
         const id = params.get('id');
         this.activePlaylistId.set(qp.get('playlist'));
         if (!id) return;
-        const timestamp = qp.get('t');
+        const timestamp = qp.get('t') ?? qp.get('start');
         const seconds = timestamp?.trim() ? Number(timestamp) : NaN;
         const startAt = Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
         this.syncMomentContextForRoute(id);
@@ -1469,8 +1876,27 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.teardownPlayers();
   }
 
+  @HostListener('document:click')
+  onDocumentClick(): void {
+    if (this.openMenuVideoId() !== null) {
+      this.openMenuVideoId.set(null);
+    }
+  }
+
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      if (this.shareOpen()) {
+        event.preventDefault();
+        this.shareOpen.set(false);
+        return;
+      }
+      if (this.openMenuVideoId() !== null) {
+        event.preventDefault();
+        this.openMenuVideoId.set(null);
+        return;
+      }
+    }
     const target = event.target as HTMLElement | null;
     if (
       target &&
@@ -1721,8 +2147,73 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   }
 
   onPlaybackEnded(): void {
+    if (this.activePlaylist() && this.playlistLoopMode() === 'one') {
+      this.seekTo(0);
+      return;
+    }
     if (!this.library.autoplay()) return;
     void this.startAutoplayCountdown();
+  }
+
+  cyclePlaylistLoop(): void {
+    const current = this.playlistLoopMode();
+    const next = current === 'off' ? 'all' : current === 'all' ? 'one' : 'off';
+    this.playlistLoopMode.set(next);
+  }
+
+  togglePlaylistShuffle(): void {
+    this.playlistShuffle.update((v) => !v);
+  }
+
+  playPlaylistTrack(track: Video | null): void {
+    const plId = this.activePlaylistId();
+    if (!track || !plId) return;
+    this.cancelCountdown();
+    void this.router.navigate(['/watch', track.id], { queryParams: { playlist: plId } });
+  }
+
+  toggleRelatedMenu(videoId: string, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.openMenuVideoId.update((curr) => (curr === videoId ? null : videoId));
+  }
+
+  onRelatedAddToQueue(video: Video): void {
+    this.openMenuVideoId.set(null);
+    this.addToQueueWithFeedback(video);
+  }
+
+  onRelatedToggleWatchLater(video: Video): void {
+    this.openMenuVideoId.set(null);
+    const added = this.library.toggleWatchLater(video);
+    this.toast.show(
+      added ? 'Saved to Watch Later' : 'Removed from Watch Later',
+      'success',
+    );
+  }
+
+  onRelatedSave(video: Video): void {
+    this.openMenuVideoId.set(null);
+    this.saveModal.open(video);
+  }
+
+  onRelatedShare(video: Video): void {
+    this.openMenuVideoId.set(null);
+    if (typeof window === 'undefined') return;
+    const url = `${window.location.origin}/watch/${encodeURIComponent(video.id)}`;
+    if (navigator.share) {
+      void navigator.share({ title: video.title, url }).catch(() => {
+        void navigator.clipboard?.writeText(url);
+        this.toast.show('Link copied to clipboard', 'success');
+      });
+    } else if (navigator.clipboard) {
+      void navigator.clipboard.writeText(url);
+      this.toast.show('Link copied to clipboard', 'success');
+    }
+  }
+
+  goToFeed(): void {
+    void this.router.navigate(['/feed']);
   }
 
   setAutoplay(enabled: boolean): void {

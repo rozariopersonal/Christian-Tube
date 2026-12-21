@@ -374,4 +374,106 @@ describe('WatchVideoComponent Play Now', () => {
     expect(toastSpy).toHaveBeenCalledWith('Switched to audio at 1:15', 'info');
   });
 
+  it('renders ca-skeleton when loading and ca-empty-state when video is not found', () => {
+    component.loading.set(true);
+    component.video.set(null);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('ca-skeleton').length).toBeGreaterThan(0);
+
+    component.loading.set(false);
+    component.video.set(null);
+    fixture.detectChanges();
+    const empty = root.querySelector('ca-empty-state');
+    expect(empty).not.toBeNull();
+    expect(empty?.textContent).toContain('Video not found');
+  });
+
+  it('shows groupName subtitle, Follow icon, desc-meta separator, and Share modal a11y + Escape', () => {
+    const rich: Video = {
+      ...current,
+      channelId: 'ch-1',
+      channelTitle: 'Grace Church',
+      groupName: 'Sermons',
+      viewCount: 2500,
+      publishedAt: '2026-01-01T00:00:00Z',
+    };
+    component.loading.set(false);
+    component.video.set(rich);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.ch-subs')?.textContent).toContain('Sermons');
+    const followBtn = root.querySelector<HTMLButtonElement>('.follow-btn');
+    expect(followBtn?.classList.contains('active')).toBe(true);
+    expect(followBtn?.querySelector('.follow-icon')?.textContent?.trim()).toBe('add');
+    expect(root.querySelector('.desc-meta .meta-sep')?.textContent?.trim()).toBe('•');
+
+    component.openShare();
+    fixture.detectChanges();
+    const dialog = root.querySelector('.share-modal[role="dialog"][aria-modal="true"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.querySelector('input.share-input')?.getAttribute('aria-label')).toBe('Share link');
+    component.onKeyDown(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    fixture.detectChanges();
+    expect(component.shareOpen()).toBe(false);
+  });
+
+  it('renders Up Next watched overlays and more_vert quick menu', () => {
+    vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(current);
+    fixture.detectChanges();
+    component.loading.set(false);
+    component.video.set(current);
+    component.related.set([next]);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.related-item-wrap app-video-watched-overlays').length).toBe(2);
+    const moreBtn = root.querySelector<HTMLButtonElement>('.rel-more-btn');
+    expect(moreBtn).not.toBeNull();
+    moreBtn!.click();
+    fixture.detectChanges();
+
+    const menuItems = Array.from(root.querySelectorAll('.rel-menu [role="menuitem"]')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(menuItems.some((t) => t?.includes('Add to Queue'))).toBe(true);
+    expect(menuItems.some((t) => t?.includes('Watch Later'))).toBe(true);
+    expect(menuItems.some((t) => t?.includes('Save'))).toBe(true);
+    expect(menuItems.some((t) => t?.includes('Share'))).toBe(true);
+  });
+
+  it('cycles playlist Loop mode and toggles Shuffle in playlist header', () => {
+    vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(current);
+    vi.spyOn(component.playlistService, 'playlistById').mockReturnValue({
+      id: 'pl-1',
+      title: 'Sunday Series',
+      description: '',
+      thumbnailUrl: '',
+      videoCount: 2,
+      videos: [current, next],
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+      clientUpdatedAt: 1,
+    });
+    query.next(convertToParamMap({ playlist: 'pl-1' }));
+    fixture.detectChanges();
+    component.loading.set(false);
+    component.video.set(current);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.playlist-controls')).not.toBeNull();
+    expect(component.playlistLoopMode()).toBe('off');
+    component.cyclePlaylistLoop();
+    expect(component.playlistLoopMode()).toBe('all');
+    component.cyclePlaylistLoop();
+    expect(component.playlistLoopMode()).toBe('one');
+    component.cyclePlaylistLoop();
+    expect(component.playlistLoopMode()).toBe('off');
+
+    expect(component.playlistShuffle()).toBe(false);
+    component.togglePlaylistShuffle();
+    expect(component.playlistShuffle()).toBe(true);
+  });
 });

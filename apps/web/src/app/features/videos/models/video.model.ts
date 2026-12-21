@@ -20,6 +20,8 @@ export interface Video {
   groupIconColor?: string;
   mediaKind?: string;
   hasCaptions?: boolean;
+  sourceVideoId?: string;
+  clipStartTime?: number;
 }
 
 export function normalizeVideo(raw: Record<string, unknown>): Video {
@@ -78,6 +80,15 @@ export function normalizeVideo(raw: Record<string, unknown>): Video {
       : undefined,
     mediaKind: raw['mediaKind'] ? String(raw['mediaKind']) : undefined,
     hasCaptions: typeof raw['hasCaptions'] === 'boolean' ? raw['hasCaptions'] : undefined,
+    sourceVideoId: raw['sourceVideoId'] ?? raw['source_video_id']
+      ? String(raw['sourceVideoId'] ?? raw['source_video_id'])
+      : undefined,
+    clipStartTime:
+      raw['clipStartTime'] !== undefined && raw['clipStartTime'] !== null
+        ? Number(raw['clipStartTime']) || 0
+        : raw['clip_start_time'] !== undefined && raw['clip_start_time'] !== null
+          ? Number(raw['clip_start_time']) || 0
+          : undefined,
   };
 }
 

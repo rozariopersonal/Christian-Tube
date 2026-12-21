@@ -186,7 +186,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
 
       .queue-icon {
         font-size: 18px;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .section-heading {
@@ -212,7 +212,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
 
       .clear-q {
         font-size: 12px;
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
         cursor: pointer;
         border-radius: var(--radius-xs);
@@ -341,7 +341,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
         left: 4px;
         bottom: 4px;
         padding: 1px 5px;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         font-size: 10px;
         font-weight: 700;
       }
@@ -421,7 +421,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
         }
 
         .q-btn-ai:hover:not(:disabled) {
-          color: var(--accent);
+          color: var(--accent-text);
         }
       }
 

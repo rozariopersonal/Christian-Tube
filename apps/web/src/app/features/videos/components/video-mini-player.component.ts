@@ -92,7 +92,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
         border-radius: var(--radius-md);
         box-shadow: var(--shadow-3);
         overflow: hidden;
-        z-index: var(--z-popover);
+        z-index: var(--z-mini-player);
       }
 
       @media (max-width: 599px) {
