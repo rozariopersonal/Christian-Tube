@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  OnDestroy,
   OnInit,
   computed,
   inject,
@@ -37,12 +38,26 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
       </div>
 
       @if (loading()) {
-        <p class="status-msg">Loading verse...</p>
+        <p class="status-msg" role="status" aria-live="polite">Loading verse...</p>
       } @else if (error()) {
-        <p class="status-msg">{{ error() }}</p>
+        <div class="status-box" role="alert">
+          <p class="status-msg status-error">{{ error() }}</p>
+          <button type="button" class="pill-chip active" (click)="retry()">
+            <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+            Retry
+          </button>
+        </div>
       } @else if (matchedVerses().length === 0) {
-        <p class="status-msg">Verse not found in {{ versionId().toUpperCase() }}.</p>
+        <p class="status-msg" role="status">
+          Verse not found in {{ versionId().toUpperCase() }}.
+        </p>
       } @else {
+        @if (fallbackFrom(); as originalVer) {
+          <div class="notice-banner" role="status">
+            Showing {{ versionId().toUpperCase() }} fallback — unavailable in
+            {{ originalVer.toUpperCase() }}.
+          </div>
+        }
         <div class="verses-box">
           @for (v of matchedVerses(); track v.verse) {
             <p class="verse-line">
@@ -53,12 +68,19 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
         </div>
 
         <div class="sheet-actions">
-          <button type="button" class="pill-chip" (click)="copyVerses()">
-            <span class="material-symbols-rounded">content_copy</span>
-            Copy
+          <button
+            type="button"
+            class="pill-chip"
+            aria-live="polite"
+            (click)="copyVerses()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">
+              {{ copied() ? 'check' : 'content_copy' }}
+            </span>
+            {{ copied() ? 'Copied' : 'Copy' }}
           </button>
           <button type="button" class="pill-chip active" (click)="openInBible()">
-            <span class="material-symbols-rounded">menu_book</span>
+            <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
             Open in Bible
           </button>
         </div>
@@ -73,17 +95,44 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
         flex-wrap: wrap;
       }
 
+      .status-box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-4) 0;
+      }
+
       .status-msg {
+        margin: 0;
         padding: 20px 0;
         text-align: center;
         color: var(--on-surface-muted);
+      }
+
+      .status-box .status-msg {
+        padding: 0;
+      }
+
+      .status-error {
+        color: var(--error);
+      }
+
+      .notice-banner {
+        margin-bottom: var(--space-2);
+        padding: 8px 12px;
+        border-radius: var(--radius-md);
+        background-color: var(--warning-soft);
+        border: var(--border-hairline) solid var(--surface-border);
+        color: var(--on-surface);
+        font-size: var(--text-body-sm);
       }
 
       .verses-box {
         padding: 12px 14px;
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         max-height: 45dvh;
         overflow-y: auto;
         display: flex;
@@ -106,12 +155,42 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
       .sheet-actions {
         display: flex;
         justify-content: flex-end;
+        flex-wrap: wrap;
         gap: 8px;
+        margin-top: var(--space-3);
+      }
+
+      @media (hover: hover) {
+        .pill-chip:not(.active):hover {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong);
+        }
+
+        .pill-chip.active:hover {
+          border-color: var(--accent-hover);
+        }
+      }
+
+      .pill-chip:active {
+        opacity: 0.85;
+      }
+
+      .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (pointer: coarse) {
+        .sheet-actions .pill-chip,
+        .status-box .pill-chip {
+          min-height: var(--touch-min);
+          padding-inline: var(--space-4);
+        }
       }
     `,
   ],
 })
-export class ScriptureVerseSheetComponent implements OnInit {
+export class ScriptureVerseSheetComponent implements OnInit, OnDestroy {
   private readonly releases = inject(ReleaseDataService);
   private readonly versionSelection = inject(BibleVersionSelectionService);
   private readonly onlineBible = inject(OnlineBibleService);
@@ -122,9 +201,12 @@ export class ScriptureVerseSheetComponent implements OnInit {
   readonly closed = output<void>();
 
   readonly versionId = signal<string>('nasb');
+  readonly fallbackFrom = signal<string | null>(null);
   readonly verses = signal<BibleVerse[]>([]);
   readonly loading = signal<boolean>(true);
   readonly error = signal<string | null>(null);
+  readonly copied = signal<boolean>(false);
+  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly sheetTitle = computed(() => {
     const r = this.ref();
@@ -159,29 +241,43 @@ export class ScriptureVerseSheetComponent implements OnInit {
     void this.load();
   }
 
+  ngOnDestroy(): void {
+    if (this.copiedTimer) {
+      clearTimeout(this.copiedTimer);
+      this.copiedTimer = null;
+    }
+  }
+
   switchVersion(id: string): void {
+    this.fallbackFrom.set(null);
     this.versionId.set(id);
+    void this.load();
+  }
+
+  retry(): void {
     void this.load();
   }
 
   private async load(): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
+    this.fallbackFrom.set(null);
     const r = this.ref();
+    const requested = this.versionId();
     try {
-      const ver = this.versionId();
-      const data = this.onlineBible.isOnlineVersion(ver)
-        ? await this.onlineBible.fetchChapter(ver, r.bookNumber, r.chapter)
+      const data = this.onlineBible.isOnlineVersion(requested)
+        ? await this.onlineBible.fetchChapter(requested, r.bookNumber, r.chapter)
         : await this.releases.getJson<BibleVerse[]>(
-            `bibles/${ver}/${r.bookNumber}/${r.chapter}.json`,
+            `bibles/${requested}/${r.bookNumber}/${r.chapter}.json`,
           );
       this.verses.set(data);
     } catch {
-      if (this.versionId() !== 'kjv') {
+      if (requested !== 'kjv') {
         try {
           const fallback = await this.releases.getJson<BibleVerse[]>(
             `bibles/kjv/${r.bookNumber}/${r.chapter}.json`,
           );
+          this.fallbackFrom.set(requested);
           this.versionId.set('kjv');
           this.verses.set(fallback);
           return;
@@ -202,6 +298,12 @@ export class ScriptureVerseSheetComponent implements OnInit {
     void navigator.clipboard?.writeText(
       `${this.sheetTitle()} (${this.versionId().toUpperCase()}) — ${text}`,
     );
+    this.copied.set(true);
+    if (this.copiedTimer) clearTimeout(this.copiedTimer);
+    this.copiedTimer = setTimeout(() => {
+      this.copied.set(false);
+      this.copiedTimer = null;
+    }, 2000);
   }
 
   openInBible(): void {

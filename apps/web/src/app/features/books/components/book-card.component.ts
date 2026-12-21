@@ -28,13 +28,20 @@ import { BooksService } from '../services/books.service';
           />
         } @else {
           <div class="cover fallback-jacket">
-            <span class="jacket-spine"></span>
+            <span class="jacket-spine" aria-hidden="true"></span>
             <strong class="jacket-title">{{ book().title }}</strong>
             <span class="jacket-author">{{ book().author }}</span>
           </div>
         }
         @if (progressPercent() !== null) {
-          <div class="cover-progress-track">
+          <div
+            class="cover-progress-track"
+            role="progressbar"
+            [attr.aria-label]="book().title + ' reading progress'"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="roundedProgress()"
+          >
             <div
               class="cover-progress-fill"
               [style.width.%]="progressPercent()"
@@ -74,7 +81,7 @@ import { BooksService } from '../services/books.service';
       }
 
       .book-card:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 4px;
       }
 
@@ -84,7 +91,7 @@ import { BooksService } from '../services/books.service';
         border-radius: var(--radius-sm);
         overflow: hidden;
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         box-shadow: var(--shadow-1);
         transition:
           border-color var(--dur-fast) var(--ease-standard),
@@ -92,10 +99,20 @@ import { BooksService } from '../services/books.service';
           transform var(--dur-fast) var(--ease-standard);
       }
 
-      .book-card:hover .cover-wrap {
-        border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-border));
-        box-shadow: var(--shadow-2);
-        transform: translateY(-2px);
+      @media (hover: hover) {
+        .book-card:hover .cover-wrap {
+          border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-border));
+          box-shadow: var(--shadow-2);
+          transform: translateY(-2px);
+        }
+
+        .book-card:hover img.cover {
+          transform: scale(1.025);
+        }
+      }
+
+      .book-card:active .cover-wrap {
+        transform: scale(0.985);
       }
 
       .cover {
@@ -104,10 +121,6 @@ import { BooksService } from '../services/books.service';
         object-fit: cover;
         display: block;
         transition: transform var(--dur-normal) var(--ease-standard);
-      }
-
-      .book-card:hover img.cover {
-        transform: scale(1.025);
       }
 
       .cover.fallback-jacket {
@@ -239,6 +252,11 @@ export class BookCardComponent {
     const p = this.progress();
     if (!p || p.totalChapters <= 0) return null;
     return Math.min(100, Math.max(0, (p.chapterIndex / p.totalChapters) * 100));
+  });
+
+  readonly roundedProgress = computed(() => {
+    const pct = this.progressPercent();
+    return pct === null ? 0 : Math.round(pct);
   });
 
   readonly footerLabel = computed<string | null>(() => {
