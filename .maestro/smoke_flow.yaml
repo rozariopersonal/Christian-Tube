@@ -74,22 +74,21 @@ appId: org.rozario.christiantube.mobile
 - assertVisible:
     text: "ChristianApp"
 - tapOn: "Account & Settings"
-- tapOn: "Profile & Settings"
 - scrollUntilVisible:
     element:
-      text: ".*Settings & Preferences.*"
+      text: "(?s).*Check for Updates.*"
     direction: DOWN
-- tapOn: ".*Settings & Preferences.*"
-- tapOn:
-    text: ".*Tab 3 of 3.*"
-- scrollUntilVisible:
-    element:
-      text: ".*Check for Updates.*"
-    direction: DOWN
-- tapOn: ".*Check for Updates.*"
-- assertVisible:
-    text: ".*Checking for new releases.*"
+- tapOn: "(?s).*Check for Updates.*"
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*(You are on the latest version|Update Available).*"
+    timeout: 45000
 - takeScreenshot: "05_settings_update_check"
+- runFlow:
+    when:
+      visible: "(?s).*Update Available.*"
+    commands:
+      - pressKey: Back
 
 # 7. Return to Feed
 - pressKey: Back
