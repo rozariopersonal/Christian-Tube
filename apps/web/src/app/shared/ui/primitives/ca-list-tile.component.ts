@@ -15,6 +15,8 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       [class.has-divider]="showDivider()"
       [attr.role]="interactive() ? 'button' : null"
       [attr.tabindex]="interactive() && !disabled() ? 0 : null"
+      [attr.aria-disabled]="interactive() && disabled() ? 'true' : null"
+      [attr.aria-pressed]="interactive() && selected() ? 'true' : null"
       (click)="onClick($event)"
       (keydown.enter)="onClick($event)"
       (keydown.space)="onKeySpace($event)"
@@ -70,8 +72,19 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       .is-interactive {
         cursor: pointer;
       }
-      .is-interactive:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .is-interactive:not(.is-selected):hover {
+          background-color: var(--surface-hover);
+        }
+        .is-interactive.is-selected:hover {
+          background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+        }
+      }
+      .is-interactive:not(.is-selected):active {
+        background-color: color-mix(in srgb, var(--on-surface) 8%, transparent);
+      }
+      .is-interactive.is-selected:active {
+        background-color: color-mix(in srgb, var(--accent) 26%, transparent);
       }
       .is-interactive:focus-visible {
         outline: var(--border-focus) solid var(--accent);
