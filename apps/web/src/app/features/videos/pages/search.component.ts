@@ -1,8 +1,21 @@
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
-import { Component, DestroyRef, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
 import { SearchRecentsComponent } from '../../../shared/ui/search-recents.component';
+import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
+import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -21,6 +34,7 @@ import { SermonMoment, SermonRagService, rankMomentPromptSources } from '../serv
 import { VideoService } from '../services/video.service';
 import { VideoLibraryService } from '../services/video-library.service';
 import { PlaylistService } from '../services/playlist.service';
+import { WatchQueueService } from '../services/watch-queue.service';
 
 type MediaType = 'VIDEO' | 'SHORT' | 'MOMENTS';
 type SearchTypeFilter = 'ALL' | 'CHANNELS' | 'BIBLE' | MediaType;
@@ -35,11 +49,14 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
     SearchRecentsComponent,
     CaEmptyStateComponent,
     CaErrorStateComponent,
+    CaSkeletonComponent,
+    VideoWatchedOverlaysComponent,
     FormsModule,
     RouterLink,
     InfiniteScrollTriggerDirective,
     BibleVersionPickerComponent,
   ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-search-layout
       class="search-page max-width-box"
@@ -89,14 +106,12 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       } @else if (loading() && resultCount() === 0) {
         <div class="search-shimmer" aria-busy="true">
           <span class="sr-only" role="status">Searching...</span>
-          <div class="shimmer-heading" aria-hidden="true"></div>
+          <ca-skeleton preset="rect" width="96px" height="16px" />
           @for (n of [1, 2, 3, 4]; track n) {
             <div class="shimmer-row" aria-hidden="true">
-              <div class="shimmer-thumb"></div>
+              <ca-skeleton class="shimmer-thumb-sk" preset="rect" height="100%" />
               <div class="shimmer-lines">
-                <div class="shimmer-line shimmer-line-lg"></div>
-                <div class="shimmer-line shimmer-line-md"></div>
-                <div class="shimmer-line shimmer-line-sm"></div>
+                <ca-skeleton preset="text" />
               </div>
             </div>
           }
@@ -282,11 +297,16 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                       [alt]="s.title"
                       loading="lazy"
                     />
+                    @if (s.duration && s.duration !== '0:00') {
+                      <span class="short-dur-badge">{{ s.duration }}</span>
+                    }
+                    <div class="short-overlay">
+                      <h3 class="short-title">{{ s.title }}</h3>
+                      @if (s.viewCount > 0) {
+                        <p class="short-stats">{{ formatViews(s.viewCount) }}</p>
+                      }
+                    </div>
                   </div>
-                  <h3 class="short-title">{{ s.title }}</h3>
-                  @if (s.viewCount > 0) {
-                    <p class="short-stats">{{ formatViews(s.viewCount) }}</p>
-                  }
                 </a>
               }
             </div>
@@ -306,11 +326,16 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                       [alt]="s.title"
                       loading="lazy"
                     />
+                    @if (s.duration && s.duration !== '0:00') {
+                      <span class="short-dur-badge">{{ s.duration }}</span>
+                    }
+                    <div class="short-overlay">
+                      <h3 class="short-title">{{ s.title }}</h3>
+                      @if (s.viewCount > 0) {
+                        <p class="short-stats">{{ formatViews(s.viewCount) }}</p>
+                      }
+                    </div>
                   </div>
-                  <h3 class="short-title">{{ s.title }}</h3>
-                  @if (s.viewCount > 0) {
-                    <p class="short-stats">{{ formatViews(s.viewCount) }}</p>
-                  }
                 </a>
               }
             </div>
@@ -337,17 +362,28 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
               } @else {
                 <span></span>
               }
-              @if (!selectionMode()) {
+              <div class="section-head-actions">
                 <button
                   type="button"
-                  class="pill-chip select-mode-btn"
-                  aria-label="Select videos for bulk actions"
-                  (click)="enterSelectionMode()"
+                  class="pill-chip play-all-btn"
+                  aria-label="Play all video results"
+                  (click)="playAllVideos()"
                 >
-                  <span class="material-symbols-rounded" aria-hidden="true">checklist</span>
-                  Select
+                  <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                  Play all
                 </button>
-              }
+                @if (!selectionMode()) {
+                  <button
+                    type="button"
+                    class="pill-chip select-mode-btn"
+                    aria-label="Select videos for bulk actions"
+                    (click)="enterSelectionMode()"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">checklist</span>
+                    Select
+                  </button>
+                }
+              </div>
             </div>
 
             @if (selectionMode()) {
@@ -381,7 +417,16 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                 <div class="selection-bar-actions">
                   <button
                     type="button"
-                    class="pill-chip active"
+                    class="pill-chip active bulk-play-now-btn"
+                    [disabled]="selectedCount() === 0"
+                    (click)="bulkPlayNow()"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                    Play Now
+                  </button>
+                  <button
+                    type="button"
+                    class="pill-chip"
                     [disabled]="selectedCount() === 0"
                     (click)="bulkAddToQueue()"
                   >
@@ -405,6 +450,15 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                   >
                     <span class="material-symbols-rounded bulk-fav-icon" aria-hidden="true">favorite</span>
                     Favourite
+                  </button>
+                  <button
+                    type="button"
+                    class="pill-chip bulk-create-playlist-btn"
+                    [disabled]="selectedCount() === 0"
+                    (click)="bulkCreatePlaylistFromQuery()"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">add_circle</span>
+                    Create Playlist
                   </button>
                   <button
                     type="button"
@@ -448,6 +502,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                       @if (v.duration && v.duration !== '0:00') {
                         <span class="res-dur">{{ v.duration }}</span>
                       }
+                      <app-video-watched-overlays [videoId]="v.id" [compact]="true" />
                     </div>
                     <div class="res-meta">
                       <h3 class="res-title">{{ v.title }}</h3>
@@ -462,44 +517,97 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                           <span>{{ formatTime(v.publishedAt) }}</span>
                         }
                       </p>
-                      <p class="res-channel">{{ v.channelTitle }}</p>
+                      <p class="res-channel">
+                        {{ v.channelTitle }}@if (v.groupName) {<span> · {{ v.groupName }}</span>}
+                      </p>
                       @if (v.description) {
                         <p class="res-desc">{{ v.description }}</p>
                       }
                     </div>
                   </div>
                 } @else {
-                  <a class="result-row" [routerLink]="['/watch', v.id]">
-                    <div class="res-thumb-wrap">
-                      <img
-                        class="res-thumb"
-                        [src]="v.thumbnailUrl"
-                        [alt]="v.title"
-                        loading="lazy"
-                      />
-                      @if (v.duration && v.duration !== '0:00') {
-                        <span class="res-dur">{{ v.duration }}</span>
+                  <div class="result-item">
+                    <a class="result-row" [routerLink]="['/watch', v.id]">
+                      <div class="res-thumb-wrap">
+                        <img
+                          class="res-thumb"
+                          [src]="v.thumbnailUrl"
+                          [alt]="v.title"
+                          loading="lazy"
+                        />
+                        @if (v.duration && v.duration !== '0:00') {
+                          <span class="res-dur">{{ v.duration }}</span>
+                        }
+                        <app-video-watched-overlays [videoId]="v.id" [compact]="true" />
+                      </div>
+                      <div class="res-meta">
+                        <h3 class="res-title">{{ v.title }}</h3>
+                        <p class="res-stats">
+                          @if (v.viewCount > 0) {
+                            <span>{{ formatViews(v.viewCount) }}</span>
+                          }
+                          @if (v.viewCount > 0 && v.publishedAt) {
+                            <span> · </span>
+                          }
+                          @if (v.publishedAt) {
+                            <span>{{ formatTime(v.publishedAt) }}</span>
+                          }
+                        </p>
+                        <p class="res-channel">
+                          {{ v.channelTitle }}@if (v.groupName) {<span> · {{ v.groupName }}</span>}
+                        </p>
+                        @if (v.description) {
+                          <p class="res-desc">{{ v.description }}</p>
+                        }
+                      </div>
+                    </a>
+                    <div
+                      class="res-menu-wrap"
+                      (keydown.escape)="closeVideoMenu($event)"
+                      (focusout)="dismissVideoMenuOnFocusOut($event, v.id)"
+                    >
+                      <button
+                        type="button"
+                        class="res-more-btn"
+                        aria-haspopup="menu"
+                        [attr.aria-expanded]="openMenuVideoId() === v.id"
+                        [attr.aria-label]="'More options for ' + v.title"
+                        (click)="toggleVideoMenu(v.id)"
+                      >
+                        <span class="material-symbols-rounded" aria-hidden="true">more_vert</span>
+                      </button>
+                      @if (openMenuVideoId() === v.id) {
+                        <div class="res-menu" role="menu" aria-label="Video actions">
+                          <button type="button" role="menuitem" class="res-menu-item" (click)="playVideoNow(v)">
+                            <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                            Play now
+                          </button>
+                          <button type="button" role="menuitem" class="res-menu-item" (click)="playVideoNext(v)">
+                            <span class="material-symbols-rounded" aria-hidden="true">queue_play_next</span>
+                            Play next
+                          </button>
+                          <button type="button" role="menuitem" class="res-menu-item" (click)="addVideoToQueue(v)">
+                            <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
+                            Add to queue
+                          </button>
+                          <button type="button" role="menuitem" class="res-menu-item" (click)="toggleVideoWatchLater(v)">
+                            <span class="material-symbols-rounded" aria-hidden="true">
+                              {{ isVideoWatchLater(v.id) ? 'bookmark_remove' : 'watch_later' }}
+                            </span>
+                            {{ isVideoWatchLater(v.id) ? 'Remove from Watch Later' : 'Watch Later' }}
+                          </button>
+                          <button type="button" role="menuitem" class="res-menu-item" (click)="saveVideo(v)">
+                            <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
+                            Save
+                          </button>
+                          <button type="button" role="menuitem" class="res-menu-item" (click)="shareVideo(v)">
+                            <span class="material-symbols-rounded" aria-hidden="true">share</span>
+                            Share
+                          </button>
+                        </div>
                       }
                     </div>
-                    <div class="res-meta">
-                      <h3 class="res-title">{{ v.title }}</h3>
-                      <p class="res-stats">
-                        @if (v.viewCount > 0) {
-                          <span>{{ formatViews(v.viewCount) }}</span>
-                        }
-                        @if (v.viewCount > 0 && v.publishedAt) {
-                          <span> · </span>
-                        }
-                        @if (v.publishedAt) {
-                          <span>{{ formatTime(v.publishedAt) }}</span>
-                        }
-                      </p>
-                      <p class="res-channel">{{ v.channelTitle }}</p>
-                      @if (v.description) {
-                        <p class="res-desc">{{ v.description }}</p>
-                      }
-                    </div>
-                  </a>
+                  </div>
                 }
               }
             </div>
@@ -699,7 +807,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         right: 6px;
         bottom: 6px;
         padding: 2px 6px;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         font-size: 11px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
@@ -805,35 +913,11 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         border: 0;
       }
 
-      @keyframes search-shimmer-pulse {
-        0%, 100% { background-position: 200% 0; }
-        50% { background-position: 0 0; }
-      }
-
       .search-shimmer {
         display: flex;
         flex-direction: column;
         gap: var(--space-4);
         padding-block: var(--space-2);
-      }
-
-      .shimmer-heading,
-      .shimmer-thumb,
-      .shimmer-line {
-        background: linear-gradient(
-          90deg,
-          var(--surface-variant) 25%,
-          var(--skeleton-highlight) 50%,
-          var(--surface-variant) 75%
-        );
-        background-size: 200% 100%;
-        animation: search-shimmer-pulse var(--dur-shimmer) var(--ease-standard) infinite;
-      }
-
-      .shimmer-heading {
-        width: 96px;
-        height: 16px;
-        border-radius: var(--radius-xs);
       }
 
       .shimmer-row {
@@ -850,26 +934,14 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         }
       }
 
-      .shimmer-thumb {
+      .shimmer-thumb-sk {
         aspect-ratio: 16 / 9;
         border-radius: var(--radius-md);
       }
 
       .shimmer-lines {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
         padding-top: var(--space-1);
       }
-
-      .shimmer-line {
-        height: 14px;
-        border-radius: var(--radius-xs);
-      }
-
-      .shimmer-line-lg { width: 88%; }
-      .shimmer-line-md { width: 64%; }
-      .shimmer-line-sm { width: 40%; height: 12px; }
 
       .section {
         margin-bottom: 24px;
@@ -1028,10 +1100,132 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         color: var(--on-surface-muted);
       }
 
+      .section-head-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .play-all-btn,
+      .select-mode-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-block-size: 36px;
+      }
+
+      .play-all-btn .material-symbols-rounded,
+      .select-mode-btn .material-symbols-rounded,
+      .selection-bar-actions .material-symbols-rounded {
+        font-size: 18px;
+      }
+
       .results-list {
         display: flex;
         flex-direction: column;
         gap: 16px;
+      }
+
+      .result-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .result-item > .result-row {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .res-menu-wrap {
+        position: relative;
+        flex-shrink: 0;
+      }
+
+      .res-more-btn {
+        width: var(--control-sm);
+        height: var(--control-sm);
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .res-more-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (hover: hover) {
+        .res-more-btn:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+      }
+
+      .res-more-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .res-menu {
+        position: absolute;
+        right: 0;
+        top: 34px;
+        min-width: 196px;
+        background-color: var(--surface-elevated);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-1);
+        box-shadow: var(--shadow-2);
+        z-index: var(--z-dropdown);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-0-5);
+      }
+
+      .res-menu-item {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: 36px;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
+        font-size: var(--text-body-sm);
+        color: var(--on-surface);
+        text-align: start;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .res-menu-item:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
+      }
+
+      @media (hover: hover) {
+        .res-menu-item:hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      .res-menu-item .material-symbols-rounded {
+        font-size: 18px;
+        color: var(--on-surface-muted);
+      }
+
+      @media (pointer: coarse) {
+        .res-more-btn {
+          width: var(--touch-desktop);
+          height: var(--touch-desktop);
+        }
+
+        .res-menu-item {
+          min-height: var(--touch-min);
+        }
       }
 
       .result-row {
@@ -1086,7 +1280,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         right: 8px;
         bottom: 8px;
         padding: 2px 6px;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         font-size: 11px;
         font-weight: 600;
         background: color-mix(in srgb, var(--scrim) 85%, transparent);
@@ -1186,9 +1380,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       .short-card {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
+        display: block;
         min-width: 0;
         border-radius: var(--radius-md);
       }
@@ -1208,11 +1400,43 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         display: block;
       }
 
+      .short-dur-badge {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        padding: 2px 6px;
+        border-radius: var(--radius-xs);
+        background: color-mix(in srgb, var(--scrim) 52%, transparent);
+        backdrop-filter: blur(var(--blur-sm));
+        -webkit-backdrop-filter: blur(var(--blur-sm));
+        border: var(--border-hairline) solid color-mix(in srgb, var(--on-scrim) 18%, transparent);
+        color: var(--on-scrim);
+        font-size: var(--text-label-sm);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .short-overlay {
+        position: absolute;
+        inset-inline: 0;
+        bottom: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 28px 8px 8px;
+        background: linear-gradient(
+          to bottom,
+          transparent 0%,
+          color-mix(in srgb, var(--scrim) 82%, transparent) 100%
+        );
+      }
+
       .short-title {
         margin: 0;
         font-size: 13px;
         font-weight: 600;
         line-height: 1.3;
+        color: var(--on-scrim);
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
@@ -1221,8 +1445,8 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
       .short-stats {
         margin: 0;
-        font-size: 12px;
-        color: var(--on-surface-muted);
+        font-size: 11px;
+        color: var(--on-scrim-muted);
       }
 
       .load-more-wrap {
@@ -1345,7 +1569,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       .select-check.checked {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .playlist-modal-backdrop {
@@ -1507,6 +1731,8 @@ export class SearchComponent implements OnInit, OnDestroy {
   readonly channels = inject(ChannelService);
   private readonly destroyRef = inject(DestroyRef);
   readonly library = inject(VideoLibraryService);
+  private readonly watchQueue = inject(WatchQueueService);
+  private readonly saveModal = inject(SaveToPlaylistModalService);
   private readonly playlistService = inject(PlaylistService);
   private readonly analytics = inject(WebAnalyticsService);
   private readonly sermonRag = inject(SermonRagService);
@@ -1514,6 +1740,7 @@ export class SearchComponent implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly failedMomentThumbIds = signal<ReadonlySet<string>>(new Set());
 
+  readonly openMenuVideoId = signal<string | null>(null);
   readonly selectionMode = signal<boolean>(false);
   readonly selectedVideoIds = signal<ReadonlySet<string>>(new Set());
   readonly playlistPickerOpen = signal<boolean>(false);
@@ -1997,6 +2224,10 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
+    if (this.openMenuVideoId()) {
+      this.openMenuVideoId.set(null);
+      return;
+    }
     if (this.playlistPickerOpen()) {
       this.closePlaylistPicker();
       return;
@@ -2004,6 +2235,111 @@ export class SearchComponent implements OnInit, OnDestroy {
     if (this.selectionMode()) {
       this.exitSelectionMode();
     }
+  }
+
+  playAllVideos(): void {
+    const videos = this.filteredResults();
+    if (videos.length === 0) return;
+    this.library.queue.set([...videos]);
+    this.watchQueue.setCurrentVideo(videos[0].id);
+    void this.router.navigate(['/watch', videos[0].id]);
+  }
+
+  toggleVideoMenu(videoId: string): void {
+    this.openMenuVideoId.update((cur) => (cur === videoId ? null : videoId));
+  }
+
+  closeVideoMenu(event: Event): void {
+    if (!this.openMenuVideoId()) return;
+    event.stopPropagation();
+    this.openMenuVideoId.set(null);
+  }
+
+  dismissVideoMenuOnFocusOut(event: FocusEvent, videoId: string): void {
+    if (this.openMenuVideoId() !== videoId) return;
+    const wrap = event.currentTarget as HTMLElement;
+    if (!(event.relatedTarget instanceof Node) || !wrap.contains(event.relatedTarget)) {
+      this.openMenuVideoId.set(null);
+    }
+  }
+
+  isVideoWatchLater(videoId: string): boolean {
+    return typeof this.library.isWatchLater === 'function'
+      ? this.library.isWatchLater(videoId)
+      : false;
+  }
+
+  playVideoNow(video: Video): void {
+    this.openMenuVideoId.set(null);
+    this.watchQueue.setCurrentVideo(video.id);
+    void this.router.navigate(['/watch', video.id]);
+  }
+
+  playVideoNext(video: Video): void {
+    this.watchQueue.playNext(video);
+    this.toast.show('Playing next', 'success');
+    this.openMenuVideoId.set(null);
+  }
+
+  addVideoToQueue(video: Video): void {
+    this.library.addToQueue(video);
+    this.toast.show('Added to queue', 'success');
+    this.openMenuVideoId.set(null);
+  }
+
+  toggleVideoWatchLater(video: Video): void {
+    const added = this.library.toggleWatchLater(video);
+    this.toast.show(
+      added ? 'Saved to Watch Later' : 'Removed from Watch Later',
+      'success',
+    );
+    this.openMenuVideoId.set(null);
+  }
+
+  saveVideo(video: Video): void {
+    this.openMenuVideoId.set(null);
+    this.saveModal.open(video);
+  }
+
+  shareVideo(video: Video): void {
+    this.openMenuVideoId.set(null);
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const url = `${origin}/watch/${video.id}`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      void navigator.share({ title: video.title, url });
+    } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(url);
+      this.toast.show('Link copied', 'success');
+    }
+  }
+
+  bulkPlayNow(): void {
+    const selected = this.selectedVideos();
+    if (selected.length === 0) return;
+    this.library.queue.set([...selected]);
+    this.watchQueue.setCurrentVideo(selected[0].id);
+    this.exitSelectionMode();
+    void this.router.navigate(['/watch', selected[0].id]);
+  }
+
+  bulkCreatePlaylistFromQuery(): void {
+    const selected = this.selectedVideos();
+    if (selected.length === 0) return;
+    const q = this.query().trim();
+    const title = q ? `${q[0].toUpperCase()}${q.slice(1)}` : 'Search Playlist';
+    const created = this.playlistService.createPlaylist(title);
+    if (!created) {
+      this.toast.show('Could not create playlist', 'error');
+      return;
+    }
+    for (const video of selected) {
+      this.playlistService.addVideoToPlaylist(created.id, video);
+    }
+    this.exitSelectionMode();
+    this.toast.show(
+      `Created "${created.title}" with ${selected.length} video${selected.length === 1 ? '' : 's'}`,
+      'success',
+    );
   }
 
   enterSelectionMode(): void {
