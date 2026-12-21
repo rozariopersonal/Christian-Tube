@@ -36,7 +36,7 @@ describe('public watch verification', () => {
 
   it.each([
     { videoId: 'other' }, { channelId: 'other' }, { isPrivate: true }, { isPrivate: undefined },
-    { isLiveContent: true }, { isLiveContent: undefined }, { isUpcoming: true }, { isLiveNow: true },
+    { isLiveContent: true }, { isLiveContent: undefined }, { isLive: true }, { isUpcoming: true }, { isLiveNow: true },
     { lengthSeconds: '0' }, { lengthSeconds: 'invalid' }, { title: '' },
   ])('rejects unverifiable video details %o', (changes) => {
     const value = player();
@@ -52,5 +52,13 @@ describe('public watch verification', () => {
     expect(publicWatchItem('ytInitialPlayerResponse = null', id, channel, date)).toBeNull();
     expect(publicWatchItem('', id, channel, date)).toBeNull();
     expect(publicWatchItem(html(value), id, channel, new Date('invalid'))).toBeNull();
+  });
+
+  it('rejects an active premiere reported in the player microformat', () => {
+    const value = player();
+    value.microformat.playerMicroformatRenderer = {
+      isUnlisted: false, liveBroadcastDetails: { isLiveNow: true },
+    } as typeof value.microformat.playerMicroformatRenderer;
+    expect(publicWatchItem(html(value), id, channel, date)).toBeNull();
   });
 });
