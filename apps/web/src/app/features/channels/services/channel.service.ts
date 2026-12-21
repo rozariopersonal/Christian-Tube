@@ -18,6 +18,7 @@ import {
 } from '../models/channel.model';
 
 const KEY_SUBSCRIPTIONS = 'subscribed_channel_ids';
+const KEY_FAVOURITES_PREFIX = 'favourite_channel_ids_';
 
 @Injectable({ providedIn: 'root' })
 export class ChannelService {
@@ -27,6 +28,7 @@ export class ChannelService {
 
   readonly channels = signal<Channel[]>([]);
   readonly subscribedIds = signal<string[]>(this.readLocalSubscriptions());
+  readonly favouriteIds = signal<string[]>(this.readLocalFavourites());
   readonly channelRequests = signal<ChannelRequest[]>([]);
   readonly isLoading = signal<boolean>(false);
   readonly isLoadingRequests = signal<boolean>(false);
@@ -37,6 +39,7 @@ export class ChannelService {
   }>({ channelRequests: 0, videoRequests: 0, total: 0 });
 
   private syncedUserId: string | null | undefined = undefined;
+  private syncedFavKey: string | undefined = undefined;
   private inFlightSubscriptionsSync: Promise<void> | null = null;
   private subscriptionMutationVersion = 0;
 
@@ -58,6 +61,13 @@ export class ChannelService {
     effect(() => {
       const user = this.auth.currentUser();
       const needsSignIn = this.auth.sessionNeedsSignIn();
+      const nextFavKey = this.favouritesStorageKey();
+      if (nextFavKey !== this.syncedFavKey) {
+        this.syncedFavKey = nextFavKey;
+        untracked(() => {
+          this.favouriteIds.set(this.readLocalFavourites());
+        });
+      }
       const nextUid = user?.id ?? null;
       if (nextUid !== this.syncedUserId) {
         this.syncedUserId = nextUid;
@@ -507,6 +517,44 @@ export class ChannelService {
       localStorage.setItem(storageKey, JSON.stringify(ids));
     } catch {
       // ignore
+    }
+  }
+
+  isFavourite(channelId: string): boolean {
+    return this.favouriteIds().includes(channelId);
+  }
+
+  toggleFavourite(channelId: string): void {
+    const current = new Set(this.favouriteIds());
+    if (current.has(channelId)) {
+      current.delete(channelId);
+    } else {
+      current.add(channelId);
+    }
+    const next = [...current];
+    this.favouriteIds.set(next);
+    try {
+      localStorage.setItem(this.favouritesStorageKey(), JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private favouritesStorageKey(): string {
+    const email = this.auth.currentUser()?.email?.trim().toLowerCase();
+    const scope = email ? encodeURIComponent(email) : 'guest';
+    return `${KEY_FAVOURITES_PREFIX}${scope}`;
+  }
+
+  private readLocalFavourites(): string[] {
+    try {
+      const raw = localStorage.getItem(this.favouritesStorageKey());
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed)
+        ? [...new Set(parsed.map((v) => String(v).trim()).filter(Boolean))]
+        : [];
+    } catch {
+      return [];
     }
   }
 

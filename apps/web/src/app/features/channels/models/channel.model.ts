@@ -8,6 +8,7 @@ export interface Channel {
   videoCount: number;
   isSubscribed: boolean;
   language?: string;
+  languages?: string[];
   hasShorts: boolean;
   isActive: boolean;
 }
@@ -87,8 +88,48 @@ export function normalizeYouTubeChannelResult(
   };
 }
 
+function parseChannelLanguages(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' && typeof item !== 'number') continue;
+    const trimmed = String(item).trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+export function channelLanguageCodes(
+  channel: Pick<Channel, 'language' | 'languages'>,
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (raw?: string) => {
+    const trimmed = raw?.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(trimmed);
+  };
+  if (channel.languages) {
+    for (const lang of channel.languages) add(lang);
+  }
+  add(channel.language);
+  return out;
+}
+
 export function normalizeChannel(raw: Record<string, unknown>): Channel {
   const rawHasShorts = raw['hasShorts'] ?? raw['has_shorts'];
+  const languages = parseChannelLanguages(raw['languages']);
+  const language = raw['language']
+    ? String(raw['language']).trim() || undefined
+    : languages?.[0];
   return {
     id: String(raw['id'] ?? raw['channelId'] ?? raw['_id'] ?? ''),
     title: String(
@@ -110,7 +151,8 @@ export function normalizeChannel(raw: Record<string, unknown>): Channel {
       Number(raw['subscriberCount'] ?? raw['subscriber_count'] ?? 0) || 0,
     videoCount: Number(raw['videoCount'] ?? raw['video_count'] ?? 0) || 0,
     isSubscribed: Boolean(raw['isSubscribed'] ?? raw['is_subscribed'] ?? false),
-    language: raw['language'] ? String(raw['language']) : undefined,
+    language,
+    languages,
     hasShorts:
       rawHasShorts === true ||
       rawHasShorts === 1 ||

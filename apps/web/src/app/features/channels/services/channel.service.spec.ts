@@ -8,7 +8,11 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { VideoLibraryService } from '../../videos/services/video-library.service';
-import { normalizeChannel, normalizeChannelRequest } from '../models/channel.model';
+import {
+  channelLanguageCodes,
+  normalizeChannel,
+  normalizeChannelRequest,
+} from '../models/channel.model';
 import { ChannelService } from './channel.service';
 
 describe('ChannelService (requests & YouTube search)', () => {
@@ -19,16 +23,19 @@ describe('ChannelService (requests & YouTube search)', () => {
     delete: ReturnType<typeof vi.fn>;
   };
   let isAdminSig: ReturnType<typeof signal<boolean>>;
+  let currentUserSig: ReturnType<typeof signal<{ id: string; email: string } | null>>;
   let preferredLanguages: ReturnType<typeof signal<string[]>>;
   let history: ReturnType<typeof signal<{ video: { id: string; channelId: string } }[]>>;
 
   beforeEach(() => {
+    localStorage.clear();
     apiMock = {
       get: vi.fn().mockReturnValue(of([])),
       post: vi.fn().mockReturnValue(of({})),
       delete: vi.fn().mockReturnValue(of({})),
     };
     isAdminSig = signal(false);
+    currentUserSig = signal<{ id: string; email: string } | null>(null);
     preferredLanguages = signal<string[]>([]);
     history = signal<{ video: { id: string; channelId: string } }[]>([]);
 
@@ -41,7 +48,7 @@ describe('ChannelService (requests & YouTube search)', () => {
         {
           provide: AuthService,
           useValue: {
-            currentUser: signal(null),
+            currentUser: currentUserSig,
             sessionNeedsSignIn: signal(false),
             isAuthenticated: signal(false),
             canSync: signal(false),
@@ -204,5 +211,60 @@ describe('ChannelService (requests & YouTube search)', () => {
     const rejected = await service.rejectRequest('req-2', 'duplicate');
     expect(rejected.ok).toBe(true);
     expect(apiMock.get).toHaveBeenCalledWith('/api/channels/requests/summary');
+  });
+
+  it('parses languages array alongside language and deduplicates channelLanguageCodes', () => {
+    const ch = normalizeChannel({
+      id: 'multi',
+      title: 'Multilingual Ministry',
+      language: 'en',
+      languages: ['EN', 'ta', 'hi', 'ta'],
+    });
+    expect(ch.language).toBe('en');
+    expect(ch.languages).toEqual(['EN', 'ta', 'hi']);
+    expect(channelLanguageCodes(ch)).toEqual(['EN', 'ta', 'hi']);
+
+    const fallback = normalizeChannel({
+      id: 'lang-only',
+      title: 'Tamil Only',
+      languages: ['ta', 'ml'],
+    });
+    expect(fallback.language).toBe('ta');
+    expect(channelLanguageCodes(fallback)).toEqual(['ta', 'ml']);
+  });
+
+  it('persists favourites per account email and guest scope in localStorage', () => {
+    expect(service.favouriteIds()).toEqual([]);
+    expect(service.isFavourite('ch-1')).toBe(false);
+
+    service.toggleFavourite('ch-1');
+    expect(service.favouriteIds()).toEqual(['ch-1']);
+    expect(service.isFavourite('ch-1')).toBe(true);
+    expect(localStorage.getItem('favourite_channel_ids_guest')).toBe(
+      JSON.stringify(['ch-1']),
+    );
+
+    currentUserSig.set({ id: 'u1', email: 'Alice@Example.com' });
+    TestBed.flushEffects();
+    expect(service.favouriteIds()).toEqual([]);
+
+    service.toggleFavourite('ch-2');
+    expect(service.favouriteIds()).toEqual(['ch-2']);
+    expect(
+      localStorage.getItem(
+        `favourite_channel_ids_${encodeURIComponent('alice@example.com')}`,
+      ),
+    ).toBe(JSON.stringify(['ch-2']));
+
+    currentUserSig.set({ id: 'u2', email: 'bob@example.com' });
+    TestBed.flushEffects();
+    expect(service.favouriteIds()).toEqual([]);
+
+    currentUserSig.set(null);
+    TestBed.flushEffects();
+    expect(service.favouriteIds()).toEqual(['ch-1']);
+
+    service.toggleFavourite('ch-1');
+    expect(service.favouriteIds()).toEqual([]);
   });
 });

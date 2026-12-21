@@ -12,14 +12,35 @@ import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
-import { canonicalLanguageCode } from '../../../shared/ui/language-meta';
+import {
+  canonicalLanguageCode,
+  languageMetaFromCode,
+} from '../../../shared/ui/language-meta';
 import { ChannelCardComponent } from '../components/channel-card.component';
 import {
   ChannelModalCompletedEvent,
   ChannelRequestModalComponent,
 } from '../components/channel-request-modal.component';
-import { Channel, ChannelRequest } from '../models/channel.model';
+import {
+  Channel,
+  ChannelRequest,
+  channelLanguageCodes,
+} from '../models/channel.model';
 import { ChannelService } from '../services/channel.service';
+
+export type ChannelStatusFilter =
+  | 'all'
+  | 'favourites'
+  | 'following'
+  | 'active'
+  | 'suspended';
+
+export interface ChannelLanguageSection {
+  key: string;
+  label: string;
+  isOther: boolean;
+  channels: Channel[];
+}
 
 @Component({
   selector: 'app-channels-page',
@@ -139,20 +160,18 @@ import { ChannelService } from '../services/channel.service';
           />
         </div>
 
-        @if (auth.isAdmin()) {
-          <div class="status-filter-row">
-            @for (st of ['all', 'active', 'suspended']; track st) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="statusFilter() === st"
-                (click)="statusFilter.set($any(st))"
-              >
-                {{ st[0].toUpperCase() + st.slice(1) }}
-              </button>
-            }
-          </div>
-        }
+        <div class="status-filter-row" role="group" aria-label="Channel status filter">
+          @for (chip of statusFilterChips(); track chip.id) {
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="statusFilter() === chip.id"
+              (click)="statusFilter.set(chip.id)"
+            >
+              {{ chip.label }}
+            </button>
+          }
+        </div>
 
         @if (channelService.isLoading() && channelService.channels().length === 0) {
           <p class="empty-msg">Loading channels...</p>
@@ -179,17 +198,27 @@ import { ChannelService } from '../services/channel.service';
             }
           </div>
         } @else {
-          <div class="channels-grid">
-            @for (ch of filteredChannels(); track ch.id) {
-              <app-channel-card
-                [channel]="ch"
-                [isAdmin]="auth.isAdmin()"
-                (subscribeToggled)="channelService.toggleSubscribe($event)"
-                (suspendToggled)="channelService.toggleChannelActive($event)"
-                (deleteRequested)="channelToDelete.set($event)"
-              />
-            }
-          </div>
+          @for (section of groupedChannels(); track section.key) {
+            <section class="language-section">
+              <h2 class="section-heading">
+                <span>{{ section.label }}</span>
+                <span class="section-count">{{ section.channels.length }}</span>
+              </h2>
+              <div class="channels-grid">
+                @for (ch of section.channels; track ch.id) {
+                  <app-channel-card
+                    [channel]="ch"
+                    [isAdmin]="auth.isAdmin()"
+                    [isFavourite]="channelService.isFavourite(ch.id)"
+                    (subscribeToggled)="channelService.toggleSubscribe($event)"
+                    (favouriteToggled)="channelService.toggleFavourite($event)"
+                    (suspendToggled)="channelService.toggleChannelActive($event)"
+                    (deleteRequested)="channelToDelete.set($event)"
+                  />
+                }
+              </div>
+            </section>
+          }
         }
       } @else {
         <div class="requests-list">
@@ -462,6 +491,28 @@ import { ChannelService } from '../services/channel.service';
         gap: 16px;
       }
 
+      .language-section + .language-section {
+        margin-top: 24px;
+      }
+
+      .section-heading {
+        margin: 0 0 12px;
+        font-size: 16px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .section-count {
+        padding: 1px 8px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-variant);
+        color: var(--on-surface-muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
       .empty-card {
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
@@ -539,6 +590,7 @@ import { ChannelService } from '../services/channel.service';
 
       .status-filter-row {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         margin-bottom: 14px;
       }
@@ -612,7 +664,7 @@ export class ChannelsComponent implements OnInit {
   readonly activeTab = signal<'browse' | 'requests'>('browse');
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.auth.isAdmin() ? this.prefs.preferredLanguages() : []);
-  readonly statusFilter = signal<'all' | 'active' | 'suspended'>('all');
+  readonly statusFilter = signal<ChannelStatusFilter>('all');
   readonly modalMode = signal<'request' | 'add' | null>(null);
   readonly modalInitialQuery = signal<string>('');
   readonly channelToDelete = signal<Channel | null>(null);
@@ -627,6 +679,12 @@ export class ChannelsComponent implements OnInit {
     effect(() => {
       const isAdmin = this.auth.isAdmin();
       this.selectedLanguages.set(isAdmin ? this.prefs.preferredLanguages() : []);
+      if (!isAdmin) {
+        const currentStatus = untracked(() => this.statusFilter());
+        if (currentStatus === 'active' || currentStatus === 'suspended') {
+          this.statusFilter.set('all');
+        }
+      }
     });
 
     effect(() => {
@@ -650,13 +708,34 @@ export class ChannelsComponent implements OnInit {
         .filter((r) => r.status === 'PENDING').length,
   );
 
+  readonly statusFilterChips = computed<
+    readonly { id: ChannelStatusFilter; label: string }[]
+  >(() => {
+    const base: { id: ChannelStatusFilter; label: string }[] = [
+      { id: 'all', label: 'All' },
+      { id: 'favourites', label: 'Favourites' },
+      { id: 'following', label: 'Following' },
+    ];
+    if (this.auth.isAdmin()) {
+      base.push(
+        { id: 'active', label: 'Active' },
+        { id: 'suspended', label: 'Suspended' },
+      );
+    }
+    return base;
+  });
+
   readonly languageCounts = computed(() => {
     const counts: Record<string, number> = {
       All: this.channelService.channels().length,
     };
     for (const c of this.channelService.channels()) {
-      const code = canonicalLanguageCode(c.language);
-      counts[code] = (counts[code] ?? 0) + 1;
+      const codes = new Set(
+        channelLanguageCodes(c).map((code) => canonicalLanguageCode(code)),
+      );
+      for (const code of codes) {
+        counts[code] = (counts[code] ?? 0) + 1;
+      }
     }
     return counts;
   });
@@ -672,29 +751,108 @@ export class ChannelsComponent implements OnInit {
     const q = this.search().trim().toLowerCase();
     const selLangs = this.selectedLanguages();
     const allLangs = selLangs.length === 0 || selLangs.includes('All');
-    const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
+    const langSet = new Set(
+      selLangs.map((l) => canonicalLanguageCode(l).toLowerCase()),
+    );
     const st = this.statusFilter();
-    const list = this.auth.isAdmin() ? this.channelService.channels() : this.channelService.rankedChannels();
+    const favSet = new Set(this.channelService.favouriteIds());
+    const subSet = new Set(this.channelService.subscribedIds());
+    const list = this.auth.isAdmin()
+      ? this.channelService.channels()
+      : this.channelService.rankedChannels();
     return list.filter((c) => {
+      if (st === 'favourites' && !favSet.has(c.id)) return false;
+      if (st === 'following' && !subSet.has(c.id) && !c.isSubscribed) {
+        return false;
+      }
       if (this.auth.isAdmin()) {
         if (st === 'active' && !c.isActive) return false;
         if (st === 'suspended' && c.isActive) return false;
       }
-      if (
-        !allLangs &&
-        !langSet.has(canonicalLanguageCode(c.language).toLowerCase())
-      ) {
+      const rawCodes = channelLanguageCodes(c);
+      const canonicalCodes = rawCodes.map((code) =>
+        canonicalLanguageCode(code).toLowerCase(),
+      );
+      if (!allLangs && !canonicalCodes.some((code) => langSet.has(code))) {
         return false;
       }
-      if (
-        q &&
-        !c.title.toLowerCase().includes(q) &&
-        !(c.description?.toLowerCase().includes(q) ?? false)
-      ) {
-        return false;
+      if (q) {
+        const matchesText =
+          c.title.toLowerCase().includes(q) ||
+          (c.description?.toLowerCase().includes(q) ?? false);
+        const matchesLanguage = rawCodes.some((raw) => {
+          const canonical = canonicalLanguageCode(raw).toLowerCase();
+          const meta = languageMetaFromCode(canonical);
+          return (
+            raw.toLowerCase().includes(q) ||
+            canonical.includes(q) ||
+            meta.englishName.toLowerCase().includes(q) ||
+            meta.nativeName.toLowerCase().includes(q)
+          );
+        });
+        if (!matchesText && !matchesLanguage) {
+          return false;
+        }
       }
       return true;
     });
+  });
+
+  readonly groupedChannels = computed<ChannelLanguageSection[]>(() => {
+    const preferredOrder = this.prefs
+      .preferredLanguages()
+      .map((l) => canonicalLanguageCode(l).toLowerCase())
+      .filter((code) => code && code !== 'all');
+    const preferredRank = new Map<string, number>();
+    preferredOrder.forEach((code, idx) => {
+      if (!preferredRank.has(code)) preferredRank.set(code, idx);
+    });
+
+    const buckets = new Map<string, Channel[]>();
+    for (const channel of this.filteredChannels()) {
+      const codes = channelLanguageCodes(channel);
+      let sectionKey = 'other';
+      if (codes.length > 0) {
+        const canonicals = codes.map((c) => canonicalLanguageCode(c).toLowerCase());
+        const preferredMatch = canonicals.find((c) => preferredRank.has(c));
+        sectionKey = preferredMatch ?? canonicals[0];
+      }
+      const existing = buckets.get(sectionKey);
+      if (existing) existing.push(channel);
+      else buckets.set(sectionKey, [channel]);
+    }
+
+    const sections: ChannelLanguageSection[] = [];
+    for (const [key, channels] of buckets.entries()) {
+      if (key === 'other') {
+        sections.push({
+          key: 'other',
+          label: 'Other languages',
+          isOther: true,
+          channels,
+        });
+      } else {
+        const meta = languageMetaFromCode(key);
+        sections.push({
+          key,
+          label: meta.englishName,
+          isOther: false,
+          channels,
+        });
+      }
+    }
+
+    sections.sort((a, b) => {
+      if (a.isOther !== b.isOther) return a.isOther ? 1 : -1;
+      const rankA = preferredRank.get(a.key);
+      const rankB = preferredRank.get(b.key);
+      if (rankA !== undefined && rankB !== undefined) return rankA - rankB;
+      if (rankA !== undefined) return -1;
+      if (rankB !== undefined) return 1;
+      return a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
+    });
+
+    return sections;
   });
 
   ngOnInit(): void {
