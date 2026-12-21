@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
+import { FeedbackModalService } from '../../../shared/ui/feedback/feedback-modal.service';
 import { SettingsComponent } from './settings.component';
 
 describe('SettingsComponent', () => {
@@ -79,7 +80,9 @@ describe('SettingsComponent', () => {
     expect(root.textContent).toContain('Reader typography reset to defaults.');
   });
 
-  it('exposes accessibility attributes on controls and feedback modal', () => {
+  it('exposes accessibility attributes on controls and opens shared feedback modal', () => {
+    const feedback = TestBed.inject(FeedbackModalService);
+    const openSpy = vi.spyOn(feedback, 'open');
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
 
@@ -95,17 +98,17 @@ describe('SettingsComponent', () => {
     sendBtn.click();
     fixture.detectChanges();
 
-    const dialog = root.querySelector('[role="dialog"]');
-    expect(dialog).not.toBeNull();
-    expect(dialog?.getAttribute('aria-modal')).toBe('true');
-    expect(dialog?.getAttribute('aria-labelledby')).toBe('feedback-modal-title');
-
-    root.querySelector('.modal-backdrop')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    fixture.detectChanges();
+    expect(openSpy).toHaveBeenCalledWith({
+      route: '/settings',
+      screenContext: 'Settings & Customization',
+    });
+    expect(feedback.isOpen()).toBe(true);
+    expect(feedback.route()).toBe('/settings');
+    expect(feedback.screenContext()).toBe('Settings & Customization');
     expect(root.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('provides feedback when clearing cache, copying share link, and submitting feedback', async () => {
+  it('provides feedback when clearing cache and copying share link', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -126,18 +129,5 @@ describe('SettingsComponent', () => {
     fixture.detectChanges();
     expect(writeText).toHaveBeenCalledWith(window.location.origin);
     expect(root.textContent).toContain('App link copied to clipboard.');
-
-    fixture.componentInstance.feedbackTitle.set('Bug');
-    fixture.componentInstance.feedbackBody.set('Something went wrong');
-    fixture.componentInstance.feedbackOpen.set(true);
-    const submitPromise = fixture.componentInstance.submitFeedback();
-    const req = httpMock.expectOne((r) => r.url.endsWith('/api/feedback'));
-    expect(req.request.method).toBe('POST');
-    req.flush({ ok: true });
-    await submitPromise;
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.feedbackOpen()).toBe(false);
-    expect(root.textContent).toContain('Feedback submitted. Thank you!');
   });
 });

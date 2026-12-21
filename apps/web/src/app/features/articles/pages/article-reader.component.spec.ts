@@ -187,4 +187,33 @@ describe('ArticleReaderComponent parity', () => {
     shareBtn?.click();
     expect(shareSpy).toHaveBeenCalledOnce();
   });
+
+  it('preserves Unicode words in defineSelection() and lookupFromSelection()', async () => {
+    const fixture = TestBed.createComponent(ArticleReaderComponent);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(fixture.componentInstance.article()).not.toBeNull());
+
+    fixture.componentInstance.selectionAnchor.set({
+      scopeKey: 'en:a1',
+      line: 1,
+      start: 0,
+      end: 10,
+      text: 'நம்பிக்கை, என்பது',
+      rect: { top: 0, left: 0, width: 10, height: 10, bottom: 10, right: 10 },
+    } as never);
+    fixture.componentInstance.defineSelection();
+    expect(fixture.componentInstance.lookupWord()).toBe('நம்பிக்கை');
+
+    const getSelectionSpy = vi.spyOn(window, 'getSelection').mockReturnValue({
+      toString: () => 'ἀγάπη! ἐστίν',
+    } as unknown as Selection);
+    fixture.componentInstance.lookupFromSelection();
+    expect(fixture.componentInstance.lookupWord()).toBe('ἀγάπη');
+
+    getSelectionSpy.mockReturnValue({
+      toString: () => 'שָׁלוֹם.',
+    } as unknown as Selection);
+    fixture.componentInstance.lookupFromSelection();
+    expect(fixture.componentInstance.lookupWord()).toBe('שָׁלוֹם');
+  });
 });

@@ -25,6 +25,7 @@ import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { ReaderFullscreenService } from '../services/reader-fullscreen.service';
 import { ShellVisibilityService } from '../services/shell-visibility.service';
 import { AskAiLanguageDialogComponent } from '../../features/settings/pages/ask-ai-settings.component';
+import { FeedbackModalComponent } from '../../shared/ui/feedback/feedback-modal.component';
 import { SaveToPlaylistModalComponent } from '../../shared/ui/save-to-playlist-modal.component';
 import { ToastHostComponent } from '../../shared/ui/toast-host.component';
 
@@ -92,6 +93,7 @@ const ROOT_TAB_PATHS = new Set<string>([
     AccountAvatarMenuComponent,
     SaveToPlaylistModalComponent,
     AskAiLanguageDialogComponent,
+    FeedbackModalComponent,
     ToastHostComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -358,6 +360,7 @@ const ROOT_TAB_PATHS = new Set<string>([
       }
       <app-save-to-playlist-modal />
       <app-ask-ai-language-dialog />
+      <app-feedback-modal />
       <app-toast-host />
 
       @if (showBottomBar()) {
