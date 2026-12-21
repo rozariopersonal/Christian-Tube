@@ -19,6 +19,7 @@ services:
     environment:
       TRANSCRIBER_DATABASE_MODE: production-v2
       TRANSCRIBER_LOCAL_DATABASE_URL: ${V2_DATABASE_URL:?V2 database required}
+      AUDIO_COM_TOKEN: ${V2_AUDIO_COM_TOKEN:?Audio token required}
       TRANSCRIPT_NEON_SYNC_ENABLED: "false"
       ASR_DEVICE: ${V2_ASR_DEVICE:-cpu}
       MIN_TRANSCRIPTION_DURATION_SECONDS: "1800"
