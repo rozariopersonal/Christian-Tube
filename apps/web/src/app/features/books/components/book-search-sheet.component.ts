@@ -25,24 +25,40 @@ export interface BookSearchResult {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-modal-sheet title="Search Inside Book" (closed)="closed.emit()">
-      <form class="search-form" (submit)="runSearch($event)">
+      <form
+        class="search-form"
+        role="search"
+        aria-label="Search inside book"
+        (submit)="runSearch($event)"
+      >
         <div class="sheet-search">
-          <span class="material-symbols-rounded">search</span>
+          <span class="material-symbols-rounded" aria-hidden="true">search</span>
           <input
             type="search"
             placeholder="Search phrases or words..."
+            aria-label="Search phrases or words inside book"
             [ngModel]="query()"
             name="q"
             (ngModelChange)="query.set($event)"
           />
         </div>
-        <button type="submit" class="pill-chip active">Search</button>
+        <button
+          type="submit"
+          class="pill-chip active search-submit"
+          [disabled]="searching() || query().trim().length < 2"
+        >
+          Search
+        </button>
       </form>
 
       @if (searching()) {
-        <p class="status-msg">Searching chapters...</p>
+        <p class="status-msg" role="status" aria-live="polite">Searching chapters...</p>
+      } @else if (searchError()) {
+        <p class="status-msg status-error" role="alert">{{ searchError() }}</p>
       } @else if (searched() && results().length === 0) {
-        <p class="status-msg">No matches found for "{{ query() }}".</p>
+        <p class="status-msg" role="status" aria-live="polite">
+          No matches found for "{{ query().trim() }}".
+        </p>
       } @else {
         <div class="results-list">
           @for (r of results(); track $index) {
@@ -79,7 +95,14 @@ export interface BookSearchResult {
         padding: 0 12px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .sheet-search:focus-within {
+        border-color: var(--accent);
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 1px;
       }
 
       .sheet-search input {
@@ -88,12 +111,28 @@ export interface BookSearchResult {
         outline: none;
         background: transparent;
         min-width: 0;
+        color: var(--on-surface);
+      }
+
+      .search-submit:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
+      .search-submit:focus-visible,
+      .result-row:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .status-msg {
         padding: 20px 0;
         text-align: center;
         color: var(--on-surface-muted);
+      }
+
+      .status-error {
+        color: var(--error);
       }
 
       .results-list {
@@ -108,8 +147,37 @@ export interface BookSearchResult {
         padding: 10px 12px;
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         text-align: left;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .result-row:hover {
+          border-color: var(--accent);
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .result-row:active {
+        background-color: var(--surface-elevated);
+      }
+
+      @media (pointer: coarse) {
+        .sheet-search {
+          height: var(--touch-min);
+        }
+
+        .search-submit {
+          height: var(--touch-min);
+          padding-inline: var(--space-4);
+        }
+
+        .result-row {
+          min-height: var(--touch-min);
+        }
       }
 
       .res-ch {
@@ -141,6 +209,7 @@ export class BookSearchSheetComponent {
   readonly query = signal<string>('');
   readonly searching = signal<boolean>(false);
   readonly searched = signal<boolean>(false);
+  readonly searchError = signal<string | null>(null);
   readonly results = signal<BookSearchResult[]>([]);
 
   async runSearch(event: Event): Promise<void> {
@@ -150,8 +219,10 @@ export class BookSearchSheetComponent {
 
     this.searching.set(true);
     this.searched.set(true);
+    this.searchError.set(null);
     const hits: BookSearchResult[] = [];
     const chapters = this.toc().chapters;
+    let failedChapters = 0;
 
     for (const ch of chapters) {
       if (hits.length >= 40) break;
@@ -180,10 +251,13 @@ export class BookSearchSheetComponent {
           }
         }
       } catch {
-        // skip unavailable chapter
+        failedChapters += 1;
       }
     }
 
+    if (chapters.length > 0 && failedChapters === chapters.length && hits.length === 0) {
+      this.searchError.set('Unable to search chapters right now. Please try again.');
+    }
     this.results.set(hits);
     this.searching.set(false);
   }

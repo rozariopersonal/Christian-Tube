@@ -24,16 +24,26 @@ export interface TocSubtitleTarget {
   template: `
     <app-modal-sheet title="Table of Contents" (closed)="closed.emit()">
       <div class="sheet-search">
-        <span class="material-symbols-rounded">search</span>
+        <span class="material-symbols-rounded" aria-hidden="true">search</span>
         <input
           type="search"
           placeholder="Filter chapters..."
+          aria-label="Filter chapters"
           [ngModel]="search()"
           (ngModelChange)="search.set($event)"
         />
       </div>
 
       <div class="toc-list">
+        @if (filteredChapters().length === 0) {
+          <p class="empty-msg" role="status">
+            @if (search().trim()) {
+              No chapters match "{{ search().trim() }}".
+            } @else {
+              No chapters available.
+            }
+          </p>
+        }
         @for (ch of filteredChapters(); track ch.chapterIndex) {
           @let active = ch.chapterIndex === currentChapter();
           @let hasSubs = (ch.subtitles?.length ?? 0) > 0;
@@ -44,6 +54,7 @@ export interface TocSubtitleTarget {
                 type="button"
                 class="toc-row"
                 [class.active]="active"
+                [attr.aria-current]="active ? 'true' : null"
                 (click)="chapterSelected.emit(ch.chapterIndex)"
               >
                 <span class="toc-idx">{{ ch.chapterIndex }}</span>
@@ -62,7 +73,7 @@ export interface TocSubtitleTarget {
                   [attr.aria-label]="expanded ? 'Collapse subsections' : 'Expand subsections'"
                   (click)="toggleChapter(ch.chapterIndex, $event)"
                 >
-                  <span class="material-symbols-rounded">
+                  <span class="material-symbols-rounded" aria-hidden="true">
                     {{ expanded ? 'expand_less' : 'expand_more' }}
                   </span>
                 </button>
@@ -99,7 +110,14 @@ export interface TocSubtitleTarget {
         padding: 0 12px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .sheet-search:focus-within {
+        border-color: var(--accent);
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 1px;
       }
 
       .sheet-search input {
@@ -108,6 +126,13 @@ export interface TocSubtitleTarget {
         outline: none;
         background: transparent;
         min-width: 0;
+        color: var(--on-surface);
+      }
+
+      .empty-msg {
+        padding: 24px 0;
+        text-align: center;
+        color: var(--on-surface-muted);
       }
 
       .toc-list {
@@ -129,7 +154,17 @@ export interface TocSubtitleTarget {
         align-items: center;
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
-        border: 1px solid transparent;
+        border: var(--border-hairline) solid transparent;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .toc-row-wrap:not(.active):hover {
+          border-color: var(--surface-border-strong);
+          background-color: var(--surface-hover);
+        }
       }
 
       .toc-row-wrap.active {
@@ -146,6 +181,19 @@ export interface TocSubtitleTarget {
         padding: 10px 12px;
         text-align: left;
         font-size: 14px;
+        border-radius: var(--radius-md);
+        transition: opacity var(--dur-fast) var(--ease-standard);
+      }
+
+      .toc-row:active {
+        opacity: 0.78;
+      }
+
+      .toc-row:focus-visible,
+      .toc-expand-btn:focus-visible,
+      .toc-sub-row:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .toc-row.active {
@@ -162,11 +210,20 @@ export interface TocSubtitleTarget {
         border-radius: var(--radius-pill);
         color: var(--on-surface-muted);
         flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
-      .toc-expand-btn:hover {
-        background-color: var(--surface);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .toc-expand-btn:hover {
+          background-color: var(--surface);
+          color: var(--on-surface);
+        }
+      }
+
+      .toc-expand-btn:active {
+        background-color: var(--surface-hover);
       }
 
       .toc-sublist {
@@ -182,17 +239,27 @@ export interface TocSubtitleTarget {
         justify-content: space-between;
         gap: 8px;
         padding: 7px 10px;
-        border-radius: var(--radius-sm, 6px);
+        border-radius: var(--radius-sm);
         text-align: left;
         font-size: 13px;
         color: var(--on-surface-muted);
         border-left: 2px solid var(--surface-border);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .toc-sub-row:hover {
-        background-color: var(--surface-variant);
-        color: var(--on-surface);
-        border-left-color: var(--accent);
+      @media (hover: hover) {
+        .toc-sub-row:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+          border-left-color: var(--accent);
+        }
+      }
+
+      .toc-sub-row:active {
+        background-color: var(--surface-hover);
       }
 
       .toc-sub-title {
@@ -225,6 +292,25 @@ export interface TocSubtitleTarget {
         color: var(--on-surface-muted);
         white-space: nowrap;
         flex-shrink: 0;
+      }
+
+      @media (pointer: coarse) {
+        .sheet-search {
+          height: var(--touch-min);
+        }
+
+        .toc-row {
+          min-height: var(--touch-min);
+        }
+
+        .toc-expand-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
+
+        .toc-sub-row {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

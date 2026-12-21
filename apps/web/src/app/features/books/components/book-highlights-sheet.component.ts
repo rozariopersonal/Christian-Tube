@@ -43,8 +43,10 @@ interface UnifiedHighlightEntry {
           class="nb-tab"
           [class.active]="tab() === 'highlights'"
           [attr.aria-selected]="tab() === 'highlights'"
+          [attr.tabindex]="tab() === 'highlights' ? 0 : -1"
           aria-controls="nb-panel-highlights"
           (click)="switchTab('highlights')"
+          (keydown)="onTabKeydown($event)"
         >
           Highlights & Notes ({{ unifiedHighlights().length }})
         </button>
@@ -55,8 +57,10 @@ interface UnifiedHighlightEntry {
           class="nb-tab"
           [class.active]="tab() === 'bookmarks'"
           [attr.aria-selected]="tab() === 'bookmarks'"
+          [attr.tabindex]="tab() === 'bookmarks' ? 0 : -1"
           aria-controls="nb-panel-bookmarks"
           (click)="switchTab('bookmarks')"
+          (keydown)="onTabKeydown($event)"
         >
           Bookmarks ({{ bookmarks().length }})
         </button>
@@ -94,11 +98,11 @@ interface UnifiedHighlightEntry {
           }
 
           @if (unifiedHighlights().length === 0) {
-            <p class="empty-msg">
+            <p class="empty-msg" role="status">
               No highlights yet. Select text or tap any paragraph to highlight or add a note.
             </p>
           } @else if (filteredHighlights().length === 0) {
-            <p class="empty-msg">No highlights match "{{ filterQuery().trim() }}".</p>
+            <p class="empty-msg" role="status">No highlights match "{{ filterQuery().trim() }}".</p>
           } @else {
             <div class="hl-list">
               @for (entry of filteredHighlights(); track entry.id) {
@@ -126,7 +130,7 @@ interface UnifiedHighlightEntry {
                   </button>
                   <button
                     type="button"
-                    class="icon-btn"
+                    class="icon-btn action-target"
                     aria-label="Remove highlight"
                     title="Remove highlight"
                     (click)="deleteEntry(entry)"
@@ -170,11 +174,11 @@ interface UnifiedHighlightEntry {
           }
 
           @if (bookmarks().length === 0) {
-            <p class="empty-msg">
+            <p class="empty-msg" role="status">
               No bookmarks yet. Tap the bookmark icon in the top bar.
             </p>
           } @else if (filteredBookmarks().length === 0) {
-            <p class="empty-msg">No bookmarks match "{{ filterQuery().trim() }}".</p>
+            <p class="empty-msg" role="status">No bookmarks match "{{ filterQuery().trim() }}".</p>
           } @else {
             <div class="hl-list">
               @for (bm of filteredBookmarks(); track bm.key) {
@@ -189,7 +193,7 @@ interface UnifiedHighlightEntry {
                   </button>
                   <button
                     type="button"
-                    class="icon-btn"
+                    class="icon-btn action-target"
                     aria-label="Remove bookmark"
                     title="Remove bookmark"
                     (click)="bookmarkRemoved.emit(bm)"
@@ -213,11 +217,34 @@ interface UnifiedHighlightEntry {
       }
 
       .nb-tab {
+        min-height: var(--touch-desktop);
         padding: 10px 6px;
         font-size: 13px;
         font-weight: 700;
         color: var(--on-surface-muted);
         border-bottom: 2px solid transparent;
+        transition:
+          color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .nb-tab:hover:not(.active) {
+          color: var(--on-surface);
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .nb-tab:active {
+        background-color: var(--surface-variant);
+      }
+
+      .nb-tab:focus-visible,
+      .clear-filter-btn:focus-visible,
+      .hl-body:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .nb-tab.active {
@@ -239,8 +266,15 @@ interface UnifiedHighlightEntry {
         padding: 0 10px;
         min-height: 36px;
         border-radius: var(--radius-md);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         background-color: var(--surface-variant);
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .filter-box:focus-within {
+        border-color: var(--accent);
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 1px;
       }
 
       .filter-icon {
@@ -267,11 +301,20 @@ interface UnifiedHighlightEntry {
         border-radius: var(--radius-pill);
         color: var(--on-surface-muted);
         flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
-      .clear-filter-btn:hover {
-        background-color: var(--surface);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-filter-btn:hover {
+          background-color: var(--surface);
+          color: var(--on-surface);
+        }
+      }
+
+      .clear-filter-btn:active {
+        background-color: var(--surface-hover);
       }
 
       .empty-msg {
@@ -288,6 +331,14 @@ interface UnifiedHighlightEntry {
         overflow-y: auto;
       }
 
+      .hl-body {
+        flex: 1;
+        min-width: 0;
+        text-align: left;
+        border-radius: var(--radius-sm);
+        transition: opacity var(--dur-fast) var(--ease-standard);
+      }
+
       .hl-row {
         display: flex;
         align-items: flex-start;
@@ -295,13 +346,18 @@ interface UnifiedHighlightEntry {
         padding: 10px 12px;
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
+        transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .hl-body {
-        flex: 1;
-        min-width: 0;
-        text-align: left;
+      @media (hover: hover) {
+        .hl-row:hover {
+          border-color: var(--surface-border-strong);
+        }
+      }
+
+      .hl-body:active {
+        opacity: 0.78;
       }
 
       .hl-meta {
@@ -346,9 +402,28 @@ interface UnifiedHighlightEntry {
         padding: 6px 8px;
         border-left: 2px solid var(--accent);
         background-color: var(--accent-soft);
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         font-size: 12px;
         color: var(--on-surface);
+      }
+
+      @media (pointer: coarse) {
+        .nb-tab {
+          min-height: var(--touch-min);
+        }
+
+        .filter-box {
+          min-height: var(--touch-min);
+        }
+
+        .clear-filter-btn {
+          width: var(--control-md);
+          height: var(--control-md);
+        }
+
+        .hl-body {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],
@@ -420,6 +495,31 @@ export class BookHighlightsSheetComponent {
   switchTab(next: 'highlights' | 'bookmarks'): void {
     this.tab.set(next);
     this.filterQuery.set('');
+  }
+
+  onTabKeydown(event: KeyboardEvent): void {
+    if (
+      event.key !== 'ArrowLeft' &&
+      event.key !== 'ArrowRight' &&
+      event.key !== 'Home' &&
+      event.key !== 'End'
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const next: 'highlights' | 'bookmarks' =
+      event.key === 'Home'
+        ? 'highlights'
+        : event.key === 'End'
+          ? 'bookmarks'
+          : this.tab() === 'highlights'
+            ? 'bookmarks'
+            : 'highlights';
+    this.switchTab(next);
+    const id = next === 'highlights' ? 'nb-tab-highlights' : 'nb-tab-bookmarks';
+    queueMicrotask(() => {
+      document.getElementById(id)?.focus();
+    });
   }
 
   deleteEntry(entry: UnifiedHighlightEntry): void {
