@@ -105,6 +105,22 @@ jobs:
             IS_PRERELEASE="true"
           fi
 
+          # Test and workflow-only promotions do not change the released apps.
+          # Explicit dispatches still run the requested release.
+          if [ "${{ github.event_name }}" = "push" ] && [ "$CHANNEL" = "beta" ]; then
+            if ! [[ "$RELEASE_PUSH_BEFORE" =~ ^[0-9a-f]{40}$ && "$RELEASE_PUSH_HEAD" =~ ^[0-9a-f]{40}$ ]] ||
+               [ "$(git rev-parse HEAD)" != "$RELEASE_PUSH_HEAD" ] ||
+               ! git merge-base --is-ancestor "$RELEASE_PUSH_BEFORE" "$RELEASE_PUSH_HEAD"; then
+              echo "::error::Cannot verify the main push range; refusing to release."
+              exit 1
+            fi
+            SCOPE=$(set -o pipefail; git diff --name-only --no-renames -z "$RELEASE_PUSH_BEFORE" "$RELEASE_PUSH_HEAD" | node scripts/release-change-scope.mjs)
+            if [ "$SCOPE" = "test-only" ]; then
+              echo "Skipping release for test and workflow-only changes."
+              SKIP_ALL="true"
+            fi
+          fi
+
           # Full release by default; a new develop commit can explicitly opt in
           # to an Android-only Alpha release.
           MOBILE="true"
@@ -140,10 +156,11 @@ jobs:
           echo "backend=$BACKEND" >> $GITHUB_OUTPUT
 
       - name: Test Release Version Rules
-        run: node --test scripts/release-version.test.mjs scripts/reserve-release-version.test.mjs
+        run: node --test scripts/release-version.test.mjs scripts/reserve-release-version.test.mjs scripts/release-change-scope.test.mjs
 
       - name: Resolve Version & APK Name
         id: version
+        if: steps.info.outputs.skip_all != 'true'
         env:
           CHANNEL: ${{ steps.info.outputs.channel }}
           PRODUCTION_TAG: ${{ inputs.production_tag }}
