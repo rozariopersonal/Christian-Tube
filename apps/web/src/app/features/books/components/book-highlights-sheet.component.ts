@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   input,
   output,
   signal,
@@ -9,7 +10,22 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 import {
   BookBookmark,
   BookHighlight,
+  TextHighlightRange,
 } from '../services/book-highlights.service';
+
+export type BookTextRangeItem = TextHighlightRange & { chapterIndex: number };
+
+interface UnifiedHighlightEntry {
+  kind: 'paragraph' | 'range';
+  id: string;
+  chapterIndex: number;
+  line: number;
+  color: string;
+  text: string;
+  note?: string;
+  paragraph?: BookHighlight;
+  range?: BookTextRangeItem;
+}
 
 @Component({
   selector: 'app-book-highlights-sheet',
@@ -25,7 +41,7 @@ import {
           [class.active]="tab() === 'highlights'"
           (click)="tab.set('highlights')"
         >
-          Highlights & Notes ({{ highlights().length }})
+          Highlights & Notes ({{ unifiedHighlights().length }})
         </button>
         <button
           type="button"
@@ -38,33 +54,36 @@ import {
       </div>
 
       @if (tab() === 'highlights') {
-        @if (highlights().length === 0) {
+        @if (unifiedHighlights().length === 0) {
           <p class="empty-msg">
-            No highlights yet. Tap any paragraph to highlight or add a note.
+            No highlights yet. Select text or tap any paragraph to highlight or add a note.
           </p>
         } @else {
           <div class="hl-list">
-            @for (h of highlights(); track h.key) {
+            @for (entry of unifiedHighlights(); track entry.id) {
               <div class="hl-row">
                 <button
                   type="button"
                   class="hl-body"
-                  (click)="jumpTo.emit({ chapter: h.chapterIndex, line: h.line })"
+                  (click)="jumpTo.emit({ chapter: entry.chapterIndex, line: entry.line })"
                 >
                   <span class="hl-meta">
-                    <span class="hl-dot" [style.background-color]="h.color"></span>
-                    Chapter {{ h.chapterIndex }}
+                    <span class="hl-dot" [style.background-color]="entry.color"></span>
+                    Chapter {{ entry.chapterIndex }}
+                    @if (entry.kind === 'range') {
+                      <span class="hl-badge">Inline</span>
+                    }
                   </span>
-                  <p class="hl-text">{{ h.text }}</p>
-                  @if (h.note) {
-                    <p class="hl-note">{{ h.note }}</p>
+                  <p class="hl-text">{{ entry.text }}</p>
+                  @if (entry.note) {
+                    <p class="hl-note">{{ entry.note }}</p>
                   }
                 </button>
                 <button
                   type="button"
                   class="icon-btn"
                   title="Remove highlight"
-                  (click)="removed.emit(h)"
+                  (click)="deleteEntry(entry)"
                 >
                   <span class="material-symbols-rounded">delete</span>
                 </button>
@@ -170,6 +189,17 @@ import {
         border-radius: var(--radius-pill);
       }
 
+      .hl-badge {
+        padding: 1px 6px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface);
+        border: 1px solid var(--surface-border);
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+
       .hl-text {
         margin: 4px 0 0;
         font-size: 13px;
@@ -193,11 +223,51 @@ import {
 })
 export class BookHighlightsSheetComponent {
   readonly highlights = input.required<BookHighlight[]>();
+  readonly textRanges = input<BookTextRangeItem[]>([]);
   readonly bookmarks = input<BookBookmark[]>([]);
   readonly jumpTo = output<{ chapter: number; line: number }>();
   readonly removed = output<BookHighlight>();
+  readonly rangeRemoved = output<BookTextRangeItem>();
   readonly bookmarkRemoved = output<BookBookmark>();
   readonly closed = output<void>();
 
   readonly tab = signal<'highlights' | 'bookmarks'>('highlights');
+
+  readonly unifiedHighlights = computed<UnifiedHighlightEntry[]>(() => {
+    const items: UnifiedHighlightEntry[] = [
+      ...this.highlights().map((h) => ({
+        kind: 'paragraph' as const,
+        id: `para:${h.key}`,
+        chapterIndex: h.chapterIndex,
+        line: h.line,
+        color: h.color,
+        text: h.text,
+        note: h.note,
+        paragraph: h,
+      })),
+      ...this.textRanges().map((r) => ({
+        kind: 'range' as const,
+        id: `range:${r.id}`,
+        chapterIndex: r.chapterIndex,
+        line: r.line,
+        color: r.color,
+        text: r.text,
+        note: r.note,
+        range: r,
+      })),
+    ];
+    return items.sort((a, b) =>
+      a.chapterIndex !== b.chapterIndex
+        ? a.chapterIndex - b.chapterIndex
+        : a.line - b.line,
+    );
+  });
+
+  deleteEntry(entry: UnifiedHighlightEntry): void {
+    if (entry.kind === 'paragraph' && entry.paragraph) {
+      this.removed.emit(entry.paragraph);
+    } else if (entry.kind === 'range' && entry.range) {
+      this.rangeRemoved.emit(entry.range);
+    }
+  }
 }

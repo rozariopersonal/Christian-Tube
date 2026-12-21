@@ -8,7 +8,13 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
-import { BookTocChapter } from '../models/book.model';
+import { BookTocChapter, BookTocSubtitle } from '../models/book.model';
+
+export interface TocSubtitleTarget {
+  chapter: number;
+  page?: number;
+  line?: number;
+}
 
 @Component({
   selector: 'app-book-toc-sheet',
@@ -30,20 +36,55 @@ import { BookTocChapter } from '../models/book.model';
       <div class="toc-list">
         @for (ch of filteredChapters(); track ch.chapterIndex) {
           @let active = ch.chapterIndex === currentChapter();
-          <button
-            type="button"
-            class="toc-row"
-            [class.active]="active"
-            (click)="chapterSelected.emit(ch.chapterIndex)"
-          >
-            <span class="toc-idx">{{ ch.chapterIndex }}</span>
-            <span class="toc-title">{{ ch.title }}</span>
-            @if (ch.startPage) {
-              <span class="toc-pages">
-                p. {{ ch.startPage }}{{ ch.endPage && ch.endPage > ch.startPage ? '–' + ch.endPage : '' }}
-              </span>
+          @let hasSubs = (ch.subtitles?.length ?? 0) > 0;
+          @let expanded = isExpanded(ch.chapterIndex);
+          <div class="toc-group">
+            <div class="toc-row-wrap" [class.active]="active">
+              <button
+                type="button"
+                class="toc-row"
+                [class.active]="active"
+                (click)="chapterSelected.emit(ch.chapterIndex)"
+              >
+                <span class="toc-idx">{{ ch.chapterIndex }}</span>
+                <span class="toc-title">{{ ch.title }}</span>
+                @if (ch.startPage) {
+                  <span class="toc-pages">
+                    p. {{ ch.startPage }}{{ ch.endPage && ch.endPage > ch.startPage ? '–' + ch.endPage : '' }}
+                  </span>
+                }
+              </button>
+              @if (hasSubs) {
+                <button
+                  type="button"
+                  class="toc-expand-btn"
+                  [attr.aria-expanded]="expanded"
+                  [attr.aria-label]="expanded ? 'Collapse subsections' : 'Expand subsections'"
+                  (click)="toggleChapter(ch.chapterIndex, $event)"
+                >
+                  <span class="material-symbols-rounded">
+                    {{ expanded ? 'expand_less' : 'expand_more' }}
+                  </span>
+                </button>
+              }
+            </div>
+            @if (hasSubs && expanded) {
+              <div class="toc-sublist">
+                @for (sub of matchingSubtitles(ch); track sub.title + ':' + sub.pageNumber + ':' + sub.lineNumber) {
+                  <button
+                    type="button"
+                    class="toc-sub-row"
+                    (click)="selectSubtitle(ch.chapterIndex, sub)"
+                  >
+                    <span class="toc-sub-title">{{ sub.title }}</span>
+                    @if (sub.pageNumber) {
+                      <span class="toc-pages">p. {{ sub.pageNumber }}</span>
+                    }
+                  </button>
+                }
+              </div>
             }
-          </button>
+          </div>
         }
       </div>
     </app-modal-sheet>
@@ -77,23 +118,87 @@ import { BookTocChapter } from '../models/book.model';
         overflow-y: auto;
       }
 
+      .toc-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .toc-row-wrap {
+        display: flex;
+        align-items: center;
+        border-radius: var(--radius-md);
+        background-color: var(--surface-variant);
+        border: 1px solid transparent;
+      }
+
+      .toc-row-wrap.active {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
+      }
+
       .toc-row {
+        flex: 1;
+        min-width: 0;
         display: flex;
         align-items: center;
         gap: 10px;
         padding: 10px 12px;
-        border-radius: var(--radius-md);
-        background-color: var(--surface-variant);
-        border: 1px solid transparent;
         text-align: left;
         font-size: 14px;
       }
 
       .toc-row.active {
-        background-color: var(--accent-soft);
-        border-color: var(--accent);
         color: var(--accent);
         font-weight: 600;
+      }
+
+      .toc-expand-btn {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        margin-right: 4px;
+        border-radius: var(--radius-pill);
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+
+      .toc-expand-btn:hover {
+        background-color: var(--surface);
+        color: var(--on-surface);
+      }
+
+      .toc-sublist {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding-left: 28px;
+      }
+
+      .toc-sub-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: var(--radius-sm, 6px);
+        text-align: left;
+        font-size: 13px;
+        color: var(--on-surface-muted);
+        border-left: 2px solid var(--surface-border);
+      }
+
+      .toc-sub-row:hover {
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+        border-left-color: var(--accent);
+      }
+
+      .toc-sub-title {
+        flex: 1;
+        min-width: 0;
+        line-height: 1.35;
       }
 
       .toc-idx {
@@ -128,9 +233,12 @@ export class BookTocSheetComponent {
   readonly chapters = input.required<BookTocChapter[]>();
   readonly currentChapter = input.required<number>();
   readonly chapterSelected = output<number>();
+  readonly subtitleSelected = output<TocSubtitleTarget>();
   readonly closed = output<void>();
 
   readonly search = signal<string>('');
+  readonly expandedSet = signal<ReadonlySet<number>>(new Set());
+  readonly collapsedSet = signal<ReadonlySet<number>>(new Set());
 
   readonly filteredChapters = computed(() => {
     const q = this.search().trim().toLowerCase();
@@ -138,7 +246,49 @@ export class BookTocSheetComponent {
     return this.chapters().filter(
       (c) =>
         c.title.toLowerCase().includes(q) ||
-        String(c.chapterIndex).includes(q),
+        String(c.chapterIndex).includes(q) ||
+        (c.subtitles ?? []).some((s) => s.title.toLowerCase().includes(q)),
     );
   });
+
+  isExpanded(chapterIndex: number): boolean {
+    if (this.search().trim().length > 0) return true;
+    if (this.collapsedSet().has(chapterIndex)) return false;
+    return (
+      this.expandedSet().has(chapterIndex) ||
+      chapterIndex === this.currentChapter()
+    );
+  }
+
+  toggleChapter(chapterIndex: number, event: Event): void {
+    event.stopPropagation();
+    const currentlyExpanded = this.isExpanded(chapterIndex);
+    const nextExp = new Set(this.expandedSet());
+    const nextCol = new Set(this.collapsedSet());
+    if (currentlyExpanded) {
+      nextExp.delete(chapterIndex);
+      nextCol.add(chapterIndex);
+    } else {
+      nextCol.delete(chapterIndex);
+      nextExp.add(chapterIndex);
+    }
+    this.expandedSet.set(nextExp);
+    this.collapsedSet.set(nextCol);
+  }
+
+  matchingSubtitles(ch: BookTocChapter): BookTocSubtitle[] {
+    const subs = ch.subtitles ?? [];
+    const q = this.search().trim().toLowerCase();
+    if (!q) return subs;
+    const matched = subs.filter((s) => s.title.toLowerCase().includes(q));
+    return matched.length > 0 ? matched : subs;
+  }
+
+  selectSubtitle(chapterIndex: number, sub: BookTocSubtitle): void {
+    this.subtitleSelected.emit({
+      chapter: chapterIndex,
+      page: sub.pageNumber > 0 ? sub.pageNumber : undefined,
+      line: sub.lineNumber >= 0 ? sub.lineNumber : undefined,
+    });
+  }
 }
