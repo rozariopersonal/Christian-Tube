@@ -94,10 +94,10 @@ import { WhatsNewService } from '../services/whats-new.service';
 
       .version-pill {
         justify-self: start;
-        padding: 4px 12px;
-        border-radius: 999px;
+        padding: var(--space-1) var(--space-3);
+        border-radius: var(--radius-pill);
         background: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: var(--text-label-md);
         font-weight: 600;
       }
@@ -121,14 +121,22 @@ import { WhatsNewService } from '../services/whats-new.service';
       }
 
       .feature-card {
+        min-width: 0;
         border: 1px solid var(--surface-border);
-        border-radius: 14px;
+        border-radius: var(--radius-md);
         background: var(--surface);
-        transition: border-color 150ms ease;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
+      }
+
+      .feature-card:hover {
+        border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
       }
 
       .feature-card.expanded {
         border-color: var(--accent);
+        box-shadow: var(--shadow-1);
       }
 
       .feature-trigger {
@@ -141,7 +149,7 @@ import { WhatsNewService } from '../services/whats-new.service';
         color: inherit;
         text-align: start;
         cursor: pointer;
-        border-radius: 14px;
+        border-radius: var(--radius-md);
       }
 
       .feature-trigger:focus-visible,
@@ -153,22 +161,24 @@ import { WhatsNewService } from '../services/whats-new.service';
 
       .feature-head {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .feature-title {
-        flex: 1 1 auto;
+        flex: 1 1 150px;
         min-width: 0;
         color: var(--on-surface);
         font-size: var(--text-title-sm);
         font-weight: 600;
+        overflow-wrap: anywhere;
       }
 
       .badge-pill {
         flex-shrink: 0;
-        padding: 2px 8px;
-        border-radius: 999px;
+        padding: 2px var(--space-2);
+        border-radius: var(--radius-pill);
         font-size: var(--text-label-sm);
         font-weight: 600;
         background: var(--info-soft);
@@ -177,7 +187,7 @@ import { WhatsNewService } from '../services/whats-new.service';
 
       .badge-pill[data-badge='new'] {
         background: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .badge-pill[data-badge='critical_fix'] {
@@ -201,12 +211,13 @@ import { WhatsNewService } from '../services/whats-new.service';
         color: var(--on-surface-muted);
         font-size: var(--text-body-sm);
         line-height: 1.45;
+        overflow-wrap: anywhere;
       }
 
       .feature-detail {
         display: grid;
         gap: 10px;
-        padding: 12px 14px 14px;
+        padding: var(--space-3) 14px 14px;
         border-top: 1px solid var(--surface-border);
       }
 
@@ -216,18 +227,24 @@ import { WhatsNewService } from '../services/whats-new.service';
         font-size: var(--text-body-sm);
         line-height: 1.55;
         white-space: pre-line;
+        overflow-wrap: anywhere;
       }
 
       .action-btn {
         justify-self: start;
-        padding: 8px 14px;
+        padding: var(--space-2) 14px;
         border: 0;
-        border-radius: 10px;
+        border-radius: var(--radius-sm);
         background: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: var(--text-body-sm);
         font-weight: 600;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .action-btn:hover {
+        background: color-mix(in srgb, var(--accent) 22%, transparent);
       }
 
       .sheet-footer {
@@ -238,12 +255,17 @@ import { WhatsNewService } from '../services/whats-new.service';
         width: 100%;
         min-height: 44px;
         border: 0;
-        border-radius: 12px;
+        border-radius: var(--radius-md);
         background: var(--accent);
         color: var(--on-accent);
         font-size: var(--text-title-sm);
         font-weight: 600;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .continue-btn:hover {
+        background: var(--accent-hover);
       }
     `,
   ],

@@ -139,6 +139,7 @@ import { WhatsNewService } from '../services/whats-new.service';
     `
       .whats-new-page {
         width: 100%;
+        min-width: 0;
         max-width: 680px;
         margin: 0 auto;
         padding: var(--space-6) var(--space-4) var(--space-10);
@@ -152,6 +153,10 @@ import { WhatsNewService } from '../services/whats-new.service';
         align-items: flex-start;
         justify-content: space-between;
         gap: var(--space-3);
+      }
+
+      .head-copy {
+        min-width: 0;
       }
 
       .head-copy h1 {
@@ -172,20 +177,26 @@ import { WhatsNewService } from '../services/whats-new.service';
         min-height: 36px;
         padding: 0 14px;
         border: 0;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background: var(--accent);
         color: var(--on-accent);
         font-size: var(--text-label-lg);
         font-weight: 600;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .mark-seen-btn:hover,
+      .retry-btn:hover {
+        background: var(--accent-hover);
       }
 
       .seen-pill {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 6px 12px;
-        border-radius: 999px;
+        padding: 6px var(--space-3);
+        border-radius: var(--radius-pill);
         background: var(--success-soft);
         color: var(--success);
         font-size: var(--text-label-md);
@@ -198,7 +209,8 @@ import { WhatsNewService } from '../services/whats-new.service';
 
       .status-banner {
         padding: 10px 14px;
-        border-radius: 12px;
+        border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+        border-radius: var(--radius-md);
         background: var(--warning-soft);
         color: var(--warning);
         font-size: var(--text-body-sm);
@@ -211,7 +223,7 @@ import { WhatsNewService } from '../services/whats-new.service';
         gap: 10px;
         padding: var(--space-8) var(--space-4);
         border: 1px solid var(--surface-border);
-        border-radius: 16px;
+        border-radius: var(--radius-lg);
         background: var(--surface);
         color: var(--on-surface-muted);
         text-align: center;
@@ -241,27 +253,30 @@ import { WhatsNewService } from '../services/whats-new.service';
       .release-group {
         display: grid;
         gap: var(--space-3);
+        min-width: 0;
       }
 
       .release-head {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .version-pill {
-        padding: 4px 12px;
-        border-radius: 999px;
+        padding: var(--space-1) var(--space-3);
+        border-radius: var(--radius-pill);
         background: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: var(--text-label-md);
         font-weight: 600;
       }
 
       .unseen-dot {
-        padding: 2px 8px;
-        border-radius: 999px;
+        padding: 2px var(--space-2);
+        border-radius: var(--radius-pill);
         background: var(--surface-variant);
+        border: 1px solid var(--surface-border);
         color: var(--on-surface);
         font-size: var(--text-label-sm);
         font-weight: 600;
@@ -279,23 +294,31 @@ import { WhatsNewService } from '../services/whats-new.service';
       }
 
       .feature-card {
+        min-width: 0;
         border: 1px solid var(--surface-border);
-        border-radius: 16px;
+        border-radius: var(--radius-lg);
         background: var(--surface);
-        transition: border-color 150ms ease;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
+      }
+
+      .feature-card:hover {
+        border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
       }
 
       .feature-card.expanded {
         border-color: var(--accent);
+        box-shadow: var(--shadow-1);
       }
 
       .feature-trigger {
         display: grid;
         gap: 6px;
         width: 100%;
-        padding: 16px;
+        padding: var(--space-4);
         border: 0;
-        border-radius: 16px;
+        border-radius: var(--radius-lg);
         background: transparent;
         color: inherit;
         text-align: start;
@@ -312,22 +335,24 @@ import { WhatsNewService } from '../services/whats-new.service';
 
       .feature-head {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 10px;
       }
 
       .feature-title {
-        flex: 1 1 auto;
+        flex: 1 1 160px;
         min-width: 0;
         color: var(--on-surface);
         font-size: var(--text-title-md);
         font-weight: 600;
+        overflow-wrap: anywhere;
       }
 
       .badge-pill {
         flex-shrink: 0;
-        padding: 2px 8px;
-        border-radius: 999px;
+        padding: 2px var(--space-2);
+        border-radius: var(--radius-pill);
         font-size: var(--text-label-sm);
         font-weight: 600;
         background: var(--info-soft);
@@ -336,7 +361,7 @@ import { WhatsNewService } from '../services/whats-new.service';
 
       .badge-pill[data-badge='new'] {
         background: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .badge-pill[data-badge='critical_fix'] {
@@ -360,12 +385,13 @@ import { WhatsNewService } from '../services/whats-new.service';
         color: var(--on-surface-muted);
         font-size: var(--text-body-sm);
         line-height: 1.45;
+        overflow-wrap: anywhere;
       }
 
       .feature-detail {
         display: grid;
         gap: 10px;
-        padding: 12px 16px 16px;
+        padding: var(--space-3) var(--space-4) var(--space-4);
         border-top: 1px solid var(--surface-border);
       }
 
@@ -375,18 +401,24 @@ import { WhatsNewService } from '../services/whats-new.service';
         font-size: var(--text-body-sm);
         line-height: 1.55;
         white-space: pre-line;
+        overflow-wrap: anywhere;
       }
 
       .action-btn {
         justify-self: start;
-        padding: 8px 14px;
+        padding: var(--space-2) 14px;
         border: 0;
-        border-radius: 10px;
+        border-radius: var(--radius-sm);
         background: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: var(--text-body-sm);
         font-weight: 600;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .action-btn:hover {
+        background: color-mix(in srgb, var(--accent) 22%, transparent);
       }
     `,
   ],
