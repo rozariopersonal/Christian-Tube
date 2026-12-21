@@ -12,14 +12,14 @@ const sources = [
   ]),
 ];
 
-function getSource(url, redirects = 0, book = false) {
+function getSource(url, redirects = 0) {
   return new Promise((resolve, reject) => {
-    const headers = book ? { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' } : {};
+    const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' };
     const request = https.get(url, { timeout: 30000, headers }, response => {
       if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location) {
         response.resume();
         if (redirects >= 5) return reject(new Error('Too many redirects'));
-        return resolve(getSource(new URL(response.headers.location, url).href, redirects + 1, book));
+        return resolve(getSource(new URL(response.headers.location, url).href, redirects + 1));
       }
       if (response.statusCode !== 200) {
         response.resume();
@@ -35,7 +35,7 @@ function getSource(url, redirects = 0, book = false) {
 async function main() {
   for (const [name, url, marker] of sources) {
     try {
-      const html = await getSource(url, 0, name.includes('book catalog'));
+      const html = await getSource(url);
       if (!marker.test(html)) throw new Error('Expected content marker missing');
       console.log(`${name} OK (${Buffer.byteLength(html)} bytes)`);
       if (name === 'Tamil monthly index') {
