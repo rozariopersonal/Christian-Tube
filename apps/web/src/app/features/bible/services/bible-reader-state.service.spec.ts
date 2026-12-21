@@ -133,6 +133,27 @@ describe('Bible reader cross-chapter actions', () => {
     expect(state.selectedKeys().size).toBe(0);
   });
 
+  it('resolves selections using the active translation, including other chapters', async () => {
+    bible.version.set('web');
+    bible.verses.set([{ verse: 1, text: 'New second chapter' }]);
+    fetchVerses.mockResolvedValue([{ verse: 1, text: 'New first chapter' }]);
+    await expect(state.resolveSelectionForVersion([first, second])).resolves.toEqual([
+      { ...first, text: 'New first chapter' },
+      { ...second, text: 'New second chapter' },
+    ]);
+    expect(fetchVerses).toHaveBeenCalledWith('bibles/web/1/1.json');
+    expect(fetchVerses).toHaveBeenCalledTimes(1);
+  });
+
+  it('never reuses fallback chapter text as the selected translation', async () => {
+    bible.version.set('web');
+    bible.verses.set([{ verse: 1, text: 'Fallback text' }]);
+    bible.fallbackNotice.set('Showing KJV');
+    fetchVerses.mockRejectedValue(new Error('Unavailable'));
+    await expect(state.resolveSelectionForVersion([second])).resolves.toEqual([]);
+    expect(fetchVerses).toHaveBeenCalledWith('bibles/web/1/2.json');
+  });
+
   it('copies the cross-chapter selection in canonical order and skips empty copy', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
