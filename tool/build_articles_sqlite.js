@@ -3,7 +3,9 @@ const path = require('path');
 const zlib = require('zlib');
 const { DatabaseSync } = require('node:sqlite');
 
-const BASE_DIR = path.join(__dirname, '..');
+const { articleAuthor } = require('./lib/article_content');
+const { contentRoot } = require('./lib/content_stage');
+const BASE_DIR = contentRoot(path.join(__dirname, '..'));
 const RELEASES_DIR = path.join(BASE_DIR, 'releases');
 const ARTICLES_DIR = path.join(RELEASES_DIR, 'articles');
 const COMBINED_INDEX_PATH = path.join(ARTICLES_DIR, 'articles_index.json');
@@ -67,7 +69,7 @@ function buildSqliteForLang(langCode, sourceDir, targetDir) {
         const id = art.id || f.replace('.json', '');
         const title = art.title || '';
         const date = art.date || '';
-        const author = art.author || 'Zac Poonen';
+        const author = articleAuthor(art);
         const lines = Array.isArray(art.lines) ? art.lines : [];
         const body = lines.map(l => (typeof l === 'string' ? l : (l.text || ''))).join('\n\n');
         const linesJson = JSON.stringify(lines);
@@ -76,7 +78,8 @@ function buildSqliteForLang(langCode, sourceDir, targetDir) {
         insertFts.run(id, title, body);
         count++;
       } catch (e) {
-        // skip corrupted
+        if (process.env.CFC_STAGE_ROOT) throw new Error(`Failed to build ${f}: ${e.message}`);
+        // Incremental builds retain their existing behavior.
       }
     }
     db.exec('COMMIT');

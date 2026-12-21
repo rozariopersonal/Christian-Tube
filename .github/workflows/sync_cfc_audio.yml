@@ -7,16 +7,47 @@ on:
     # Run at 17:10 UTC (10:40 PM IST)
     - cron: '10 17 * * *'
   workflow_dispatch:
+    inputs:
+      probe_sources:
+        description: Check CFC source access without publishing
+        type: boolean
+        default: false
+      probe_book:
+        description: Optional published Tamil book ID to diagnose
+        type: string
+        default: ''
+      inspect_xhtml:
+        description: Inspect the source markup for the selected sample book
+        type: boolean
+        default: false
+      refetch_covers:
+        description: Re-fetch and verify book covers without publishing
+        type: boolean
+        default: false
+      rebuild_part:
+        description: Re-fetch into isolated staging artifacts
+        type: choice
+        default: none
+        options: [none, articles, books, all]
+      resume_run_id:
+        description: Previous rebuild run containing a partial article artifact
+        type: string
+        default: ''
+      resume_books_run_id:
+        description: Previous rebuild run containing a partial book artifact
+        type: string
+        default: ''
 
 permissions:
   contents: write
 
 concurrency:
-  group: christianapp-cfc-content-release
+  group: ${{ github.event_name == 'workflow_dispatch' && (inputs.probe_sources || inputs.refetch_covers || inputs.rebuild_part != 'none') && format('cfc-preview-{0}', github.run_id) || 'christianapp-cfc-content-release' }}
   cancel-in-progress: false
 
 jobs:
   sync-content:
+    if: github.event_name != 'workflow_dispatch' || (!inputs.probe_sources && !inputs.refetch_covers && inputs.rebuild_part == 'none')
     name: Sync CFC Audio and Articles
     runs-on: ubuntu-latest
     outputs:
@@ -140,6 +171,193 @@ jobs:
             echo "No data changes detected. Everything is up to date."
             echo "Data in releases/ is up to date. Zero changes." >> $GITHUB_STEP_SUMMARY
           fi
+
+  probe-sources:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe_sources
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test UTF-8 decoding
+        run: node --test tool/test/utf8_stream.test.js
+      - name: Check CFC article and book catalogs
+        if: inputs.probe_book == ''
+        run: node tool/probe_cfc_sources.js
+      - uses: actions/checkout@v4
+        if: inputs.probe_book != ''
+        with:
+          repository: rozariopersonal/Christian-Tube-Releases
+          ref: main
+          path: content-baseline
+          persist-credentials: false
+      - name: Diagnose a published Tamil book
+        if: inputs.probe_book != '' && !inputs.inspect_xhtml
+        env:
+          BOOK_ID: ${{ inputs.probe_book }}
+        run: node tool/probe_cfc_book.js "$GITHUB_WORKSPACE/content-baseline" "$BOOK_ID"
+      - name: Inspect source markup
+        if: inputs.probe_book != '' && inputs.inspect_xhtml
+        env:
+          BOOK_ID: ${{ inputs.probe_book }}
+        run: node tool/inspect_cfc_xhtml.js "$BOOK_ID"
+
+  refetch-covers:
+    if: github.event_name == 'workflow_dispatch' && inputs.refetch_covers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rozariopersonal/Christian-Tube-Releases
+          ref: main
+          path: content-baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Re-fetch and verify covers
+        run: node tool/refetch_cfc_book_covers.js content-baseline "$RUNNER_TEMP/cfc-covers"
+      - name: Upload verified covers and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfc-refetched-covers
+          path: ${{ runner.temp }}/cfc-covers
+          if-no-files-found: error
+
+  rebuild-content:
+    if: github.event_name == 'workflow_dispatch' && !inputs.probe_sources && !inputs.refetch_covers && inputs.rebuild_part != 'none'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.rebuild_part == 'all' && '["articles","books"]' || inputs.rebuild_part == 'articles' && '["articles"]' || '["books"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rozariopersonal/Christian-Tube-Releases
+          ref: main
+          path: content-baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download previous article checkpoint
+        if: matrix.part == 'articles' && inputs.resume_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: cfc-partial-articles
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/cfc-seed
+      - name: Use the checkpoint's published revision
+        if: matrix.part == 'articles' && inputs.resume_run_id != ''
+        run: |
+          revision=$(node -p "require(process.env.RUNNER_TEMP + '/cfc-seed/.cfc-rebuild-stage.json').baselineRevision")
+          git -C content-baseline fetch --depth=1 origin "$revision"
+          git -C content-baseline checkout --detach "$revision"
+      - name: Download previous book checkpoint
+        if: matrix.part == 'books' && inputs.resume_books_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: cfc-partial-books
+          run-id: ${{ inputs.resume_books_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/cfc-book-seed
+      - name: Use the book checkpoint's published revision
+        if: matrix.part == 'books' && inputs.resume_books_run_id != ''
+        run: |
+          revision=$(node -p "require(process.env.RUNNER_TEMP + '/cfc-book-seed/.cfc-rebuild-stage.json').baselineRevision")
+          git -C content-baseline fetch --depth=1 origin "$revision"
+          git -C content-baseline checkout --detach "$revision"
+      - name: Test rebuild tools
+        run: node --test tool/test/*.test.js
+      - name: Re-fetch and verify against published content
+        env:
+          PART: ${{ matrix.part }}
+          CFC_RESUME_ARTICLES: ${{ matrix.part == 'articles' && inputs.resume_run_id != '' && format('{0}/cfc-seed', runner.temp) || '' }}
+          CFC_RESUME_BOOKS: ${{ matrix.part == 'books' && inputs.resume_books_run_id != '' && format('{0}/cfc-book-seed', runner.temp) || '' }}
+        run: |
+          set -eu
+          stage="$RUNNER_TEMP/cfc-$PART"
+          log="$RUNNER_TEMP/cfc-$PART.log"
+          node tool/rebuild_cfc_content.js "$PART" "$stage" "$GITHUB_WORKSPACE/content-baseline" > "$log" 2>&1 &
+          pid=$!
+          while kill -0 "$pid" 2>/dev/null; do
+            sleep 60
+            tail -n 1 "$log" || true
+          done
+          if ! wait "$pid"; then
+            tail -n 80 "$log"
+            exit 1
+          fi
+          tail -n 20 "$log"
+      - name: Upload verified content
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfc-rebuild-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/cfc-${{ matrix.part }}/releases/${{ matrix.part }}
+            ${{ runner.temp }}/cfc-${{ matrix.part }}/report.json
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 1
+      - name: Upload verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfc-report-${{ matrix.part }}
+          path: ${{ runner.temp }}/cfc-${{ matrix.part }}/report.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload unverified article checkpoint
+        if: failure() && matrix.part == 'articles'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfc-partial-articles
+          path: |
+            ${{ runner.temp }}/cfc-articles/.cfc-rebuild-stage.json
+            ${{ runner.temp }}/cfc-articles/releases/articles
+            ${{ runner.temp }}/cfc-articles/fetch-errors.json
+            ${{ runner.temp }}/cfc-articles/report.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
+          compression-level: 1
+      - name: Upload unverified book checkpoint
+        if: failure() && matrix.part == 'books'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfc-partial-books
+          path: |
+            ${{ runner.temp }}/cfc-books/.cfc-rebuild-stage.json
+            ${{ runner.temp }}/cfc-books/releases/books
+            ${{ runner.temp }}/cfc-books/source-report.json
+            ${{ runner.temp }}/cfc-books/report.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
+          compression-level: 1
 
   signal-alpha-articles:
     if: |

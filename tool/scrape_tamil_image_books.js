@@ -23,7 +23,10 @@ const path = require("path");
 const zlib = require("zlib");
 const { DatabaseSync } = require("node:sqlite");
 
-const BASE = path.join(__dirname, "..");
+const { contentRoot } = require('./lib/content_stage');
+const { decodeUtf8 } = require('./lib/utf8_stream');
+const { getBytes } = require('./lib/http_bytes');
+const BASE = contentRoot(path.join(__dirname, ".."));
 const BOOKS_DIR = path.join(BASE, "releases", "books");
 const APP_CAT = path.join(BASE, "apps", "mobile", "assets", "books", "catalog.json");
 const CAT = path.join(BOOKS_DIR, "catalog.json");
@@ -64,19 +67,19 @@ function clean(s) {
     .trim();
 }
 
-async function get(url, bin = false, ms = 20000, tries = 3) {
-  let lastErr;
-  for (let t = 0; t < tries; t++) {
+async function get(url, bin = false, ms = 30000, tries = 3) {
+  for (let attempt = 0; ; attempt++) {
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { "User-Agent": "Mozilla/5.0 ChristianAppImagePipeline/1.0" } });
-      if (!r.ok) throw new Error(`HTTP ${r.status} ${url}`);
-      return bin ? Buffer.from(await r.arrayBuffer()) : r.text();
-    } catch (e) {
-      lastErr = e;
-      if (t < tries - 1) await new Promise((r) => setTimeout(r, 800 * (t + 1)));
+      const bytes = await getBytes(url, {
+        timeout: ms,
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' },
+      });
+      return bin ? bytes : decodeUtf8(bytes, { allowReplacement: true });
+    } catch (error) {
+      if (attempt + 1 >= tries || /HTTP 4(?!29)/.test(error.message)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
     }
   }
-  throw lastErr;
 }
 
 function slug(t) {
@@ -326,6 +329,7 @@ async function processBookPage(bPage, catalog) {
           imgSrc = new URL(m[1], new URL(xdir, `${base}/epub/EPUB/`).toString()).toString();
         }
       } catch (e) {
+        if (process.env.CFC_STAGE_ROOT) throw e;
         console.warn(`    ! page xhtml fetch failed: ${e.message}`);
       }
       if (!imgSrc) {
@@ -382,6 +386,7 @@ async function processBookPage(bPage, catalog) {
     }));
   }
   console.log(`  Images: ${ok} ok, ${failed} failed`);
+  if (process.env.CFC_STAGE_ROOT && failed) throw new Error(`Failed to download ${failed} pages for ${bookId}`);
 
   const toc = {
     id: bookId,
@@ -481,12 +486,24 @@ async function main() {
   const catalog = JSON.parse(fs.readFileSync(CAT, "utf8"));
 
   console.log(`Fetching Tamil book list from site...`);
-  const books = await listTamilBooks();
+  let books = await listTamilBooks();
+  if (process.env.CFC_STAGE_ROOT) {
+    const { findPublishedBook } = require('./lib/published_book');
+    const { MARKER } = require('./lib/content_stage');
+    const marker = JSON.parse(fs.readFileSync(path.join(BASE, MARKER), 'utf8'));
+    const published = catalog.filter(book => book.lang === LANG);
+    books = books.flatMap(book => {
+      const match = findPublishedBook(published, book.id, book.title);
+      return match && marker.imageBookIds.includes(match.id) ? [{ ...book, id: match.id }] : [];
+    });
+  }
   console.log(`Site has ${books.length} Tamil books.`);
 
   // Only scanned-image books (not already published with text)
   const existingIds = new Set(catalog.filter((b) => b.lang === LANG).map((b) => b.id));
-  let targets = books.filter((b) => !existingIds.has(b.id) && b.id !== LANG + "_heavenly_home");
+  let targets = process.env.CFC_STAGE_ROOT
+    ? books.filter(b => existingIds.has(b.id) && !fs.existsSync(path.join(LANG_DIR, b.id, "toc.json")))
+    : books.filter((b) => !existingIds.has(b.id) && b.id !== LANG + "_heavenly_home");
   if (targetId) {
     targets = books.filter((b) => b.id === targetId);
     if (!targets.length) {
@@ -508,6 +525,7 @@ async function main() {
   }
 
   if (!results.length) {
+    if (process.env.CFC_STAGE_ROOT && targets.length === 0) return;
     console.error("Nothing processed.");
     process.exit(1);
   }

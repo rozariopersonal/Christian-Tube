@@ -33,13 +33,28 @@ const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const zlib = require('zlib');
+const { readUtf8Stream } = require('./lib/utf8_stream');
+const { validateArticleContent } = require('./lib/article_content');
+const { extractArticleBody, articleBlocks, decodeEntities } = require('./lib/article_body');
+const { matchesPublishedArticle } = require('./lib/article_match');
+const { createPacedFetcher } = require('./lib/cfc_paced_http');
+const { rebuildEnglishFeed } = require('./lib/article_feed');
+const { contentRoot } = require('./lib/content_stage');
+const REPOSITORY_DIR = path.join(__dirname, '..');
+const CONTENT_DIR = contentRoot(REPOSITORY_DIR);
+const rebuildArg = process.argv.find(arg => arg.startsWith('--rebuild-from='));
+const rebuildBaseline = rebuildArg ? path.resolve(rebuildArg.slice('--rebuild-from='.length)) : null;
+const pacedFetch = createPacedFetcher();
+if (Boolean(rebuildArg) !== Boolean(process.env.CFC_STAGE_ROOT)) {
+  throw new Error('--rebuild-from and CFC_STAGE_ROOT must be used together');
+}
 
 const LANGUAGE_MANIFEST_PATH = path.join(__dirname, 'cfc_languages.json');
 const LANGUAGE_MANIFEST = JSON.parse(fs.readFileSync(LANGUAGE_MANIFEST_PATH, 'utf8')).languages;
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+const DATA_DIR = path.join(CONTENT_DIR, 'data');
 const STATE_DB_PATH = path.join(DATA_DIR, 'cfc_articles_state.sqlite');
-const RELEASES_ARTICLES_DIR = path.join(__dirname, '..', 'releases', 'articles');
+const RELEASES_ARTICLES_DIR = path.join(CONTENT_DIR, 'releases', 'articles');
 const WFTW_JSON_DIR = path.join(RELEASES_ARTICLES_DIR, 'wftw');
 const FEED_DB_PATH = path.join(RELEASES_ARTICLES_DIR, 'wftw_feed.sqlite');
 const FEED_DB_GZ_PATH = path.join(RELEASES_ARTICLES_DIR, 'wftw_feed.sqlite.gz');
@@ -99,10 +114,13 @@ feedDb.exec(`
 // HTTP Helper
 const TRANSPORT = { 'https:': https, 'http:': http };
 function fetch(url, retries = 3) {
+  if (rebuildArg) return pacedFetch(url);
   return new Promise((resolve, reject) => {
     const mod = TRANSPORT[url.startsWith('https:') ? 'https:' : 'http:'] || http;
-    // Cloudflare blocks this site's hardcoded crawler UA; let Node send no UA.
-    const req = mod.get(url, { timeout: 15000 }, (res) => {
+    const req = mod.get(url, {
+      timeout: 30000,
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' },
+    }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         let loc = res.headers.location;
@@ -111,12 +129,12 @@ function fetch(url, retries = 3) {
       }
       if (res.statusCode !== 200) {
         res.resume();
-        if (retries > 0) return setTimeout(() => resolve(fetch(url, retries - 1)), 1000);
+        if (retries > 0 && (res.statusCode === 429 || res.statusCode >= 500)) return setTimeout(() => resolve(fetch(url, retries - 1)), 1000);
         return reject(new Error(`HTTP ${res.statusCode} for ${url}`));
       }
-      let d = '';
-      res.on('data', c => d += c);
-      res.on('end', () => resolve(d));
+      // Site navigation can contain replacement characters. Validate the extracted article below.
+      readUtf8Stream(res, { allowReplacement: true }).then(resolve, error =>
+        reject(new Error(`${url}: ${error.message}`)));
     });
     req.on('error', (err) => {
       if (retries > 0) return setTimeout(() => resolve(fetch(url, retries - 1)), 1500);
@@ -131,11 +149,7 @@ function fetch(url, retries = 3) {
 }
 
 function cleanHtml(html) {
-  // strip strong, em, b, i, span etc but convert <br> to newline
-  let cleaned = html.replace(/<br\s*\/?>/gi, '\n');
-  cleaned = cleaned.replace(/<[^>]+>/g, '');
-  cleaned = cleaned.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
-  return cleaned.trim();
+  return decodeEntities(html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim();
 }
 
 const BIBLE_BOOKS = {
@@ -239,22 +253,7 @@ function extractArticlePageDate(html) {
  *  3. bare `<p>` tags (fallback).
  */
 function extractBodyHtml(html) {
-  const articleBody = html.match(/<div[^>]*class="article-body"[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>\s*<\/div>/i);
-  if (articleBody) return articleBody[1];
-
-  const bodyStart = html.indexOf('field-name-body');
-  if (bodyStart >= 0) {
-    const endMarker = html.indexOf('ENDS class="article-home-excerpts"', bodyStart);
-    const regionEnd = endMarker >= 0 ? endMarker : Math.min(html.length, bodyStart + 60000);
-    const region = html.slice(bodyStart, regionEnd);
-    const pTags = region.match(/<p[^>]*>[\s\S]*?<\/p>/gi) || [];
-    return pTags.join('');
-  }
-
-  const pMatches = html.match(/<p>[\s\S]*?<\/p>/gi);
-  if (pMatches) return pMatches.filter(p => !p.includes('cfcindia.com/wftw')).join('');
-
-  return '';
+  return extractArticleBody(html);
 }
 
 /** Builds the article `lines` array from body HTML + title (mirrors English build). */
@@ -263,14 +262,10 @@ function buildLines(contentHtml, title) {
   lines.push({ line: 1, text: title, isHeading: true, headingLevel: 1 });
 
   let lineCount = 2;
-  const pTags = contentHtml.match(/<p[^>]*>([\s\S]*?)<\/p>/gi) || [];
-
   let combinedTextForExtraction = title + " ";
-
-  for (const p of pTags) {
-    let text = cleanHtml(p);
-    if (!text) continue;
-    lines.push({ line: lineCount++, text: text, isHeading: false });
+  for (const block of articleBlocks(contentHtml)) {
+    const { text, isHeading } = block;
+    lines.push({ line: lineCount++, text, isHeading, ...(isHeading ? { headingLevel: 2 } : {}) });
     if (lineCount <= 4) {
         combinedTextForExtraction += text + " ";
     }
@@ -280,6 +275,8 @@ function buildLines(contentHtml, title) {
 
 async function processArticle(url, title, dateObj) {
   const articleId = `${dateObj.year}_${dateObj.monthStr}_${dateObj.day.padStart(2, '0')}`;
+  if (rebuildArg && !matchesPublishedArticle(path.join(rebuildBaseline, 'wftw'), articleId, title)) return;
+  if (rebuildArg && fs.existsSync(path.join(WFTW_JSON_DIR, `${articleId}.json`))) return;
   
   // Check state db
   const existing = stateDb.prepare('SELECT content_hash FROM crawled_articles WHERE id = ?').get(articleId);
@@ -298,6 +295,7 @@ async function processArticle(url, title, dateObj) {
   const contentHtml = extractBodyHtml(html);
 
   const { lines, combinedTextForExtraction } = buildLines(contentHtml, title);
+  validateArticleContent(title, lines);
 
   // Extract Scripture
   const scripture = extractScripture(combinedTextForExtraction);
@@ -346,6 +344,11 @@ async function processArticle(url, title, dateObj) {
 }
 
 let incrementalReadFailed = false;
+const rebuildFailures = [];
+function recordRebuildFailure(source, error) {
+  rebuildFailures.push({ source, error: error.message });
+  console.error(`Rebuild source failed: ${source}: ${error.message}`);
+}
 
 async function scrapeMonth(year, monthNum) {
   console.log(`Scraping index for ${year}-${monthNum}...`);
@@ -377,9 +380,11 @@ async function scrapeMonth(year, monthNum) {
           try {
               await processArticle(articleUrl, title, dateObj);
           } catch (e) {
+              if (e.code === 'CFC_RATE_LIMIT') throw e;
               // One bad page (404, transient error) must not abort the whole
               // backfill; the content-hash ledger lets a later rerun retry it.
               incrementalReadFailed = true;
+              if (rebuildArg) { recordRebuildFailure(articleUrl, e); continue; }
               console.error(`SKIP (continue): ${title} -- ${e.message}`);
           }
       }
@@ -439,6 +444,8 @@ async function scrapeLangMonth(lang, langEntry, year, monthNum, seenUrls) {
 
       const articleId = `${dateObj.year}_${dateObj.monthStr}_${dayNum.toString().padStart(2, '0')}`;
       const outPath = path.join(dir, `${articleId}.json`);
+      if (rebuildArg && !dateObj.needsPageDateFallback
+        && !matchesPublishedArticle(path.join(rebuildBaseline, dirCode), articleId, title)) continue;
       if (!dateObj.needsPageDateFallback && fs.existsSync(outPath)) {
           console.log(`[${dirCode}] exists: ${articleId}`);
           continue;
@@ -446,9 +453,11 @@ async function scrapeLangMonth(lang, langEntry, year, monthNum, seenUrls) {
       try {
           await processLangArticle(dirCode, dir, articleUrl, title, dateObj);
       } catch (e) {
+          if (e.code === 'CFC_RATE_LIMIT') throw e;
           // A bad page must not abort the language crawl; the missing file is
           // retried on the next run.
           incrementalReadFailed = true;
+          if (rebuildArg) { recordRebuildFailure(articleUrl, e); continue; }
           console.error(`[${dirCode}] SKIP (continue): ${title} -- ${e.message}`);
       }
   }
@@ -471,6 +480,7 @@ async function processLangArticle(lang, dir, url, title, dateObj) {
 
   const dayPadded = resolvedDay.toString().padStart(2, '0');
   const articleId = `${resolvedYear}_${resolvedMonthStr}_${dayPadded}`;
+  if (rebuildArg && !matchesPublishedArticle(path.join(rebuildBaseline, lang), articleId, title)) return;
   const outPath = path.join(dir, `${articleId}.json`);
   if (dateObj.needsPageDateFallback && fs.existsSync(outPath)) {
     console.log(`[${lang}] exists: ${articleId}`);
@@ -481,6 +491,7 @@ async function processLangArticle(lang, dir, url, title, dateObj) {
 
   const contentHtml = extractBodyHtml(html);
   const { lines } = buildLines(contentHtml, title);
+  validateArticleContent(title, lines);
 
   const articleJson = {
     id: articleId,
@@ -779,7 +790,47 @@ function resolveLangsArg(value) {
   return out;
 }
 
+async function rebuildArticles(baseline) {
+  const sources = fs.readdirSync(baseline, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && (entry.name === 'wftw' || /^[a-z]{2,3}(?:-[a-z]+)?$/.test(entry.name)));
+  const manifest = new Map(LANGUAGE_MANIFEST.map(entry => [entry.code.toLowerCase(), entry]));
+  for (const source of sources) {
+    const files = fs.readdirSync(path.join(baseline, source.name))
+      .filter(file => /^\d{4}_\d{2}_\d{2}\.json$/.test(file));
+    if (!files.length) continue;
+    const code = source.name === 'wftw' ? 'en' : source.name;
+    const entry = manifest.get(code);
+    if (!entry) throw new Error(`Unknown published language ${code}`);
+    const output = path.join(RELEASES_ARTICLES_DIR, source.name);
+    const missing = files.filter(file => !fs.existsSync(path.join(output, file)));
+    const months = [...new Set(missing.map(file => file.slice(0, 7)))].sort().reverse();
+    const seenUrls = new Set();
+    console.log(`Rebuilding ${code}: ${files.length} published articles across ${months.length} months`);
+    for (const month of months) {
+      const [year, number] = month.split('_').map(Number);
+      try {
+        if (code === 'en') await scrapeMonth(year, number);
+        else await scrapeLangMonth(code, entry, year, number, seenUrls);
+      } catch (error) {
+        if (error.code === 'CFC_RATE_LIMIT') throw error;
+        recordRebuildFailure(`${code} index ${month}`, error);
+      }
+    }
+  }
+  fs.writeFileSync(path.join(CONTENT_DIR, 'fetch-errors.json'), JSON.stringify(rebuildFailures, null, 2));
+  const english = fs.readdirSync(WFTW_JSON_DIR)
+    .filter(file => /^[0-9]{4}_[0-9]{2}_[0-9]{2}[.]json$/.test(file))
+    .map(file => JSON.parse(fs.readFileSync(path.join(WFTW_JSON_DIR, file), 'utf8')));
+  rebuildEnglishFeed(feedDb, english, extractScripture);
+  await finish();
+  finishLanguages();
+}
+
 async function main() {
+    if (rebuildArg) {
+      await rebuildArticles(path.resolve(rebuildArg.slice('--rebuild-from='.length)));
+      return;
+    }
     const args = process.argv.slice(2);
     const isAll = args.includes('--all');
     const full = args.includes('--full');

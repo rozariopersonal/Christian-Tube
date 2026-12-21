@@ -43,6 +43,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -68,6 +71,8 @@ jobs:
         run: node scripts/validate-whats-new.mjs
       - name: Test manual web deployment validation
         run: node --test scripts/validate-web-run.test.mjs
+      - name: Test content rebuild tools
+        run: node --test tool/test/*.test.js
 
   # ============================================================================
   # GATE 1: CODE & UNIT QUALITY GATE

@@ -18,7 +18,14 @@ const path = require('path');
 const zlib = require('zlib');
 const { DatabaseSync } = require('node:sqlite');
 
-const BASE_DIR = path.join(__dirname, '..');
+const { contentRoot } = require('./lib/content_stage');
+const { decodeUtf8 } = require('./lib/utf8_stream');
+const { getBytes } = require('./lib/http_bytes');
+const { findPublishedBook } = require('./lib/published_book');
+const { bookDirectory } = require('./lib/book_records');
+const { orderedMilestones } = require('./lib/book_milestones');
+const { stripSiteFooter, splitNumberedBooklet, NUMBERED_BOOKLETS } = require('./lib/book_source_cleanup');
+const BASE_DIR = contentRoot(path.join(__dirname, '..'));
 const RELEASES_DIR = path.join(BASE_DIR, 'releases');
 const RELEASES_BOOKS_DIR = path.join(RELEASES_DIR, 'books');
 const RELEASES_COVERS_DIR = path.join(RELEASES_BOOKS_DIR, 'covers');
@@ -29,6 +36,7 @@ fs.mkdirSync(RELEASES_COVERS_DIR, { recursive: true });
 const TARGET_CHARS_PER_PAGE = 1500;
 
 const LANGUAGES = [
+  ...(process.env.CFC_STAGE_ROOT ? [{ code: 'en', name: 'English', url: 'https://cfcindia.com/books' }] : []),
   { code: 'ta', name: 'Tamil', url: 'https://tamil.cfcindia.com/books' },
   { code: 'hi', name: 'Hindi', url: 'https://hindi.cfcindia.com/books' },
   { code: 'te', name: 'Telugu', url: 'https://telugu.cfcindia.com/books' },
@@ -70,19 +78,12 @@ function cleanHtmlText(html) {
     .trim();
 }
 
-async function fetchWithTimeout(url, isBinary = false, timeoutMs = 8000) {
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0',
-    },
+async function fetchWithTimeout(url, isBinary = false, timeoutMs = 30000) {
+  const bytes = await getBytes(url, {
+    timeout: timeoutMs,
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' },
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  if (isBinary) {
-    const ab = await res.arrayBuffer();
-    return Buffer.from(ab);
-  }
-  return await res.text();
+  return isBinary ? bytes : decodeUtf8(bytes, { allowReplacement: true });
 }
 
 function splitParagraphIntoSentences(text, maxChars = TARGET_CHARS_PER_PAGE) {
@@ -158,7 +159,9 @@ async function extractFromKotobee(kotobeeUrl) {
         const relToEpub = absUrl.replace(`${baseKotobee}/epub/EPUB/`, '');
         milestones.push({ title: chTitle, file: relToEpub });
       }
-    } catch (_) {}
+    } catch (error) {
+      if (process.env.CFC_STAGE_ROOT) throw error;
+    }
   }
 
   // Group spine items into chapters based on milestones
@@ -170,15 +173,16 @@ async function extractFromKotobee(kotobeeUrl) {
     }
   }
 
+  const ordered = orderedMilestones(milestoneIndices);
   const chapterGroups = [];
-  if (milestoneIndices.length > 0) {
-    for (let i = 0; i < milestoneIndices.length; i++) {
-      const start = milestoneIndices[i].spineIndex;
-      const end = (i + 1 < milestoneIndices.length) ? milestoneIndices[i + 1].spineIndex : spineFiles.length;
+  if (ordered.length > 0) {
+    for (let i = 0; i < ordered.length; i++) {
+      const start = ordered[i].spineIndex;
+      const end = (i + 1 < ordered.length) ? ordered[i + 1].spineIndex : spineFiles.length;
       const filesForChapter = spineFiles.slice(start, end);
       chapterGroups.push({
         chapterNum: `Chapter ${i + 1}`,
-        title: milestoneIndices[i].title,
+        title: ordered[i].title,
         files: filesForChapter,
       });
     }
@@ -217,7 +221,9 @@ async function extractFromKotobee(kotobeeUrl) {
           else if (tag === 'blockquote') type = 'blockquote';
           elements.push({ type, text });
         }
-      } catch (_) {}
+      } catch (error) {
+        if (process.env.CFC_STAGE_ROOT) throw error;
+      }
     }
 
     if (elements.length > 0) {
@@ -346,7 +352,7 @@ function paginateChapters(bookId, chapters) {
 }
 
 function writeBookFiles(lang, bookId, bookMeta, pagination) {
-  const bookDir = path.join(RELEASES_BOOKS_DIR, lang, bookId);
+  const bookDir = lang === 'en' ? path.join(RELEASES_BOOKS_DIR, bookId) : path.join(RELEASES_BOOKS_DIR, lang, bookId);
   const chaptersDir = path.join(bookDir, 'chapters');
   fs.mkdirSync(chaptersDir, { recursive: true });
 
@@ -543,6 +549,24 @@ async function processLanguage(langConfig) {
   }
 
   console.log(`Found ${rawBooks.length} book candidates for [${langConfig.code}].`);
+  if (process.env.CFC_STAGE_ROOT) {
+    const catalog = JSON.parse(fs.readFileSync(path.join(RELEASES_BOOKS_DIR, 'catalog.json'), 'utf8'));
+    const published = catalog.filter(book => book.lang === langConfig.code);
+    const selected = [];
+    const seen = new Set();
+    for (const book of rawBooks) {
+      const candidate = langConfig.code === 'en' ? slugify(book.title) : book.id;
+      const match = findPublishedBook(published, candidate, book.title);
+      if (!match || seen.has(match.id)) continue;
+      seen.add(match.id);
+      selected.push({ ...book, id: match.id, published: match });
+    }
+    const missing = published.filter(book => !seen.has(book.id)).map(book => book.id);
+    if (missing.length) throw new Error(`Missing source catalog entries: ${missing.join(', ')}`);
+    const missingOutput = selected.filter(book => !fs.existsSync(path.join(
+      bookDirectory(RELEASES_BOOKS_DIR, book.published), 'toc.json')));
+    rawBooks.splice(0, rawBooks.length, ...missingOutput);
+  }
 
   const langResults = [];
   const processedWithPagination = [];
@@ -553,7 +577,7 @@ async function processLanguage(langConfig) {
     console.log(`\n${prefix} Processing: "${b.title}" (${b.id})`);
 
     // 1. Download Cover
-    const coverFilename = `${b.id}.jpg`;
+    const coverFilename = b.published?.coverFile || `${b.id}.jpg`;
     const coverDest = path.join(RELEASES_COVERS_DIR, coverFilename);
 
     if (b.coverUrl && !fs.existsSync(coverDest)) {
@@ -607,6 +631,11 @@ async function processLanguage(langConfig) {
     }
 
     console.log(`  ✓ Extracted ${chapters.length} chapters.`);
+    chapters.at(-1).elements = stripSiteFooter(chapters.at(-1).elements);
+    if (NUMBERED_BOOKLETS.has(b.id) && chapters.length === 1) {
+      const lines = [{ type: 'h2', text: bookTitle }, ...chapters[0].elements];
+      chapters = splitNumberedBooklet(lines).map(group => ({ title: group.title, elements: group.lines }));
+    }
 
     // 3. Paginate
     const pagination = paginateChapters(b.id, chapters);
@@ -638,7 +667,7 @@ async function processLanguage(langConfig) {
       totalPages: pagination.totalPages,
       totalLines: pagination.totalLines,
       downloadSizeFormatted: gzSize,
-      createdAt: new Date().toISOString(),
+      createdAt: b.published?.createdAt || new Date().toISOString(),
       lang: langConfig.code,
     };
 
@@ -678,6 +707,8 @@ async function main() {
   let totalScraped = 0;
 
   for (const langConfig of LANGUAGES) {
+    // Tamil has separate text and scanned-page importers.
+    if (process.env.CFC_STAGE_ROOT && langConfig.code === 'ta') continue;
     const books = await processLanguage(langConfig);
     console.log(`\nCompleted [${langConfig.code}] ${langConfig.name}: ${books.length} books packaged.`);
     for (const b of books) {

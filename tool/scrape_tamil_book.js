@@ -16,7 +16,11 @@ const path = require("path");
 const zlib = require("zlib");
 const { DatabaseSync } = require("node:sqlite");
 
-const BASE = path.join(__dirname, "..");
+const { contentRoot } = require('./lib/content_stage');
+const { correctBookText } = require('./lib/book_text_corrections');
+const { decodeUtf8 } = require('./lib/utf8_stream');
+const { getBytes } = require('./lib/http_bytes');
+const BASE = contentRoot(path.join(__dirname, ".."));
 const BOOKS_DIR = path.join(BASE, "releases", "books");
 const APP_CAT = path.join(BASE, "apps", "mobile", "assets", "books", "catalog.json");
 const CAT = path.join(BOOKS_DIR, "catalog.json");
@@ -46,13 +50,15 @@ function clean(html) {
     .replace(/\r?\n|\r/g, " ").replace(/\s+/g, " ").trim();
 }
 
-async function get(url, bin = false, ms = 15000) {
-  const r = await fetch(url, {
-    signal: AbortSignal.timeout(ms),
-    headers: { "User-Agent": "Mozilla/5.0 ChristianAppBookPipeline/2.0" },
+async function get(url, bin = false, ms = 30000) {
+  const bytes = await getBytes(url, {
+    timeout: ms,
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' },
   });
-  if (!r.ok) throw new Error(`HTTP ${r.status} ${url}`);
-  return bin ? Buffer.from(await r.arrayBuffer()) : r.text();
+  if (bin) return bytes;
+  const text = decodeUtf8(bytes, { allowReplacement: true });
+  if (process.env.CFC_STAGE_ROOT && text.includes('\uFFFD')) console.warn(`Source contains replacement characters: ${url}`);
+  return text;
 }
 
 function slug(t) {
@@ -171,7 +177,7 @@ async function extractKotobee(kUrl) {
           else if (tag === "blockquote") type = "blockquote";
           elems.push({ type, text });
         }
-      } catch (e) { console.warn(`    ! fetch ${f}: ${e.message}`); }
+      } catch (e) { if (process.env.CFC_STAGE_ROOT) throw e; console.warn(`    ! fetch ${f}: ${e.message}`); }
     }
     if (elems.length > 0) {
       const cleanTitle = cg.title.replace(PREF_RE, "").trim() || cg.title;
@@ -518,6 +524,7 @@ async function processBook(b, catalog) {
   console.log(`  Total chapters: ${extractedData.chapters.length}`);
 
   const { totalPages, totalLines, chRecs, content } = paginate(b.id, extractedData.chapters);
+  for (const row of content) row.text = correctBookText(b.id, row.text);
   console.log(`  Pages: ${totalPages}, Lines: ${totalLines}`);
 
   if (totalPages <= 1 && totalLines <= 5) {
@@ -581,6 +588,18 @@ async function main() {
 
   console.log(`Fetching Tamil book list from site...`);
   let books = await listTamilBooks();
+  if (process.env.CFC_STAGE_ROOT) {
+    const { findPublishedBook } = require('./lib/published_book');
+    const { MARKER } = require('./lib/content_stage');
+    const marker = JSON.parse(fs.readFileSync(path.join(BASE, MARKER), 'utf8'));
+    const published = catalog.filter(book => book.lang === LANG);
+    books = books.flatMap(book => {
+      const match = findPublishedBook(published, book.id, book.title);
+      return match && !marker.imageBookIds.includes(match.id) &&
+        !fs.existsSync(path.join(LANG_DIR, match.id, 'toc.json')) ? [{ ...book, id: match.id }] : [];
+    });
+    if (!books.length) return;
+  }
   console.log(`Site has ${books.length} Tamil books.`);
 
   if (targetId) {
