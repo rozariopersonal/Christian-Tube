@@ -137,9 +137,9 @@ function ensureYouTubeIframeApi(): Promise<void> {
       [class.two-col]="screen.isDesktop()"
     >
       @if (loading()) {
-        <div class="loading-box">Loading video...</div>
+        <div class="loading-box" role="status" aria-live="polite">Loading video...</div>
       } @else if (!video()) {
-        <div class="loading-box">Video not found.</div>
+        <div class="loading-box" role="alert">Video not found.</div>
       } @else {
         <div class="watch-columns" [class.two-col]="screen.isDesktop()">
           <div class="primary-col">
@@ -241,6 +241,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     type="button"
                     class="pill-chip"
                     [class.active]="!isSubscribed()"
+                    [attr.aria-pressed]="isSubscribed()"
                     (click)="toggleSubscribe()"
                   >
                     {{ isSubscribed() ? 'Following' : 'Follow' }}
@@ -249,7 +250,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
 
                 <div class="bar-actions">
                   <button type="button" class="pill-chip active" (click)="askAi()">
-                    <span class="material-symbols-rounded">auto_awesome</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
                     Ask AI
                   </button>
 
@@ -259,7 +260,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                       class="pill-chip active listen-audio-btn"
                       (click)="listenInAudio()"
                     >
-                      <span class="material-symbols-rounded">headphones</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">headphones</span>
                       Listen
                     </button>
                   }
@@ -271,7 +272,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     (click)="toggleFavourite()"
                     [attr.aria-pressed]="isFavourite()"
                   >
-                    <span class="material-symbols-rounded" [class.filled]="isFavourite()">favorite</span>
+                    <span class="material-symbols-rounded" aria-hidden="true" [class.filled]="isFavourite()">favorite</span>
                     Favourite
                   </button>
 
@@ -282,7 +283,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     (click)="toggleWatchLater()"
                     [attr.aria-pressed]="isWatchLater()"
                   >
-                    <span class="material-symbols-rounded">
+                    <span class="material-symbols-rounded" aria-hidden="true">
                       {{ isWatchLater() ? 'bookmark_added' : 'watch_later' }}
                     </span>
                     {{ isWatchLater() ? 'Saved' : 'Watch Later' }}
@@ -292,9 +293,10 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     type="button"
                     class="pill-chip"
                     [class.active]="isSavedAnywhere()"
+                    [attr.aria-pressed]="isSavedAnywhere()"
                     (click)="openSaveModal()"
                   >
-                    <span class="material-symbols-rounded">
+                    <span class="material-symbols-rounded" aria-hidden="true">
                       {{ isSavedAnywhere() ? 'playlist_add_check' : 'playlist_add' }}
                     </span>
                     Save
@@ -304,9 +306,10 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     type="button"
                     class="pill-chip"
                     [class.active]="watchQueue.isInQueue(video()!.id)"
+                    [attr.aria-pressed]="watchQueue.isInQueue(video()!.id)"
                     (click)="addToQueueWithFeedback(video()!)"
                   >
-                    <span class="material-symbols-rounded">
+                    <span class="material-symbols-rounded" aria-hidden="true">
                       {{ watchQueue.isInQueue(video()!.id) ? 'playlist_add_check' : 'queue_music' }}
                     </span>
                     {{ watchQueue.isInQueue(video()!.id) ? 'Queued' : 'Queue' }}
@@ -316,9 +319,10 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     type="button"
                     class="pill-chip"
                     [class.active]="hasNote()"
+                    [attr.aria-pressed]="hasNote()"
                     (click)="noteOpen.set(true)"
                   >
-                    <span class="material-symbols-rounded">sticky_note_2</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">sticky_note_2</span>
                     {{ hasNote() ? 'Note ✓' : 'Note' }}
                   </button>
 
@@ -327,7 +331,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     class="pill-chip"
                     (click)="openShare()"
                   >
-                    <span class="material-symbols-rounded">share</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">share</span>
                     {{ shareButtonLabel() }}
                   </button>
 
@@ -337,7 +341,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     title="Mini player"
                     (click)="minimizeToMini()"
                   >
-                    <span class="material-symbols-rounded">picture_in_picture_alt</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">picture_in_picture_alt</span>
                     Mini
                   </button>
                 </div>
@@ -356,7 +360,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   }
                   @if (library.isWatched(video()!.id)) {
                     <span class="watched-pill">
-                      <span class="material-symbols-rounded watched-pill-icon">check_circle</span>
+                      <span class="material-symbols-rounded watched-pill-icon" aria-hidden="true">check_circle</span>
                       Watched
                     </span>
                   }
@@ -381,6 +385,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   <button
                     type="button"
                     class="desc-toggle"
+                    [attr.aria-expanded]="descExpanded()"
                     (click)="descExpanded.set(!descExpanded())"
                   >
                     {{ descExpanded() ? 'Show less' : '...more' }}
@@ -406,6 +411,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     <a
                       class="related-row"
                       [class.now-playing]="track.id === video()!.id"
+                      [attr.aria-current]="track.id === video()!.id ? 'true' : null"
                       [routerLink]="['/watch', track.id]"
                       [queryParams]="{ playlist: pl.id }"
                     >
@@ -472,6 +478,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   <a
                     class="related-row"
                     [class.now-playing]="item.id === video()!.id"
+                    [attr.aria-current]="item.id === video()!.id ? 'true' : null"
                     [routerLink]="['/watch', item.id]"
                   >
                     <div class="rel-thumb-wrap">
@@ -547,11 +554,22 @@ function ensureYouTubeIframeApi(): Promise<void> {
 
       @if (shareOpen() && video(); as v) {
         <div class="modal-backdrop" (click)="shareOpen.set(false)">
-          <div class="modal-panel share-modal" (click)="$event.stopPropagation()">
+          <div
+            class="modal-panel share-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-modal-title"
+            (click)="$event.stopPropagation()"
+          >
             <div class="share-head">
-              <h3>Share</h3>
-              <button type="button" class="icon-btn" (click)="shareOpen.set(false)">
-                <span class="material-symbols-rounded">close</span>
+              <h3 id="share-modal-title">Share</h3>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Close share dialog"
+                (click)="shareOpen.set(false)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
               </button>
             </div>
             <div class="share-url-row">
@@ -707,13 +725,24 @@ function ensureYouTubeIframeApi(): Promise<void> {
       }
 
       .bar-actions .pill-chip:focus-visible,
+      .channel-link:focus-visible,
+      .playlist-link:focus-visible,
       .ts-link:focus-visible,
       .desc-toggle:focus-visible,
       .related-row:focus-visible,
       .load-previous:focus-visible,
-      .recommendations-load-more button:focus-visible {
+      .recommendations-load-more button:focus-visible,
+      .share-input:focus-visible,
+      .share-head .icon-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
+      }
+
+      .bar-actions .pill-chip:active,
+      .desc-toggle:active,
+      .load-previous:active,
+      .recommendations-load-more button:active {
+        opacity: 0.78;
       }
 
       .fav-chip.active,
@@ -845,8 +874,10 @@ function ensureYouTubeIframeApi(): Promise<void> {
         font-weight: 600;
       }
 
-      .ts-link:hover {
-        text-decoration: underline;
+      @media (hover: hover) {
+        .ts-link:hover {
+          text-decoration: underline;
+        }
       }
 
       .desc-toggle {
@@ -875,8 +906,10 @@ function ensureYouTubeIframeApi(): Promise<void> {
         gap: 10px;
       }
 
-      .playlist-link:hover {
-        color: var(--accent);
+      @media (hover: hover) {
+        .playlist-link:hover {
+          color: var(--accent);
+        }
       }
 
       .playlist-progress {
@@ -985,11 +1018,29 @@ function ensureYouTubeIframeApi(): Promise<void> {
         min-width: 0;
         padding: 6px;
         border-radius: var(--radius-sm);
-        transition: background-color 140ms ease;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .related-row:hover {
+      .related-row:active {
         background-color: var(--surface-variant);
+      }
+
+      @media (hover: hover) {
+        .related-row:hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .bar-actions .pill-chip {
+          min-height: var(--touch-min);
+        }
+
+        .desc-toggle,
+        .load-previous,
+        .recommendations-load-more button {
+          min-height: var(--control-md);
+        }
       }
 
       .related-row.now-playing {

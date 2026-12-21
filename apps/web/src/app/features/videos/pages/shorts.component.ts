@@ -62,7 +62,7 @@ import { normalizeVideo } from '../models/video.model';
             aria-label="Back to Shorts grid"
             (click)="exitStage()"
           >
-            <span class="material-symbols-rounded">grid_view</span>
+            <span class="material-symbols-rounded" aria-hidden="true">grid_view</span>
             Shorts
           </button>
           <span class="stage-counter" aria-live="polite">
@@ -86,7 +86,7 @@ import { normalizeVideo } from '../models/video.model';
           >
             @if (playbackError(); as errMsg) {
               <div class="player-error-overlay" role="alert">
-                <span class="material-symbols-rounded player-error-icon">error_outline</span>
+                <span class="material-symbols-rounded player-error-icon" aria-hidden="true">error_outline</span>
                 <p class="player-error-title">Couldn't play this Short</p>
                 <p class="player-error-message">{{ errMsg }}</p>
                 <div class="player-error-actions">
@@ -95,7 +95,7 @@ import { normalizeVideo } from '../models/video.model';
                     class="player-recovery-btn primary"
                     (click)="retryPlayback()"
                   >
-                    <span class="material-symbols-rounded">refresh</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
                     Retry
                   </button>
                   @if (activeIndex()! < visibleShorts().length - 1) {
@@ -233,7 +233,7 @@ import { normalizeVideo } from '../models/video.model';
               title="Favourite"
               (click)="toggleShortFavourite(current)"
             >
-              <span class="material-symbols-rounded" [class.filled]="isShortFavourite(current.id)">favorite</span>
+              <span class="material-symbols-rounded" aria-hidden="true" [class.filled]="isShortFavourite(current.id)">favorite</span>
             </button>
             <button
               type="button"
@@ -244,7 +244,7 @@ import { normalizeVideo } from '../models/video.model';
               title="Save to Watch Later"
               (click)="toggleWatchLater(current)"
             >
-              <span class="material-symbols-rounded" [class.filled]="isShortSaved(current.id)">
+              <span class="material-symbols-rounded" aria-hidden="true" [class.filled]="isShortSaved(current.id)">
                 {{ isShortSaved(current.id) ? 'bookmark_added' : 'bookmark' }}
               </span>
             </button>
@@ -258,7 +258,7 @@ import { normalizeVideo } from '../models/video.model';
                 [title]="isPaused() ? 'Play (Space)' : 'Pause (Space)'"
                 (click)="togglePlayPause()"
               >
-                <span class="material-symbols-rounded">{{ isPaused() ? 'play_arrow' : 'pause' }}</span>
+                <span class="material-symbols-rounded" aria-hidden="true">{{ isPaused() ? 'play_arrow' : 'pause' }}</span>
               </button>
               <button
                 type="button"
@@ -269,7 +269,7 @@ import { normalizeVideo } from '../models/video.model';
                 [title]="isMuted() ? 'Unmute (M)' : 'Mute (M)'"
                 (click)="toggleMute()"
               >
-                <span class="material-symbols-rounded">{{ isMuted() ? 'volume_off' : 'volume_up' }}</span>
+                <span class="material-symbols-rounded" aria-hidden="true">{{ isMuted() ? 'volume_off' : 'volume_up' }}</span>
               </button>
             }
             <button
@@ -280,7 +280,7 @@ import { normalizeVideo } from '../models/video.model';
               [disabled]="activeIndex()! <= 0 || transitionPhase() !== 'idle'"
               (click)="prev()"
             >
-              <span class="material-symbols-rounded">keyboard_arrow_up</span>
+              <span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_up</span>
             </button>
             <button
               type="button"
@@ -290,7 +290,7 @@ import { normalizeVideo } from '../models/video.model';
               [disabled]="activeIndex()! >= visibleShorts().length - 1 || transitionPhase() !== 'idle'"
               (click)="next()"
             >
-              <span class="material-symbols-rounded">keyboard_arrow_down</span>
+              <span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_down</span>
             </button>
             <button
               type="button"
@@ -301,7 +301,7 @@ import { normalizeVideo } from '../models/video.model';
               title="Personal Note"
               (click)="noteOpen.set(true)"
             >
-              <span class="material-symbols-rounded">sticky_note_2</span>
+              <span class="material-symbols-rounded" aria-hidden="true">sticky_note_2</span>
             </button>
             <button
               type="button"
@@ -310,7 +310,7 @@ import { normalizeVideo } from '../models/video.model';
               title="Share Short"
               (click)="shareShort(current)"
             >
-              <span class="material-symbols-rounded">share</span>
+              <span class="material-symbols-rounded" aria-hidden="true">share</span>
             </button>
             <a
               class="rail-btn"
@@ -318,7 +318,7 @@ import { normalizeVideo } from '../models/video.model';
               title="Watch full video"
               [routerLink]="['/watch', current.id]"
             >
-              <span class="material-symbols-rounded">open_in_new</span>
+              <span class="material-symbols-rounded" aria-hidden="true">open_in_new</span>
             </a>
           </div>
         </div>
@@ -353,7 +353,7 @@ import { normalizeVideo } from '../models/video.model';
               aria-label="Search Shorts"
               title="Search Shorts"
             >
-              <span class="material-symbols-rounded">search</span>
+              <span class="material-symbols-rounded" aria-hidden="true">search</span>
             </a>
             <button
               type="button"
@@ -363,7 +363,7 @@ import { normalizeVideo } from '../models/video.model';
               title="Refresh Shorts"
               (click)="refreshShorts()"
             >
-              <span class="material-symbols-rounded">refresh</span>
+              <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
             </button>
           </div>
         </header>
@@ -467,7 +467,7 @@ import { normalizeVideo } from '../models/video.model';
           />
         } @else if (channelService.subscribedIds().length === 0 && visibleShorts().length === 0 && !hasActiveFilter()) {
           <div class="empty-state">
-            <span class="material-symbols-rounded empty-icon">subscriptions</span>
+            <span class="material-symbols-rounded empty-icon" aria-hidden="true">subscriptions</span>
             <h2>Follow channels to watch Shorts</h2>
             <p class="muted">Shorts from channels you follow will appear here.</p>
             <a class="pill-chip active" routerLink="/channels">Browse Channels</a>
@@ -590,9 +590,11 @@ import { normalizeVideo } from '../models/video.model';
         line-height: 1.25;
       }
 
-      .shorts-filter-strip .pill-chip:hover {
-        background-color: var(--surface-hover);
-        border-color: var(--surface-border-strong, var(--surface-border));
+      @media (hover: hover) {
+        .shorts-filter-strip .pill-chip:hover {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong, var(--surface-border));
+        }
       }
 
       .shorts-filter-strip .pill-chip.active,
@@ -691,14 +693,20 @@ import { normalizeVideo } from '../models/video.model';
         cursor: pointer;
       }
 
-      .icon-btn:hover:not([disabled]) {
-        background-color: var(--surface-elevated);
-        border-color: var(--accent);
-        color: var(--accent);
+      .icon-btn:active:not([disabled]) {
+        transform: scale(0.94);
+      }
+
+      @media (hover: hover) {
+        .icon-btn:hover:not([disabled]) {
+          background-color: var(--surface-elevated);
+          border-color: var(--accent);
+          color: var(--accent);
+        }
       }
 
       .icon-btn[disabled] {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
@@ -719,7 +727,7 @@ import { normalizeVideo } from '../models/video.model';
           var(--surface-variant) 75%
         );
         background-size: 200% 100%;
-        animation: short-shimmer 1.4s ease-in-out infinite;
+        animation: short-shimmer var(--dur-shimmer) var(--ease-standard) infinite;
       }
 
       @keyframes short-shimmer {
@@ -785,13 +793,25 @@ import { normalizeVideo } from '../models/video.model';
         place-items: center;
         pointer-events: none;
         opacity: 0.85;
-        transition: opacity 150ms ease, transform 150ms ease;
+        transition:
+          opacity var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
       }
 
-      .short-tile:hover .short-play-affordance,
+      .short-tile:active .short-play-affordance {
+        transform: translate(-50%, -50%) scale(0.94);
+      }
+
       .short-tile:focus-visible .short-play-affordance {
         opacity: 1;
         transform: translate(-50%, -50%) scale(1.06);
+      }
+
+      @media (hover: hover) {
+        .short-tile:hover .short-play-affordance {
+          opacity: 1;
+          transform: translate(-50%, -50%) scale(1.06);
+        }
       }
 
       .short-scrim {
@@ -930,8 +950,14 @@ import { normalizeVideo } from '../models/video.model';
         flex-shrink: 1;
       }
 
-      .stage-pill:hover {
-        background-color: var(--surface-elevated);
+      .stage-pill:active {
+        opacity: 0.82;
+      }
+
+      @media (hover: hover) {
+        .stage-pill:hover {
+          background-color: var(--surface-elevated);
+        }
       }
 
       .stage-counter {
@@ -966,19 +992,19 @@ import { normalizeVideo } from '../models/video.model';
       }
 
       .stage-center.transition-exit-next {
-        animation: shorts-exit-next 180ms cubic-bezier(0.4, 0, 1, 1) both;
+        animation: shorts-exit-next 180ms var(--ease-accelerate) both;
       }
 
       .stage-center.transition-exit-prev {
-        animation: shorts-exit-prev 180ms cubic-bezier(0.4, 0, 1, 1) both;
+        animation: shorts-exit-prev 180ms var(--ease-accelerate) both;
       }
 
       .stage-center.transition-enter-next {
-        animation: shorts-enter-next 220ms cubic-bezier(0, 0, 0.2, 1) both;
+        animation: shorts-enter-next 220ms var(--ease-decelerate) both;
       }
 
       .stage-center.transition-enter-prev {
-        animation: shorts-enter-prev 220ms cubic-bezier(0, 0, 0.2, 1) both;
+        animation: shorts-enter-prev 220ms var(--ease-decelerate) both;
       }
 
       @keyframes shorts-exit-next {
@@ -1333,29 +1359,69 @@ import { normalizeVideo } from '../models/video.model';
         }
       }
 
-      .rail-btn.active,
-      .rail-btn:hover:not([disabled]) {
+      .rail-btn.active {
         background-color: var(--accent-soft);
         color: var(--accent);
         border-color: var(--accent);
       }
 
-      .rail-btn.rail-favourite.active,
-      .rail-btn.rail-favourite:hover:not([disabled]) {
+      .rail-btn.rail-favourite.active {
         background-color: var(--favourite-soft, color-mix(in srgb, var(--favourite) 16%, transparent));
         color: var(--favourite);
         border-color: var(--favourite);
       }
 
-      .rail-btn.rail-watch-later.active,
-      .rail-btn.rail-watch-later:hover:not([disabled]) {
+      .rail-btn.rail-watch-later.active {
         background-color: var(--watch-later-soft, color-mix(in srgb, var(--watch-later) 16%, transparent));
         color: var(--watch-later);
         border-color: var(--watch-later);
       }
 
+      .rail-btn:active:not([disabled]),
+      .follow-btn:active,
+      .player-recovery-btn:active {
+        transform: scale(0.95);
+      }
+
+      @media (hover: hover) {
+        .rail-btn:hover:not([disabled]) {
+          background-color: var(--accent-soft);
+          color: var(--accent);
+          border-color: var(--accent);
+        }
+
+        .rail-btn.rail-favourite:hover:not([disabled]) {
+          background-color: var(--favourite-soft, color-mix(in srgb, var(--favourite) 16%, transparent));
+          color: var(--favourite);
+          border-color: var(--favourite);
+        }
+
+        .rail-btn.rail-watch-later:hover:not([disabled]) {
+          background-color: var(--watch-later-soft, color-mix(in srgb, var(--watch-later) 16%, transparent));
+          color: var(--watch-later);
+          border-color: var(--watch-later);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .rail-btn,
+        .icon-btn {
+          min-width: var(--touch-min);
+          min-height: var(--touch-min);
+        }
+
+        .stage-pill,
+        .shorts-filter-strip .pill-chip {
+          min-height: var(--control-md);
+        }
+
+        .follow-btn {
+          min-height: var(--control-sm);
+        }
+      }
+
       .rail-btn[disabled] {
-        opacity: 0.3;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 
