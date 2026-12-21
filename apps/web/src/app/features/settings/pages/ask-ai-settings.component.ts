@@ -45,19 +45,23 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
     </div>
   `,
   styles: [`
-    .search { display: grid; gap: .4rem; font-weight: 600; }
-    input { min-height: 44px; padding: .55rem .7rem; color: inherit; font: inherit;
-      background: var(--surface-variant); border: 1px solid var(--surface-border); border-radius: .65rem; }
-    .results { max-height: min(14rem, 35dvh); overflow-y: auto; overscroll-behavior: contain; margin-top: .5rem; }
+    .search { display: grid; gap: .4rem; font-size: var(--text-body-sm); font-weight: 600; color: var(--on-surface); }
+    input { min-height: 44px; width: 100%; min-width: 0; padding: .55rem .7rem; color: var(--on-surface); font: inherit;
+      background: var(--surface-variant); border: 1px solid var(--surface-border); border-radius: var(--radius-md);
+      transition: border-color var(--dur-fast) var(--ease-standard); }
+    .results { max-height: min(14rem, 35dvh); overflow-y: auto; overscroll-behavior: contain; margin-top: var(--space-2); }
     :host(.picker-content) .results { flex: 1 1 auto; min-height: 0; max-height: none;
       touch-action: pan-y; scrollbar-gutter: stable; }
     :host(.picker-content) .search { flex-shrink: 0; }
-    .results p { margin: .3rem .55rem; color: var(--on-surface-muted); }
+    .results p { margin: .3rem .55rem; font-size: var(--text-body-sm); color: var(--on-surface-muted); }
     button { display: block; width: 100%; min-height: 44px; padding: .45rem .55rem; text-align: start;
-      color: inherit; font: inherit; background: transparent; border: 0; border-radius: .55rem; cursor: pointer; }
+      color: var(--on-surface); font: inherit; background: transparent; border: 0; border-radius: var(--radius-sm); cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-standard); }
+    button:hover:not([aria-pressed="true"]) { background: var(--surface-hover); }
     button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    span { margin-inline-start: .45rem; }
+    span { margin-inline-start: .45rem; color: var(--on-surface-muted); }
+    button[aria-pressed="true"] span { color: inherit; opacity: 0.85; }
   `],
 })
 export class ReadingLanguagePickerComponent {
@@ -342,38 +346,55 @@ export class AskAiLanguageDialogComponent {
     </main>
   `,
   styles: [`
-    main { box-sizing: border-box; max-width: 44rem; margin-inline: auto; padding: 1.25rem; color: var(--on-surface); }
-    header { margin-bottom: 1.4rem; } h1 { margin: 0 0 .5rem; }
-    h2 { margin: 0 0 .2rem; font-size: 1.2rem; }
-    p { color: var(--on-surface-muted); margin: 0; }
-    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
-    button { min-height: 44px; padding: .5rem 1rem; border: 1px solid var(--surface-border);
-      border-radius: 999px; color: inherit; background: var(--surface-variant); font: inherit; cursor: pointer; }
+    main { box-sizing: border-box; width: 100%; min-width: 0; max-width: 44rem; margin-inline: auto; padding: var(--space-5) var(--space-4) var(--space-10); color: var(--on-surface); }
+    header { margin-bottom: var(--space-5); }
+    h1 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: var(--text-headline-lg); line-height: 1.2; color: var(--on-surface); }
+    h2 { margin: 0 0 2px; font-size: var(--text-title-md); font-weight: 700; color: var(--on-surface); }
+    p { color: var(--on-surface-muted); margin: 0; font-size: var(--text-body-md); line-height: 1.45; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+    button { min-height: 44px; padding: var(--space-2) var(--space-4); border: 1px solid var(--surface-border);
+      border-radius: var(--radius-pill); color: var(--on-surface); background: var(--surface-variant); font: inherit;
+      font-size: var(--text-label-lg); font-weight: 600; cursor: pointer; max-width: 100%; overflow-wrap: anywhere;
+      transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+    button:hover:not(:disabled) { background: var(--surface-hover); border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border)); }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .reset-btn { background: transparent; color: var(--on-surface-muted); }
     .reset-btn:hover { background: var(--surface-hover); color: var(--on-surface); }
-    .status-msg { margin-top: .75rem; font-size: .9rem; color: var(--success); }
-    .status-msg.error { color: var(--error); }
-    .picker-panel { margin-top: .85rem; padding: .9rem; border: 1px solid var(--surface-border);
-      border-radius: .85rem; background: var(--surface); }
-    .cards { display: grid; gap: 1rem; margin-top: 1.5rem; }
-    .card { padding: 1.1rem 1.25rem; border: 1px solid var(--surface-border); border-radius: .85rem; background: var(--surface); }
-    .card-head { display: flex; align-items: flex-start; gap: .75rem; margin-bottom: .9rem; }
-    .card-badge { padding: .5rem; border-radius: .7rem; color: var(--accent); background: var(--accent-soft); }
-    .subtitle { margin: 0; }
-    .section { margin-bottom: .9rem; }
-    .section-label { font-weight: 600; color: var(--on-surface); margin-bottom: .15rem; }
-    fieldset { padding: .6rem .9rem; border: 1px solid var(--surface-border); border-radius: .75rem; margin: 0 0 .55rem; }
-    legend { font-weight: 600; padding-inline: .25rem; }
-    fieldset label { display: flex; align-items: center; min-height: 44px; gap: .65rem; cursor: pointer; }
-    .depth-description { font-size: .92rem; }
-    .card-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; }
-    .secondary-btn { min-height: 40px; padding: .35rem .85rem; font-size: .9rem; background: transparent; }
+    .status-msg { margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
+      background: var(--success-soft); font-size: var(--text-body-sm); font-weight: 500; color: var(--success); }
+    .status-msg.error { background: var(--error-soft); color: var(--error); }
+    .picker-panel { margin-top: var(--space-3); padding: var(--space-4); border: 1px solid var(--surface-border);
+      border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-1); }
+    .cards { display: grid; gap: var(--space-4); margin-top: var(--space-5); }
+    .card { min-width: 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--surface-border);
+      border-radius: var(--radius-lg); background: var(--surface);
+      transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
+    .card:hover { border-color: color-mix(in srgb, var(--accent) 32%, var(--surface-border)); }
+    .card-head { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4); }
+    .card-head > div { min-width: 0; }
+    .card-badge { padding: var(--space-2); border-radius: var(--radius-md); color: var(--accent-text); background: var(--accent-soft); flex-shrink: 0; }
+    .subtitle { margin: 0; font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+    .section { margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--surface-border); }
+    .section-label { font-size: var(--text-label-md); font-weight: 600; color: var(--accent-text); margin-bottom: 2px; }
+    .section-value { font-size: var(--text-body-md); color: var(--on-surface); }
+    fieldset { padding: var(--space-2) var(--space-3); border: 1px solid var(--surface-border); border-radius: var(--radius-md);
+      background: var(--surface-variant); margin: 0 0 var(--space-2); }
+    legend { font-size: var(--text-label-md); font-weight: 600; color: var(--on-surface); padding-inline: var(--space-1); }
+    fieldset label { display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-2); border-radius: var(--radius-sm);
+      gap: 10px; cursor: pointer; font-size: var(--text-body-md); transition: background-color var(--dur-fast) var(--ease-standard); }
+    fieldset label:hover { background: var(--surface-hover); }
+    fieldset input[type="radio"] { accent-color: var(--accent); flex-shrink: 0; }
+    .depth-description { font-size: var(--text-body-sm); }
+    .card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+    .secondary-btn { min-height: 40px; padding: 6px 14px; font-size: var(--text-label-lg); background: transparent; }
     .secondary-btn:hover { background: var(--surface-hover); }
-    .prompt-preview { margin: .75rem 0 0; padding: .85rem; border-radius: .65rem; border: 1px solid var(--surface-border);
+    .prompt-preview { margin: var(--space-3) 0 0; padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--surface-border);
       background: var(--surface-variant); color: var(--on-surface); font-family: var(--font-mono);
-      font-size: .82rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .note { margin-top: 1.1rem; font-size: .88rem; }
+      font-size: var(--text-label-md); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .note { margin-top: var(--space-4); font-size: var(--text-body-sm); }
+    @media (max-width: 420px) {
+      .card { padding: 14px; }
+    }
   `],
 })
 export class AskAiSettingsComponent {

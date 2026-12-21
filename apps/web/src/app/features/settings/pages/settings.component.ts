@@ -381,34 +381,44 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         inline-size: 100%;
         max-inline-size: 280px;
       }
+
       .settings-page {
-        padding-top: 16px;
+        min-width: 0;
+        padding-top: var(--space-4);
         padding-bottom: 90px;
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--space-4);
       }
 
       .page-head h1 {
         margin: 0;
-        font-size: 22px;
+        font-size: var(--text-headline-lg);
+        line-height: 1.2;
         font-weight: 700;
+        color: var(--on-surface);
       }
 
       .settings-card {
+        min-width: 0;
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-lg);
-        padding: 18px;
+        padding: var(--space-4) 18px;
         display: flex;
         flex-direction: column;
         gap: 14px;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
       .settings-card h2 {
         margin: 0;
-        font-size: 16px;
+        font-size: var(--text-title-sm);
         font-weight: 700;
+        letter-spacing: 0.01em;
+        color: var(--accent-text);
       }
 
       .account-row,
@@ -416,25 +426,56 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
         flex-wrap: wrap;
+        min-width: 0;
+      }
+
+      .account-row > div,
+      .toggle-row > div {
+        min-width: 0;
+        flex: 1 1 180px;
       }
 
       .toggle-row {
         cursor: pointer;
+        padding-block: var(--space-1);
+      }
+
+      .toggle-row input[type='checkbox'] {
+        flex-shrink: 0;
       }
 
       .account-left {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: var(--space-3);
         min-width: 0;
+        flex: 1 1 180px;
+      }
+
+      .account-left > div {
+        min-width: 0;
+      }
+
+      .account-left strong,
+      .account-left .muted {
+        overflow-wrap: anywhere;
+      }
+
+      .account-actions {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--surface-border);
       }
 
       .avatar {
         width: 44px;
         height: 44px;
         border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
         object-fit: cover;
         flex-shrink: 0;
       }
@@ -444,33 +485,49 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         place-items: center;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
+        border-color: color-mix(in srgb, var(--accent) 28%, transparent);
       }
 
       .muted {
         margin: 2px 0 0;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
+        line-height: 1.45;
         color: var(--on-surface-muted);
+        overflow-wrap: anywhere;
       }
 
       .field-group {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
+        min-width: 0;
+      }
+
+      .field-group + .field-group {
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--surface-border);
+      }
+
+      .field-group input[type='range'] {
+        width: 100%;
+        accent-color: var(--accent);
+        cursor: pointer;
       }
 
       .font-lang-group {
         display: flex;
         flex-direction: column;
         gap: 6px;
-        padding: 10px 12px;
+        padding: 10px var(--space-3);
         border-radius: var(--radius-md);
-        background-color: var(--bg);
+        background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+        min-width: 0;
       }
 
       .label {
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
         color: var(--on-surface-muted);
       }
@@ -478,7 +535,22 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       .chip-wrap {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--space-2);
+      }
+
+      .pill-chip {
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .pill-chip:hover:not(:disabled):not(.active) {
+        background-color: var(--surface-hover);
+      }
+
+      .pill-chip.active {
+        color: var(--accent-text);
       }
 
       .btn-icon {
@@ -488,7 +560,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       .swatch-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
+        gap: var(--space-3);
       }
 
       .swatch {
@@ -496,6 +568,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         height: 34px;
         border-radius: var(--radius-pill);
         border: 2px solid transparent;
+        box-shadow: var(--shadow-1);
+        transition:
+          transform var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .swatch:hover {
+        transform: scale(1.06);
       }
 
       .swatch.selected {
@@ -506,17 +586,24 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       .preview-box {
         padding: 14px;
         border-radius: var(--radius-md);
-        background-color: var(--bg);
+        background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+        color: var(--on-surface);
+        overflow-wrap: anywhere;
       }
 
       .status-text {
         margin: 0;
-        font-size: 13px;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
+        background-color: var(--success-soft);
+        font-size: var(--text-body-sm);
+        font-weight: 500;
         color: var(--success);
       }
 
       .status-text.error {
+        background-color: var(--error-soft);
         color: var(--error);
       }
 
@@ -527,6 +614,12 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       textarea:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
+      }
+
+      @media (max-width: 420px) {
+        .settings-card {
+          padding: 14px;
+        }
       }
     `,
   ],

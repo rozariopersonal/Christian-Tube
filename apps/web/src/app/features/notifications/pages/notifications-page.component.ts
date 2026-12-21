@@ -190,6 +190,7 @@ import { NotificationsService } from '../services/notifications.service';
     `
       .notifications-page {
         width: 100%;
+        min-width: 0;
         max-width: 720px;
         margin: 0 auto;
         padding: var(--space-6) var(--space-4) var(--space-10);
@@ -209,6 +210,7 @@ import { NotificationsService } from '../services/notifications.service';
         display: flex;
         align-items: center;
         gap: 10px;
+        min-width: 0;
       }
 
       .head-title-row h1 {
@@ -221,8 +223,8 @@ import { NotificationsService } from '../services/notifications.service';
       .unread-badge {
         min-width: 24px;
         height: 24px;
-        padding: 0 8px;
-        border-radius: 999px;
+        padding: 0 var(--space-2);
+        border-radius: var(--radius-pill);
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -235,19 +237,24 @@ import { NotificationsService } from '../services/notifications.service';
       .head-actions {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .text-btn {
         min-height: 36px;
-        padding: 0 12px;
+        padding: 0 var(--space-3);
         border: 0;
-        border-radius: 10px;
+        border-radius: var(--radius-sm);
         background: transparent;
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: var(--text-label-lg);
         font-weight: 600;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .text-btn:hover:not(:disabled) {
+        background: var(--surface-hover);
       }
 
       .text-btn.muted-btn {
@@ -264,29 +271,42 @@ import { NotificationsService } from '../services/notifications.service';
         width: 36px;
         height: 36px;
         border: 1px solid var(--surface-border);
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background: var(--surface);
         color: var(--on-surface);
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .icon-action-btn:hover:not(:disabled) {
+        background: var(--surface-hover);
+        border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border));
       }
 
       .error-banner {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
         padding: 10px 14px;
-        border-radius: 12px;
+        border: 1px solid color-mix(in srgb, var(--error) 30%, transparent);
+        border-radius: var(--radius-md);
         background: var(--error-soft);
         color: var(--error);
         font-size: var(--text-body-sm);
+        overflow-wrap: anywhere;
       }
 
       .retry-link {
         border: 0;
+        border-radius: var(--radius-xs);
+        padding: 2px 6px;
         background: transparent;
         color: var(--error);
         font-weight: 700;
@@ -295,8 +315,9 @@ import { NotificationsService } from '../services/notifications.service';
       }
 
       .panel {
+        min-width: 0;
         border: 1px solid var(--surface-border);
-        border-radius: 16px;
+        border-radius: var(--radius-lg);
         background: var(--surface);
         overflow: hidden;
       }
@@ -332,13 +353,18 @@ import { NotificationsService } from '../services/notifications.service';
         display: inline-flex;
         align-items: center;
         min-height: 38px;
-        padding: 0 16px;
-        border-radius: 999px;
+        padding: 0 var(--space-4);
+        border-radius: var(--radius-pill);
         background: var(--accent);
         color: var(--on-accent);
         font-size: var(--text-label-lg);
         font-weight: 600;
         text-decoration: none;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .cta-link:hover {
+        background: var(--accent-hover);
       }
 
       .inbox-list {
@@ -356,12 +382,13 @@ import { NotificationsService } from '../services/notifications.service';
         align-items: flex-start;
         gap: 10px;
         width: 100%;
-        padding: 12px 14px;
+        padding: var(--space-3) 14px;
         border: 0;
         background: transparent;
         color: inherit;
         text-align: start;
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .inbox-item.unread {
@@ -375,7 +402,8 @@ import { NotificationsService } from '../services/notifications.service';
       .inbox-item:focus-visible,
       .text-btn:focus-visible,
       .icon-action-btn:focus-visible,
-      .cta-link:focus-visible {
+      .cta-link:focus-visible,
+      .retry-link:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: -2px;
       }
@@ -390,14 +418,15 @@ import { NotificationsService } from '../services/notifications.service';
         display: block;
         width: 8px;
         height: 8px;
-        border-radius: 50%;
+        border-radius: var(--radius-pill);
         background: var(--accent);
       }
 
       .item-avatar {
         width: 36px;
         height: 36px;
-        border-radius: 50%;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
         background: var(--surface-variant);
         color: var(--on-surface);
         display: inline-flex;
@@ -419,13 +448,14 @@ import { NotificationsService } from '../services/notifications.service';
         flex: 1 1 auto;
         min-width: 0;
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
       }
 
       .item-title {
         color: var(--on-surface);
         font-size: var(--text-body-md);
         line-height: 1.4;
+        overflow-wrap: anywhere;
       }
 
       .inbox-item.unread .item-title {
@@ -436,6 +466,7 @@ import { NotificationsService } from '../services/notifications.service';
         color: var(--on-surface-muted);
         font-size: var(--text-body-sm);
         line-height: 1.4;
+        overflow-wrap: anywhere;
       }
 
       .item-time {
@@ -447,9 +478,10 @@ import { NotificationsService } from '../services/notifications.service';
         position: relative;
         width: 96px;
         height: 54px;
-        border-radius: 8px;
+        border-radius: var(--radius-sm);
         overflow: hidden;
         background: var(--surface-variant);
+        border: 1px solid var(--surface-border);
         flex-shrink: 0;
       }
 
@@ -464,30 +496,38 @@ import { NotificationsService } from '../services/notifications.service';
         right: 4px;
         bottom: 4px;
         padding: 1px 4px;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         background: var(--scrim);
         color: var(--on-scrim);
-        font-size: 10px;
+        font-size: var(--text-label-sm);
         font-weight: 600;
       }
 
       .prefs-panel {
         padding: var(--space-4);
         display: grid;
-        gap: var(--space-4);
+        gap: var(--space-3);
       }
 
       .prefs-head {
         display: flex;
+        flex-wrap: wrap;
         align-items: flex-start;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
+      }
+
+      .prefs-head > div {
+        min-width: 0;
+        flex: 1 1 200px;
       }
 
       .prefs-head h2 {
         margin: 0;
-        font-size: var(--text-title-md);
-        color: var(--on-surface);
+        font-size: var(--text-title-sm);
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        color: var(--accent-text);
       }
 
       .prefs-note {
@@ -499,7 +539,22 @@ import { NotificationsService } from '../services/notifications.service';
 
       .prefs-list {
         display: grid;
-        gap: var(--space-3);
+        border-top: 1px solid var(--surface-border);
+      }
+
+      .prefs-list ca-switch {
+        padding-block: var(--space-2);
+      }
+
+      .prefs-list ca-switch + ca-switch {
+        border-top: 1px solid var(--surface-border);
+      }
+
+      @media (max-width: 420px) {
+        .item-thumb {
+          width: 76px;
+          height: 43px;
+        }
       }
     `,
   ],
