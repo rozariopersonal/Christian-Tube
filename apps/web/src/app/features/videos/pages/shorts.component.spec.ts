@@ -8,7 +8,10 @@ import { provideRouter } from '@angular/router';
 import { ChannelService } from '../../channels/services/channel.service';
 import { CuratedVideosService } from '../../curated/services/curated-videos.service';
 import { ShellVisibilityService } from '../../../core/services/shell-visibility.service';
+import { UserSyncService } from '../../../core/services/user-sync.service';
+import { ToastService } from '../../../shared/ui/toast.service';
 import { Video } from '../models/video.model';
+import { VideoLibraryService } from '../services/video-library.service';
 import { VideoService } from '../services/video.service';
 import { ShortsComponent } from './shorts.component';
 
@@ -266,5 +269,156 @@ describe('ShortsComponent', () => {
     fixture.destroy();
     expect(shellVisibility.shortPlaying()).toBe(false);
     expect(shellVisibility.hideChrome()).toBe(false);
+  });
+
+  it('supports keyboard ArrowDown/ArrowUp/Escape navigation and ignores keys inside inputs', () => {
+    videos.shorts.set([
+      makeShort({ id: 's1', title: 'First' }),
+      makeShort({ id: 's2', title: 'Second' }),
+    ]);
+    fixture.detectChanges();
+    fixture.componentInstance.openShort(0);
+    fixture.detectChanges();
+
+    // Key inside input is ignored
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    const inputEvent = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true });
+    Object.defineProperty(inputEvent, 'target', { value: input });
+    fixture.componentInstance.onKeyDown(inputEvent);
+    expect(fixture.componentInstance.transitionPhase()).toBe('idle');
+    input.remove();
+
+    // ArrowDown triggers next transition
+    const downEvent = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    fixture.componentInstance.onKeyDown(downEvent);
+    expect(downEvent.defaultPrevented).toBe(true);
+    expect(fixture.componentInstance.transitionPhase()).toBe('exit');
+    expect(fixture.componentInstance.transitionDirection()).toBe('next');
+
+    // Note modal intercepts Escape before exiting stage
+    fixture.componentInstance.noteOpen.set(true);
+    fixture.componentInstance.onKeyDown(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(fixture.componentInstance.noteOpen()).toBe(false);
+    expect(fixture.componentInstance.activeIndex()).toBe(0);
+
+    // Second Escape exits stage
+    fixture.componentInstance.onKeyDown(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(fixture.componentInstance.activeIndex()).toBeNull();
+  });
+
+  it('toggles Watch Later, Favourite, and Share with toast feedback', async () => {
+    const library = TestBed.inject(VideoLibraryService);
+    const userSync = TestBed.inject(UserSyncService);
+    const toast = TestBed.inject(ToastService);
+    const toastSpy = vi.spyOn(toast, 'show');
+    const short = makeShort({ id: 's1', title: 'Shareable Short', groupName: 'Devotions' });
+    videos.shorts.set([short]);
+    fixture.detectChanges();
+    fixture.componentInstance.openShort(0);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.overlay-avatar')).not.toBeNull();
+    expect(root.querySelector('.channel-link')?.textContent).toContain('@Grace Church');
+    expect(root.querySelector('.channel-link')?.textContent).toContain('Devotions');
+
+    // Watch Later toggle
+    const saveBtn = root.querySelector<HTMLButtonElement>('button[aria-label="Save to Watch Later"]');
+    expect(saveBtn).not.toBeNull();
+    saveBtn!.click();
+    fixture.detectChanges();
+    expect(library.isWatchLater('s1')).toBe(true);
+    expect(toastSpy).toHaveBeenCalledWith('Saved to Watch Later', 'success');
+
+    // Favourite toggle when authenticated
+    vi.spyOn(userSync, 'setFavourite').mockReturnValue(true);
+    const favBtn = root.querySelector<HTMLButtonElement>('button[aria-label="Favourite Short"]');
+    expect(favBtn).not.toBeNull();
+    favBtn!.click();
+    expect(toastSpy).toHaveBeenCalledWith('Saved to Favourites', 'success');
+
+    // Share fallback to clipboard
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const shareBtn = root.querySelector<HTMLButtonElement>('button[aria-label="Share Short"]');
+    shareBtn!.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/watch/s1`);
+    expect(toastSpy).toHaveBeenCalledWith('Link copied to clipboard', 'success');
+  });
+
+  it('renders feed and playback progress indicators and handles mute/play-pause shortcuts for streamUrl shorts', () => {
+    const short = makeShort({
+      id: 's1',
+      title: 'Stream Short',
+      streamUrl: 'https://cdn.example.com/s1.mp4',
+    });
+    videos.shorts.set([short, makeShort({ id: 's2', title: 'Second' })]);
+    fixture.detectChanges();
+    fixture.componentInstance.openShort(0);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const feedRail = root.querySelector('.feed-progress-rail');
+    expect(feedRail?.getAttribute('aria-valuenow')).toBe('1');
+    expect(feedRail?.getAttribute('aria-valuemax')).toBe('2');
+
+    // Mute shortcut
+    expect(fixture.componentInstance.isMuted()).toBe(false);
+    fixture.componentInstance.onKeyDown(new KeyboardEvent('keydown', { key: 'm', cancelable: true }));
+    expect(fixture.componentInstance.isMuted()).toBe(true);
+
+    // Space play/pause shortcut
+    const videoEl = root.querySelector('video')!;
+    let paused = false;
+    Object.defineProperty(videoEl, 'paused', { get: () => paused, configurable: true });
+    vi.spyOn(videoEl, 'pause').mockImplementation(() => {
+      paused = true;
+    });
+    vi.spyOn(videoEl, 'play').mockImplementation(() => {
+      paused = false;
+      return Promise.resolve();
+    });
+    expect(fixture.componentInstance.isPaused()).toBe(false);
+    fixture.componentInstance.onKeyDown(new KeyboardEvent('keydown', { key: ' ', cancelable: true }));
+    expect(fixture.componentInstance.isPaused()).toBe(true);
+    fixture.componentInstance.onKeyDown(new KeyboardEvent('keydown', { key: 'k', cancelable: true }));
+    expect(fixture.componentInstance.isPaused()).toBe(false);
+
+    // Playback progress updates
+    fixture.componentInstance.shortCurrentTime.set(15);
+    fixture.componentInstance.shortDuration.set(60);
+    fixture.detectChanges();
+    const playbackBar = root.querySelector('.playback-progress-track');
+    expect(playbackBar?.getAttribute('aria-valuenow')).toBe('25');
+    expect(root.querySelector('.playback-time-row')?.textContent).toContain('0:15');
+    expect(root.querySelector('.playback-time-row')?.textContent).toContain('1:00');
+  });
+
+  it('shows playback error recovery overlay with Retry and Next Short actions and clears on retry', () => {
+    videos.shorts.set([
+      makeShort({ id: 's1', streamUrl: 'https://cdn.example.com/broken.mp4' }),
+      makeShort({ id: 's2', title: 'Next Short' }),
+    ]);
+    fixture.detectChanges();
+    fixture.componentInstance.openShort(0);
+    fixture.componentInstance.onShortMediaError();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const alert = root.querySelector('.player-error-overlay[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain("Couldn't play this Short");
+    expect(alert?.textContent).toContain('Next Short');
+    expect(alert?.querySelector('a[href="/watch/s1"]')).not.toBeNull();
+
+    const retryBtn = alert?.querySelector<HTMLButtonElement>('button.player-recovery-btn.primary');
+    expect(retryBtn).not.toBeNull();
+    retryBtn!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.playbackError()).toBeNull();
+    expect(root.querySelector('.player-error-overlay')).toBeNull();
   });
 });
