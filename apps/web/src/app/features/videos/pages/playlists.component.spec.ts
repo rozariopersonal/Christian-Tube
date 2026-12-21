@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { Video } from '../models/video.model';
+import { VideoLibraryService } from '../services/video-library.service';
 import { PlaylistService } from '../services/playlist.service';
 import { PlaylistsComponent } from './playlists.component';
 
@@ -102,5 +103,53 @@ describe('PlaylistsComponent', () => {
     fixture.componentInstance.executeDelete();
     fixture.detectChanges();
     expect(playlistService.playlists()).toEqual([]);
+  });
+
+  it('supports filtering, Queue All, inline form error, and undo delete', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    const el = fixture.nativeElement as HTMLElement;
+
+    const p1 = playlistService.createPlaylist('Morning Prayer', 'Daily devotions', makeVideo('v1'))!;
+    playlistService.createPlaylist('Bible Study', 'Romans series');
+    fixture.detectChanges();
+
+    // Filter matching by description
+    fixture.componentInstance.searchQuery.set('devotions');
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.playlist-card')).toHaveLength(1);
+    expect(el.textContent).toContain('1 of 2 playlists');
+
+    // Filter non-matching
+    fixture.componentInstance.searchQuery.set('zzzz');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('No matching playlists');
+    fixture.componentInstance.searchQuery.set('');
+    fixture.detectChanges();
+
+    // Queue All
+    fixture.componentInstance.queueAll(playlistService.playlistById(p1.id)!);
+    expect(library.queue().map((v) => v.id)).toEqual(['v1']);
+    expect(toast.toasts().at(-1)?.tone).toBe('success');
+
+    // Inline form error on invalid submit
+    fixture.componentInstance.openCreate();
+    fixture.componentInstance.formTitle.set('   ');
+    fixture.componentInstance.submitForm();
+    expect(fixture.componentInstance.formError()).toBeTruthy();
+    fixture.componentInstance.onTitleInput('Valid');
+    expect(fixture.componentInstance.formError()).toBeNull();
+    fixture.componentInstance.closeForm();
+
+    // Delete with Undo
+    fixture.componentInstance.confirmDelete(playlistService.playlistById(p1.id)!);
+    fixture.componentInstance.executeDelete();
+    fixture.detectChanges();
+    expect(playlistService.playlistById(p1.id)).toBeNull();
+    expect(el.querySelector('.undo-banner')).not.toBeNull();
+
+    fixture.componentInstance.undoDelete();
+    fixture.detectChanges();
+    expect(playlistService.playlistById(p1.id)?.title).toBe('Morning Prayer');
+    expect(el.querySelector('.undo-banner')).toBeNull();
   });
 });

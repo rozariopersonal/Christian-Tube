@@ -2,9 +2,11 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
 
-export type MomentMatchTier = 'best' | 'strong' | 'related';
+import { MomentMatchTier, MomentRanker, RankableMoment } from './moment-ranker';
 
-export interface SermonMoment {
+export type { MomentMatchTier } from './moment-ranker';
+
+export interface SermonMoment extends RankableMoment {
   id: string;
   videoId: string;
   title: string;
@@ -14,6 +16,7 @@ export interface SermonMoment {
   score: number;
   text: string;
   tier: MomentMatchTier;
+  relevance?: number;
 }
 
 interface SermonRagConfigResponse {
@@ -44,6 +47,7 @@ export function rankMomentPromptSources(results: SermonMoment[]): SermonMoment[]
 @Injectable({ providedIn: 'root' })
 export class SermonRagService {
   private readonly api = inject(ApiService);
+  private readonly ranker = new MomentRanker();
 
   private vectorUrl: string | null = null;
   private vectorToken: string | null = null;
@@ -63,9 +67,10 @@ export class SermonRagService {
           topK: Math.max(1, Math.min(20, Math.floor(topK))),
         }),
       );
-      return (res.results ?? [])
+      const mapped = (res.results ?? [])
         .map((item) => this.mapHit(item))
         .filter((m) => m.videoId.length > 0);
+      return this.ranker.rank(mapped, { query: trimmed }).map((r) => r.moment);
     } catch {
       // Fallback to direct Upstash Vector query if backend proxy is unavailable.
       return this.searchDirect(trimmed, topK);
@@ -100,9 +105,10 @@ export class SermonRagService {
     };
 
     const hits = payload.result ?? [];
-    return hits
+    const mapped = hits
       .map((item) => this.mapHit(item))
       .filter((m) => m.videoId.length > 0);
+    return this.ranker.rank(mapped, { query: trimmed }).map((r) => r.moment);
   }
 
   private async ensureConfigured(): Promise<void> {
@@ -157,8 +163,6 @@ export class SermonRagService {
     const text = String(
       meta['displayText'] ?? meta['display_text'] ?? item.data ?? meta['text'] ?? '',
     ).trim();
-    const tier: MomentMatchTier =
-      score >= 0.78 ? 'best' : score >= 0.68 ? 'strong' : 'related';
 
     return {
       id: String(item.id ?? `${videoId}_${startSeconds}`),
@@ -169,7 +173,7 @@ export class SermonRagService {
       endSeconds,
       score,
       text,
-      tier,
+      tier: 'related',
     };
   }
 }

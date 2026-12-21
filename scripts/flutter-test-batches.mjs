@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 export const SHARDS = 5;
 export const BATCHES_PER_SHARD = 3;
-// Flutter's native runner can hang/crash during finalization after all five
-// assertions in this suite pass when it is part of a multi-file coverage batch.
-// Keep it required with independent LCOV; do not reshuffle any other suites.
+// Flutter's native runner can crash during finalization after these suites
+// pass in multi-file coverage batches. Keep each required with independent LCOV.
 const AUDIO_URL_TEST = path.join('test', 'audio_track_url_resolution_test.dart');
+const AUDIO_TILE_TEST = path.join('test', 'audio_track_list_tile_test.dart');
 const BIBLE_NAVIGATOR_TEST = path.join('test', 'bible_passage_navigator_test.dart');
 const BIBLE_VERSION_PILL_TEST = path.join('test', 'bible_version_pill_test.dart');
 const project = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
@@ -40,7 +40,7 @@ export function groupBatches(files, shardCount, batchesPerShard) {
   const groups = Array.from({ length: shardCount }, (_, i) =>
     batches.slice(i * batchesPerShard, (i + 1) * batchesPerShard));
   for (const group of groups) {
-    for (const isolated of [AUDIO_URL_TEST, BIBLE_NAVIGATOR_TEST, BIBLE_VERSION_PILL_TEST]) {
+    for (const isolated of [AUDIO_URL_TEST, AUDIO_TILE_TEST, BIBLE_NAVIGATOR_TEST, BIBLE_VERSION_PILL_TEST]) {
       const batch = group.find((files) => files.includes(isolated));
       if (batch && batch.length > 1) {
         batch.splice(batch.indexOf(isolated), 1);
@@ -113,7 +113,7 @@ export function mergeLineCoverage(reports) {
 // reporter is independent of the human log: a real assertion, load error,
 // or malformed/missing reporter output makes the batch fail, not retry.
 export function isCoverageVmCrash(log, jsonReport) {
-  const coverageFailure = /getSourceReport: \(112\) Service has disappeared/.test(log) &&
+  const coverageFailure = /getSourceReport: (?:\(112\) Service has disappeared|\(-32000\) Service connection disposed)/.test(log) &&
     log.includes('CoverageCollector.collectCoverage');
   const finalizationFailure = log.includes('unhandled error during finalization of test:');
   if ((!coverageFailure && !finalizationFailure) ||
@@ -133,7 +133,7 @@ export function isCoverageVmCrash(log, jsonReport) {
   const errors = events.filter(({ type }) => type === 'error');
   const nativeCrash = (message) =>
     /(?:^|TestDeviceException\()Shell subprocess crashed with segmentation fault\.(?:$|\))/.test(message) ||
-    /^getSourceReport: \(112\) Service has disappeared$/.test(message);
+    /^getSourceReport: (?:\(112\) Service has disappeared|\(-32000\) Service connection disposed)$/.test(message);
   if (!errors.length || errors.some(({ error, testID }) =>
     !Number.isInteger(testID) || typeof error !== 'string' || !nativeCrash(error.trim()))) return false;
 

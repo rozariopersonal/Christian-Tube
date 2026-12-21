@@ -373,7 +373,7 @@ import { SongsService } from '../../songs/services/songs.service';
         display: grid;
         place-items: center;
         flex-shrink: 0;
-        color: var(--accent);
+        color: var(--accent-text);
         text-decoration: none;
       }
 
@@ -459,15 +459,25 @@ import { SongsService } from '../../songs/services/songs.service';
         padding: 0 16px;
         border-radius: 10px;
         background-color: var(--accent);
-        color: var(--on-accent, #ffffff);
+        color: var(--on-accent);
         font-size: 13px;
         font-weight: 600;
         text-decoration: none;
         flex-shrink: 0;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .resume-btn:hover {
-        filter: brightness(1.06);
+        background-color: var(--accent-hover);
+      }
+
+      .resume-btn:active {
+        background-color: var(--accent-pressed);
+      }
+
+      .resume-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .kpi-grid {
@@ -493,17 +503,30 @@ import { SongsService } from '../../songs/services/songs.service';
         flex-direction: column;
         gap: 12px;
         padding: 16px;
-        border-radius: 16px;
+        border-radius: var(--radius-lg);
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
         text-decoration: none;
-        transition: border-color 140ms ease, background-color 140ms ease;
+        min-width: 0;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
       }
 
       .kpi-card:hover {
         border-color: var(--accent);
         background-color: var(--surface-elevated);
+      }
+
+      .kpi-card:active {
+        transform: scale(0.985);
+      }
+
+      .kpi-card:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .kpi-top {
@@ -514,11 +537,11 @@ import { SongsService } from '../../songs/services/songs.service';
       }
 
       .kpi-icon-box {
-        width: 40px;
-        height: 40px;
-        border-radius: 10px;
+        width: 44px;
+        height: 44px;
+        border-radius: var(--radius-md);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         display: grid;
         place-items: center;
         flex-shrink: 0;
@@ -528,7 +551,8 @@ import { SongsService } from '../../songs/services/songs.service';
         padding: 3px 8px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+        color: var(--accent-text);
         font-size: 11px;
         font-weight: 700;
         white-space: nowrap;
@@ -551,7 +575,7 @@ import { SongsService } from '../../songs/services/songs.service';
         margin: 0;
         font-size: 13px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .kpi-highlight {
@@ -569,6 +593,8 @@ import { SongsService } from '../../songs/services/songs.service';
         justify-content: space-between;
         gap: 8px;
         margin-top: auto;
+        padding-top: 10px;
+        border-top: 1px solid var(--surface-border);
       }
 
       .kpi-tag {
@@ -577,6 +603,7 @@ import { SongsService } from '../../songs/services/songs.service';
         padding: 2px 8px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
+        border: 1px solid var(--surface-border);
         color: var(--on-surface-muted);
         font-size: 11px;
         font-weight: 600;
@@ -603,7 +630,7 @@ import { SongsService } from '../../songs/services/songs.service';
 
       .sec-ico {
         font-size: 20px;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .section-title h2 {
@@ -618,8 +645,20 @@ import { SongsService } from '../../songs/services/songs.service';
         gap: 2px;
         font-size: 13px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
+        border-radius: var(--radius-sm);
+        padding: 2px 4px;
         text-decoration: none;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .see-all-link:hover {
+        background-color: var(--accent-soft);
+      }
+
+      .see-all-link:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .see-all-link .material-symbols-rounded {
@@ -630,6 +669,8 @@ import { SongsService } from '../../songs/services/songs.service';
         display: flex;
         gap: 12px;
         overflow-x: auto;
+        max-width: 100%;
+        min-width: 0;
         padding-bottom: 6px;
         scrollbar-width: thin;
       }
@@ -643,6 +684,8 @@ import { SongsService } from '../../songs/services/songs.service';
         display: flex;
         gap: 10px;
         overflow-x: auto;
+        max-width: 100%;
+        min-width: 0;
         padding-bottom: 6px;
         scrollbar-width: thin;
       }
@@ -659,19 +702,28 @@ import { SongsService } from '../../songs/services/songs.service';
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
         text-decoration: none;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
       }
 
       .song-shelf-card:hover {
         border-color: var(--accent);
+        background-color: var(--surface-elevated);
+      }
+
+      .song-shelf-card:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .song-ico-box,
       .article-ico-box {
         width: 40px;
         height: 40px;
-        border-radius: 10px;
+        border-radius: var(--radius-md);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         display: grid;
         place-items: center;
         flex-shrink: 0;
@@ -706,7 +758,7 @@ import { SongsService } from '../../songs/services/songs.service';
 
       .articles-shelf {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
         gap: 10px;
       }
 
@@ -720,10 +772,20 @@ import { SongsService } from '../../songs/services/songs.service';
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
         text-decoration: none;
+        min-width: 0;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
       }
 
       .article-row-card:hover {
         border-color: var(--accent);
+        background-color: var(--surface-elevated);
+      }
+
+      .article-row-card:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .chevron {
@@ -752,7 +814,7 @@ import { SongsService } from '../../songs/services/songs.service';
       }
 
       .error-ico {
-        color: var(--danger, var(--accent));
+        color: var(--error);
       }
 
       .muted {

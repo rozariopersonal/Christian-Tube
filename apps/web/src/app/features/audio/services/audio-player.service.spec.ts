@@ -231,4 +231,45 @@ describe('AudioPlayerService', () => {
     expect(service.sleepTimerActive()).toBe(false);
     expect(service.sleepTimerMode()).toBeNull();
   });
+
+  it('honors explicit startSeconds in playTrack over saved position', () => {
+    const t1 = makeTrack({ id: 't1', durationSeconds: 300 });
+    localStorage.setItem('audio_pos_t1', '45');
+
+    service.playTrack(t1, [t1], 180);
+    expect(service.position()).toBe(180);
+
+    service.playTrack(t1, [t1], 999);
+    expect(service.position()).toBe(299);
+  });
+
+  it('hands off from video preserving position, title, thumbnail fallback, and expands player', () => {
+    const track = makeTrack({
+      id: 't-handoff',
+      title: '',
+      speaker: '',
+      thumbnailUrl: undefined,
+      coverUrl: undefined,
+      durationSeconds: 600,
+    });
+
+    const enriched = service.handoffFromVideo(
+      {
+        id: 'yt-123',
+        title: 'Living by Faith',
+        thumbnailUrl: 'https://example.com/thumb.jpg',
+        channelTitle: 'CFC',
+      },
+      track,
+      142.8,
+    );
+
+    expect(enriched.title).toBe('Living by Faith');
+    expect(enriched.thumbnailUrl).toBe('https://example.com/thumb.jpg');
+    expect(enriched.speaker).toBe('CFC');
+    expect(enriched.youtubeVideoId).toBe('yt-123');
+    expect(service.currentTrack()?.id).toBe('t-handoff');
+    expect(service.position()).toBe(142);
+    expect(service.expanded()).toBe(true);
+  });
 });

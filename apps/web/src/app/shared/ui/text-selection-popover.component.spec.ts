@@ -107,6 +107,7 @@ describe('TextSelectionPopoverComponent (Consolidated Inline Reader Toolbar)', (
     const el = fixture.nativeElement as HTMLElement;
     const swatches = el.querySelectorAll<HTMLButtonElement>('.action-row .swatch-btn');
     expect(swatches[0].classList.contains('active')).toBe(true);
+    expect(swatches[0].getAttribute('aria-pressed')).toBe('true');
     swatches[0].click();
     expect(cleared).toBe(1);
   });
@@ -156,11 +157,13 @@ describe('TextSelectionPopoverComponent (Consolidated Inline Reader Toolbar)', (
 
     const bmBtn = el.querySelector<HTMLButtonElement>('button[aria-label="Bookmark"]');
     expect(bmBtn?.classList.contains('active')).toBe(true);
+    expect(bmBtn?.getAttribute('aria-pressed')).toBe('true');
     bmBtn?.click();
     expect(bookmarked).toBe(1);
 
     const noteBtn = el.querySelector<HTMLButtonElement>('button[aria-label="Note"]');
     expect(noteBtn?.classList.contains('active')).toBe(true);
+    expect(noteBtn?.getAttribute('aria-pressed')).toBe('true');
     noteBtn?.click();
     expect(noted).toBe(1);
 

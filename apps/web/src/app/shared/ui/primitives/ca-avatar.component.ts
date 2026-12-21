@@ -14,9 +14,10 @@ export type CaAvatarRing = 'none' | 'accent' | 'live';
       [class.is-clickable]="clickable()"
       [attr.role]="clickable() ? 'button' : null"
       [attr.tabindex]="clickable() ? 0 : null"
-      [attr.aria-label]="name()"
+      [attr.aria-label]="name().trim() || null"
       (click)="onClick($event)"
       (keydown.enter)="onClick($event)"
+      (keydown.space)="onKeySpace($event)"
     >
       @if (source() && !errored()) {
         <img
@@ -46,7 +47,7 @@ export type CaAvatarRing = 'none' | 'accent' | 'live';
         justify-content: center;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         overflow: hidden;
         font-weight: 700;
         user-select: none;
@@ -92,6 +93,20 @@ export type CaAvatarRing = 'none' | 'accent' | 'live';
 
       .is-clickable {
         cursor: pointer;
+        transition:
+          box-shadow var(--dur-fast) var(--ease-standard),
+          opacity var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .is-clickable:hover {
+          opacity: 0.9;
+        }
+      }
+
+      .is-clickable:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .avatar-img {
@@ -130,6 +145,12 @@ export class CaAvatarComponent {
 
   protected onClick(event: Event): void {
     if (!this.clickable()) return;
+    this.clicked.emit(event);
+  }
+
+  protected onKeySpace(event: Event): void {
+    if (!this.clickable()) return;
+    event.preventDefault();
     this.clicked.emit(event);
   }
 }

@@ -27,10 +27,10 @@ type CategoryFilter = 'all' | ReaderFontCategory;
     @if (!browsing()) {
       <div class="font-tile-wrap">
         <div class="section-head">
-          <label class="label">Font Family</label>
+          <span class="label">Font Family</span>
           <button type="button" class="browse-link-btn" (click)="openBrowser()">
             <span>Browse all fonts</span>
-            <span class="material-symbols-rounded browse-arrow">chevron_right</span>
+            <span class="material-symbols-rounded browse-arrow" aria-hidden="true">chevron_right</span>
           </button>
         </div>
 
@@ -38,6 +38,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
           <span
             class="font-glyph-badge"
             [style.font-family]="appearance.activeFont().cssFamily"
+            aria-hidden="true"
           >
             Aa
           </span>
@@ -53,7 +54,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
             } @else {
               <span class="status-pill">Change</span>
             }
-            <span class="material-symbols-rounded chevron">chevron_right</span>
+            <span class="material-symbols-rounded chevron" aria-hidden="true">chevron_right</span>
           </span>
         </button>
       </div>
@@ -66,7 +67,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
             aria-label="Back to appearance settings"
             (click)="closeBrowser()"
           >
-            <span class="material-symbols-rounded">chevron_left</span>
+            <span class="material-symbols-rounded" aria-hidden="true">chevron_left</span>
             <span>Appearance</span>
           </button>
           <span class="browser-title">Typography</span>
@@ -77,17 +78,18 @@ type CategoryFilter = 'all' | ReaderFontCategory;
               [disabled]="appearance.scanningSystemFonts()"
               (click)="appearance.scanLocalSystemFonts()"
             >
-              <span class="material-symbols-rounded">computer</span>
+              <span class="material-symbols-rounded" aria-hidden="true">computer</span>
               <span>{{ appearance.scanningSystemFonts() ? 'Scanning...' : 'System Fonts' }}</span>
             </button>
           }
         </div>
 
         <div class="search-row">
-          <span class="material-symbols-rounded search-ic">search</span>
+          <span class="material-symbols-rounded search-ic" aria-hidden="true">search</span>
           <input
             type="search"
             class="font-search-input"
+            aria-label="Search fonts"
             placeholder="Search fonts or styles (e.g. Literata, Serif)..."
             [ngModel]="searchQuery()"
             (ngModelChange)="searchQuery.set($event)"
@@ -99,16 +101,17 @@ type CategoryFilter = 'all' | ReaderFontCategory;
               aria-label="Clear search"
               (click)="searchQuery.set('')"
             >
-              <span class="material-symbols-rounded">close</span>
+              <span class="material-symbols-rounded" aria-hidden="true">close</span>
             </button>
           }
         </div>
 
-        <div class="filter-strip" aria-label="Language filter">
+        <div class="filter-strip" role="group" aria-label="Language filter">
           <button
             type="button"
             class="filter-chip"
             [class.active]="selectedLang() === 'all'"
+            [attr.aria-pressed]="selectedLang() === 'all'"
             (click)="selectedLang.set('all')"
           >
             All
@@ -118,6 +121,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
               type="button"
               class="filter-chip"
               [class.active]="selectedLang() === grp.code"
+              [attr.aria-pressed]="selectedLang() === grp.code"
               (click)="selectedLang.set(grp.code)"
             >
               {{ grp.code === 'en' ? 'English' : grp.nativeLabel }}
@@ -125,12 +129,13 @@ type CategoryFilter = 'all' | ReaderFontCategory;
           }
         </div>
 
-        <div class="filter-strip" aria-label="Category filter">
+        <div class="filter-strip" role="group" aria-label="Category filter">
           @for (cat of categories; track cat.id) {
             <button
               type="button"
               class="filter-chip subtle"
               [class.active]="selectedCategory() === cat.id"
+              [attr.aria-pressed]="selectedCategory() === cat.id"
               (click)="selectedCategory.set(cat.id)"
             >
               {{ cat.label }}
@@ -141,7 +146,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         <div class="specimen-list">
           @if (filteredGroups().length === 0) {
             <div class="empty-state">
-              <span class="material-symbols-rounded empty-ic">font_download_off</span>
+              <span class="material-symbols-rounded empty-ic" aria-hidden="true">font_download_off</span>
               <span>No fonts match your current filter.</span>
             </div>
           } @else {
@@ -162,7 +167,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
                       [disabled]="appearance.isLanguageDownloading(grp.code)"
                       (click)="appearance.downloadLanguageFonts(grp.code)"
                     >
-                      <span class="material-symbols-rounded">download</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">download</span>
                       <span>
                         {{
                           appearance.isLanguageDownloading(grp.code)
@@ -183,12 +188,14 @@ type CategoryFilter = 'all' | ReaderFontCategory;
                       type="button"
                       class="specimen-card"
                       [class.active]="isSelected"
+                      [attr.aria-pressed]="isSelected"
                       (click)="selectFont(f)"
                     >
                       <div class="specimen-top">
                         <span
                           class="specimen-avatar"
                           [style.font-family]="f.cssFamily"
+                          aria-hidden="true"
                         >
                           Aa
                         </span>
@@ -200,17 +207,18 @@ type CategoryFilter = 'all' | ReaderFontCategory;
                         </span>
                         <span class="specimen-badge">
                           @if (isSelected) {
-                            <span class="material-symbols-rounded badge-ic selected">
+                            <span class="material-symbols-rounded badge-ic selected" aria-hidden="true">
                               check_circle
                             </span>
                           } @else if (isDownloading) {
-                            <span class="material-symbols-rounded badge-ic downloading">
+                            <span class="material-symbols-rounded badge-ic downloading" aria-hidden="true">
                               downloading
                             </span>
                           } @else if (!isDownloaded) {
                             <span
                               class="material-symbols-rounded badge-ic cloud"
                               title="Downloaded on demand"
+                              aria-hidden="true"
                             >
                               cloud_download
                             </span>
@@ -237,21 +245,32 @@ type CategoryFilter = 'all' | ReaderFontCategory;
   `,
   styles: [
     `
+      :host {
+        display: block;
+        min-inline-size: 0;
+      }
+
+      button:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .font-tile-wrap {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .section-head {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         justify-content: space-between;
-        gap: 10px;
+        gap: var(--space-2);
       }
 
       .label {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
@@ -264,12 +283,13 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         gap: 2px;
         border: none;
         background: transparent;
-        color: var(--accent);
-        font-size: 12px;
+        color: var(--accent-text);
+        font-size: var(--text-label-md);
         font-weight: 600;
         cursor: pointer;
-        padding: 2px 4px;
-        border-radius: 6px;
+        padding: 2px var(--space-1);
+        border-radius: var(--radius-sm);
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .browse-link-btn:hover {
@@ -282,35 +302,39 @@ type CategoryFilter = 'all' | ReaderFontCategory;
 
       .selected-font-tile {
         width: 100%;
+        min-inline-size: 0;
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 10px 12px;
-        border-radius: 12px;
-        border: 1px solid var(--surface-border);
+        gap: var(--space-3);
+        padding: 10px var(--space-3);
+        border-radius: var(--radius-md);
+        border: var(--border-hairline) solid var(--surface-border);
         background: var(--surface-variant);
         color: var(--on-surface);
         text-align: left;
         cursor: pointer;
-        transition: border-color 140ms ease, background 140ms ease;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
       }
 
       .selected-font-tile:hover {
         border-color: var(--accent);
+        background: var(--surface-hover);
       }
 
       .font-glyph-badge {
-        width: 40px;
-        height: 40px;
+        width: var(--control-md);
+        height: var(--control-md);
         flex-shrink: 0;
-        border-radius: 10px;
+        border-radius: var(--radius-sm);
         background: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         display: grid;
         place-items: center;
-        font-size: 17px;
+        font-size: var(--text-title-md);
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .font-tile-meta {
@@ -322,7 +346,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
       }
 
       .font-tile-name {
-        font-size: 14px;
+        font-size: var(--text-body-md);
         font-weight: 600;
         color: var(--on-surface);
         white-space: nowrap;
@@ -331,7 +355,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
       }
 
       .font-tile-sub {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         white-space: nowrap;
         overflow: hidden;
@@ -341,23 +365,24 @@ type CategoryFilter = 'all' | ReaderFontCategory;
       .font-tile-action {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         flex-shrink: 0;
       }
 
       .status-pill {
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         font-weight: 600;
-        padding: 3px 8px;
+        padding: 3px var(--space-2);
         border-radius: var(--radius-pill);
         background: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         color: var(--on-surface-muted);
       }
 
       .status-pill.downloading {
-        color: var(--accent);
+        color: var(--accent-text);
         border-color: var(--accent);
+        background: var(--accent-soft);
       }
 
       .chevron {
@@ -370,31 +395,38 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         display: flex;
         flex-direction: column;
         gap: 10px;
+        min-inline-size: 0;
       }
 
       .browser-head {
         display: flex;
         align-items: center;
-        gap: 8px;
+        flex-wrap: wrap;
+        gap: var(--space-2);
       }
 
       .back-btn {
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        padding: 5px 10px 5px 4px;
+        padding: 5px 10px 5px var(--space-1);
         border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         background: var(--surface-variant);
         color: var(--on-surface);
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 600;
         cursor: pointer;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .back-btn:hover {
         border-color: var(--accent);
-        color: var(--accent);
+        background: var(--surface-hover);
+        color: var(--accent-text);
       }
 
       .back-btn .material-symbols-rounded {
@@ -403,7 +435,8 @@ type CategoryFilter = 'all' | ReaderFontCategory;
 
       .browser-title {
         flex: 1;
-        font-size: 15px;
+        min-width: 0;
+        font-size: var(--text-title-md);
         font-weight: 700;
         color: var(--on-surface);
       }
@@ -414,17 +447,27 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         gap: 5px;
         padding: 5px 10px;
         border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         background: var(--surface-variant);
         color: var(--on-surface);
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 600;
         cursor: pointer;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .sys-scan-btn:hover:not(:disabled) {
         border-color: var(--accent);
-        color: var(--accent);
+        background: var(--surface-hover);
+        color: var(--accent-text);
+      }
+
+      .sys-scan-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
       }
 
       .sys-scan-btn .material-symbols-rounded {
@@ -434,15 +477,17 @@ type CategoryFilter = 'all' | ReaderFontCategory;
       .search-row {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         padding: 7px 10px;
-        border-radius: 10px;
-        border: 1px solid var(--surface-border);
+        border-radius: var(--radius-sm);
+        border: var(--border-hairline) solid var(--surface-border);
         background: var(--surface-variant);
+        transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
       .search-row:focus-within {
         border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
       }
 
       .search-ic {
@@ -457,7 +502,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         outline: none;
         background: transparent;
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
       }
 
       .clear-search-btn {
@@ -468,6 +513,12 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         place-items: center;
         cursor: pointer;
         padding: 2px;
+        border-radius: var(--radius-pill);
+      }
+
+      .clear-search-btn:hover {
+        background: var(--surface-hover);
+        color: var(--on-surface);
       }
 
       .clear-search-btn .material-symbols-rounded {
@@ -491,24 +542,32 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         flex-shrink: 0;
         padding: 5px 11px;
         border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         background: var(--surface-variant);
         color: var(--on-surface);
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 600;
         cursor: pointer;
-        transition: all 140ms ease;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .filter-chip:hover {
+        border-color: var(--accent);
+        background: var(--surface-hover);
       }
 
       .filter-chip.subtle {
-        padding: 4px 10px;
-        font-size: 11px;
+        padding: var(--space-1) 10px;
+        font-size: var(--text-label-sm);
       }
 
       .filter-chip.active {
         background: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .specimen-list {
@@ -525,9 +584,9 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         flex-direction: column;
         align-items: center;
         gap: 6px;
-        padding: 28px 16px;
+        padding: 28px var(--space-4);
         color: var(--on-surface-muted);
-        font-size: 13px;
+        font-size: var(--text-body-sm);
       }
 
       .empty-ic {
@@ -537,44 +596,51 @@ type CategoryFilter = 'all' | ReaderFontCategory;
       .group-section {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .group-head {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .group-title {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 700;
         color: var(--on-surface);
       }
 
       .group-native {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .group-count {
         color: var(--on-surface-muted);
         font-weight: 500;
-        margin-left: 4px;
+        margin-left: var(--space-1);
       }
 
       .dl-all-btn {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        padding: 4px 9px;
+        gap: var(--space-1);
+        padding: var(--space-1) 9px;
         border-radius: var(--radius-pill);
-        border: 1px solid var(--accent);
+        border: var(--border-hairline) solid var(--accent);
         background: var(--accent-soft);
-        color: var(--accent);
-        font-size: 11px;
+        color: var(--accent-text);
+        font-size: var(--text-label-sm);
         font-weight: 600;
         cursor: pointer;
+        transition: opacity var(--dur-fast) var(--ease-standard);
+      }
+
+      .dl-all-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
       }
 
       .dl-all-btn .material-symbols-rounded {
@@ -583,26 +649,31 @@ type CategoryFilter = 'all' | ReaderFontCategory;
 
       .specimen-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-        gap: 8px;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+        gap: var(--space-2);
       }
 
       .specimen-card {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 11px 12px;
-        border-radius: 12px;
-        border: 1px solid var(--surface-border);
+        gap: var(--space-2);
+        min-inline-size: 0;
+        padding: 11px var(--space-3);
+        border-radius: var(--radius-md);
+        border: var(--border-hairline) solid var(--surface-border);
         background: var(--surface-variant);
         color: var(--on-surface);
         text-align: left;
         cursor: pointer;
-        transition: border-color 140ms ease, background 140ms ease;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
       .specimen-card:hover {
         border-color: var(--accent);
+        background: var(--surface-hover);
       }
 
       .specimen-card.active {
@@ -621,18 +692,18 @@ type CategoryFilter = 'all' | ReaderFontCategory;
         width: 34px;
         height: 34px;
         flex-shrink: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-sm);
         background: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         display: grid;
         place-items: center;
-        font-size: 15px;
+        font-size: var(--text-title-md);
         font-weight: 700;
         color: var(--on-surface);
       }
 
       .specimen-card.active .specimen-avatar {
-        color: var(--accent);
+        color: var(--accent-text);
         border-color: var(--accent);
       }
 
@@ -645,7 +716,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
       }
 
       .specimen-name {
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
         color: var(--on-surface);
         white-space: nowrap;
@@ -654,7 +725,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
       }
 
       .specimen-sub {
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         color: var(--on-surface-muted);
         white-space: nowrap;
         overflow: hidden;
@@ -673,7 +744,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
 
       .badge-ic.selected,
       .badge-ic.downloading {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .badge-ic.cloud {
@@ -681,25 +752,40 @@ type CategoryFilter = 'all' | ReaderFontCategory;
       }
 
       .source-tag {
-        font-size: 10px;
+        font-size: var(--text-label-sm);
         font-weight: 600;
         padding: 2px 6px;
-        border-radius: 6px;
+        border-radius: var(--radius-xs);
         background: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         color: var(--on-surface-muted);
       }
 
       .specimen-sample {
-        font-size: 14px;
+        font-size: var(--text-body-md);
         line-height: 1.4;
         color: var(--on-surface);
         opacity: 0.88;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        padding-top: 4px;
-        border-top: 1px dashed var(--surface-border);
+        padding-top: var(--space-1);
+        border-top: var(--border-hairline) dashed var(--surface-border);
+      }
+
+      @media (pointer: coarse) {
+        .browse-link-btn,
+        .back-btn,
+        .sys-scan-btn,
+        .dl-all-btn,
+        .filter-chip {
+          min-block-size: var(--touch-min);
+        }
+
+        .clear-search-btn {
+          min-inline-size: var(--touch-desktop);
+          min-block-size: var(--touch-desktop);
+        }
       }
     `,
   ],

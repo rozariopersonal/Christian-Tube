@@ -36,7 +36,7 @@ test('cancels autoplay and consumes Play Now only after loading the queued video
   await page.goto('/watch/next');
   await expect(page.getByRole('heading', { name: next.title, exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Queue$/ }).click();
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('banner').getByRole('link', { name: 'Home', exact: true }).click();
   await page.getByText(video.title, { exact: true }).click();
   await expect(page.getByRole('heading', { name: video.title, exact: true })).toBeVisible();
 

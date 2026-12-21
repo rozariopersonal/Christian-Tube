@@ -49,6 +49,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
                   type="button"
                   class="swatch-btn"
                   [class.active]="isColorActive(s.hex)"
+                  [attr.aria-pressed]="isColorActive(s.hex)"
                   [style.background-color]="s.hex"
                   [style.color]="contrastFor(s.hex)"
                   [attr.aria-label]="'Highlight ' + s.name"
@@ -77,7 +78,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
             aria-label="Clear highlight"
             (click)="onClear()"
           >
-            <span class="material-symbols-rounded">format_color_reset</span>
+            <span class="material-symbols-rounded" aria-hidden="true">format_color_reset</span>
           </button>
           @for (s of orderedSwatches(); track s.index) {
             <button
@@ -114,6 +115,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
                 type="button"
                 class="swatch-btn"
                 [class.active]="isColorActive(s.hex)"
+                [attr.aria-pressed]="isColorActive(s.hex)"
                 [style.background-color]="s.hex"
                 [style.color]="contrastFor(s.hex)"
                 [attr.aria-label]="'Highlight ' + s.name"
@@ -136,7 +138,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               [attr.aria-label]="paletteExpanded() ? 'Fewer colours' : 'More colours'"
               (click)="paletteExpanded.set(!paletteExpanded())"
             >
-              <span class="material-symbols-rounded">
+              <span class="material-symbols-rounded" aria-hidden="true">
                 {{ paletteExpanded() ? 'expand_less' : 'expand_more' }}
               </span>
             </button>
@@ -147,7 +149,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               aria-label="Clear highlight"
               (click)="onClear()"
             >
-              <span class="material-symbols-rounded">format_color_reset</span>
+              <span class="material-symbols-rounded" aria-hidden="true">format_color_reset</span>
             </button>
           </div>
 
@@ -163,7 +165,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               aria-label="Ask AI"
               (click)="askAi.emit()"
             >
-              <span class="material-symbols-rounded">auto_awesome</span>
+              <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
             </button>
           }
           @if (showBookmark()) {
@@ -171,11 +173,12 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               type="button"
               class="pop-btn"
               [class.active]="isBookmarked()"
+              [attr.aria-pressed]="isBookmarked()"
               title="Bookmark"
               aria-label="Bookmark"
               (click)="toggleBookmark.emit()"
             >
-              <span class="material-symbols-rounded">bookmark</span>
+              <span class="material-symbols-rounded" aria-hidden="true">bookmark</span>
             </button>
           }
           @if (showNote()) {
@@ -183,11 +186,12 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               type="button"
               class="pop-btn"
               [class.active]="hasNote()"
+              [attr.aria-pressed]="hasNote()"
               title="Note"
               aria-label="Note"
               (click)="openNote.emit()"
             >
-              <span class="material-symbols-rounded">edit_note</span>
+              <span class="material-symbols-rounded" aria-hidden="true">edit_note</span>
             </button>
           }
           @if (showCompare()) {
@@ -198,7 +202,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               aria-label="Compare"
               (click)="compare.emit()"
             >
-              <span class="material-symbols-rounded">compare_arrows</span>
+              <span class="material-symbols-rounded" aria-hidden="true">compare_arrows</span>
             </button>
           }
           @if (showCopy()) {
@@ -209,7 +213,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               aria-label="Copy"
               (click)="copy.emit()"
             >
-              <span class="material-symbols-rounded">content_copy</span>
+              <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>
             </button>
           }
           @if (showShare()) {
@@ -220,7 +224,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               aria-label="Share"
               (click)="share.emit()"
             >
-              <span class="material-symbols-rounded">share</span>
+              <span class="material-symbols-rounded" aria-hidden="true">share</span>
             </button>
           }
           @if (showCrossRefs()) {
@@ -231,7 +235,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               aria-label="Cross-References"
               (click)="openCrossRefs.emit()"
             >
-              <span class="material-symbols-rounded">alt_route</span>
+              <span class="material-symbols-rounded" aria-hidden="true">alt_route</span>
             </button>
           }
           @if (crossRefCount() > 0) {
@@ -253,7 +257,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               aria-label="Study"
               (click)="openStudy.emit()"
             >
-              <span class="material-symbols-rounded chip-ic">school</span>
+              <span class="material-symbols-rounded chip-ic" aria-hidden="true">school</span>
               {{ studyTermCount() }}
             </button>
           }
@@ -265,7 +269,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               aria-label="Close"
               (click)="closed.emit()"
             >
-              <span class="material-symbols-rounded">close</span>
+              <span class="material-symbols-rounded" aria-hidden="true">close</span>
             </button>
           }
         </div>
@@ -280,6 +284,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
                   type="button"
                   class="swatch-btn"
                   [class.active]="isColorActive(s.hex)"
+                  [attr.aria-pressed]="isColorActive(s.hex)"
                   [style.background-color]="s.hex"
                   [style.color]="contrastFor(s.hex)"
                   [attr.aria-label]="'Highlight ' + s.name"
@@ -304,17 +309,22 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
       .sel-popover {
         position: fixed;
         transform: translate(-50%, -100%);
-        z-index: 65;
+        z-index: var(--z-popover);
         display: flex;
         flex-direction: column;
         align-items: center;
         max-width: min(560px, calc(100vw - 16px));
         width: max-content;
-        border-radius: 20px;
+        border-radius: var(--radius-xl);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+        border: var(--border-hairline) solid var(--surface-border);
+        box-shadow: var(--shadow-3);
         overflow: hidden;
+      }
+
+      button:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .sel-popover.below {
@@ -326,7 +336,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         align-items: center;
         flex-wrap: nowrap;
         gap: 6px;
-        min-height: 40px;
+        min-height: var(--control-md);
         max-width: 100%;
         overflow-x: auto;
         scrollbar-width: none;
@@ -342,7 +352,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         box-sizing: border-box;
         min-width: 0;
         justify-content: start;
-        padding: 4px;
+        padding: var(--space-1);
         scrollbar-width: thin;
       }
 
@@ -356,7 +366,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         min-width: 100%;
         padding-inline: 0;
         overflow-x: auto;
-        border-bottom: 1px solid var(--surface-border);
+        border-bottom: var(--border-hairline) solid var(--surface-border);
       }
 
       /* Keep space after the last swatch inside the scrollable strip too. */
@@ -382,7 +392,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         font-size: 23px;
       }
       .stacked button:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: -2px;
       }
 
@@ -395,31 +405,31 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         flex-direction: column;
         align-items: center;
         gap: 6px;
-        padding: 10px 12px;
+        padding: 10px var(--space-3);
         width: 100%;
         background-color: var(--surface);
       }
 
       .palette-panel.top {
-        border-bottom: 1px solid var(--surface-border);
+        border-bottom: var(--border-hairline) solid var(--surface-border);
       }
 
       .palette-panel.bottom {
-        border-top: 1px solid var(--surface-border);
+        border-top: var(--border-hairline) solid var(--surface-border);
       }
 
       .palette-row {
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .pop-group {
         display: inline-flex;
         align-items: center;
         flex-wrap: nowrap;
-        gap: 4px;
+        gap: var(--space-1);
         flex-shrink: 0;
       }
 
@@ -427,13 +437,13 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         width: 22px;
         height: 22px;
         border-radius: var(--radius-pill);
-        border: 1.5px solid rgba(0, 0, 0, 0.16);
+        border: 1.5px solid var(--surface-border-strong);
         display: grid;
         place-items: center;
         flex-shrink: 0;
         transition:
-          transform 120ms ease,
-          border-color 120ms ease;
+          transform var(--dur-instant) var(--ease-standard),
+          border-color var(--dur-instant) var(--ease-standard);
       }
 
       .swatch-btn:hover {
@@ -467,17 +477,17 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         flex-shrink: 0;
         color: var(--on-surface);
         transition:
-          background-color 120ms ease,
-          color 120ms ease;
+          background-color var(--dur-instant) var(--ease-standard),
+          color var(--dur-instant) var(--ease-standard);
       }
 
       .pop-btn:hover {
-        background-color: var(--surface-variant);
+        background-color: var(--surface-hover);
       }
 
       .pop-btn.active {
-        color: var(--accent);
-        background-color: var(--accent-soft, var(--surface-variant));
+        color: var(--accent-text);
+        background-color: var(--accent-soft);
       }
 
       .pop-btn .material-symbols-rounded {
@@ -486,21 +496,36 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
 
       .pop-chip {
         height: 26px;
-        padding: 0 8px;
+        padding: 0 var(--space-2);
         border-radius: var(--radius-pill);
         display: inline-flex;
         align-items: center;
         gap: 3px;
         flex-shrink: 0;
-        font-size: 0.72rem;
+        font-size: var(--text-label-md);
         font-weight: 700;
-        color: var(--accent);
-        background-color: var(--accent-soft, var(--surface-variant));
-        border: 1px solid var(--surface-border);
+        color: var(--accent-text);
+        background-color: var(--accent-soft);
+        border: var(--border-hairline) solid var(--surface-border);
+        transition:
+          background-color var(--dur-instant) var(--ease-standard),
+          border-color var(--dur-instant) var(--ease-standard);
+      }
+
+      .pop-chip:hover {
+        border-color: var(--accent);
       }
 
       .pop-chip .chip-ic {
         font-size: 14px;
+      }
+
+      @media (pointer: coarse) {
+        .pop-btn,
+        .pop-chip {
+          min-width: var(--touch-desktop);
+          min-height: var(--touch-desktop);
+        }
       }
     `,
   ],

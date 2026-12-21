@@ -242,6 +242,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: 10px;
         padding: 8px 12px;
         border-radius: var(--radius-md);
@@ -270,7 +271,16 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
       .seg-mini button.active {
         background-color: var(--accent);
-        color: #ffffff;
+        color: var(--on-accent);
+      }
+
+      .seg-mini button:focus-visible,
+      .fmt-btn:focus-visible,
+      .font-card:focus-visible,
+      .color-dot:focus-visible,
+      .preset-tile:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .sec {
@@ -297,13 +307,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       .scale-val {
         font-size: 12px;
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .link-btn {
         font-size: 12px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .typo-controls {
@@ -337,7 +347,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       .fmt-btn.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .fmt-btn .material-symbols-rounded {
@@ -346,7 +356,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
       .font-grid {
         display: grid;
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
       }
 
@@ -402,7 +412,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
       .preset-grid {
         display: grid;
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
       }
 
@@ -411,6 +421,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         align-items: center;
         gap: 10px;
         padding: 8px;
+        min-width: 0;
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
@@ -433,6 +444,9 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       .preset-name {
         font-size: 12px;
         font-weight: 600;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
     `,
   ],

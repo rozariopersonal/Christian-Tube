@@ -22,8 +22,23 @@ import { AiSearchLauncherService } from '../../../core/services/ai-search-launch
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
 import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
 import { ToastService } from '../../../shared/ui/toast.service';
+import { AudioTrack } from '../../audio/models/audio.model';
+import { AudioLibraryService } from '../../audio/services/audio-library.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
+import { MomentBannerComponent } from '../components/moment-banner.component';
+import { WatchQueuePanelComponent } from '../components/watch-queue-panel.component';
+import { MomentListSectionComponent } from '../components/moment-list-section.component';
+import {
+  MomentPlaybackContext,
+  buildMomentShareUrl,
+  formatMomentNoteDraft,
+  getActiveMoment,
+  isValidMomentPlaybackContext,
+  withMomentIndex,
+} from '../models/moment-playback-context.model';
+import { formatMomentTime } from '../services/moment-ranker';
+import { SermonMoment } from '../services/sermon-rag.service';
 import {
   Video,
   formatTimeAgo,
@@ -35,6 +50,7 @@ import { VideoLibraryService } from '../services/video-library.service';
 import { VideoNotesService } from '../services/video-notes.service';
 import { VideoPlayerService } from '../services/video-player.service';
 import { VideoService } from '../services/video.service';
+import { WatchQueueService } from '../services/watch-queue.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
 
 interface DescriptionSegment {
@@ -106,7 +122,14 @@ function ensureYouTubeIframeApi(): Promise<void> {
 @Component({
   selector: 'app-watch-video',
   standalone: true,
-  imports: [RouterLink, FormsModule, NoteEditorModalComponent],
+  imports: [
+    RouterLink,
+    FormsModule,
+    NoteEditorModalComponent,
+    MomentBannerComponent,
+    MomentListSectionComponent,
+    WatchQueuePanelComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -149,6 +172,23 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 </div>
               }
             </div>
+
+            @if (momentContext(); as ctx) {
+              <app-moment-banner
+                [momentContext]="ctx"
+                (previous)="onMomentPrevious()"
+                (replay)="onMomentReplay()"
+                (next)="onMomentNext()"
+                (dismiss)="onMomentDismiss()"
+                (copyLink)="onMomentCopyLink($event)"
+                (share)="onMomentShare($event)"
+                (saveNote)="onMomentSaveNote($event)"
+              />
+              <app-moment-list-section
+                [momentContext]="ctx"
+                (selectIndex)="onMomentSelect($event)"
+              />
+            }
 
             <div class="video-info">
               <h1 class="video-title">{{ video()!.title }}</h1>
@@ -213,16 +253,34 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     Ask AI
                   </button>
 
-                  <button type="button" class="pill-chip" [class.active]="isFavourite()" (click)="toggleFavourite()" [attr.aria-pressed]="isFavourite()">
+                  @if (matchedAudioTrack()) {
+                    <button
+                      type="button"
+                      class="pill-chip active listen-audio-btn"
+                      (click)="listenInAudio()"
+                    >
+                      <span class="material-symbols-rounded">headphones</span>
+                      Listen
+                    </button>
+                  }
+
+                  <button
+                    type="button"
+                    class="pill-chip fav-chip"
+                    [class.active]="isFavourite()"
+                    (click)="toggleFavourite()"
+                    [attr.aria-pressed]="isFavourite()"
+                  >
                     <span class="material-symbols-rounded" [class.filled]="isFavourite()">favorite</span>
                     Favourite
                   </button>
 
                   <button
                     type="button"
-                    class="pill-chip"
+                    class="pill-chip watch-later-chip"
                     [class.active]="isWatchLater()"
                     (click)="toggleWatchLater()"
+                    [attr.aria-pressed]="isWatchLater()"
                   >
                     <span class="material-symbols-rounded">
                       {{ isWatchLater() ? 'bookmark_added' : 'watch_later' }}
@@ -245,10 +303,13 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   <button
                     type="button"
                     class="pill-chip"
-                    (click)="library.addToQueue(video()!)"
+                    [class.active]="watchQueue.isInQueue(video()!.id)"
+                    (click)="addToQueueWithFeedback(video()!)"
                   >
-                    <span class="material-symbols-rounded">queue_music</span>
-                    Queue
+                    <span class="material-symbols-rounded">
+                      {{ watchQueue.isInQueue(video()!.id) ? 'playlist_add_check' : 'queue_music' }}
+                    </span>
+                    {{ watchQueue.isInQueue(video()!.id) ? 'Queued' : 'Queue' }}
                   </button>
 
                   <button
@@ -267,7 +328,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     (click)="openShare()"
                   >
                     <span class="material-symbols-rounded">share</span>
-                    Share
+                    {{ shareButtonLabel() }}
                   </button>
 
                   <button
@@ -372,37 +433,11 @@ function ensureYouTubeIframeApi(): Promise<void> {
               </div>
             }
 
-            @if (library.queue().length > 0) {
-              <div class="queue-box">
-                <div class="queue-head">
-                  <h2 class="section-heading">Queue ({{ library.queue().length }})</h2>
-                  <button type="button" class="clear-q" (click)="library.clearQueue()">
-                    Clear
-                  </button>
-                </div>
-                <div class="related-list">
-                  @for (qItem of library.queue(); track qItem.id) {
-                    <div class="queue-row">
-                      <a class="related-row" [routerLink]="['/watch', qItem.id]">
-                        <img class="rel-thumb" [src]="qItem.thumbnailUrl" [alt]="qItem.title" />
-                        <div class="rel-meta">
-                          <span class="rel-title">{{ qItem.title }}</span>
-                          <span class="rel-sub">{{ qItem.channelTitle }}</span>
-                        </div>
-                      </a>
-                      <button
-                        type="button"
-                        class="q-remove"
-                        aria-label="Remove from queue"
-                        (click)="library.removeFromQueue(qItem.id)"
-                      >
-                        <span class="material-symbols-rounded">close</span>
-                      </button>
-                    </div>
-                  }
-                </div>
-              </div>
-            }
+            <app-watch-queue-panel
+              [currentVideoId]="video()!.id"
+              (playVideo)="playQueuedVideo($event)"
+              (askAiForVideo)="askAiForVideo($event)"
+            />
 
             <div class="upnext-header">
               <h2 class="section-heading">Up Next</h2>
@@ -502,11 +537,11 @@ function ensureYouTubeIframeApi(): Promise<void> {
         <app-note-editor-modal
           [title]="v.title"
           [contextText]="v.channelTitle"
-          [initialText]="currentNote()?.text ?? ''"
+          [initialText]="momentNoteDraft() ?? currentNote()?.text ?? ''"
           [hasExistingNote]="hasNote()"
           (saveNote)="saveVideoNote($event)"
           (deleteNote)="deleteVideoNote()"
-          (closeModal)="noteOpen.set(false)"
+          (closeModal)="closeNoteModal()"
         />
       }
 
@@ -547,7 +582,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
 
       .theater-stage {
         width: 100%;
-        background-color: #000000;
+        background-color: var(--scrim);
         display: flex;
         justify-content: center;
       }
@@ -580,8 +615,10 @@ function ensureYouTubeIframeApi(): Promise<void> {
       .player-frame {
         position: relative;
         width: 100%;
+        max-width: var(--layout-width-player, 1280px);
+        margin-inline: auto;
         aspect-ratio: 16 / 9;
-        background-color: #000000;
+        background-color: var(--scrim);
         border-radius: var(--radius-md);
         overflow: hidden;
       }
@@ -604,8 +641,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
       .autoplay-overlay {
         position: absolute;
         inset: 0;
-        background: rgba(0, 0, 0, 0.82);
-        color: #ffffff;
+        background: color-mix(in srgb, var(--scrim) 82%, transparent);
+        color: var(--on-scrim);
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -657,9 +694,57 @@ function ensureYouTubeIframeApi(): Promise<void> {
       .bar-actions {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         flex-wrap: wrap;
         margin-left: auto;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .bar-actions .pill-chip {
+        min-height: 36px;
+        font-weight: 600;
+      }
+
+      .bar-actions .pill-chip:focus-visible,
+      .ts-link:focus-visible,
+      .desc-toggle:focus-visible,
+      .related-row:focus-visible,
+      .load-previous:focus-visible,
+      .recommendations-load-more button:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .fav-chip.active,
+      .fav-chip[aria-pressed='true'] {
+        background-color: var(--favourite-soft);
+        border-color: color-mix(in srgb, var(--favourite) 50%, transparent);
+        color: var(--favourite);
+      }
+
+      .watch-later-chip.active,
+      .watch-later-chip[aria-pressed='true'] {
+        background-color: var(--watch-later-soft);
+        border-color: color-mix(in srgb, var(--watch-later) 50%, transparent);
+        color: var(--watch-later);
+      }
+
+      @media (max-width: 599px) {
+        .watch-columns {
+          padding: 12px;
+        }
+
+        .bar-actions {
+          margin-left: 0;
+          width: 100%;
+        }
+
+        .bar-actions .pill-chip {
+          height: auto;
+          padding-block: 6px;
+          padding-inline: 11px;
+        }
       }
 
       .channel-link {
@@ -946,8 +1031,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
         border-radius: 4px;
         font-size: 10px;
         font-weight: 600;
-        background: rgba(0, 0, 0, 0.85);
-        color: #ffffff;
+        background: color-mix(in srgb, var(--scrim) 85%, transparent);
+        color: var(--on-scrim);
       }
 
       .rel-meta {
@@ -1031,12 +1116,14 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   readonly channels = inject(ChannelService);
   readonly screen = inject(ScreenClassService);
   readonly library = inject(VideoLibraryService);
+  readonly watchQueue = inject(WatchQueueService);
   readonly playlistService = inject(PlaylistService);
   private readonly saveModal = inject(SaveToPlaylistModalService);
   private readonly toast = inject(ToastService);
   readonly notes = inject(VideoNotesService);
   readonly userSync = inject(UserSyncService);
   private readonly playerService = inject(VideoPlayerService);
+  private readonly audioLibrary = inject(AudioLibraryService);
   private readonly audioPlayer = inject(AudioPlayerService);
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
@@ -1110,6 +1197,14 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   @ViewChild('playerContainer') playerContainerRef?: ElementRef<HTMLDivElement>;
 
   readonly video = signal<Video | null>(null);
+  readonly matchedAudioTrack = signal<AudioTrack | null>(null);
+  readonly momentContext = signal<MomentPlaybackContext | null>(null);
+  readonly momentNoteDraft = signal<string | null>(null);
+  readonly shareButtonLabel = computed(() => {
+    const ctx = this.momentContext();
+    const active = ctx ? getActiveMoment(ctx) : null;
+    return active ? `Share at ${formatMomentTime(active.startSeconds)}` : 'Share';
+  });
   readonly activePlaylistId = signal<string | null>(null);
   readonly activePlaylist = computed(() => {
     const id = this.activePlaylistId();
@@ -1237,13 +1332,21 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     const v = this.video();
     if (!v) return;
     this.notes.saveNote('video', v.id, text, v.channelTitle);
+    this.momentNoteDraft.set(null);
     this.noteOpen.set(false);
+    this.toast.show('Note saved', 'success');
   }
 
   deleteVideoNote(): void {
     const v = this.video();
     if (!v) return;
     this.notes.deleteNote('video', v.id);
+    this.momentNoteDraft.set(null);
+    this.noteOpen.set(false);
+  }
+
+  closeNoteModal(): void {
+    this.momentNoteDraft.set(null);
     this.noteOpen.set(false);
   }
 
@@ -1300,7 +1403,9 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
         if (!id) return;
         const timestamp = qp.get('t');
         const seconds = timestamp?.trim() ? Number(timestamp) : NaN;
-        await this.loadVideo(id, Number.isFinite(seconds) && seconds >= 0 ? seconds : null);
+        const startAt = Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
+        this.syncMomentContextForRoute(id);
+        await this.loadVideo(id, startAt);
       },
     );
   }
@@ -1394,9 +1499,13 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.nativePlaybackVideoId = null;
     this.sessionProgressStarted = false;
     this.video.set(v);
+    this.watchQueue.setCurrentVideo(v?.id ?? null);
+    this.matchedAudioTrack.set(null);
     this.loading.set(false);
 
     if (!v) return;
+
+    void this.checkAudioTrack(v.id, generation);
 
     this.library.recordHistoryVisit(v);
     this.analytics.trackFeatureAction('video_player', 'video_play', {
@@ -1843,18 +1952,77 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   }
 
   openShare(): void {
-    this.currentSecondsSnapshot.set(this.getCurrentSeconds());
+    const ctx = this.momentContext();
+    const active = ctx ? getActiveMoment(ctx) : null;
+    if (active) {
+      this.currentSecondsSnapshot.set(Math.max(0, Math.floor(active.startSeconds)));
+      this.shareAtCurrent.set(true);
+    } else {
+      this.currentSecondsSnapshot.set(this.getCurrentSeconds());
+    }
     this.copied.set(false);
     this.shareOpen.set(true);
+  }
+
+  listenInAudio(): void {
+    const v = this.video();
+    const track = this.matchedAudioTrack();
+    if (!v || !track) return;
+    const pos = this.getCurrentSeconds();
+    if (this.ytPlayer) {
+      this.ytPlayer.pauseVideo();
+    } else if (this.nativeVideoRef?.nativeElement) {
+      this.nativeVideoRef.nativeElement.pause();
+    }
+    this.audioPlayer.handoffFromVideo(
+      {
+        id: v.id,
+        title: v.title,
+        thumbnailUrl: v.thumbnailUrl,
+        channelTitle: v.channelTitle,
+      },
+      track,
+      pos,
+    );
+    this.toast.show(
+      pos > 0 ? `Switched to audio at ${formatMomentTime(pos)}` : 'Switched to audio',
+      'info',
+    );
+  }
+
+  private async checkAudioTrack(videoId: string, generation: number): Promise<void> {
+    try {
+      const track = await this.audioLibrary.findTrackByYoutubeId(videoId);
+      if (generation === this.recommendationsGeneration && this.video()?.id === videoId) {
+        this.matchedAudioTrack.set(track);
+      }
+    } catch {
+      // Optional enhancement; ignore lookup failures.
+    }
   }
 
   askAi(): void {
     const v = this.video();
     if (!v) return;
+    this.askAiForVideo(v);
+  }
+
+  askAiForVideo(video: Video): void {
     this.aiSearch.launchVideoSummary({
-      videoId: v.id,
-      title: v.title,
+      videoId: video.id,
+      title: video.title,
     });
+  }
+
+  addToQueueWithFeedback(video: Video): void {
+    const added = this.watchQueue.addToQueue(video);
+    this.toast.show(added ? 'Added to watch queue' : 'Already in watch queue', 'info');
+  }
+
+  playQueuedVideo(video: Video): void {
+    this.cancelCountdown();
+    this.watchQueue.setCurrentVideo(video.id);
+    void this.router.navigate(['/watch', video.id]);
   }
 
   copyShareUrl(): void {
@@ -1868,6 +2036,107 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     const id = this.video()?.channelId;
     if (id) {
       void this.channels.toggleSubscribe(id);
+    }
+  }
+
+  private syncMomentContextForRoute(videoId: string): void {
+    const navState =
+      this.router.getCurrentNavigation()?.extras?.state ??
+      (typeof history !== 'undefined' ? history.state : null);
+    const candidate = (navState as { momentContext?: unknown } | null)?.momentContext;
+    if (isValidMomentPlaybackContext(candidate)) {
+      const active = getActiveMoment(candidate);
+      if (active?.videoId === videoId) {
+        this.momentContext.set(candidate);
+        return;
+      }
+    }
+    const current = this.momentContext();
+    if (current && getActiveMoment(current)?.videoId === videoId) {
+      return;
+    }
+    this.momentContext.set(null);
+  }
+
+  onMomentReplay(): void {
+    const active = this.momentContext() ? getActiveMoment(this.momentContext()!) : null;
+    if (!active) return;
+    this.seekTo(active.startSeconds);
+  }
+
+  onMomentPrevious(): void {
+    this.stepMoment(-1);
+  }
+
+  onMomentNext(): void {
+    this.stepMoment(1);
+  }
+
+  onMomentDismiss(): void {
+    this.momentContext.set(null);
+  }
+
+  onMomentSelect(index: number): void {
+    const ctx = this.momentContext();
+    if (!ctx || index < 0 || index >= ctx.moments.length) return;
+    this.goToMoment(index);
+  }
+
+  async onMomentCopyLink(moment: SermonMoment): Promise<void> {
+    const url = buildMomentShareUrl(moment);
+    if (!url || typeof navigator === 'undefined' || !navigator.clipboard) {
+      this.toast.show('Unable to copy link', 'error');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      this.toast.show(`Link copied at ${formatMomentTime(moment.startSeconds)}`, 'success');
+    } catch {
+      this.toast.show('Unable to copy link', 'error');
+    }
+  }
+
+  onMomentShare(moment: SermonMoment): void {
+    this.currentSecondsSnapshot.set(Math.max(0, Math.floor(moment.startSeconds)));
+    this.shareAtCurrent.set(true);
+    this.copied.set(false);
+    this.shareOpen.set(true);
+  }
+
+  onMomentSaveNote(moment: SermonMoment): void {
+    const existing = this.currentNote();
+    const snippet = formatMomentNoteDraft(moment);
+    if (existing?.text) {
+      this.momentNoteDraft.set(
+        existing.text.includes(snippet) ? existing.text : `${existing.text}\n${snippet}`,
+      );
+    } else {
+      this.momentNoteDraft.set(snippet);
+    }
+    this.noteOpen.set(true);
+  }
+
+  private stepMoment(delta: -1 | 1): void {
+    const ctx = this.momentContext();
+    if (!ctx) return;
+    this.goToMoment(ctx.index + delta);
+  }
+
+  private goToMoment(nextIndex: number): void {
+    const ctx = this.momentContext();
+    if (!ctx) return;
+    if (nextIndex < 0 || nextIndex >= ctx.moments.length) return;
+    const nextCtx = withMomentIndex(ctx, nextIndex);
+    const target = getActiveMoment(nextCtx);
+    if (!target) return;
+    this.momentContext.set(nextCtx);
+    if (target.videoId === this.video()?.id) {
+      this.seekTo(target.startSeconds);
+    } else {
+      void this.router.navigate(['/watch', target.videoId], {
+        queryParams: { t: target.startSeconds, q: nextCtx.query || null },
+        state: { momentContext: nextCtx },
+      });
     }
   }
 

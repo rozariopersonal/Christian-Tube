@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { UserSyncService } from '../../core/services/user-sync.service';
 import {
   Video,
   formatTimeAgo,
@@ -89,54 +90,87 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
           </p>
         </div>
 
-        <div class="card-menu-wrap" (keydown.escape)="closeActions($event, menuTrigger)"
-          (focusout)="dismissActionsOnFocusOut($event)">
-          <button
-            type="button"
-            #menuTrigger
-            class="more-btn"
-            [attr.aria-expanded]="menuOpen()"
-            aria-label="Video actions"
-            (click)="$event.stopPropagation(); menuOpen.set(!menuOpen())"
-          >
-            <span class="material-symbols-rounded">more_vert</span>
-          </button>
+        @if (showActions()) {
+          <div class="card-actions">
+            <button
+              type="button"
+              class="quick-btn favourite-btn"
+              [class.active]="isFavourite()"
+              [attr.aria-pressed]="isFavourite()"
+              [attr.aria-label]="isFavourite() ? 'Remove from Favourites' : 'Save to Favourites'"
+              [title]="isFavourite() ? 'Remove from Favourites' : 'Save to Favourites'"
+              (click)="$event.stopPropagation(); toggleFavourite()"
+            >
+              <span class="material-symbols-rounded" [class.filled]="isFavourite()" aria-hidden="true">
+                {{ isFavourite() ? 'favorite' : 'favorite_border' }}
+              </span>
+            </button>
 
-          @if (menuOpen()) {
-            <div class="card-menu" (click)="$event.stopPropagation()">
-              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); addToQueue()">
-                <span class="material-symbols-rounded">queue_music</span>
-                Add to queue
+            <button
+              type="button"
+              class="quick-btn watch-later-btn"
+              [class.active]="isSaved()"
+              [attr.aria-pressed]="isSaved()"
+              [attr.aria-label]="isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later'"
+              [title]="isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later'"
+              (click)="$event.stopPropagation(); toggleWatchLater()"
+            >
+              <span class="material-symbols-rounded" [class.filled]="isSaved()" aria-hidden="true">
+                watch_later
+              </span>
+            </button>
+
+            <div class="card-menu-wrap" (keydown.escape)="closeActions($event, menuTrigger)"
+              (focusout)="dismissActionsOnFocusOut($event)">
+              <button
+                type="button"
+                #menuTrigger
+                class="more-btn"
+                aria-haspopup="menu"
+                [attr.aria-expanded]="menuOpen()"
+                aria-label="Video actions"
+                (click)="$event.stopPropagation(); menuOpen.set(!menuOpen())"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">more_vert</span>
               </button>
-              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatchLater()">
-                <span class="material-symbols-rounded">
-                  {{ isSaved() ? 'bookmark_remove' : 'watch_later' }}
-                </span>
-                {{ isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later' }}
-              </button>
-              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); saveToPlaylist()">
-                <span class="material-symbols-rounded">playlist_add</span>
-                Save to playlist
-              </button>
-              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatched()">
-                <span class="material-symbols-rounded">
-                  {{ isWatched() ? 'visibility_off' : 'check_circle' }}
-                </span>
-                {{ isWatched() ? 'Mark as unwatched' : 'Mark as watched' }}
-              </button>
-              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); share()">
-                <span class="material-symbols-rounded">share</span>
-                Share
-              </button>
-              @if (video().channelId) {
-                <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); goToChannel()">
-                  <span class="material-symbols-rounded">tv</span>
-                  Go to channel
-                </button>
+
+              @if (menuOpen()) {
+                <div class="card-menu" role="menu" (click)="$event.stopPropagation()">
+                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); addToQueue()">
+                    <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
+                    Add to queue
+                  </button>
+                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatchLater()">
+                    <span class="material-symbols-rounded" aria-hidden="true">
+                      {{ isSaved() ? 'bookmark_remove' : 'watch_later' }}
+                    </span>
+                    {{ isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later' }}
+                  </button>
+                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); saveToPlaylist()">
+                    <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
+                    Save to playlist
+                  </button>
+                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatched()">
+                    <span class="material-symbols-rounded" aria-hidden="true">
+                      {{ isWatched() ? 'visibility_off' : 'check_circle' }}
+                    </span>
+                    {{ isWatched() ? 'Mark as unwatched' : 'Mark as watched' }}
+                  </button>
+                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); share()">
+                    <span class="material-symbols-rounded" aria-hidden="true">share</span>
+                    Share
+                  </button>
+                  @if (video().channelId) {
+                    <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); goToChannel()">
+                      <span class="material-symbols-rounded" aria-hidden="true">tv</span>
+                      Go to channel
+                    </button>
+                  }
+                </div>
               }
             </div>
-          }
-        </div>
+          </div>
+        }
       </div>
     </article>
   `,
@@ -167,8 +201,14 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         transition: transform 220ms ease;
       }
 
-      .video-card:hover .thumb {
+      .video-card:hover .thumb,
+      .thumb-wrap:focus-visible .thumb {
         transform: scale(1.03);
+      }
+
+      .thumb-wrap:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .badge {
@@ -185,6 +225,15 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
       .avatar-link {
         flex-shrink: 0;
+        display: inline-flex;
+        border-radius: var(--radius-pill);
+      }
+
+      .avatar-link:focus-visible,
+      .title-link:focus-visible,
+      .channel-link:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .meta-text {
@@ -194,6 +243,7 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
       .title-link {
         display: block;
+        border-radius: var(--radius-xs);
       }
 
       .title {
@@ -231,29 +281,60 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         font-weight: 500;
       }
 
-      .card-menu-wrap {
-        position: relative;
+      .card-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0;
         flex-shrink: 0;
       }
 
+      .quick-btn,
       .more-btn {
-        width: 28px;
-        height: 28px;
+        width: var(--control-sm, 32px);
+        height: var(--control-sm, 32px);
         border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
-        opacity: 0.75;
+        opacity: 0.78;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard),
+          opacity var(--dur-fast) var(--ease-standard);
       }
 
+      .quick-btn:focus-visible,
+      .more-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+        opacity: 1;
+      }
+
+      .quick-btn:hover,
       .more-btn:hover {
         background-color: var(--surface-variant);
         color: var(--on-surface);
         opacity: 1;
       }
 
+      .favourite-btn.active {
+        color: var(--error);
+        opacity: 1;
+      }
+
+      .watch-later-btn.active {
+        color: var(--accent);
+        opacity: 1;
+      }
+
+      .quick-btn .material-symbols-rounded,
       .more-btn .material-symbols-rounded {
         font-size: 18px;
+      }
+
+      .card-menu-wrap {
+        position: relative;
+        flex-shrink: 0;
       }
 
       .card-menu {
@@ -265,8 +346,8 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
         padding: 6px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-        z-index: 40;
+        box-shadow: var(--shadow-2);
+        z-index: var(--z-dropdown);
         display: flex;
         flex-direction: column;
         gap: 2px;
@@ -276,10 +357,16 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         display: flex;
         align-items: center;
         gap: 10px;
+        min-height: 36px;
         padding: 8px 10px;
         border-radius: var(--radius-sm);
         font-size: 13px;
-        text-align: left;
+        text-align: start;
+      }
+
+      .card-menu-item:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
       }
 
       .card-menu-item:hover {
@@ -295,14 +382,30 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 })
 export class VideoCardComponent {
   readonly video = input.required<Video>();
+  readonly showActions = input<boolean>(true);
   private readonly library = inject(VideoLibraryService);
+  private readonly userSync = inject(UserSyncService);
   private readonly saveModal = inject(SaveToPlaylistModalService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
   readonly durationLabel = computed(() => this.video().duration?.trim() ?? '');
   readonly menuOpen = signal<boolean>(false);
-  readonly isSaved = computed(() => this.library.isWatchLater(this.video().id));
+  readonly isSaved = computed(() =>
+    typeof this.library.isWatchLater === 'function'
+      ? this.library.isWatchLater(this.video().id)
+      : false,
+  );
+  readonly isFavourite = computed(() => {
+    this.userSync.remoteState();
+    this.userSync.pendingOps();
+    const id = this.video().id;
+    const localFav =
+      typeof this.library.isFavourite === 'function'
+        ? this.library.isFavourite(id)
+        : false;
+    return this.userSync.isFavourite('favourite_video', id) || localFav;
+  });
   readonly watchStatus = computed(() => this.library.watchStatus(this.video().id));
   readonly isWatched = computed(() => this.watchStatus() === 'watched');
   readonly isInProgress = computed(() => this.library.isInProgress(this.video().id));
@@ -339,7 +442,38 @@ export class VideoCardComponent {
 
   addToQueue(): void {
     this.library.addToQueue(this.video());
+    this.toast.show('Added to queue', 'success');
     this.menuOpen.set(false);
+  }
+
+  toggleFavourite(): void {
+    const v = this.video();
+    const nextFavourite = !this.isFavourite();
+    const synced = this.userSync.setFavourite({
+      itemType: 'favourite_video',
+      itemId: v.id,
+      favourite: nextFavourite,
+      payloadSnapshot: {
+        id: v.id,
+        title: v.title,
+        thumbnailUrl: v.thumbnailUrl,
+        channelId: v.channelId,
+        channelTitle: v.channelTitle,
+        channelAvatarUrl: v.channelAvatarUrl,
+        duration: v.duration,
+        viewCount: v.viewCount,
+        publishedAt: v.publishedAt,
+        isLive: v.isLive,
+        type: v.type ?? 'VIDEO',
+      },
+    });
+    if (!synced) {
+      this.library.toggleFavourite(v.id);
+    }
+    this.toast.show(
+      nextFavourite ? 'Saved to Favourites' : 'Removed from Favourites',
+      'success',
+    );
   }
 
   toggleWatchLater(): void {
@@ -374,6 +508,7 @@ export class VideoCardComponent {
       void navigator.share({ title: v.title, url });
     } else if (navigator.clipboard) {
       void navigator.clipboard.writeText(url);
+      this.toast.show('Link copied', 'success');
     }
   }
 

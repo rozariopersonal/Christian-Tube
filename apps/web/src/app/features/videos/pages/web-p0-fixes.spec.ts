@@ -11,6 +11,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
+import { AudioLibraryService } from '../../audio/services/audio-library.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { Video } from '../models/video.model';
 import { VideoPlayerService } from '../services/video-player.service';
@@ -48,6 +49,8 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     try {
       httpMock?.match((r) => r.method === 'GET' && r.url.endsWith('/api/video-groups'))
         .forEach((r) => r.flush([]));
+      httpMock?.match((r) => r.method === 'GET' && r.url.includes('/api/audio/track-by-youtube/'))
+        .forEach((r) => r.flush(null));
       httpMock?.verify();
     } finally {
       localStorage.clear();
@@ -191,6 +194,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     httpMock = TestBed.inject(HttpTestingController);
     const audioPlayer = TestBed.inject(AudioPlayerService);
     const videoService = TestBed.inject(VideoService);
+    vi.spyOn(TestBed.inject(AudioLibraryService), 'findTrackByYoutubeId').mockResolvedValue(null);
 
     const pauseSpy = vi.spyOn(audioPlayer, 'pause');
 
@@ -264,6 +268,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     });
     httpMock = TestBed.inject(HttpTestingController);
     const videoService = TestBed.inject(VideoService);
+    vi.spyOn(TestBed.inject(AudioLibraryService), 'findTrackByYoutubeId').mockResolvedValue(null);
     const userSync = TestBed.inject(UserSyncService);
     const toast = TestBed.inject(ToastService);
     const auth = TestBed.inject(AuthService);
@@ -363,7 +368,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     fixture.detectChanges();
     expect(comp.isShortFavourite('s-fav-1')).toBe(true);
     expect(comp.visibleShorts().map((s) => s.id)).toContain('s-fav-1');
-    expect(toastSpy).not.toHaveBeenCalled();
+    expect(toastSpy).toHaveBeenCalledWith('Saved to Favourites', 'success');
 
     // Open stage and toggle favourite via rail button
     comp.openShort(0);

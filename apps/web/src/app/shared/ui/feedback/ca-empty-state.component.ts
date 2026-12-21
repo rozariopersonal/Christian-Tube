@@ -8,14 +8,18 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ca-empty-state" [class.is-error]="error()">
-      <div [attr.role]="error() ? 'alert' : 'status'">
-      <div class="empty-circle" aria-hidden="true">
-        <span class="material-symbols-rounded">{{ icon() }}</span>
-      </div>
-      <h3 class="empty-title">{{ title() }}</h3>
-      @if (description()) {
-        <p class="empty-desc">{{ description() }}</p>
-      }
+      <div
+        class="empty-copy"
+        [attr.role]="error() ? 'alert' : 'status'"
+        [attr.aria-live]="error() ? 'assertive' : 'polite'"
+      >
+        <div class="empty-circle" aria-hidden="true">
+          <span class="material-symbols-rounded">{{ icon() }}</span>
+        </div>
+        <h3 class="empty-title">{{ title() }}</h3>
+        @if (description()) {
+          <p class="empty-desc">{{ description() }}</p>
+        }
       </div>
       @if (actionLabel()) {
         <ca-button
@@ -30,20 +34,34 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
   `,
   styles: [
     `
+      :host {
+        display: block;
+      }
+
       .ca-empty-state {
+        width: 100%;
         max-width: 360px;
         margin-inline: auto;
-        padding: var(--space-8) var(--space-4);
+        padding: var(--space-6) var(--space-4);
         display: flex;
         flex-direction: column;
         align-items: center;
+        gap: var(--space-4);
         text-align: center;
       }
 
+      .empty-copy {
+        width: 100%;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
       .empty-circle {
-        width: 64px;
-        height: 64px;
-        border-radius: 50%;
+        width: 56px;
+        height: 56px;
+        border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
         color: var(--on-surface-muted);
         display: flex;
@@ -58,20 +76,23 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
       }
 
       .empty-circle .material-symbols-rounded {
-        font-size: 32px;
+        font-size: 28px;
       }
 
       .empty-title {
-        margin: 0 0 var(--space-2);
+        margin: 0;
+        color: var(--on-surface);
         font-size: var(--text-title-md);
         font-weight: 600;
+        overflow-wrap: anywhere;
       }
 
       .empty-desc {
-        margin: 0 0 var(--space-5);
+        margin: var(--space-1) 0 0;
         font-size: var(--text-body-md);
         color: var(--on-surface-muted);
         line-height: 1.5;
+        overflow-wrap: anywhere;
       }
     `,
   ],

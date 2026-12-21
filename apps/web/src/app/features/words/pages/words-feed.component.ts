@@ -25,6 +25,7 @@ import {
 } from '../../../shared/ui/bible-version-picker.component';
 import { BOOK_ABBREVS } from '../../bible/models/bible.model';
 import { WordsFilterDrawerComponent } from '../components/words-filter-drawer.component';
+import { WordsSavedDrawerComponent } from '../components/words-saved-drawer.component';
 import { WordsStyleDrawerComponent } from '../components/words-style-drawer.component';
 import {
   WordFeedItem,
@@ -51,6 +52,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
     NgTemplateOutlet,
     BibleVersionPickerComponent,
     WordsFilterDrawerComponent,
+    WordsSavedDrawerComponent,
     WordsStyleDrawerComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -187,6 +189,20 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         <button
           type="button"
           class="tb-action-btn"
+          [class.active-icon]="prefs.savedCards().length > 0"
+          title="Saved Verses"
+          aria-label="Saved Verses"
+          (click)="activeModal.set('saved')"
+        >
+          <span class="material-symbols-rounded">bookmarks</span>
+          @if (prefs.savedCards().length > 0) {
+            <span class="filter-count">{{ prefs.savedCards().length }}</span>
+          }
+        </button>
+
+        <button
+          type="button"
+          class="tb-action-btn"
           [class.active-icon]="activeFilterCount() > 0"
           title="Feed Filters & Order"
           aria-label="Feed Filters"
@@ -213,6 +229,32 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           <ng-container *ngTemplateOutlet="topbarCenter" />
           <ng-container *ngTemplateOutlet="topbarRight" />
         </div>
+      }
+
+      @if (words.availableTopics().length > 0) {
+        <nav class="topic-chips-bar" aria-label="Scripture topics">
+          <button
+            type="button"
+            class="topic-chip"
+            [class.active]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === 'daily'"
+            (click)="selectTopic('daily')"
+          >
+            Daily
+          </button>
+          @for (topic of words.availableTopics(); track topic.slug) {
+            <button
+              type="button"
+              class="topic-chip"
+              [class.active]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === topic.slug"
+              (click)="selectTopic(topic.slug)"
+            >
+              <span>{{ topic.name }}</span>
+              @if (topic.count > 0) {
+                <span class="topic-count">{{ topic.count }}</span>
+              }
+            </button>
+          }
+        </nav>
       }
 
       <div class="stage-body">
@@ -363,6 +405,17 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         (cardUpdated)="onCardStyleUpdated($event)"
         (closed)="activeModal.set(null)"
       />
+    } @else if (activeModal() === 'saved') {
+      <app-words-saved-drawer
+        [savedCards]="prefs.savedCards()"
+        [activeCardId]="currentItem()?.id ?? null"
+        (selected)="onSavedSelected($event)"
+        (openInBible)="openInBible($event); activeModal.set(null)"
+        (removed)="onSavedRemoved($event)"
+        (cleared)="onSavedCleared()"
+        (browseAll)="onBrowseSavedDeck()"
+        (closed)="activeModal.set(null)"
+      />
     }
   `,
   styles: [
@@ -372,6 +425,8 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         align-items: center;
         gap: 8px;
         min-width: 0;
+        max-width: 100%;
+        flex-wrap: wrap;
       }
 
       .tb-actions-pill {
@@ -384,6 +439,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         flex-shrink: 0;
+        max-width: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .tb-actions-pill::-webkit-scrollbar {
+        display: none;
       }
 
       .tb-action-btn {
@@ -394,10 +456,19 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         place-items: center;
         color: var(--on-surface);
         position: relative;
+        flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .tb-action-btn:hover:not(:disabled) {
-        background-color: color-mix(in srgb, var(--on-surface) 8%, transparent);
+        background-color: var(--surface-hover);
+      }
+
+      .tb-action-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -1px;
       }
 
       .tb-action-btn:disabled {
@@ -437,7 +508,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       }
 
       .active-icon {
-        color: var(--accent);
+        color: var(--accent-text);
         background-color: var(--accent-soft);
       }
 
@@ -450,7 +521,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         padding: 0 3px;
         border-radius: var(--radius-pill);
         background-color: var(--accent);
-        color: #ffffff;
+        color: var(--on-accent);
         font-size: 9.5px;
         font-weight: 700;
         display: grid;
@@ -460,7 +531,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       .words-stage {
         position: relative;
         height: calc(100dvh - var(--shell-bottom-offset, 0px) - var(--shell-top-offset));
-        color: #ffffff;
+        color: var(--on-scrim);
         display: flex;
         flex-direction: column;
         padding: 16px;
@@ -470,7 +541,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       }
 
       .words-stage.light-stage {
-        color: #0f172a;
+        color: var(--on-surface);
       }
 
       @media (min-width: 600px) {
@@ -486,6 +557,85 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         gap: 8px;
         flex-wrap: wrap;
         flex-shrink: 0;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .topic-chips-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        overflow-x: auto;
+        flex-shrink: 0;
+        padding: 4px 4px 6px;
+        scrollbar-width: none;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .topic-chips-bar::-webkit-scrollbar {
+        display: none;
+      }
+
+      .topic-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: var(--radius-pill);
+        border: 1px solid color-mix(in srgb, var(--on-scrim) 22%, transparent);
+        background-color: color-mix(in srgb, var(--scrim) 24%, transparent);
+        color: color-mix(in srgb, var(--on-scrim) 92%, transparent);
+        font-size: 12.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .topic-chip:hover {
+        background-color: color-mix(in srgb, var(--on-scrim) 18%, transparent);
+      }
+
+      .topic-chip:focus-visible {
+        outline: var(--border-focus) solid var(--on-scrim);
+        outline-offset: 2px;
+      }
+
+      .topic-chip.active {
+        background-color: var(--on-scrim);
+        border-color: var(--on-scrim);
+        color: var(--scrim);
+      }
+
+      .topic-count {
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        opacity: 0.78;
+      }
+
+      .light-stage .topic-chip {
+        border-color: var(--surface-border);
+        background-color: color-mix(in srgb, var(--surface) 72%, transparent);
+        color: var(--on-surface);
+      }
+
+      .light-stage .topic-chip:hover {
+        background-color: var(--surface);
+      }
+
+      .light-stage .topic-chip:focus-visible {
+        outline-color: var(--accent);
+      }
+
+      .light-stage .topic-chip.active {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
       }
 
       .stage-body {
@@ -501,10 +651,10 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         height: 100%;
         overflow: hidden;
         border-radius: var(--radius-lg);
-        background-color: rgba(0, 0, 0, 0.24);
+        background-color: color-mix(in srgb, var(--scrim) 24%, transparent);
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
-        border: 1px solid rgba(255, 255, 255, 0.16);
+        border: 1px solid color-mix(in srgb, var(--on-scrim) 16%, transparent);
         display: flex;
         flex-direction: column;
       }
@@ -578,9 +728,9 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       }
 
       .light-stage .word-spotlight {
-        background-color: rgba(255, 255, 255, 0.72);
-        border-color: rgba(15, 23, 42, 0.1);
-        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+        background-color: color-mix(in srgb, var(--surface) 78%, transparent);
+        border-color: var(--surface-border);
+        box-shadow: var(--shadow-3);
       }
 
       .verse-scroll {
@@ -731,8 +881,10 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         justify-content: space-between;
         gap: 12px;
         flex-wrap: wrap;
+        min-width: 0;
+        max-width: 100%;
         padding: 14px clamp(16px, 3.5vw, 44px);
-        border-top: 1px solid rgba(255, 255, 255, 0.14);
+        border-top: 1px solid color-mix(in srgb, var(--on-scrim) 14%, transparent);
       }
 
       .footer-info {
@@ -744,12 +896,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       }
 
       .light-stage .spotlight-footer {
-        border-top-color: rgba(15, 23, 42, 0.1);
+        border-top-color: var(--surface-border);
       }
 
       .ref-label {
         font-size: 15px;
         font-weight: 700;
+        overflow-wrap: break-word;
       }
 
       .read-btn {
@@ -759,15 +912,31 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         height: 36px;
         padding: 0 14px;
         border-radius: var(--radius-pill);
-        background-color: #ffffff;
-        color: #0f172a;
+        background-color: var(--on-scrim);
+        color: var(--scrim);
         font-size: 13px;
         font-weight: 600;
+        transition:
+          opacity var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .read-btn:hover {
+        opacity: 0.92;
+      }
+
+      .read-btn:focus-visible {
+        outline: var(--border-focus) solid var(--on-scrim);
+        outline-offset: 2px;
       }
 
       .light-stage .read-btn {
-        background-color: #0f172a;
-        color: #ffffff;
+        background-color: var(--on-surface);
+        color: var(--surface);
+      }
+
+      .light-stage .read-btn:focus-visible {
+        outline-color: var(--accent);
       }
 
       .read-btn .material-symbols-rounded {
@@ -799,10 +968,24 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         height: 36px;
         padding: 0 16px;
         border-radius: var(--radius-pill);
-        background-color: #ffffff;
-        color: #0f172a;
+        background-color: var(--on-scrim);
+        color: var(--scrim);
         font-size: 13px;
         font-weight: 600;
+      }
+
+      .action-pill-btn:focus-visible {
+        outline: var(--border-focus) solid var(--on-scrim);
+        outline-offset: 2px;
+      }
+
+      .light-stage .action-pill-btn {
+        background-color: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .light-stage .action-pill-btn:focus-visible {
+        outline-color: var(--accent);
       }
 
       .toast-pill {
@@ -810,15 +993,17 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         bottom: 20px;
         left: 50%;
         transform: translateX(-50%);
+        max-width: calc(100% - 32px);
+        text-align: center;
         padding: 8px 16px;
         border-radius: var(--radius-pill);
-        background-color: #0f172a;
-        color: #ffffff;
+        background-color: var(--scrim);
+        color: var(--on-scrim);
         font-size: 13px;
         font-weight: 600;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+        box-shadow: var(--shadow-2);
         pointer-events: none;
-        z-index: 20;
+        z-index: var(--z-toast);
       }
     `,
   ],
@@ -841,7 +1026,7 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
   readonly activeIndex = signal<number>(0);
   readonly transitionPhase = signal<'idle' | 'exit' | 'enter'>('idle');
   readonly transitionDirection = signal<'next' | 'prev'>('next');
-  readonly activeModal = signal<'filter' | 'style' | null>(null);
+  readonly activeModal = signal<'filter' | 'style' | 'saved' | null>(null);
   readonly toastMessage = signal<string | null>(null);
   private readonly viewInitialized = signal<boolean>(false);
 
@@ -1079,6 +1264,53 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
     this.showToast(
       saved ? `Saved ${item.referenceLabel}` : 'Removed from saved verses',
     );
+  }
+
+  async onSavedSelected(item: WordFeedItem): Promise<void> {
+    this.activeModal.set(null);
+    const existingIdx = this.words.items().findIndex((c) => c.id === item.id);
+    if (existingIdx >= 0) {
+      this.activeIndex.set(existingIdx);
+      return;
+    }
+    await this.words.applyFilterState({
+      ...this.words.filterState(),
+      readingOrder: 'bookmarked',
+    });
+    const idx = this.words.items().findIndex((c) => c.id === item.id);
+    this.activeIndex.set(idx >= 0 ? idx : 0);
+  }
+
+  async onSavedRemoved(item: WordFeedItem): Promise<void> {
+    this.prefs.removeSaved(item.id);
+    this.words.syncSavedFlags();
+    this.showToast(`Removed ${item.referenceLabel}`);
+    if (this.words.filterState().readingOrder === 'bookmarked') {
+      await this.words.applyFilterState(this.words.filterState());
+      const maxIdx = Math.max(0, this.words.items().length - 1);
+      if (this.activeIndex() > maxIdx) {
+        this.activeIndex.set(maxIdx);
+      }
+    }
+  }
+
+  async onSavedCleared(): Promise<void> {
+    this.prefs.clearSavedCards();
+    this.words.syncSavedFlags();
+    this.showToast('Cleared saved verses');
+    if (this.words.filterState().readingOrder === 'bookmarked') {
+      this.activeIndex.set(0);
+      await this.words.applyFilterState(this.words.filterState());
+    }
+  }
+
+  onBrowseSavedDeck(): void {
+    this.activeModal.set(null);
+    this.activeIndex.set(0);
+    void this.words.applyFilterState({
+      ...this.words.filterState(),
+      readingOrder: 'bookmarked',
+    });
   }
 
   async exportImage(item: WordFeedItem): Promise<void> {

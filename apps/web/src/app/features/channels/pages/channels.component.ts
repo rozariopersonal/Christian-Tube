@@ -275,7 +275,7 @@ export interface ChannelLanguageSection {
 
       @if (channelToDelete(); as target) {
         <div class="confirm-backdrop" (click)="channelToDelete.set(null)">
-          <div class="confirm-modal" (click)="$event.stopPropagation()">
+          <div class="confirm-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
             <h3>Delete Channel?</h3>
             <p>
               Are you sure you want to permanently delete
@@ -300,6 +300,8 @@ export interface ChannelLanguageSection {
         >
           <form
             class="confirm-modal"
+            role="dialog"
+            aria-modal="true"
             (click)="$event.stopPropagation()"
             (ngSubmit)="confirmReject()"
           >
@@ -404,10 +406,19 @@ export interface ChannelLanguageSection {
         align-items: center;
         justify-content: center;
         border: none;
+        border-radius: var(--radius-pill);
         background: transparent;
         color: inherit;
         cursor: pointer;
         padding: 2px;
+      }
+
+      .banner-close:focus-visible,
+      .tab-btn:focus-visible,
+      .clear-search-btn:focus-visible,
+      .reject-input:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .tab-bar {
@@ -415,6 +426,12 @@ export interface ChannelLanguageSection {
         gap: 8px;
         border-bottom: 1px solid var(--surface-border);
         margin-bottom: 16px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .tab-bar::-webkit-scrollbar {
+        display: none;
       }
 
       .tab-btn {
@@ -455,7 +472,7 @@ export interface ChannelLanguageSection {
 
       .search-box {
         flex: 1;
-        min-width: 220px;
+        min-width: 0;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -464,6 +481,11 @@ export interface ChannelLanguageSection {
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .search-box:focus-within {
+        border-color: var(--accent);
       }
 
       .search-box input {
@@ -479,6 +501,7 @@ export interface ChannelLanguageSection {
         align-items: center;
         justify-content: center;
         border: none;
+        border-radius: var(--radius-pill);
         background: transparent;
         color: var(--on-surface-muted);
         cursor: pointer;
@@ -489,6 +512,13 @@ export interface ChannelLanguageSection {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
         gap: 16px;
+      }
+
+      @media (max-width: 599px) {
+        .channels-grid {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
       }
 
       .language-section + .language-section {
@@ -605,7 +635,7 @@ export interface ChannelLanguageSection {
       .confirm-backdrop {
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.55);
+        background: var(--barrier);
         display: grid;
         place-items: center;
         padding: 16px;

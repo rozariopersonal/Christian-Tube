@@ -45,18 +45,23 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
     </div>
   `,
   styles: [`
-    .search { display: grid; gap: .4rem; font-weight: 600; }
-    input { min-height: 44px; padding: .55rem .7rem; color: inherit; font: inherit;
-      background: var(--surface-variant); border: 1px solid var(--surface-border); border-radius: .65rem; }
-    .results { max-height: min(14rem, 35dvh); overflow-y: auto; overscroll-behavior: contain; margin-top: .5rem; }
+    .search { display: grid; gap: .4rem; font-size: var(--text-body-sm); font-weight: 600; color: var(--on-surface); }
+    input { min-height: 44px; width: 100%; min-width: 0; padding: .55rem .7rem; color: var(--on-surface); font: inherit;
+      background: var(--surface-variant); border: 1px solid var(--surface-border); border-radius: var(--radius-md);
+      transition: border-color var(--dur-fast) var(--ease-standard); }
+    .results { max-height: min(14rem, 35dvh); overflow-y: auto; overscroll-behavior: contain; margin-top: var(--space-2); }
     :host(.picker-content) .results { flex: 1 1 auto; min-height: 0; max-height: none;
       touch-action: pan-y; scrollbar-gutter: stable; }
     :host(.picker-content) .search { flex-shrink: 0; }
-    .results p { margin: .3rem .55rem; color: var(--on-surface-muted); }
+    .results p { margin: .3rem .55rem; font-size: var(--text-body-sm); color: var(--on-surface-muted); }
     button { display: block; width: 100%; min-height: 44px; padding: .45rem .55rem; text-align: start;
-      color: inherit; font: inherit; background: transparent; border: 0; border-radius: .55rem; cursor: pointer; }
-    button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
-    span { margin-inline-start: .45rem; }
+      color: var(--on-surface); font: inherit; background: transparent; border: 0; border-radius: var(--radius-sm); cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-standard); }
+    button:hover:not([aria-pressed="true"]) { background: var(--surface-hover); }
+    button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    span { margin-inline-start: .45rem; color: var(--on-surface-muted); }
+    button[aria-pressed="true"] span { color: inherit; opacity: 0.85; }
   `],
 })
 export class ReadingLanguagePickerComponent {
@@ -118,12 +123,13 @@ export class ReadingLanguagePickerComponent {
   styles: [`
     dialog { box-sizing: border-box; width: min(27rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.35rem;
       border: 1px solid var(--surface-border); border-radius: 1rem; color: var(--on-surface); background: var(--surface-elevated); }
-    dialog::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(4px); }
+    dialog::backdrop { background: var(--barrier); backdrop-filter: blur(4px); }
     h2 { margin: 0; } p { margin: .5rem 0 1rem; color: var(--on-surface-muted); }
     footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
     button { min-height: 44px; padding: .5rem .85rem; border-radius: .65rem; border: 1px solid var(--surface-border);
       color: inherit; background: var(--surface-variant); font: inherit; cursor: pointer; }
-    .primary { background: var(--primary); color: var(--on-primary); }
+    .primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button:disabled { opacity: .55; cursor: default; }
   `],
 })
@@ -181,18 +187,19 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
     dialog { box-sizing: border-box; width: min(27rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
       padding: 1.25rem; border: 1px solid var(--surface-border); border-radius: 1rem;
       color: var(--on-surface); background: var(--surface-elevated); }
-    dialog::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(4px); }
+    dialog::backdrop { background: var(--barrier); backdrop-filter: blur(4px); }
     header { display: flex; align-items: center; gap: .65rem; }
     h2 { flex: 1; margin: 0; font-size: 1.2rem; }
     p { margin: 1rem 0 .45rem; color: var(--on-surface-muted); }
     button { min-height: 44px; border: 0; border-radius: 2rem; font: inherit; cursor: pointer; }
-    .badge { padding: .55rem; border-radius: .8rem; color: var(--primary); background: var(--surface-variant); }
+    .badge { padding: .55rem; border-radius: .8rem; color: var(--accent); background: var(--accent-soft); }
     .icon-button { min-width: 44px; padding: 0; color: inherit; background: transparent; font-size: 1.6rem; }
     .language-chip { display: flex; align-items: center; width: 100%; gap: .6rem; padding: .55rem .85rem;
       color: var(--on-surface); background: var(--surface-variant); border: 1px solid var(--surface-border); text-align: start; }
     .language-chip span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
     .actions { display: grid; gap: .55rem; margin-top: 1rem; }
-    .actions button { min-height: 48px; padding: .55rem .85rem; background: var(--primary); color: var(--on-primary); }
+    .actions button { min-height: 48px; padding: .55rem .85rem; background: var(--accent); color: var(--on-accent); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button:disabled { opacity: .55; cursor: default; }
     .picker { height: min(33rem, calc(100dvh - 2rem)); overflow: hidden; }
     .picker[open] { display: flex; flex-direction: column; }
@@ -274,56 +281,120 @@ export class AskAiLanguageDialogComponent {
         <h1>Ask AI settings</h1>
         <p>Choose a response language and level of detail. Changes save automatically on this browser.</p>
       </header>
-      <button type="button" [attr.aria-expanded]="showLanguagePicker()"
-        (click)="toggleLanguagePicker()">Response language:
-        {{ launcher.askLanguageSelection() === 'source' ? 'Match the source' : launcher.askLanguageSelection() || 'Choose a language' }}
-      </button>
+      <div class="toolbar">
+        <button type="button" [attr.aria-expanded]="showLanguagePicker()"
+          aria-controls="ask-ai-language-picker-panel"
+          (click)="toggleLanguagePicker()">Response language:
+          {{ launcher.askLanguageSelection() === 'source' ? 'Match the source' : launcher.askLanguageSelection() || 'Choose a language' }}
+        </button>
+        <button type="button" class="reset-btn" (click)="resetDefaults()">Reset to defaults</button>
+      </div>
+      @if (statusMessage()) {
+        <p class="status-msg" [class.error]="statusIsError()" role="status" aria-live="polite">
+          {{ statusMessage() }}
+        </p>
+      }
       @if (showLanguagePicker()) {
-        <app-reading-language-picker [selected]="launcher.askLanguageSelection()" [allowSource]="true"
-          [history]="launcher.recentAskLanguages()" (selectedChange)="setLanguage($event)" />
+        <div id="ask-ai-language-picker-panel" class="picker-panel">
+          <app-reading-language-picker [selected]="launcher.askLanguageSelection()" [allowSource]="true"
+            [history]="launcher.recentAskLanguages()" (selectedChange)="setLanguage($event)" />
+        </div>
       }
       <div class="cards">
         @for (item of contexts; track item.id) {
           <section class="card" [attr.aria-labelledby]="'ask-ai-card-' + item.id">
-            <h2 [id]="'ask-ai-card-' + item.id">{{ item.label }}</h2>
-            <p class="subtitle">{{ item.subtitle }}</p>
+            <div class="card-head">
+              <span class="material-symbols-rounded card-badge" aria-hidden="true">{{ item.icon }}</span>
+              <div>
+                <h2 [id]="'ask-ai-card-' + item.id">{{ item.label }}</h2>
+                <p class="subtitle">{{ item.subtitle }}</p>
+              </div>
+            </div>
             <div class="section">
               <p class="section-label">Response type</p>
               <p class="section-value">{{ item.responseType }}</p>
             </div>
-            <fieldset>
+            <fieldset [attr.aria-describedby]="'ask-ai-depth-desc-' + item.id">
               <legend>Response detail</legend>
               <label><input type="radio" [name]="'ask-ai-depth-' + item.id" [checked]="mode(item.id) === 'quick'"
-                (change)="launcher.setMode(item.id, 'quick')" /> Quick summary</label>
+                (change)="setMode(item.id, 'quick')" /> Quick summary</label>
               <label><input type="radio" [name]="'ask-ai-depth-' + item.id" [checked]="mode(item.id) === 'detailed'"
-                (change)="launcher.setMode(item.id, 'detailed')" /> Detailed</label>
+                (change)="setMode(item.id, 'detailed')" /> Detailed</label>
             </fieldset>
-            <p class="depth-description">
+            <p class="depth-description" [id]="'ask-ai-depth-desc-' + item.id">
               {{ mode(item.id) === 'quick'
                 ? 'A brief answer in a few points.'
                 : 'A fuller explanation with context and references.' }}
             </p>
+            <div class="card-actions">
+              <button type="button" class="secondary-btn"
+                [attr.aria-expanded]="previewContext() === item.id"
+                (click)="togglePreview(item.id)">
+                {{ previewContext() === item.id ? 'Hide prompt preview' : 'Preview prompt' }}
+              </button>
+              <button type="button" class="secondary-btn" (click)="copySamplePrompt(item.id)">
+                {{ copiedContext() === item.id ? 'Prompt copied' : 'Copy sample prompt' }}
+              </button>
+            </div>
+            @if (previewContext() === item.id) {
+              <pre class="prompt-preview" [attr.aria-label]="item.label + ' sample prompt'">{{ samplePrompt(item.id) }}</pre>
+            }
           </section>
         }
       </div>
+      <p class="note">Video Ask AI language and approach can be chosen directly when opening Ask AI on a video.</p>
     </main>
   `,
   styles: [`
-    main { box-sizing: border-box; max-width: 44rem; margin-inline: auto; padding: 1.25rem; color: var(--on-surface); }
-    header { margin-bottom: 1.4rem; } h1 { margin: 0 0 .5rem; }
-    h2 { margin: 0 0 .2rem; font-size: 1.2rem; }
-    p { color: var(--on-surface-muted); margin: 0; }
-    button { min-height: 44px; padding: .5rem 1rem; border: 1px solid var(--surface-border);
-      border-radius: 999px; color: inherit; background: var(--surface-variant); font: inherit; cursor: pointer; }
-    .cards { display: grid; gap: 1rem; margin-top: 1.5rem; }
-    .card { padding: 1.1rem 1.25rem; border: 1px solid var(--surface-border); border-radius: .85rem; background: var(--surface); }
-    .subtitle { margin-bottom: .9rem; }
-    .section { margin-bottom: .9rem; }
-    .section-label { font-weight: 600; color: var(--on-surface); margin-bottom: .15rem; }
-    fieldset { padding: .6rem .9rem; border: 1px solid var(--surface-border); border-radius: .75rem; margin: 0 0 .55rem; }
-    legend { font-weight: 600; padding-inline: .25rem; }
-    fieldset label { display: flex; align-items: center; min-height: 44px; gap: .65rem; cursor: pointer; }
-    .depth-description { font-size: .92rem; }
+    main { box-sizing: border-box; width: 100%; min-width: 0; max-width: 44rem; margin-inline: auto; padding: var(--space-5) var(--space-4) var(--space-10); color: var(--on-surface); }
+    header { margin-bottom: var(--space-5); }
+    h1 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: var(--text-headline-lg); line-height: 1.2; color: var(--on-surface); }
+    h2 { margin: 0 0 2px; font-size: var(--text-title-md); font-weight: 700; color: var(--on-surface); }
+    p { color: var(--on-surface-muted); margin: 0; font-size: var(--text-body-md); line-height: 1.45; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+    button { min-height: 44px; padding: var(--space-2) var(--space-4); border: 1px solid var(--surface-border);
+      border-radius: var(--radius-pill); color: var(--on-surface); background: var(--surface-variant); font: inherit;
+      font-size: var(--text-label-lg); font-weight: 600; cursor: pointer; max-width: 100%; overflow-wrap: anywhere;
+      transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+    button:hover:not(:disabled) { background: var(--surface-hover); border-color: color-mix(in srgb, var(--accent) 40%, var(--surface-border)); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .reset-btn { background: transparent; color: var(--on-surface-muted); }
+    .reset-btn:hover { background: var(--surface-hover); color: var(--on-surface); }
+    .status-msg { margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
+      background: var(--success-soft); font-size: var(--text-body-sm); font-weight: 500; color: var(--success); }
+    .status-msg.error { background: var(--error-soft); color: var(--error); }
+    .picker-panel { margin-top: var(--space-3); padding: var(--space-4); border: 1px solid var(--surface-border);
+      border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-1); }
+    .cards { display: grid; gap: var(--space-4); margin-top: var(--space-5); }
+    .card { min-width: 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--surface-border);
+      border-radius: var(--radius-lg); background: var(--surface);
+      transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
+    .card:hover { border-color: color-mix(in srgb, var(--accent) 32%, var(--surface-border)); }
+    .card-head { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4); }
+    .card-head > div { min-width: 0; }
+    .card-badge { padding: var(--space-2); border-radius: var(--radius-md); color: var(--accent-text); background: var(--accent-soft); flex-shrink: 0; }
+    .subtitle { margin: 0; font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+    .section { margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--surface-border); }
+    .section-label { font-size: var(--text-label-md); font-weight: 600; color: var(--accent-text); margin-bottom: 2px; }
+    .section-value { font-size: var(--text-body-md); color: var(--on-surface); }
+    fieldset { padding: var(--space-2) var(--space-3); border: 1px solid var(--surface-border); border-radius: var(--radius-md);
+      background: var(--surface-variant); margin: 0 0 var(--space-2); }
+    legend { font-size: var(--text-label-md); font-weight: 600; color: var(--on-surface); padding-inline: var(--space-1); }
+    fieldset label { display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-2); border-radius: var(--radius-sm);
+      gap: 10px; cursor: pointer; font-size: var(--text-body-md); transition: background-color var(--dur-fast) var(--ease-standard); }
+    fieldset label:hover { background: var(--surface-hover); }
+    fieldset input[type="radio"] { accent-color: var(--accent); flex-shrink: 0; }
+    .depth-description { font-size: var(--text-body-sm); }
+    .card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+    .secondary-btn { min-height: 40px; padding: 6px 14px; font-size: var(--text-label-lg); background: transparent; }
+    .secondary-btn:hover { background: var(--surface-hover); }
+    .prompt-preview { margin: var(--space-3) 0 0; padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--surface-border);
+      background: var(--surface-variant); color: var(--on-surface); font-family: var(--font-mono);
+      font-size: var(--text-label-md); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .note { margin-top: var(--space-4); font-size: var(--text-body-sm); }
+    @media (max-width: 420px) {
+      .card { padding: 14px; }
+    }
   `],
 })
 export class AskAiSettingsComponent {
@@ -333,31 +404,109 @@ export class AskAiSettingsComponent {
     label: string;
     subtitle: string;
     responseType: string;
+    icon: string;
   }> = [
     {
       id: 'verse',
       label: 'Verse',
       subtitle: 'Study a Bible passage',
       responseType: 'Bible study guide',
+      icon: 'menu_book',
     },
     {
       id: 'moments',
       label: 'Moments',
       subtitle: 'Explore matched sermon moments',
       responseType: 'Answer from matched moments',
+      icon: 'auto_awesome',
     },
   ];
   readonly showLanguagePicker = signal(false);
+  readonly previewContext = signal<AskAiContext | null>(null);
+  readonly copiedContext = signal<AskAiContext | null>(null);
+  readonly statusMessage = signal<string | null>(null);
+  readonly statusIsError = signal(false);
 
   toggleLanguagePicker(): void {
     this.showLanguagePicker.update((open) => !open);
   }
 
   setLanguage(language: string): void {
-    if (this.launcher.setLanguage(language)) this.showLanguagePicker.set(false);
+    if (this.launcher.setLanguage(language)) {
+      this.showLanguagePicker.set(false);
+      const label = language === 'source' ? 'Match the source' : language;
+      this.setStatus(`Saved response language: ${label}.`);
+    } else {
+      this.setStatus('Please enter a valid language name.', true);
+    }
+  }
+
+  setMode(context: AskAiContext, mode: 'quick' | 'detailed'): void {
+    this.launcher.setMode(context, mode);
+    const label = context === 'verse' ? 'Verse' : 'Moments';
+    const detail = mode === 'quick' ? 'Quick summary' : 'Detailed';
+    this.setStatus(`Saved ${label} detail: ${detail}.`);
+  }
+
+  resetDefaults(): void {
+    this.launcher.setLanguage('source');
+    this.launcher.setMode('verse', 'detailed');
+    this.launcher.setMode('moments', 'detailed');
+    this.launcher.setMode('video', 'detailed');
+    this.showLanguagePicker.set(false);
+    this.setStatus('Reset Ask AI settings to defaults.');
+  }
+
+  togglePreview(context: AskAiContext): void {
+    this.previewContext.update((current) => (current === context ? null : context));
+  }
+
+  samplePrompt(context: AskAiContext): string {
+    const selected = this.launcher.askLanguageSelection();
+    const responseLanguage = selected && selected !== 'source' ? selected : null;
+    const mode = this.mode(context);
+    const url = context === 'verse'
+      ? this.launcher.buildBibleStudyUrl({ reference: 'John 3:16', responseLanguage, mode })
+      : this.launcher.buildMomentsSummaryUrl({
+          userQuery: 'What does it mean to walk by faith?',
+          moments: [{ videoId: 'dQw4w9WgXcQ', startSeconds: 120 }],
+          responseLanguage,
+          mode,
+        });
+    try {
+      return new URL(url).searchParams.get('q') ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  async copySamplePrompt(context: AskAiContext): Promise<void> {
+    const prompt = this.samplePrompt(context);
+    if (!prompt) {
+      this.setStatus('Unable to build sample prompt.', true);
+      return;
+    }
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(prompt);
+      this.copiedContext.set(context);
+      this.setStatus('Sample prompt copied to clipboard.');
+      setTimeout(() => {
+        if (this.copiedContext() === context) this.copiedContext.set(null);
+      }, 2000);
+    } catch {
+      this.setStatus('Unable to copy prompt. Use Preview prompt to copy manually.', true);
+    }
   }
 
   mode(context: AskAiContext) {
     return this.launcher.preferences().modes[context];
+  }
+
+  private setStatus(message: string, isError = false): void {
+    this.statusMessage.set(message);
+    this.statusIsError.set(isError);
   }
 }

@@ -1,11 +1,16 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
+import { FeedbackModalService } from '../../../shared/ui/feedback/feedback-modal.service';
 import { SettingsComponent } from './settings.component';
 
 describe('SettingsComponent', () => {
   let fixture: ComponentFixture<SettingsComponent>;
+  let httpMock: HttpTestingController;
 
   beforeEach(async () => {
     localStorage.clear();
@@ -18,11 +23,13 @@ describe('SettingsComponent', () => {
       ],
     }).compileComponents();
 
+    httpMock = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SettingsComponent);
   });
 
   afterEach(() => {
     localStorage.clear();
+    vi.restoreAllMocks();
     TestBed.resetTestingModule();
   });
 
@@ -39,5 +46,88 @@ describe('SettingsComponent', () => {
     expect(text).toContain('Sign in with Google');
     expect(text).not.toContain('Guest Sign-In');
     expect(text).not.toContain('Continue as Guest');
+  });
+
+  it('links to Ask AI settings with a summary of current preferences', () => {
+    const ai = TestBed.inject(AiSearchLauncherService);
+    ai.setLanguage('ta');
+    ai.setMode('verse', 'quick');
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const link = root.querySelector<HTMLAnchorElement>('a[href="/profile/ask-ai"]');
+    expect(link).not.toBeNull();
+    expect(root.textContent).toContain('Language: Tamil · Verse: Quick · Moments: Detailed');
+  });
+
+  it('resets reader typography to defaults and announces status', () => {
+    const appearance = TestBed.inject(ReaderAppearanceService);
+    appearance.setFontSize(24);
+    appearance.setLineHeight(2.0);
+    appearance.setLetterSpacing(0.08);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const resetBtn = [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.trim() === 'Reset Defaults')!;
+    resetBtn.click();
+    fixture.detectChanges();
+
+    expect(appearance.fontId()).toBe('system');
+    expect(appearance.fontSize()).toBe(17);
+    expect(appearance.lineHeight()).toBe(1.65);
+    expect(appearance.letterSpacing()).toBe(0);
+    expect(root.textContent).toContain('Reader typography reset to defaults.');
+  });
+
+  it('exposes accessibility attributes on controls and opens shared feedback modal', () => {
+    const feedback = TestBed.inject(FeedbackModalService);
+    const openSpy = vi.spyOn(feedback, 'open');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('[role="group"][aria-labelledby="theme-mode-label"]')).not.toBeNull();
+    expect(root.querySelectorAll('.swatch[aria-pressed]').length).toBeGreaterThan(0);
+    expect(root.querySelector('label[for="font-size-slider"]')).not.toBeNull();
+    expect(root.querySelector('input#font-size-slider')).not.toBeNull();
+    expect(root.querySelector('label[for="line-height-slider"]')).not.toBeNull();
+    expect(root.querySelector('label[for="letter-spacing-slider"]')).not.toBeNull();
+
+    const sendBtn = [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.includes('Send Feedback'))!;
+    sendBtn.click();
+    fixture.detectChanges();
+
+    expect(openSpy).toHaveBeenCalledWith({
+      route: '/settings',
+      screenContext: 'Settings & Customization',
+    });
+    expect(feedback.isOpen()).toBe(true);
+    expect(feedback.route()).toBe('/settings');
+    expect(feedback.screenContext()).toBe('Settings & Customization');
+    expect(root.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('provides feedback when clearing cache and copying share link', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    const clearBtn = [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.includes('Clear Cached Data'))!;
+    clearBtn.click();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Cached data cleared.');
+
+    const shareBtn = [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.includes('Share App'))!;
+    shareBtn.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(writeText).toHaveBeenCalledWith(window.location.origin);
+    expect(root.textContent).toContain('App link copied to clipboard.');
   });
 });

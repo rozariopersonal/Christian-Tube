@@ -246,7 +246,7 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
       .link-btn {
         font-size: 12px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .order-grid {
@@ -284,7 +284,17 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
       .order-card.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      .order-card:focus-visible,
+      .seg-btn:focus-visible,
+      .book-cell:focus-visible,
+      .choice-chip:focus-visible,
+      .btn-secondary:focus-visible,
+      .btn-primary:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .order-icon {
@@ -293,7 +303,7 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
 
       .seg-row {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 4px;
         padding: 4px;
         border-radius: var(--radius-md);
@@ -303,18 +313,24 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
 
       .seg-btn {
         height: 34px;
+        padding-inline: 4px;
         border-radius: var(--radius-sm);
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 500;
         color: var(--on-surface-muted);
-        transition: background-color 140ms ease, color 140ms ease;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .seg-btn.active {
         background-color: var(--surface);
         color: var(--on-surface);
         font-weight: 600;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+        box-shadow: var(--shadow-1);
       }
 
       .book-search {
@@ -372,7 +388,7 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
       .book-cell.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -405,7 +421,7 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
       .choice-chip.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -417,6 +433,7 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: 10px;
         padding-top: 12px;
         border-top: 1px solid var(--surface-border);
@@ -442,7 +459,7 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         padding: 0 18px;
         border-radius: var(--radius-pill);
         background-color: var(--accent);
-        color: #ffffff;
+        color: var(--on-accent);
         font-size: 14px;
         font-weight: 600;
         display: inline-flex;
@@ -453,8 +470,8 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
 
       .count-pill {
         padding: 2px 7px;
-        border-radius: 999px;
-        background-color: rgba(255, 255, 255, 0.24);
+        border-radius: var(--radius-pill);
+        background-color: color-mix(in srgb, var(--on-accent) 24%, transparent);
         font-size: 12px;
         font-weight: 700;
       }

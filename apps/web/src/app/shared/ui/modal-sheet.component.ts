@@ -13,13 +13,13 @@ import { NativeModalDirective } from './native-modal.directive';
         @if (showHandle()) {
           <div class="drag-handle" aria-hidden="true"></div>
         }
-          <div class="modal-head">
+          <div class="modal-head" [class.no-title]="!title()">
             @if (title()) {
             <h2 class="font-display">{{ title() }}</h2>
             }
             <button
               type="button"
-              class="icon-btn"
+              class="icon-btn close-btn"
               aria-label="Close"
               autofocus
               (click)="closed.emit()"
@@ -44,9 +44,15 @@ import { NativeModalDirective } from './native-modal.directive';
         position: fixed;
         inset: auto 0 0;
         margin: 0 auto;
+        width: 100%;
+        max-width: 640px;
+        max-height: 88dvh;
         height: fit-content;
         padding: 12px 18px 20px;
         gap: 12px;
+        border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
       }
 
       @media (min-width: 600px) {
@@ -54,6 +60,12 @@ import { NativeModalDirective } from './native-modal.directive';
           inset: 0;
           margin: auto;
           width: calc(100% - 2 * var(--space-6));
+          max-height: 85dvh;
+          border-radius: var(--radius-xl);
+        }
+
+        .drag-handle {
+          display: none;
         }
       }
 
@@ -73,10 +85,32 @@ import { NativeModalDirective } from './native-modal.directive';
         gap: 8px;
       }
 
+      .modal-head.no-title {
+        justify-content: flex-end;
+      }
+
       .modal-head h2 {
         margin: 0;
+        flex: 1;
+        min-width: 0;
         font-size: 18px;
         line-height: 1.3;
+      }
+
+      .close-btn {
+        flex-shrink: 0;
+      }
+
+      .close-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (pointer: coarse) {
+        .close-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
       }
     `,
   ],

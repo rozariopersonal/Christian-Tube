@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { ToastService } from '../../../shared/ui/toast.service';
 import { AudioTrack, formatDuration } from '../models/audio.model';
 import { AudioPlayerService } from '../services/audio-player.service';
 import { PlaybackQueueModalComponent } from './playback-queue-modal.component';
@@ -299,16 +300,19 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
 
       .mini-inner {
         flex: 1;
+        min-width: 0;
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 0 10px 0 14px;
+        padding: 0 8px 0 12px;
       }
 
       .mini-art {
         width: 40px;
         height: 40px;
         border-radius: var(--radius-sm);
+        border: var(--border-hairline) solid var(--surface-border);
+        background-color: var(--surface-variant);
         object-fit: cover;
         flex-shrink: 0;
       }
@@ -318,6 +322,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         place-items: center;
         background-color: var(--accent-soft);
         color: var(--accent);
+        border-color: transparent;
       }
 
       .mini-meta {
@@ -328,15 +333,16 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       }
 
       .mini-title {
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
+        line-height: 1.3;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
 
       .mini-sub {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         white-space: nowrap;
         overflow: hidden;
@@ -348,7 +354,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       }
 
       .mini-err {
-        color: #ef4444;
+        color: var(--error);
       }
 
       .queue-btn {
@@ -407,9 +413,9 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         gap: 8px;
         padding: 10px 12px;
         border-radius: var(--radius-md);
-        border: 1px solid rgba(239, 68, 68, 0.4);
-        background-color: rgba(239, 68, 68, 0.1);
-        color: #ef4444;
+        border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
+        background-color: var(--error-soft);
+        color: var(--error);
         font-size: 13px;
         text-align: left;
       }
@@ -426,9 +432,11 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       }
 
       .fp-art {
-        width: 188px;
-        height: 188px;
+        width: min(208px, 100%);
+        aspect-ratio: 1 / 1;
         border-radius: var(--radius-lg);
+        background-color: var(--surface-variant);
+        box-shadow: var(--shadow-2);
         object-fit: cover;
       }
 
@@ -479,6 +487,21 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         color: var(--on-accent);
         display: grid;
         place-items: center;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .fp-play-btn:hover {
+        background-color: var(--accent-hover);
+      }
+
+      .fp-play-btn:focus-visible,
+      .utility-chip:focus-visible,
+      .cta-chip:focus-visible,
+      .rate-row .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .rate-row {
@@ -520,6 +543,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
 export class MiniPlayerComponent {
   readonly player = inject(AudioPlayerService);
   private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
 
   readonly showQueue = signal(false);
   readonly showSleepTimer = signal(false);
@@ -545,8 +569,14 @@ export class MiniPlayerComponent {
     const start = Math.floor(this.player.position());
     this.player.pause();
     this.player.expanded.set(false);
+    this.toast.show(
+      start > 0
+        ? `Switched to video at ${this.formatTime(start)}`
+        : 'Switched to video',
+      'info',
+    );
     void this.router.navigate(['/watch', track.youtubeVideoId], {
-      queryParams: start > 0 ? { start } : undefined,
+      queryParams: start > 0 ? { t: start } : undefined,
     });
   }
 

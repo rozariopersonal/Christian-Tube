@@ -5,13 +5,13 @@ import { MainShellComponent } from './core/layout/main-shell.component';
 import { ContentPreferencesService } from './core/services/content-preferences.service';
 import { VideoFeedComponent } from './features/videos/pages/video-feed.component';
 
-const adminGuard: CanActivateFn = async () => {
+export const adminGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
   const router = inject(Router);
   if (auth.isAdmin() || (await auth.checkIsAdmin())) {
     return true;
   }
-  return router.createUrlTree(['/videos']);
+  return router.createUrlTree(['/feed']);
 };
 
 export const routes: Routes = [
@@ -187,6 +187,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'saved',
+        loadComponent: () =>
+          import('./features/user-items/pages/user-items.component').then(
+            (m) => m.UserItemsComponent,
+          ),
+      },
+      {
         path: 'songs',
         loadComponent: () =>
           import('./features/songs/pages/songs-library.component').then(
@@ -229,7 +236,22 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'whats-new',
+        loadComponent: () =>
+          import('./features/whats-new/pages/whats-new-page.component').then(
+            (m) => m.WhatsNewPageComponent,
+          ),
+      },
+      {
+        path: 'notifications',
+        loadComponent: () =>
+          import('./features/notifications/pages/notifications-page.component').then(
+            (m) => m.NotificationsPageComponent,
+          ),
+      },
+      {
         path: 'admin/users',
+        canActivate: [adminGuard],
         loadComponent: () =>
           import('./features/settings/pages/admin-users.component').then(
             (m) => m.AdminUsersComponent,

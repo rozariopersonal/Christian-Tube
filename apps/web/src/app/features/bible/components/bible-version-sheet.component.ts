@@ -36,15 +36,23 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
             type="button"
             class="version-row"
             [class.active]="active"
+            [attr.aria-pressed]="active"
             (click)="versionSelected.emit(v.id)"
           >
             <span class="ver-badge">{{ v.label }}</span>
             <div class="ver-meta">
               <strong>{{ v.fullName }}</strong>
-              <span class="muted">{{ v.language }}</span>
+              <span class="muted">
+                {{ v.language }}
+                @if (v.license) {
+                  <span> · {{ v.license }}</span>
+                }
+              </span>
             </div>
             @if (active) {
-              <span class="material-symbols-rounded ver-check">check_circle</span>
+              <span class="material-symbols-rounded ver-check" aria-hidden="true">
+                check_circle
+              </span>
             }
           </button>
         }
@@ -70,15 +78,23 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
                 type="button"
                 class="version-row"
                 [class.active]="active"
+                [attr.aria-pressed]="active"
                 (click)="versionSelected.emit(v.id)"
               >
                 <span class="ver-badge">{{ v.label }}</span>
                 <div class="ver-meta">
                   <strong>{{ v.fullName }}</strong>
-                  <span class="muted">{{ v.language }}</span>
+                  <span class="muted">
+                    {{ v.language }}
+                    @if (v.license) {
+                      <span> · {{ v.license }}</span>
+                    }
+                  </span>
                 </div>
                 @if (active) {
-                  <span class="material-symbols-rounded ver-check">check_circle</span>
+                  <span class="material-symbols-rounded ver-check" aria-hidden="true">
+                    check_circle
+                  </span>
                 }
               </button>
             }
@@ -98,6 +114,10 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+      }
+
+      .sheet-search:focus-within {
+        border-color: var(--accent);
       }
 
       .sheet-search input {
@@ -120,11 +140,27 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         display: flex;
         align-items: center;
         gap: 12px;
+        min-height: 48px;
         padding: 10px 12px;
         border-radius: var(--radius-md);
         border: 1px solid var(--surface-border);
         background-color: var(--surface-variant);
+        color: var(--on-surface);
         text-align: left;
+        cursor: pointer;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .version-row:hover {
+        border-color: color-mix(in srgb, var(--accent) 55%, var(--surface-border));
+      }
+
+      .version-row:focus-visible,
+      .more-toggle-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .version-row.active {
@@ -163,7 +199,7 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
       }
 
       .ver-check {
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
@@ -172,13 +208,14 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         align-items: center;
         justify-content: space-between;
         width: 100%;
+        min-height: 40px;
         padding: 9px 12px;
         margin: 4px 0;
         border-radius: var(--radius-md);
         border: 1px dashed var(--surface-border);
         font-size: 13px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .more-toggle-btn:hover {
@@ -203,7 +240,9 @@ export class BibleVersionSheetComponent {
       (v) =>
         v.label.toLowerCase().includes(q) ||
         v.fullName.toLowerCase().includes(q) ||
-        v.language.toLowerCase().includes(q),
+        v.language.toLowerCase().includes(q) ||
+        (v.license?.toLowerCase().includes(q) ?? false) ||
+        (v.copyrightHolder?.toLowerCase().includes(q) ?? false),
     );
   });
 

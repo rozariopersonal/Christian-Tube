@@ -13,11 +13,12 @@ import { countNoun, languageMetaFromCode } from './language-meta';
       type="button"
       class="lang-trigger"
       (click)="openSheet()"
-      [attr.aria-label]="headerTitle()"
+      [attr.aria-label]="triggerAriaLabel()"
+      [attr.title]="triggerAriaLabel()"
       [attr.aria-expanded]="open()"
       aria-haspopup="dialog"
     >
-      <span class="trigger-icon">
+      <span class="trigger-icon" aria-hidden="true">
         <span class="material-symbols-rounded">translate</span>
       </span>
       <span class="trigger-text">
@@ -26,7 +27,7 @@ import { countNoun, languageMetaFromCode } from './language-meta';
       @if (summary().count > 0) {
         <span class="count-pill">{{ summary().count }} {{ nounLabel(summary().count) }}</span>
       }
-      <span class="material-symbols-rounded chevron">expand_more</span>
+      <span class="material-symbols-rounded chevron" aria-hidden="true">expand_more</span>
     </button>
 
     @if (open()) {
@@ -34,17 +35,17 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         (modalDismiss)="open.set(false)">
           <div class="sheet-head">
             <div class="head-left">
-              <span class="material-symbols-rounded head-icon">translate</span>
+              <span class="material-symbols-rounded head-icon" aria-hidden="true">translate</span>
               <h2 class="font-display">{{ headerTitle() }}</h2>
             </div>
             <button type="button" class="icon-btn" aria-label="Close" autofocus (click)="open.set(false)">
-              <span class="material-symbols-rounded">close</span>
+              <span class="material-symbols-rounded" aria-hidden="true">close</span>
             </button>
           </div>
 
           @if (visibleLanguages().length >= searchThreshold()) {
             <div class="sheet-search">
-              <span class="material-symbols-rounded">search</span>
+              <span class="material-symbols-rounded" aria-hidden="true">search</span>
               <input
                 type="search"
                 placeholder="Search languages..."
@@ -60,9 +61,10 @@ import { countNoun, languageMetaFromCode } from './language-meta';
               type="button"
               class="lang-row"
               [class.selected]="draftIsAll()"
+              [attr.aria-pressed]="draftIsAll()"
               (click)="selectAllDraft()"
             >
-              <span class="material-symbols-rounded check-icon">
+              <span class="material-symbols-rounded check-icon" aria-hidden="true">
                 {{ draftIsAll() ? 'check_circle' : 'radio_button_unchecked' }}
               </span>
               <div class="row-labels">
@@ -82,9 +84,10 @@ import { countNoun, languageMetaFromCode } from './language-meta';
                 type="button"
                 class="lang-row"
                 [class.selected]="checked"
+                [attr.aria-pressed]="checked"
                 (click)="toggleDraft(code)"
               >
-                <span class="material-symbols-rounded check-icon">
+                <span class="material-symbols-rounded check-icon" aria-hidden="true">
                   {{ checked ? 'check_box' : 'check_box_outline_blank' }}
                 </span>
                 <div class="row-labels">
@@ -101,12 +104,13 @@ import { countNoun, languageMetaFromCode } from './language-meta';
               <button
                 type="button"
                 class="more-toggle-btn"
+                [attr.aria-expanded]="showOthers()"
                 (click)="showOthers.set(!showOthers())"
               >
                 <span>
                   {{ showOthers() ? 'Hide other languages' : 'More languages (' + otherLanguages().length + ')' }}
                 </span>
-                <span class="material-symbols-rounded">
+                <span class="material-symbols-rounded" aria-hidden="true">
                   {{ showOthers() ? 'expand_less' : 'expand_more' }}
                 </span>
               </button>
@@ -120,9 +124,10 @@ import { countNoun, languageMetaFromCode } from './language-meta';
                     type="button"
                     class="lang-row"
                     [class.selected]="checked"
+                    [attr.aria-pressed]="checked"
                     (click)="toggleDraft(code)"
                   >
-                    <span class="material-symbols-rounded check-icon">
+                    <span class="material-symbols-rounded check-icon" aria-hidden="true">
                       {{ checked ? 'check_box' : 'check_box_outline_blank' }}
                     </span>
                     <div class="row-labels">
@@ -155,6 +160,8 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         display: inline-flex;
         align-items: center;
         flex-shrink: 0;
+        max-width: 100%;
+        min-width: 0;
       }
 
       .lang-trigger {
@@ -165,13 +172,26 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         padding: 0 8px 0 5px;
         border-radius: var(--radius-sm);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
+        color: var(--on-surface);
         text-align: left;
         max-width: 100%;
+        min-width: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .lang-trigger:hover {
         background-color: var(--surface-variant);
+        border-color: var(--surface-border-strong);
+      }
+
+      .lang-trigger:focus-visible,
+      .lang-row:focus-visible,
+      .more-toggle-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .trigger-icon {
@@ -179,7 +199,7 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         height: 22px;
         border-radius: 6px;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         display: grid;
         place-items: center;
         flex-shrink: 0;
@@ -217,11 +237,13 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         font-size: 11px;
         font-weight: 600;
         white-space: nowrap;
+        flex-shrink: 0;
       }
 
       .chevron {
         color: var(--on-surface-muted);
         font-size: 18px;
+        flex-shrink: 0;
       }
 
       dialog:not([open]) { display: none; }
@@ -257,7 +279,7 @@ import { countNoun, languageMetaFromCode } from './language-meta';
       }
 
       .head-icon {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .sheet-head h2 {
@@ -273,7 +295,12 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         padding: 0 12px;
         border-radius: var(--radius-md);
         background-color: var(--bg);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
+      }
+
+      .sheet-search:focus-within {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .sheet-search input {
@@ -308,7 +335,7 @@ import { countNoun, languageMetaFromCode } from './language-meta';
       }
 
       .check-icon {
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
@@ -346,10 +373,10 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         padding: 9px 12px;
         margin: 4px 0;
         border-radius: var(--radius-md);
-        border: 1px dashed var(--surface-border);
+        border: var(--border-hairline) dashed var(--surface-border);
         font-size: 13px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .more-toggle-btn:hover {
@@ -458,6 +485,13 @@ export class LanguageDropdownComponent {
       subtitle: sel.map((c) => languageMetaFromCode(c).englishName).join(', '),
       count: sum,
     };
+  });
+
+  readonly triggerAriaLabel = computed(() => {
+    const s = this.summary();
+    const countSuffix = s.count > 0 ? ` (${s.count} ${this.nounLabel(s.count)})` : '';
+    const subSuffix = s.subtitle ? ` — ${s.subtitle}` : '';
+    return `${this.headerTitle()}: ${s.title}${subSuffix}${countSuffix}`;
   });
 
   openSheet(): void {

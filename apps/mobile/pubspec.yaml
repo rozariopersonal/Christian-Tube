@@ -21,6 +21,7 @@ dependencies:
   shimmer: ^3.0.0
   qr_flutter: ^4.1.0
   intl: any
+  characters: ^1.4.1
   timeago: ^3.6.1
   flutter_markdown: ^0.7.3
 

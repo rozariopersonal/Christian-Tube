@@ -75,6 +75,7 @@ export interface CaTabItem {
         align-items: center;
         justify-content: center;
         gap: 6px;
+        flex-shrink: 0;
         white-space: nowrap;
         font-size: var(--text-label-lg);
         font-weight: 600;
@@ -84,9 +85,18 @@ export interface CaTabItem {
           background-color var(--dur-fast) var(--ease-standard);
       }
 
+      .tab-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
+      }
+
       .variant-underline .tab-btn {
         height: 44px;
         padding-inline: var(--space-4);
+      }
+      .variant-underline .tab-btn:hover:not(.is-active) {
+        background-color: var(--surface-hover);
+        color: var(--on-surface);
       }
       .variant-underline .tab-btn::after {
         content: '';
@@ -99,7 +109,7 @@ export interface CaTabItem {
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
       .variant-underline .tab-btn.is-active {
-        color: var(--accent);
+        color: var(--accent-text);
       }
       .variant-underline .tab-btn.is-active::after {
         background-color: var(--accent);
@@ -116,7 +126,17 @@ export interface CaTabItem {
       }
       .variant-pill .tab-btn.is-active {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      @media (pointer: coarse) {
+        .variant-underline .tab-btn {
+          min-height: var(--touch-min);
+        }
+
+        .variant-pill .tab-btn {
+          min-height: var(--touch-desktop);
+        }
       }
 
       .tab-icon {

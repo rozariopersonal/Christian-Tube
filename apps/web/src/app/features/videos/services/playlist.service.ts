@@ -179,6 +179,76 @@ export class PlaylistService {
     return true;
   }
 
+  restorePlaylist(playlist: UserPlaylist): boolean {
+    if (!playlist?.id || !playlist.title.trim()) return false;
+    if (this.playlistById(playlist.id)) return false;
+
+    const now = this.userSync.nowServerAligned();
+    const restored: UserPlaylist = {
+      ...playlist,
+      videos: [...playlist.videos],
+      videoCount: playlist.videos.length,
+      thumbnailUrl: playlist.videos[0]?.thumbnailUrl ?? playlist.thumbnailUrl ?? null,
+      updatedAt: new Date(now).toISOString(),
+      clientUpdatedAt: now,
+    };
+
+    const next = [restored, ...this.playlists()];
+    this.playlists.set(next);
+    this.writeUserJson(PLAYLISTS_STORAGE_KEY, next);
+
+    this.userSync.enqueuePlaylistOp({
+      playlistId: restored.id,
+      action: 'create',
+      payload: {
+        id: restored.id,
+        title: restored.title,
+        description: restored.description,
+        playlist: restored,
+      },
+      clientUpdatedAt: now,
+    });
+    return true;
+  }
+
+  insertVideoAt(playlistId: string, video: Video, index: number): boolean {
+    const existing = this.playlistById(playlistId);
+    if (!existing || !video.id) return false;
+    if (existing.videos.some((v) => v.id === video.id)) return false;
+
+    const now = this.userSync.nowServerAligned();
+    const clampedIndex = Math.max(0, Math.min(index, existing.videos.length));
+    const videos = [...existing.videos];
+    videos.splice(clampedIndex, 0, video);
+
+    const updated: UserPlaylist = {
+      ...existing,
+      videos,
+      videoCount: videos.length,
+      thumbnailUrl: videos[0]?.thumbnailUrl ?? null,
+      updatedAt: new Date(now).toISOString(),
+      clientUpdatedAt: now,
+    };
+
+    const next = this.playlists().map((p) => (p.id === playlistId ? updated : p));
+    this.playlists.set(next);
+    this.writeUserJson(PLAYLISTS_STORAGE_KEY, next);
+
+    this.userSync.enqueuePlaylistOp({
+      playlistId,
+      action: 'add_item',
+      payload: { videoId: video.id, playlist: updated },
+      clientUpdatedAt: now,
+    });
+    this.userSync.enqueuePlaylistOp({
+      playlistId,
+      action: 'reorder',
+      payload: { videoIds: videos.map((v) => v.id), playlist: updated },
+      clientUpdatedAt: now + 1,
+    });
+    return true;
+  }
+
   addVideoToPlaylist(playlistId: string, video: Video): boolean {
     const existing = this.playlistById(playlistId);
     if (!existing || !video.id) return false;

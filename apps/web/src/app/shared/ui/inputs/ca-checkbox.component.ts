@@ -37,14 +37,22 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
     `
       :host {
         display: inline-block;
+        max-width: 100%;
       }
 
       .ca-check-row {
         display: inline-flex;
         align-items: center;
         gap: var(--space-3);
+        max-width: 100%;
         cursor: pointer;
         user-select: none;
+      }
+
+      @media (pointer: coarse) {
+        .ca-check-row {
+          min-height: var(--touch-min);
+        }
       }
 
       .is-disabled {
@@ -66,8 +74,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
           border-color var(--dur-fast) var(--ease-standard);
       }
 
+      .ca-check-row:hover:not(.is-disabled) .check-box:not(.is-active) {
+        border-color: var(--accent);
+      }
+
       .ca-check-row:has(input:focus-visible) .check-box {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -84,11 +96,13 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       .check-copy {
         display: flex;
         flex-direction: column;
+        min-width: 0;
       }
 
       .check-label {
         font-size: var(--text-body-md);
         font-weight: 500;
+        color: var(--on-surface);
       }
 
       .check-desc {

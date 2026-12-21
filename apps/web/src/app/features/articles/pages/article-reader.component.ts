@@ -17,6 +17,7 @@ import { ActivatedRoute } from '@angular/router';
 import { combineLatest } from 'rxjs';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { HeaderSlotService } from '../../../core/services/header-slot.service';
+import { DictionaryService } from '../../../core/services/dictionary.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { ReaderFullscreenService } from '../../../core/services/reader-fullscreen.service';
 import { ReaderColumnsToggleComponent } from '../../../shared/ui/reader-columns-toggle.component';
@@ -53,6 +54,8 @@ import {
 import { ArticlesService } from '../services/articles.service';
 import { ArticleControlsComponent } from '../widgets/article-controls.component';
 import { ArticleCollectionsService } from '../services/article-collections.service';
+import { articleShareUrl, formatArticleShareText, shareArticleText } from '../services/article-share';
+import { ToastService } from '../../../shared/ui/toast.service';
 
 @Component({
   selector: 'app-article-reader',
@@ -198,6 +201,23 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
         </button>
       }
 
+      @if (!loading() && !error() && article()) {
+        <div
+          class="reading-progress-track"
+          [class.below-bar]="!immersive() && screen.isCompact()"
+          role="progressbar"
+          aria-label="Reading progress"
+          [attr.aria-valuenow]="roundedReadingProgress()"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <div
+            class="reading-progress-fill"
+            [style.width.%]="readingProgress()"
+          ></div>
+        </div>
+      }
+
       <div
         class="reader-content"
         [class.reader-content-measure]="!isPaginated()"
@@ -213,7 +233,14 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
             }
           </div>
         } @else if (error()) {
-          <p class="status-msg ca-text-swap">{{ error() }}</p>
+          <div class="error-state ca-text-swap" role="alert">
+            <span class="material-symbols-rounded error-icon" aria-hidden="true">wifi_off</span>
+            <p class="status-msg">{{ error() }}</p>
+            <button type="button" class="retry-btn" (click)="retryLoad()">
+              <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+              Retry
+            </button>
+          </div>
         } @else if (article(); as art) {
           <div class="spread-viewport ca-page-forward" #spreadViewport>
             <div class="spread-track" [attr.data-cols]="isPaginated() ? effectiveCols() : 1">
@@ -322,6 +349,17 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
               }
             }
           </article>
+            <footer class="article-footer">
+              <span class="footer-label">End of article</span>
+              <button
+                type="button"
+                class="footer-share-btn"
+                (click)="shareArticle()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">share</span>
+                Share
+              </button>
+            </footer>
           </div>
           </div>
         }
@@ -344,7 +382,7 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
           (highlight)="highlightSelection($event)"
           (clear)="clearSelectionHighlight()"
           (copy)="copySelection()"
-          (share)="shareArticle(); clearSelectionPopover()"
+          (share)="shareSelection()"
           (closed)="clearSelectionPopover()"
         />
       }
@@ -449,7 +487,19 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
 
       .tb-font-btn:hover {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      .tb-font-btn:focus-visible,
+      .tb-action-btn:focus-visible,
+      .tb-menu-item:focus-visible,
+      .icon-btn:focus-visible,
+      .exit-focus-btn:focus-visible,
+      .scripture-link:focus-visible,
+      .retry-btn:focus-visible,
+      .footer-share-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .tb-font-val {
@@ -680,7 +730,7 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
         font-weight: 700;
         letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-bottom: 6px;
       }
 
@@ -753,7 +803,7 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
       .sk-eyebrow {
         width: 140px;
         height: 20px;
-        border-radius: var(--radius-full);
+        border-radius: var(--radius-pill);
         background: var(--surface-variant);
       }
 
@@ -784,24 +834,139 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
       }
 
       .inline-hl {
-        color: #111827;
+        color: var(--scrim);
         border-radius: 3px;
         padding: 1px 0;
         cursor: pointer;
       }
 
       .scripture-link {
-        color: var(--accent);
+        color: var(--accent-text);
         text-decoration: underline;
         text-decoration-style: dotted;
         text-underline-offset: 3px;
         font-weight: 600;
+        border-radius: var(--radius-xs);
+      }
+
+      .reading-progress-track {
+        position: sticky;
+        top: var(--shell-top-offset);
+        z-index: 29;
+        width: 100%;
+        height: 3px;
+        background-color: var(--surface-variant);
+        overflow: hidden;
+        pointer-events: none;
+        flex-shrink: 0;
+      }
+
+      .reading-progress-track.below-bar {
+        top: calc(var(--shell-top-offset) + var(--topbar-height));
+      }
+
+      .article-page.immersive .reading-progress-track {
+        top: 0;
+      }
+
+      .article-page.spread-mode .reading-progress-track {
+        position: static;
+        top: auto;
+      }
+
+      .reading-progress-fill {
+        height: 100%;
+        width: 0;
+        border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+        background-color: var(--accent);
+        transition: width var(--dur-fast) var(--ease-standard);
+      }
+
+      .error-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 48px 16px;
+        text-align: center;
+      }
+
+      .error-icon {
+        font-size: 48px;
+        color: var(--reader-muted, var(--on-surface-muted));
       }
 
       .status-msg {
         text-align: center;
-        padding: 48px 0;
+        margin: 0;
+        color: var(--reader-fg, var(--on-surface));
+        font-size: 16px;
+        font-weight: 500;
+      }
+
+      .retry-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 20px;
+        margin-top: 8px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent, var(--bg));
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        border: none;
+      }
+
+      .retry-btn:hover {
+        opacity: 0.92;
+      }
+
+      .retry-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .article-footer {
+        margin-top: 32px;
+        padding: 18px 0 8px;
+        border-top: 1px solid var(--reader-border, var(--surface-border));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        break-inside: avoid;
+      }
+
+      .footer-label {
+        font-size: 13px;
+        font-weight: 500;
         color: var(--reader-muted, var(--on-surface-muted));
+      }
+
+      .footer-share-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border-radius: var(--radius-pill);
+        background: transparent;
+        color: var(--accent-text, var(--accent));
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        border: none;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .footer-share-btn:hover {
+        background-color: var(--accent-soft);
+      }
+
+      .footer-share-btn .material-symbols-rounded {
+        font-size: 16px;
       }
     `,
   ],
@@ -814,15 +979,35 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   private get collectionKey(): string {
     return this.collections.key(this.lang(), this.article()?.id ?? '');
   }
+  readonly readingProgress = signal<number>(0);
+  readonly roundedReadingProgress = computed(() => Math.round(this.readingProgress()));
+
+  private computeReadingPercent(): number {
+    const doc = document.scrollingElement;
+    const max = doc ? doc.scrollHeight - window.innerHeight : 0;
+    return this.isPaginated()
+      ? (this.spreadTotalPages() <= 1
+          ? 100
+          : Math.min(100, Math.max(0, (this.spreadPage() - 1) / (this.spreadTotalPages() - 1) * 100)))
+      : max > 0
+        ? (window.scrollY >= max - 1 ? 100 : Math.min(100, Math.max(0, window.scrollY / max * 100)))
+        : 0;
+  }
+
+  private updateReadingProgress(): void {
+    if (!this.article()) {
+      this.readingProgress.set(0);
+      return;
+    }
+    this.readingProgress.set(this.computeReadingPercent());
+  }
+
   @HostListener('window:scroll')
   trackReading(): void {
     if (this.restoring || !this.article()) return;
     const vp = this.spreadViewportRef?.nativeElement;
-    const doc = document.scrollingElement;
-    const max = doc ? doc.scrollHeight - window.innerHeight : 0;
-    const percent = this.isPaginated()
-      ? (this.spreadTotalPages() <= 1 ? 100 : (this.spreadPage() - 1) / (this.spreadTotalPages() - 1) * 100)
-      : max > 0 ? (window.scrollY >= max - 1 ? 100 : Math.min(100, window.scrollY / max * 100)) : 0;
+    const percent = this.computeReadingPercent();
+    this.readingProgress.set(percent);
     if (percent <= 0) return;
     const key = this.collectionKey;
     clearTimeout(this.progressTimer);
@@ -845,6 +1030,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   readonly readerFullscreen = inject(ReaderFullscreenService);
   private readonly headerSlot = inject(HeaderSlotService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   @ViewChild('topbarCenter') topbarCenterRef?: TemplateRef<unknown>;
   @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;
@@ -917,6 +1103,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     const clamped = Math.min(total, Math.max(1, next));
     this.spreadPage.set(clamped);
     scrollToSpreadPage(vp, clamped, 44, false);
+    this.updateReadingProgress();
     this.trackReading();
   }
 
@@ -929,6 +1116,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       this.spreadPage.set(totalPages);
       scrollToSpreadPage(vp, totalPages, 44, false);
     }
+    this.updateReadingProgress();
   }
 
   readonly article = signal<ArticleData | null>(null);
@@ -1040,7 +1228,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   defineSelection(): void {
     const anchor = this.selectionAnchor();
     const raw = anchor?.text ?? window.getSelection()?.toString().trim() ?? '';
-    const firstWord = raw.split(/\s+/)[0]?.replace(/[^a-zA-Z'-]/g, '');
+    const firstWord = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (firstWord && firstWord.length >= 2) {
       this.lookupWord.set(firstWord);
     }
@@ -1112,16 +1300,24 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   }
 
   private loadSeq = 0;
+  private currentId: string | null = null;
   readonly skeletons = Array.from({ length: 6 });
   readonly formatDate = formatArticleDate;
   readonly isQuoteLine = isArticleQuote;
 
+  retryLoad(): void {
+    if (!this.currentId) return;
+    void this.load(this.currentId, this.lang());
+  }
+
   private async load(id: string, lang: string): Promise<void> {
     this.flushProgress();
     const seq = ++this.loadSeq;
+    this.currentId = id;
     this.lang.set(lang);
     this.loading.set(true);
     this.error.set(null);
+    this.readingProgress.set(0);
     try {
       const data = await this.articlesService.fetchArticle(id, lang);
       if (seq !== this.loadSeq) return;
@@ -1132,21 +1328,27 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       this.restoring = true;
       setTimeout(() => {
         if (seq !== this.loadSeq) return;
-        if (this.isPaginated()) this.goToSpreadPage(Math.max(1, Math.round(percent / 100 * (this.spreadTotalPages() - 1)) + 1));
-        else {
-          const doc = document.scrollingElement;
-          window.scrollTo(0, Math.max(0, (doc?.scrollHeight ?? 0) - window.innerHeight) * percent / 100);
-        }
-        this.restoring = false;
         if (this.isPaginated()) {
           this.refreshSpreadMetrics();
+          const targetPage = Math.max(
+            1,
+            Math.round((percent / 100) * (this.spreadTotalPages() - 1)) + 1,
+          );
+          this.goToSpreadPage(targetPage);
+          this.restoring = false;
           if (this.spreadTotalPages() === 1) this.trackReading();
         } else {
           const doc = document.scrollingElement;
+          window.scrollTo(
+            0,
+            Math.max(0, (doc?.scrollHeight ?? 0) - window.innerHeight) * percent / 100,
+          );
+          this.restoring = false;
           if (doc && doc.scrollHeight <= window.innerHeight + 1) {
             this.collections.position(key, 100, 0);
           }
         }
+        this.updateReadingProgress();
       }, 100);
     } catch (err) {
       if (seq !== this.loadSeq) return;
@@ -1162,7 +1364,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
 
   lookupFromSelection(): void {
     const raw = window.getSelection()?.toString().trim() ?? '';
-    const firstWord = raw.split(/\s+/)[0]?.replace(/[^a-zA-Z'-]/g, '');
+    const firstWord = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (firstWord && firstWord.length >= 2) {
       this.lookupWord.set(firstWord);
     }
@@ -1172,23 +1374,19 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     return contrastColorFor(hex);
   }
 
-  shareArticle(): void {
+  shareSelection(): void {
+    const text = this.selectionAnchor()?.text;
+    if (text) void this.shareArticle(text);
+    this.clearSelectionPopover();
+  }
+
+  async shareArticle(selectedText?: string): Promise<void> {
     const art = this.article();
     if (!art) return;
-    const url = new URL(
-      `/article/${encodeURIComponent(art.id)}`,
-      window.location.origin,
-    );
-    if (this.lang() && this.lang() !== 'en') {
-      url.searchParams.set('lang', this.lang());
-    }
-    const shareUrl = url.toString();
-    if (navigator.share) {
-      void navigator.share({ title: art.title, url: shareUrl }).catch(() => {
-        void navigator.clipboard?.writeText(shareUrl);
-      });
-    } else {
-      void navigator.clipboard?.writeText(shareUrl);
-    }
+    const url = articleShareUrl(window.location.origin, art.id, this.lang());
+    const text = formatArticleShareText(art, url, selectedText);
+    const result = await shareArticleText(art.title, text);
+    if (result === 'copied') this.toast.show('Article copied to clipboard', 'success');
+    if (result === 'failed') this.toast.show('Unable to share article', 'error');
   }
 }

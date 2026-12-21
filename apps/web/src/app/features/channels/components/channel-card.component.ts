@@ -38,30 +38,56 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
       </a>
 
       <div class="card-body">
-        <a [routerLink]="['/channels', channel().id]" class="title-link">
-          <h2 class="ch-title">{{ channel().title }}</h2>
+        <a
+          [routerLink]="['/channels', channel().id]"
+          class="compact-avatar-link"
+          [attr.aria-label]="channel().title"
+          tabindex="-1"
+        >
+          @if (channel().avatarUrl) {
+            <img
+              class="avatar compact-avatar"
+              [src]="channel().avatarUrl"
+              [alt]="channel().title"
+              loading="lazy"
+            />
+          } @else {
+            <span class="avatar fallback compact-avatar" aria-hidden="true">
+              {{ channel().title.slice(0, 1).toUpperCase() }}
+            </span>
+          }
         </a>
 
-        <p class="ch-meta">
-          @if (channel().subscriberCount > 0) {
-            <span>{{ formatCount(channel().subscriberCount) }} followers · </span>
-          }
-          <span>{{ channel().videoCount }} videos</span>
-          @for (code of languageCodes(); track code) {
-            <span class="lang-tag">{{ code.toUpperCase() }}</span>
-          }
-        </p>
+        <div class="card-info">
+          <a [routerLink]="['/channels', channel().id]" class="title-link">
+            <h2 class="ch-title">{{ channel().title }}</h2>
+          </a>
 
-        @if (channel().description) {
-          <p class="ch-desc">{{ channel().description }}</p>
-        }
+          <p class="ch-meta">
+            @if (channel().subscriberCount > 0) {
+              <span>{{ formatCount(channel().subscriberCount) }} followers · </span>
+            }
+            <span>{{ channel().videoCount }} videos</span>
+            @for (code of languageCodes(); track code) {
+              <span class="lang-tag">{{ code.toUpperCase() }}</span>
+            }
+            @if (!channel().isActive) {
+              <span class="suspended-badge">Suspended</span>
+            }
+          </p>
+
+          @if (channel().description) {
+            <p class="ch-desc">{{ channel().description }}</p>
+          }
+        </div>
 
         <div class="card-footer">
           <div class="primary-actions">
             <button
               type="button"
-              class="pill-chip"
+              class="pill-chip follow-btn"
               [class.active]="!channel().isSubscribed"
+              [attr.aria-pressed]="channel().isSubscribed"
               (click)="subscribeToggled.emit(channel().id)"
             >
               {{ channel().isSubscribed ? 'Following' : 'Follow' }}
@@ -75,7 +101,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
               [title]="isFavourite() ? 'Remove from favourites' : 'Add to favourites'"
               (click)="favouriteToggled.emit(channel().id)"
             >
-              <span class="material-symbols-rounded fav-icon">{{ isFavourite() ? 'favorite' : 'favorite_border' }}</span>
+              <span class="material-symbols-rounded fav-icon" aria-hidden="true">{{ isFavourite() ? 'favorite' : 'favorite_border' }}</span>
             </button>
           </div>
 
@@ -100,10 +126,6 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
             </div>
           }
         </div>
-
-        @if (!channel().isActive) {
-          <span class="suspended-badge">Suspended</span>
-        }
       </div>
     </div>
   `,
@@ -118,6 +140,12 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
         display: flex;
         flex-direction: column;
         height: 100%;
+        min-width: 0;
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .channel-card:hover {
+        border-color: var(--surface-border-strong);
       }
 
       .banner-stack {
@@ -125,6 +153,42 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
         height: 80px;
         display: block;
         background-color: var(--surface-variant);
+      }
+
+      .banner-stack:focus-visible,
+      .title-link:focus-visible,
+      .follow-btn:focus-visible,
+      .fav-btn:focus-visible,
+      .admin-actions .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .title-link {
+        display: block;
+        border-radius: var(--radius-xs);
+        min-width: 0;
+      }
+
+      .compact-avatar-link {
+        display: none;
+        flex-shrink: 0;
+        border-radius: var(--radius-pill);
+      }
+
+      .compact-avatar {
+        width: 44px;
+        height: 44px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
+      }
+
+      .card-info {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+        flex: 1;
       }
 
       .banner {
@@ -141,7 +205,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
       .banner-scrim {
         position: absolute;
         inset: 0;
-        background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.3));
+        background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--scrim) 30%, transparent));
       }
 
       .overlapping-avatar {
@@ -230,7 +294,14 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
       .primary-actions {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 8px;
+      }
+
+      .follow-btn {
+        min-height: 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
       }
 
       .fav-btn {
@@ -239,18 +310,29 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
         justify-content: center;
         width: 34px;
         height: 34px;
+        flex-shrink: 0;
         border-radius: var(--radius-pill);
         border: 1px solid var(--surface-border);
         background: transparent;
         color: var(--on-surface-muted);
         cursor: pointer;
         padding: 0;
+        transition:
+          color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .fav-btn:hover {
+        color: var(--favourite);
+        border-color: color-mix(in srgb, var(--favourite) 40%, var(--surface-border));
+        background-color: var(--favourite-soft);
       }
 
       .fav-btn.active {
-        color: var(--accent);
-        border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-        background-color: var(--accent-soft);
+        color: var(--favourite);
+        border-color: color-mix(in srgb, var(--favourite) 45%, transparent);
+        background-color: var(--favourite-soft);
       }
 
       .fav-icon {
@@ -265,6 +347,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
         display: flex;
         align-items: center;
         gap: 6px;
+        flex-wrap: wrap;
       }
 
       .danger-chip {
@@ -282,6 +365,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
         color: var(--on-error);
         font-size: 11px;
         font-weight: 700;
+        line-height: 1.4;
       }
 
       @media (max-width: 599px) {
@@ -294,23 +378,30 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
           display: none;
         }
 
+        .compact-avatar-link {
+          display: block;
+        }
+
         .card-body {
-          padding: 10px 12px;
+          padding: 12px;
           flex-direction: row;
+          flex-wrap: wrap;
           align-items: center;
-          justify-content: space-between;
           gap: 10px;
         }
 
-        .title-link {
-          margin-top: 0;
-          flex: 1;
-          min-width: 0;
+        .card-info {
+          gap: 2px;
         }
 
-        .overlapping-avatar {
-          width: 44px;
-          height: 44px;
+        .ch-title {
+          font-size: 15px;
+        }
+
+        .suspended-badge {
+          position: static;
+          padding: 1px 6px;
+          font-size: 10px;
         }
 
         .card-footer {

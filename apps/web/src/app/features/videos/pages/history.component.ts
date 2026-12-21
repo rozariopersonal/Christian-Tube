@@ -261,7 +261,7 @@ import { VideoLibraryService } from '../services/video-library.service';
       .confirm-danger {
         background-color: var(--error);
         border-color: var(--error);
-        color: var(--on-primary, #ffffff);
+        color: var(--on-error);
       }
     `,
   ],

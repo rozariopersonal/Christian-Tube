@@ -6,8 +6,14 @@ import {
 } from '../models/bible-verse-selection';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { contrastColorFor } from '../../../shared/ui/highlight-palette';
-import { BIBLE_VERSIONS, BibleVerse } from '../models/bible.model';
+import {
+  BIBLE_VERSIONS,
+  BibleVerse,
+  BibleVersionInfo,
+  getVersionAttributionNotice,
+} from '../models/bible.model';
 import { BibleService } from './bible.service';
+import { resolveBibleSelection } from '../models/bible-selection-resolver';
 
 @Injectable()
 export class BibleReaderStateService {
@@ -27,7 +33,7 @@ export class BibleReaderStateService {
       : null;
   });
 
-  readonly activeVersionInfo = computed(
+  readonly activeVersionInfo = computed<BibleVersionInfo>(
     () =>
       BIBLE_VERSIONS.find((v) => v.id === this.bible.version()) ?? {
         id: this.bible.version(),
@@ -35,6 +41,10 @@ export class BibleReaderStateService {
         fullName: this.bible.version().toUpperCase(),
         language: '',
       },
+  );
+
+  readonly activeVersionAttribution = computed(() =>
+    getVersionAttributionNotice(this.activeVersionInfo()),
   );
 
   readonly selectedCrossRefs = computed(() => {
@@ -66,6 +76,19 @@ export class BibleReaderStateService {
 
   clearSelection(): void {
     this.selection.set([]);
+  }
+
+  resolveSelectionForVersion(previous: readonly SelectedBibleVerse[]): Promise<SelectedBibleVerse[]> {
+    const version = this.bible.version();
+    const book = this.bible.bookNumber();
+    const chapter = this.bible.chapter();
+    const verses = this.bible.verses();
+    const hasFallback = !!this.bible.fallbackNotice();
+    return resolveBibleSelection(previous, (b, c) =>
+      b === book && c === chapter && !hasFallback
+        ? Promise.resolve(verses)
+        : this.bible.fetchChapterVerses(version, b, c),
+      (b) => this.bible.bookNameForNumber(b));
   }
 
   highlightColorFor(verseNum: number, location = this.bible.verseLocation()): string | null {

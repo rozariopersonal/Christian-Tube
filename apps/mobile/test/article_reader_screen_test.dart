@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/link/deep_link_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/articles/models/article_data.dart';
 import 'package:mobile/features/articles/screens/article_reader_screen.dart';
@@ -173,6 +175,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('End of article'), findsOneWidget);
     }
+  });
+
+  testWidgets('shares a clipped article with its language-specific link',
+      (tester) async {
+    setSurfaceSize(tester, 840, 800);
+    const channel = MethodChannel('dev.fluttercommunity.plus/share');
+    MethodCall? shared;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      shared = call;
+      return 'success';
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final sync = _LoadedSyncService(ArticleData(
+      id: 'share_1',
+      title: 'Faith',
+      author: 'Author',
+      date: '2026-01-01',
+      lines: [ArticleLine(line: 1, text: 'x' * 900)],
+    ));
+    await tester.pumpWidget(MaterialApp(
+      theme: testTheme(),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: ArticleReaderScreen(
+          articleId: 'share_1', lang: 'ta', syncService: sync),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Share'));
+    await tester.pump();
+    expect(shared?.method, 'share');
+    final text = (shared?.arguments as Map)['text'] as String;
+    final link = DeepLinkService.article('share_1', lang: 'ta');
+    expect(text, contains(link));
+    expect(text.indexOf(link), lessThan(text.indexOf('x' * 20)));
+    expect(text, endsWith('${'x' * 500}…'));
   });
 
   testWidgets('renders empty-content fallback when article has no body lines',

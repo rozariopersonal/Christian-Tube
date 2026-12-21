@@ -1,11 +1,10 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../../../core/api/api.service';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { GoogleSignInButtonComponent } from '../../../core/auth/google-sign-in-button.component';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import {
   READER_FONTS,
   ReaderAppearanceService,
@@ -16,6 +15,7 @@ import {
   APP_FONT_FAMILIES,
   ThemeService,
 } from '../../../core/theme/theme.service';
+import { FeedbackModalService } from '../../../shared/ui/feedback/feedback-modal.service';
 import { SUPPORTED_LANGUAGES } from '../../../shared/ui/language-meta';
 import { BIBLE_VERSIONS } from '../../bible/models/bible.model';
 import { VideoLibraryService } from '../../videos/services/video-library.service';
@@ -74,13 +74,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       <section class="settings-card">
         <h2>Appearance</h2>
         <div class="field-group">
-          <span class="label">Theme Mode</span>
-          <div class="chip-wrap">
+          <span class="label" id="theme-mode-label">Theme Mode</span>
+          <div class="chip-wrap" role="group" aria-labelledby="theme-mode-label">
             @for (mode of ['system', 'light', 'dark']; track mode) {
               <button
                 type="button"
                 class="pill-chip"
                 [class.active]="theme.themeMode() === mode"
+                [attr.aria-pressed]="theme.themeMode() === mode"
                 (click)="theme.setThemeMode($any(mode))"
               >
                 {{ mode[0].toUpperCase() + mode.slice(1) }}
@@ -90,6 +91,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
               type="button"
               class="pill-chip"
               [class.active]="theme.isAmoled()"
+              [attr.aria-pressed]="theme.isAmoled()"
               (click)="theme.setAmoled(!theme.isAmoled())"
             >
               AMOLED Black
@@ -98,14 +100,15 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <span class="label">Accent Color</span>
-          <div class="swatch-row">
+          <span class="label" id="accent-color-label">Accent Color</span>
+          <div class="swatch-row" role="group" aria-labelledby="accent-color-label">
             @for (c of colorThemes; track c.id) {
               <button
                 type="button"
                 class="swatch"
                 [style.background-color]="c.color"
                 [class.selected]="theme.colorTheme().id === c.id"
+                [attr.aria-pressed]="theme.colorTheme().id === c.id"
                 [attr.aria-label]="c.name"
                 [title]="c.name"
                 (click)="theme.setColorTheme(c.id)"
@@ -115,13 +118,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <span class="label">App Font Family</span>
-          <div class="chip-wrap">
+          <span class="label" id="app-font-label">App Font Family</span>
+          <div class="chip-wrap" role="group" aria-labelledby="app-font-label">
             @for (f of appFonts; track f) {
               <button
                 type="button"
                 class="pill-chip"
                 [class.active]="theme.appFont() === f"
+                [attr.aria-pressed]="theme.appFont() === f"
                 (click)="theme.setAppFont(f)"
               >
                 {{ f }}
@@ -134,13 +138,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       <section class="settings-card">
         <h2>Default Page on Open</h2>
         <div class="field-group">
-          <span class="label">Choose which page opens first when you launch the app</span>
-          <div class="chip-wrap">
+          <span class="label" id="default-page-label">Choose which page opens first when you launch the app</span>
+          <div class="chip-wrap" role="group" aria-labelledby="default-page-label">
             @for (opt of defaultPageOptions; track opt.id) {
               <button
                 type="button"
                 class="pill-chip"
                 [class.active]="prefs.defaultPage() === opt.id"
+                [attr.aria-pressed]="prefs.defaultPage() === opt.id"
                 (click)="prefs.setDefaultPage(opt.id)"
               >
                 {{ opt.label }}
@@ -153,13 +158,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       <section class="settings-card">
         <h2>Content &amp; Languages</h2>
         <div class="field-group">
-          <span class="label">Preferred Content Languages</span>
-          <div class="chip-wrap">
+          <span class="label" id="preferred-languages-label">Preferred Content Languages</span>
+          <div class="chip-wrap" role="group" aria-labelledby="preferred-languages-label">
             @for (lang of languages; track lang.code) {
               <button
                 type="button"
                 class="pill-chip"
                 [class.active]="prefs.preferredLanguages().includes(lang.code)"
+                [attr.aria-pressed]="prefs.preferredLanguages().includes(lang.code)"
                 (click)="prefs.toggleLanguage(lang.code)"
               >
                 {{ lang.englishName }}
@@ -193,6 +199,19 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       </section>
 
       <section class="settings-card">
+        <div class="account-row">
+          <div>
+            <h2>Ask AI</h2>
+            <p class="muted">{{ askAiSummary() }}</p>
+          </div>
+          <a class="pill-chip" routerLink="/profile/ask-ai">
+            <span class="material-symbols-rounded btn-icon" aria-hidden="true">auto_awesome</span>
+            Configure Ask AI
+          </a>
+        </div>
+      </section>
+
+      <section class="settings-card">
         <h2>Playback</h2>
         <label class="toggle-row">
           <div>
@@ -210,7 +229,15 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       </section>
 
       <section class="settings-card">
-        <h2>Reader Typography</h2>
+        <div class="account-row">
+          <h2>Reader Typography</h2>
+          <button type="button" class="pill-chip" (click)="resetReaderTypography()">
+            Reset Defaults
+          </button>
+        </div>
+        @if (typographyStatus()) {
+          <p class="status-text" role="status" aria-live="polite">{{ typographyStatus() }}</p>
+        }
         <div class="field-group">
           <div class="account-row">
             <span class="label">Reader Fonts (Grouped by Language)</span>
@@ -257,6 +284,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
                     type="button"
                     class="pill-chip"
                     [class.active]="appearance.fontId() === f.id"
+                    [attr.aria-pressed]="appearance.fontId() === f.id"
                     [style.font-family]="f.cssFamily"
                     (click)="appearance.setFont(f.id)"
                   >
@@ -269,8 +297,9 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <label class="label">Font Size: {{ appearance.fontSize() }}px</label>
+          <label class="label" for="font-size-slider">Font Size: {{ appearance.fontSize() }}px</label>
           <input
+            id="font-size-slider"
             type="range"
             min="13"
             max="28"
@@ -280,8 +309,9 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <label class="label">Line Spacing: {{ appearance.lineHeight() }}</label>
+          <label class="label" for="line-height-slider">Line Spacing: {{ appearance.lineHeight() }}</label>
           <input
+            id="line-height-slider"
             type="range"
             min="1.3"
             max="2.2"
@@ -292,10 +322,11 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <label class="label">
+          <label class="label" for="letter-spacing-slider">
             Letter Spacing: {{ appearance.formatLetterSpacing() }}
           </label>
           <input
+            id="letter-spacing-slider"
             type="range"
             min="-0.04"
             max="0.12"
@@ -323,7 +354,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
             <span class="material-symbols-rounded btn-icon">share</span>
             {{ shareCopied() ? 'Link Copied' : 'Share App' }}
           </button>
-          <button type="button" class="pill-chip" (click)="feedbackOpen.set(true)">
+          <button type="button" class="pill-chip" (click)="openFeedback()">
             <span class="material-symbols-rounded btn-icon">feedback</span>
             Send Feedback
           </button>
@@ -332,53 +363,15 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
             Clear Cached Data
           </button>
         </div>
+        @if (actionStatus()) {
+          <p class="status-text" [class.error]="actionStatusIsError()" role="status" aria-live="polite">
+            {{ actionStatus() }}
+          </p>
+        }
         @if (releases.revision()) {
           <p class="muted">Dataset Revision: {{ releases.revision() }}</p>
         }
       </section>
-
-      @if (feedbackOpen()) {
-        <div class="modal-backdrop" (click)="feedbackOpen.set(false)">
-          <div class="modal-card" (click)="$event.stopPropagation()">
-            <div class="modal-head">
-              <h3>Send Feedback &amp; Bug Report</h3>
-              <button type="button" class="icon-btn" (click)="feedbackOpen.set(false)">
-                <span class="material-symbols-rounded">close</span>
-              </button>
-            </div>
-            <input
-              type="text"
-              class="text-input"
-              placeholder="Summary title..."
-              [ngModel]="feedbackTitle()"
-              (ngModelChange)="feedbackTitle.set($event)"
-            />
-            <textarea
-              rows="4"
-              class="text-input"
-              placeholder="Describe your feedback or issue..."
-              [ngModel]="feedbackBody()"
-              (ngModelChange)="feedbackBody.set($event)"
-            ></textarea>
-            @if (feedbackStatus()) {
-              <p class="muted">{{ feedbackStatus() }}</p>
-            }
-            <div class="modal-actions">
-              <button type="button" class="pill-chip" (click)="feedbackOpen.set(false)">
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="pill-chip active"
-                [disabled]="feedbackSending() || !feedbackTitle().trim() || !feedbackBody().trim()"
-                (click)="submitFeedback()"
-              >
-                {{ feedbackSending() ? 'Sending...' : 'Submit' }}
-              </button>
-            </div>
-          </div>
-        </div>
-      }
     </div>
   `,
   styleUrls: ['../../../shared/ui/native-select.css'],
@@ -388,34 +381,44 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         inline-size: 100%;
         max-inline-size: 280px;
       }
+
       .settings-page {
-        padding-top: 16px;
+        min-width: 0;
+        padding-top: var(--space-4);
         padding-bottom: 90px;
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--space-4);
       }
 
       .page-head h1 {
         margin: 0;
-        font-size: 22px;
+        font-size: var(--text-headline-lg);
+        line-height: 1.2;
         font-weight: 700;
+        color: var(--on-surface);
       }
 
       .settings-card {
+        min-width: 0;
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-lg);
-        padding: 18px;
+        padding: var(--space-4) 18px;
         display: flex;
         flex-direction: column;
         gap: 14px;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
       .settings-card h2 {
         margin: 0;
-        font-size: 16px;
+        font-size: var(--text-title-sm);
         font-weight: 700;
+        letter-spacing: 0.01em;
+        color: var(--accent-text);
       }
 
       .account-row,
@@ -423,25 +426,56 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
         flex-wrap: wrap;
+        min-width: 0;
+      }
+
+      .account-row > div,
+      .toggle-row > div {
+        min-width: 0;
+        flex: 1 1 180px;
       }
 
       .toggle-row {
         cursor: pointer;
+        padding-block: var(--space-1);
+      }
+
+      .toggle-row input[type='checkbox'] {
+        flex-shrink: 0;
       }
 
       .account-left {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: var(--space-3);
         min-width: 0;
+        flex: 1 1 180px;
+      }
+
+      .account-left > div {
+        min-width: 0;
+      }
+
+      .account-left strong,
+      .account-left .muted {
+        overflow-wrap: anywhere;
+      }
+
+      .account-actions {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--surface-border);
       }
 
       .avatar {
         width: 44px;
         height: 44px;
         border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
         object-fit: cover;
         flex-shrink: 0;
       }
@@ -451,33 +485,49 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         place-items: center;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
+        border-color: color-mix(in srgb, var(--accent) 28%, transparent);
       }
 
       .muted {
         margin: 2px 0 0;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
+        line-height: 1.45;
         color: var(--on-surface-muted);
+        overflow-wrap: anywhere;
       }
 
       .field-group {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
+        min-width: 0;
+      }
+
+      .field-group + .field-group {
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--surface-border);
+      }
+
+      .field-group input[type='range'] {
+        width: 100%;
+        accent-color: var(--accent);
+        cursor: pointer;
       }
 
       .font-lang-group {
         display: flex;
         flex-direction: column;
         gap: 6px;
-        padding: 10px 12px;
+        padding: 10px var(--space-3);
         border-radius: var(--radius-md);
-        background-color: var(--bg);
+        background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+        min-width: 0;
       }
 
       .label {
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
         color: var(--on-surface-muted);
       }
@@ -485,7 +535,22 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       .chip-wrap {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--space-2);
+      }
+
+      .pill-chip {
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .pill-chip:hover:not(:disabled):not(.active) {
+        background-color: var(--surface-hover);
+      }
+
+      .pill-chip.active {
+        color: var(--accent-text);
       }
 
       .btn-icon {
@@ -495,7 +560,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       .swatch-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
+        gap: var(--space-3);
       }
 
       .swatch {
@@ -503,6 +568,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         height: 34px;
         border-radius: var(--radius-pill);
         border: 2px solid transparent;
+        box-shadow: var(--shadow-1);
+        transition:
+          transform var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .swatch:hover {
+        transform: scale(1.06);
       }
 
       .swatch.selected {
@@ -513,68 +586,62 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       .preview-box {
         padding: 14px;
         border-radius: var(--radius-md);
-        background-color: var(--bg);
+        background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+        color: var(--on-surface);
+        overflow-wrap: anywhere;
       }
 
-      .modal-backdrop {
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.55);
-        display: grid;
-        place-items: center;
-        padding: 16px;
-        z-index: 80;
-      }
-
-      .modal-card {
-        width: 100%;
-        max-width: 440px;
-        background: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--radius-lg);
-        padding: 18px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-
-      .modal-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-
-      .modal-head h3 {
+      .status-text {
         margin: 0;
-        font-size: 16px;
-      }
-
-      .text-input {
-        width: 100%;
-        padding: 10px 12px;
+        padding: var(--space-2) var(--space-3);
         border-radius: var(--radius-sm);
-        border: 1px solid var(--surface-border);
-        background: var(--bg);
-        font-size: 14px;
+        background-color: var(--success-soft);
+        font-size: var(--text-body-sm);
+        font-weight: 500;
+        color: var(--success);
       }
 
-      .modal-actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
+      .status-text.error {
+        background-color: var(--error-soft);
+        color: var(--error);
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (max-width: 420px) {
+        .settings-card {
+          padding: 14px;
+        }
       }
     `,
   ],
 })
 export class SettingsComponent {
-  private readonly api = inject(ApiService);
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   readonly appearance = inject(ReaderAppearanceService);
   readonly releases = inject(ReleaseDataService);
   readonly library = inject(VideoLibraryService);
   readonly prefs = inject(ContentPreferencesService);
+  private readonly aiLauncher = inject(AiSearchLauncherService);
+  private readonly feedbackModal = inject(FeedbackModalService);
+
+  readonly askAiSummary = computed(() => {
+    const selected = this.aiLauncher.askLanguageSelection();
+    const lang = selected === 'source' ? 'Match the source' : selected || 'Not set';
+    const modes = this.aiLauncher.preferences().modes;
+    const verse = modes.verse === 'quick' ? 'Quick' : 'Detailed';
+    const moments = modes.moments === 'quick' ? 'Quick' : 'Detailed';
+    return `Language: ${lang} · Verse: ${verse} · Moments: ${moments}`;
+  });
 
   readonly colorThemes = APP_COLOR_THEMES;
   readonly appFonts = APP_FONT_FAMILIES;
@@ -604,46 +671,55 @@ export class SettingsComponent {
   );
 
   readonly shareCopied = signal<boolean>(false);
-  readonly feedbackOpen = signal<boolean>(false);
-  readonly feedbackTitle = signal<string>('');
-  readonly feedbackBody = signal<string>('');
-  readonly feedbackSending = signal<boolean>(false);
-  readonly feedbackStatus = signal<string | null>(null);
+  readonly typographyStatus = signal<string | null>(null);
+  readonly actionStatus = signal<string | null>(null);
+  readonly actionStatusIsError = signal<boolean>(false);
 
-  shareApp(): void {
-    const url = window.location.origin;
-    if (navigator.share) {
-      void navigator.share({ title: 'ChristianApp', url });
-    } else if (navigator.clipboard) {
-      void navigator.clipboard.writeText(url);
-      this.shareCopied.set(true);
-      setTimeout(() => this.shareCopied.set(false), 2000);
-    }
+  resetReaderTypography(): void {
+    this.appearance.setFont('system');
+    this.appearance.setFontSize(17);
+    this.appearance.setLineHeight(1.65);
+    this.appearance.setLetterSpacing(0);
+    this.typographyStatus.set('Reader typography reset to defaults.');
   }
 
-  async submitFeedback(): Promise<void> {
-    this.feedbackSending.set(true);
-    this.feedbackStatus.set(null);
-    try {
-      await firstValueFrom(
-        this.api.post('/api/feedback', {
-          title: this.feedbackTitle().trim(),
-          body: this.feedbackBody().trim(),
-          route: '/settings',
-        }),
-      );
-      this.feedbackTitle.set('');
-      this.feedbackBody.set('');
-      this.feedbackOpen.set(false);
-    } catch {
-      this.feedbackStatus.set('Unable to submit feedback right now.');
-    } finally {
-      this.feedbackSending.set(false);
+  openFeedback(): void {
+    this.feedbackModal.open({
+      route: '/settings',
+      screenContext: 'Settings & Customization',
+    });
+  }
+
+  async shareApp(): Promise<void> {
+    const url = window.location.origin;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'ChristianApp', url });
+      } catch {
+        // User cancelled or share failed; stay quiet.
+      }
+    } else if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url);
+        this.shareCopied.set(true);
+        this.setActionStatus('App link copied to clipboard.');
+        setTimeout(() => this.shareCopied.set(false), 2000);
+      } catch {
+        this.setActionStatus('Unable to copy link.', true);
+      }
+    } else {
+      this.setActionStatus('Sharing is not supported in this browser.', true);
     }
   }
 
   clearCache(): void {
     this.releases.clearCache();
     void this.releases.refreshRevision();
+    this.setActionStatus('Cached data cleared.');
+  }
+
+  private setActionStatus(message: string, isError = false): void {
+    this.actionStatus.set(message);
+    this.actionStatusIsError.set(isError);
   }
 }

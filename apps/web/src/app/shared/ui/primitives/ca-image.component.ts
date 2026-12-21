@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
 
 export type CaImageRadius = 'none' | 'xs' | 'sm' | 'md' | 'lg';
 
@@ -31,7 +31,7 @@ const BOOK_FALLBACK_BG = ['#1E3A5F', '#3B2F4A', '#1F4B3F', '#5C3A21', '#2B3A42',
           (error)="errored.set(true)"
         />
       } @else {
-        <div class="ca-image-fallback" aria-hidden="true">
+        <div class="ca-image-fallback" [class.has-seed-bg]="!!fallbackBg()" aria-hidden="true">
           <span class="material-symbols-rounded">{{ fallbackIcon() }}</span>
         </div>
       }
@@ -110,6 +110,10 @@ const BOOK_FALLBACK_BG = ['#1E3A5F', '#3B2F4A', '#1F4B3F', '#5C3A21', '#2B3A42',
         color: var(--on-surface-muted);
       }
 
+      .ca-image-fallback.has-seed-bg {
+        color: var(--on-scrim-muted);
+      }
+
       .ca-image-fallback .material-symbols-rounded {
         font-size: 30px;
       }
@@ -127,8 +131,14 @@ export class CaImageComponent {
   readonly lazy = input(true);
   readonly zoomOnHover = input(false);
 
-  protected readonly loaded = signal(false);
-  protected readonly errored = signal(false);
+  protected readonly loaded = linkedSignal<boolean>(() => {
+    this.src();
+    return false;
+  });
+  protected readonly errored = linkedSignal<boolean>(() => {
+    this.src();
+    return false;
+  });
 
   protected readonly fallbackBg = computed(() => {
     const seed = this.fallbackSeed();

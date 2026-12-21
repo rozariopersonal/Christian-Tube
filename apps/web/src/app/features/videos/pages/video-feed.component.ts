@@ -74,31 +74,32 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
             }
           </button>
 
-          <div class="filter-strip">
+          <div class="filter-strip" role="group" aria-label="Feed filters">
             <button
               type="button"
-              class="pill-chip"
+              class="pill-chip chip-favourite"
               [class.active]="favouriteOnly()"
               [attr.aria-pressed]="favouriteOnly()"
               (click)="selectFavourite()"
             >
-              <span class="material-symbols-rounded" [class.filled]="favouriteOnly()">favorite</span> Favourite
+              <span class="material-symbols-rounded" [class.filled]="favouriteOnly()" aria-hidden="true">favorite</span> Favourite
             </button>
 
             <button
               type="button"
-              class="pill-chip"
+              class="pill-chip chip-watch-later"
               [class.active]="watchLaterOnly()"
               [attr.aria-pressed]="watchLaterOnly()"
               (click)="selectWatchLater()"
             >
-              <span class="material-symbols-rounded" [class.filled]="watchLaterOnly()">watch_later</span> Watch Later
+              <span class="material-symbols-rounded" [class.filled]="watchLaterOnly()" aria-hidden="true">watch_later</span> Watch Later
             </button>
 
             <button
               type="button"
               class="pill-chip"
               [class.active]="!hasActiveFilters()"
+              [attr.aria-pressed]="!hasActiveFilters()"
               (click)="selectAll()"
             >
               All
@@ -322,18 +323,19 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: 8px;
       }
 
       .brand {
         display: flex;
         align-items: center;
         gap: 10px;
+        flex: 1;
         min-width: 0;
       }
 
       .brand-title {
-        font-size: 19px;
+        font-size: clamp(17px, 4.5vw, 20px);
         font-weight: 700;
         letter-spacing: -0.4px;
         white-space: nowrap;
@@ -344,7 +346,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
       .actions {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: 2px;
         flex-shrink: 0;
       }
 
@@ -354,6 +356,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         gap: 8px;
         padding-top: 8px;
         padding-bottom: 10px;
+        min-width: 0;
       }
 
       .filters-trigger {
@@ -367,23 +370,38 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         border: 1px solid var(--surface-border);
         background-color: var(--surface-variant);
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--text-body-sm, 13px);
         font-weight: 600;
+        line-height: 1.25;
         white-space: nowrap;
         flex-shrink: 0;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
-          border-color var(--dur-fast) var(--ease-standard);
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .filters-trigger:hover {
         background-color: var(--surface-hover);
+        border-color: var(--surface-border-strong, var(--surface-border));
       }
 
       .filters-trigger.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
         color: var(--accent);
+      }
+
+      .filters-trigger:focus-visible,
+      .refresh-btn:focus-visible,
+      .icon-btn:focus-visible,
+      .pill-chip:focus-visible,
+      .load-more-btn:focus-visible,
+      .discover-link:focus-visible,
+      .shelf-more:focus-visible,
+      .shelf-card:focus-visible {
+        outline: var(--border-focus, 2px) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .filters-trigger .material-symbols-rounded {
@@ -400,7 +418,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         border-radius: var(--radius-pill);
         background-color: var(--accent);
         color: var(--on-accent);
-        font-size: 11px;
+        font-size: var(--text-label-sm, 11px);
         font-weight: 700;
         line-height: 1;
       }
@@ -411,12 +429,54 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         display: flex;
         align-items: center;
         gap: 8px;
+        padding: 3px 2px;
         overflow-x: auto;
+        scroll-padding-inline: 8px;
         scrollbar-width: none;
       }
 
       .filter-strip::-webkit-scrollbar {
         display: none;
+      }
+
+      .filter-strip .pill-chip {
+        flex: 0 0 auto;
+        height: var(--control-sm, 32px);
+        padding-inline: var(--space-3, 12px);
+        font-size: var(--text-body-sm, 13px);
+        font-weight: 500;
+        line-height: 1.25;
+      }
+
+      .filter-strip .pill-chip:hover {
+        background-color: var(--surface-hover);
+        border-color: var(--surface-border-strong, var(--surface-border));
+      }
+
+      .filter-strip .pill-chip.active,
+      .filter-strip .pill-chip[aria-pressed='true'] {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      .filter-strip .pill-chip.chip-favourite.active,
+      .filter-strip .pill-chip.chip-favourite[aria-pressed='true'] {
+        background-color: var(--favourite-soft, color-mix(in srgb, var(--favourite) 14%, transparent));
+        border-color: var(--favourite);
+        color: var(--favourite);
+      }
+
+      .filter-strip .pill-chip.chip-watch-later.active,
+      .filter-strip .pill-chip.chip-watch-later[aria-pressed='true'] {
+        background-color: var(--watch-later-soft, color-mix(in srgb, var(--watch-later) 14%, transparent));
+        border-color: var(--watch-later);
+        color: var(--watch-later);
+      }
+
+      .filter-strip .pill-chip .material-symbols-rounded {
+        font-size: 16px;
       }
 
       .refresh-btn {
@@ -750,7 +810,9 @@ export class VideoFeedComponent implements OnInit {
       }
       const ids = this.userSync.favouriteIds('favourite_video');
       for (const video of feedList) {
-        if (ids.has(video.id)) byId.set(video.id, video);
+        if (ids.has(video.id) || this.library.isFavourite(video.id)) {
+          byId.set(video.id, video);
+        }
       }
       source = [...byId.values()];
       if (this.watchLaterOnly()) {

@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import {
   AdminTimeMode,
   DaypartKey,
@@ -43,7 +44,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
 @Component({
   selector: 'app-usage-trends-panel',
   standalone: true,
-  imports: [CaEmptyStateComponent],
+  imports: [CaEmptyStateComponent, CaSkeletonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './usage-trends-panel.component.css',
   template: `
@@ -73,13 +74,20 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
       </header>
 
       @if (loading() && !data()) {
-        <div class="ut-state-card" role="status">
-          <span class="material-symbols-rounded ut-state-icon" aria-hidden="true">
-            hourglass_top
-          </span>
-          <div class="ut-state-copy">
-            <strong>Loading usage trends &amp; release operations...</strong>
-            <p>Computing maintenance windows, DAU trends, and release adoption.</p>
+        <div class="ut-state-card ut-skeleton-card" role="status" aria-busy="true">
+          <span class="sr-only">Loading usage trends &amp; release operations... Computing maintenance windows, DAU trends, and release adoption.</span>
+          <div class="ut-skeleton-stack" aria-hidden="true">
+            <ca-skeleton width="38%" height="18px" />
+            <ca-skeleton width="100%" height="52px" />
+            <div class="ut-grid-4">
+              @for (i of skeletonKpis; track i) {
+                <div class="ut-kpi-card">
+                  <ca-skeleton width="55%" height="12px" />
+                  <ca-skeleton width="45%" height="26px" />
+                  <ca-skeleton width="70%" height="10px" />
+                </div>
+              }
+            </div>
           </div>
         </div>
       } @else if (!data()) {
@@ -101,6 +109,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
         <article
           class="ut-panel ut-readiness-panel"
           [class.is-updating]="updating()"
+          [attr.aria-busy]="updating()"
           aria-label="Observed Traffic and Maintenance Windows"
         >
           <div class="ut-panel-head">
@@ -196,6 +205,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
         <article
           class="ut-panel ut-growth-panel"
           [class.is-updating]="updating()"
+          [attr.aria-busy]="updating()"
           aria-label="Daily Active Users and Growth Trend"
         >
           <div class="ut-panel-head">
@@ -267,11 +277,13 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
               <div class="ut-chart-scroll">
                 <svg
                   class="ut-trend-svg"
+                  #trendSvg
                   [attr.viewBox]="'0 0 ' + chartModel().width + ' ' + chartModel().height"
                   preserveAspectRatio="none"
                   role="img"
                   aria-label="Daily active users stacked bar chart with 7-day moving average"
                 >
+                  <title>Daily active users stacked bar chart with 7-day moving average</title>
                   @for (line of chartModel().gridLines; track line.y) {
                     <line
                       [attr.x1]="chartModel().padL"
@@ -303,6 +315,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
                       (mouseenter)="hoveredBarIndex.set(bar.index)"
                       (focus)="hoveredBarIndex.set(bar.index)"
                       (click)="hoveredBarIndex.set(bar.index)"
+                      (keydown)="navigateChartBar($event, trendSvg, bar.index)"
                       (mouseleave)="hoveredBarIndex.set(null)"
                       (blur)="hoveredBarIndex.set(null)"
                     >
@@ -414,7 +427,14 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
                         <strong>{{ dp.sharePct }}%</strong> · {{ formatInt(dp.uniqueActors) }} actors
                       </span>
                     </div>
-                    <div class="ut-bar-track">
+                    <div
+                      class="ut-bar-track"
+                      role="progressbar"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      [attr.aria-valuenow]="clampPct(dp.sharePct)"
+                      [attr.aria-label]="dp.label + ' share of activity'"
+                    >
                       <div
                         class="ut-bar-fill"
                         [class.ok]="dp.key === 'early_morning'"
@@ -533,7 +553,14 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
                         </span>
                       </span>
                     </div>
-                    <div class="ut-bar-track">
+                    <div
+                      class="ut-bar-track"
+                      role="progressbar"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      [attr.aria-valuenow]="clampPct(ver.sharePct)"
+                      [attr.aria-label]="ver.appVersion + ' adoption share'"
+                    >
                       <div
                         class="ut-bar-fill"
                         [class.ok]="ver.trend7dPct > 0"
@@ -569,7 +596,14 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
                         <strong>{{ b.sharePct }}%</strong> ({{ formatInt(b.sessions) }})
                       </span>
                     </div>
-                    <div class="ut-bar-track">
+                    <div
+                      class="ut-bar-track"
+                      role="progressbar"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      [attr.aria-valuenow]="clampPct(b.sharePct)"
+                      [attr.aria-label]="b.label + ' session share'"
+                    >
                       <div
                         class="ut-bar-fill"
                         [class.warn]="b.key === 'under_1m'"
@@ -596,7 +630,14 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
                         <strong>{{ c.sharePct }}%</strong> ({{ formatInt(c.actors) }} users)
                       </span>
                     </div>
-                    <div class="ut-bar-track">
+                    <div
+                      class="ut-bar-track"
+                      role="progressbar"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      [attr.aria-valuenow]="clampPct(c.sharePct)"
+                      [attr.aria-label]="c.label + ' return frequency share'"
+                    >
                       <div
                         class="ut-bar-fill"
                         [class.warn]="c.key === '1_day'"
@@ -625,6 +666,7 @@ export class UsageTrendsPanelComponent {
   readonly timeModeChange = output<AdminTimeMode>();
 
   readonly timeModes = TIME_MODES;
+  readonly skeletonKpis = [0, 1, 2, 3] as const;
   readonly hoveredBarIndex = signal<number | null>(null);
 
   readonly localTzLabel = computed(() => formatTzOffsetLabel(this.localOffsetMinutes()));
@@ -691,6 +733,31 @@ export class UsageTrendsPanelComponent {
 
   selectTimeMode(mode: AdminTimeMode): void {
     this.timeModeChange.emit(mode);
+  }
+
+  navigateChartBar(event: KeyboardEvent, svg: Element, index: number): void {
+    const count = this.chartModel().bars.length;
+    if (count === 0) return;
+    let next = index;
+    switch (event.key) {
+      case 'ArrowLeft':
+        next = Math.max(0, index - 1);
+        break;
+      case 'ArrowRight':
+        next = Math.min(count - 1, index + 1);
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = count - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.hoveredBarIndex.set(next);
+    svg.querySelectorAll<SVGGElement>('.ut-chart-col')[next]?.focus();
   }
 
   stickinessLabel(pct: number): string {

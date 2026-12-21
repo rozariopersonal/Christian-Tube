@@ -50,6 +50,7 @@ import { BookHighlightsSheetComponent } from '../components/book-highlights-shee
 import { BookReaderNavComponent } from '../components/book-reader-nav.component';
 import { BookSearchSheetComponent } from '../components/book-search-sheet.component';
 import { BookTocSheetComponent, TocSubtitleTarget } from '../components/book-toc-sheet.component';
+import { DictionaryService } from '../../../core/services/dictionary.service';
 import { DictionarySheetComponent } from '../components/dictionary-sheet.component';
 import { ScriptureVerseSheetComponent } from '../components/scripture-verse-sheet.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
@@ -1308,7 +1309,18 @@ interface ImageSpread {
 
       .tb-step-btn:hover:not(:disabled) {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      .tb-step-btn:focus-visible,
+      .tb-font-btn:focus-visible,
+      .tb-action-btn:focus-visible,
+      .tb-menu-item:focus-visible,
+      .load-prev-btn:focus-visible,
+      .exit-focus-btn:focus-visible,
+      .scripture-link:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .tb-step-btn:disabled {
@@ -1352,7 +1364,7 @@ interface ImageSpread {
 
       .tb-font-btn:hover {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .tb-font-val {
@@ -1410,7 +1422,7 @@ interface ImageSpread {
         background-color: var(--surface);
         color: var(--on-surface);
         border: 1px solid var(--surface-border);
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+        box-shadow: var(--shadow-3);
         display: flex;
         flex-direction: column;
         z-index: 60;
@@ -1533,7 +1545,7 @@ interface ImageSpread {
         left: 0;
         z-index: 30;
         background-color: var(--reader-bg, var(--surface));
-        box-shadow: 6px 0 24px rgba(0, 0, 0, 0.18);
+        box-shadow: 6px 0 24px color-mix(in srgb, var(--scrim) 18%, transparent);
       }
 
       .book-sidebar.hidden {
@@ -1562,7 +1574,7 @@ interface ImageSpread {
         position: fixed;
         inset: 0;
         z-index: 55;
-        background-color: rgba(0, 0, 0, 0.42);
+        background-color: color-mix(in srgb, var(--scrim) 42%, transparent);
         display: flex;
       }
 
@@ -1573,7 +1585,7 @@ interface ImageSpread {
         flex-direction: column;
         background-color: var(--reader-bg, var(--surface));
         border-right: 1px solid var(--reader-border, var(--surface-border));
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+        box-shadow: var(--shadow-3);
       }
 
       .nav-drawer-top {
@@ -1686,7 +1698,7 @@ interface ImageSpread {
 
       .load-prev-btn:hover {
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .load-prev-btn .material-symbols-rounded {
@@ -1863,7 +1875,7 @@ interface ImageSpread {
         height: auto;
         object-fit: contain;
         border-radius: var(--radius-sm);
-        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+        box-shadow: var(--shadow-2);
         opacity: 0;
         transition: opacity 140ms ease;
         cursor: zoom-in;
@@ -1974,7 +1986,7 @@ interface ImageSpread {
         width: 100%;
         height: auto;
         border-radius: var(--radius-sm);
-        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+        box-shadow: var(--shadow-1);
       }
 
       .spread-viewport {
@@ -2065,7 +2077,7 @@ interface ImageSpread {
         font-weight: 700;
         letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-bottom: 6px;
       }
 
@@ -2120,7 +2132,7 @@ interface ImageSpread {
       }
 
       .inline-hl {
-        color: #111827;
+        color: var(--scrim);
         border-radius: 3px;
         padding: 1px 0;
         cursor: pointer;
@@ -2148,11 +2160,12 @@ interface ImageSpread {
       }
 
       .scripture-link {
-        color: var(--accent);
+        color: var(--accent-text);
         text-decoration: underline;
         text-decoration-style: dotted;
         text-underline-offset: 3px;
         font-weight: 600;
+        border-radius: var(--radius-xs);
       }
 
       .scripture-link:hover {
@@ -2541,7 +2554,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   defineSelection(): void {
     const anchor = this.selectionAnchor();
     const raw = anchor?.text ?? window.getSelection()?.toString().trim() ?? '';
-    const firstWord = raw.split(/\s+/)[0]?.replace(/[^a-zA-Z'-]/g, '');
+    const firstWord = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (firstWord && firstWord.length >= 2) {
       this.lookupWord.set(firstWord);
     }
@@ -3414,7 +3427,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
 
   lookupFromSelection(): void {
     const raw = window.getSelection()?.toString().trim() ?? '';
-    const firstWord = raw.split(/\s+/)[0]?.replace(/[^a-zA-Z'-]/g, '');
+    const firstWord = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (firstWord && firstWord.length >= 2) {
       this.lookupWord.set(firstWord);
     }
@@ -3422,7 +3435,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
 
   defineSelected(): void {
     const raw = window.getSelection()?.toString().trim() ?? '';
-    const wordFromSelection = raw.split(/\s+/)[0]?.replace(/[^a-zA-Z'-]/g, '');
+    const wordFromSelection = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (wordFromSelection && wordFromSelection.length >= 2) {
       this.lookupWord.set(wordFromSelection);
       return;
@@ -3431,7 +3444,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     if (!line) return;
     const firstWord = line.text
       .split(/\s+/)
-      .map((w) => w.replace(/[^a-zA-Z'-]/g, ''))
+      .map((w) => DictionaryService.cleanWord(w))
       .find((w) => w.length >= 4);
     if (firstWord) {
       this.lookupWord.set(firstWord);

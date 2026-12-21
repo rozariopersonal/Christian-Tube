@@ -35,14 +35,22 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
     `
       :host {
         display: inline-block;
+        max-width: 100%;
       }
 
       .ca-radio-row {
         display: inline-flex;
         align-items: center;
         gap: var(--space-3);
+        max-width: 100%;
         cursor: pointer;
         user-select: none;
+      }
+
+      @media (pointer: coarse) {
+        .ca-radio-row {
+          min-height: var(--touch-min);
+        }
       }
 
       .is-disabled {
@@ -62,8 +70,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
+      .ca-radio-row:hover:not(.is-disabled) .radio-circle:not(.is-checked) {
+        border-color: var(--accent);
+      }
+
       .ca-radio-row:has(input:focus-visible) .radio-circle {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -81,11 +93,13 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       .radio-copy {
         display: flex;
         flex-direction: column;
+        min-width: 0;
       }
 
       .radio-label {
         font-size: var(--text-body-md);
         font-weight: 500;
+        color: var(--on-surface);
       }
 
       .radio-desc {

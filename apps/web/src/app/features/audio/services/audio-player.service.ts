@@ -185,12 +185,21 @@ export class AudioPlayerService implements OnDestroy {
     this.clearSleepInterval();
   }
 
-  playTrack(track: AudioTrack, queue: AudioTrack[] = []): void {
+  playTrack(track: AudioTrack, queue: AudioTrack[] = [], startSeconds?: number): void {
     this.error.set(null);
-    const savedPos = this.getSavedPosition(track.id);
-    const isNearEnd =
-      track.durationSeconds > 0 && savedPos >= track.durationSeconds - 5;
-    const resumeAt = savedPos > 0 && !isNearEnd ? savedPos : 0;
+    let resumeAt = 0;
+    if (typeof startSeconds === 'number' && Number.isFinite(startSeconds) && startSeconds >= 0) {
+      const floored = Math.floor(startSeconds);
+      resumeAt =
+        track.durationSeconds > 0
+          ? Math.min(floored, Math.max(0, track.durationSeconds - 1))
+          : floored;
+    } else {
+      const savedPos = this.getSavedPosition(track.id);
+      const isNearEnd =
+        track.durationSeconds > 0 && savedPos >= track.durationSeconds - 5;
+      resumeAt = savedPos > 0 && !isNearEnd ? savedPos : 0;
+    }
 
     this.pendingSeekSeconds = resumeAt > 0 ? resumeAt : null;
     this.currentTrack.set(track);
@@ -224,6 +233,26 @@ export class AudioPlayerService implements OnDestroy {
         err instanceof Error ? err.message : 'Unable to play this audio track.',
       );
     });
+  }
+
+  /** Hands off playback from the video player to a matched audio track, preserving position and display metadata. */
+  handoffFromVideo(
+    video: { id: string; title: string; thumbnailUrl?: string; channelTitle?: string },
+    track: AudioTrack,
+    currentSeconds: number,
+  ): AudioTrack {
+    const startSec = Number.isFinite(currentSeconds) ? Math.max(0, Math.floor(currentSeconds)) : 0;
+    const enriched: AudioTrack = {
+      ...track,
+      title: track.title || video.title,
+      thumbnailUrl: track.thumbnailUrl || track.coverUrl || video.thumbnailUrl || undefined,
+      coverUrl: track.coverUrl || track.thumbnailUrl || video.thumbnailUrl || undefined,
+      speaker: track.speaker || video.channelTitle || '',
+      youtubeVideoId: track.youtubeVideoId || video.id,
+    };
+    this.playTrack(enriched, [], startSec);
+    this.expanded.set(true);
+    return enriched;
   }
 
   playNow(track: AudioTrack): void {

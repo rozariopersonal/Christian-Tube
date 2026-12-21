@@ -90,7 +90,7 @@ describe('SermonRagService', () => {
       topK: 20,
     });
     expect(results.length).toBe(2);
-    expect(results[0]).toEqual({
+    expect(results[0]).toMatchObject({
       id: 'c1',
       videoId: 'vid1',
       title: 'Faith Over Fear',
@@ -100,6 +100,7 @@ describe('SermonRagService', () => {
       score: 0.82,
       text: 'God has not given us a spirit of fear.',
       tier: 'best',
+      relevance: 1,
     });
     expect(results[1].tier).toBe('strong');
   });
@@ -137,6 +138,7 @@ describe('SermonRagService', () => {
     expect(fetchSpy).toHaveBeenCalled();
     expect(results.length).toBe(1);
     expect(results[0].videoId).toBe('vid3');
-    expect(results[0].tier).toBe('related');
+    expect(results[0].tier).toBe('best');
+    expect(results[0].relevance).toBe(1);
   });
 });

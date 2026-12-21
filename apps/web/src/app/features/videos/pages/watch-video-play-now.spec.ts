@@ -5,6 +5,10 @@ import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angul
 import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import { ToastService } from '../../../shared/ui/toast.service';
+import { AudioTrack } from '../../audio/models/audio.model';
+import { AudioLibraryService } from '../../audio/services/audio-library.service';
+import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { Video } from '../models/video.model';
 import { VideoService } from '../services/video.service';
@@ -206,6 +210,168 @@ describe('WatchVideoComponent Play Now', () => {
     component.askAi();
     expect(launch).toHaveBeenLastCalledWith({ videoId: third.id, title: third.title });
     expect(launch).toHaveBeenCalledTimes(3);
+  });
+
+  it('renders MomentBannerComponent for active moment context and handles replay, step, and dismiss', async () => {
+    const first = {
+      id: 'm1',
+      videoId: current.id,
+      title: current.title,
+      speaker: 'Church',
+      startSeconds: 10,
+      endSeconds: 20,
+      score: 0.032,
+      text: 'Walk by faith.',
+      tier: 'best' as const,
+    };
+    const second = { ...first, id: 'm2', startSeconds: 25, text: 'Not by sight.' };
+    history.replaceState(
+      { momentContext: { query: 'faith', moments: [first, second], index: 0 } },
+      '',
+    );
+    vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(current);
+    const seek = vi.spyOn(component, 'seekTo').mockImplementation(() => {});
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('app-moment-banner')).not.toBeNull();
+    expect(root.querySelector('.moment-quote')?.textContent).toContain('Walk by faith.');
+
+    component.onMomentReplay();
+    expect(seek).toHaveBeenLastCalledWith(10);
+
+    component.onMomentNext();
+    fixture.detectChanges();
+    expect(seek).toHaveBeenLastCalledWith(25);
+    expect(root.querySelector('.moment-quote')?.textContent).toContain('Not by sight.');
+
+    component.onMomentDismiss();
+    fixture.detectChanges();
+    expect(root.querySelector('app-moment-banner')).toBeNull();
+    history.replaceState({}, '');
+  });
+
+  it('renders MomentListSectionComponent, updates Share label, and handles copy/share/saveNote actions', async () => {
+    const first = {
+      id: 'm1',
+      videoId: current.id,
+      title: 'Walk by faith',
+      speaker: 'Church',
+      startSeconds: 95,
+      endSeconds: 120,
+      score: 0.032,
+      text: 'Walk by faith.',
+      tier: 'best' as const,
+    };
+    const second = {
+      ...first,
+      id: 'm2',
+      title: 'Not by sight',
+      startSeconds: 140,
+      text: 'Not by sight.',
+    };
+    history.replaceState(
+      { momentContext: { query: 'faith', moments: [first, second], index: 0 } },
+      '',
+    );
+    vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(current);
+    const seek = vi.spyOn(component, 'seekTo').mockImplementation(() => {});
+    const toast = TestBed.inject(ToastService);
+    const toastSpy = vi.spyOn(toast, 'show');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('app-moment-list-section')).not.toBeNull();
+    expect(component.shareButtonLabel()).toBe('Share at 1:35');
+
+    const rows = root.querySelectorAll<HTMLButtonElement>('.moment-row');
+    expect(rows).toHaveLength(2);
+    rows[1].click();
+    fixture.detectChanges();
+    expect(seek).toHaveBeenLastCalledWith(140);
+    expect(component.shareButtonLabel()).toBe('Share at 2:20');
+
+    await component.onMomentCopyLink(second);
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/watch/${current.id}?t=140`,
+    );
+    expect(toastSpy).toHaveBeenCalledWith('Link copied at 2:20', 'success');
+
+    component.onMomentShare(second);
+    expect(component.shareOpen()).toBe(true);
+    expect(component.shareAtCurrent()).toBe(true);
+    expect(component.currentSecondsSnapshot()).toBe(140);
+
+    component.onMomentSaveNote(second);
+    expect(component.noteOpen()).toBe(true);
+    expect(component.momentNoteDraft()).toBe('[2:20] “Not by sight.”');
+
+    history.replaceState({}, '');
+  });
+
+  it('shows Listen button for matched audio track and hands off position, metadata, and toast', async () => {
+    const matchedTrack: AudioTrack = {
+      id: 'track-99',
+      seriesId: 'series-1',
+      seriesTitle: 'Sermons',
+      title: 'Current Audio',
+      speaker: 'Church',
+      durationSeconds: 1800,
+      audioUrl: 'https://example.com/audio.mp3',
+      youtubeVideoId: current.id,
+    };
+    const videoWithThumb: Video = {
+      ...current,
+      thumbnailUrl: 'https://example.com/thumb.jpg',
+    };
+    vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(videoWithThumb);
+    vi.spyOn(TestBed.inject(AudioLibraryService), 'findTrackByYoutubeId').mockResolvedValue(
+      matchedTrack,
+    );
+    const audioPlayer = TestBed.inject(AudioPlayerService);
+    const handoffSpy = vi.spyOn(audioPlayer, 'handoffFromVideo').mockReturnValue(matchedTrack);
+    const toastSpy = vi.spyOn(TestBed.inject(ToastService), 'show');
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const listenBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.listen-audio-btn',
+    );
+    expect(listenBtn).not.toBeNull();
+    expect(listenBtn!.textContent).toContain('Listen');
+
+    const el = fixture.nativeElement.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(el, 'currentTime', { value: 75, writable: true, configurable: true });
+    const pauseSpy = vi.spyOn(el, 'pause').mockImplementation(() => {});
+
+    listenBtn!.click();
+    expect(pauseSpy).toHaveBeenCalledOnce();
+    expect(handoffSpy).toHaveBeenCalledWith(
+      {
+        id: videoWithThumb.id,
+        title: videoWithThumb.title,
+        thumbnailUrl: videoWithThumb.thumbnailUrl,
+        channelTitle: videoWithThumb.channelTitle,
+      },
+      matchedTrack,
+      75,
+    );
+    expect(toastSpy).toHaveBeenCalledWith('Switched to audio at 1:15', 'info');
   });
 
 });

@@ -145,6 +145,7 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
         display: flex;
         flex-direction: column;
         gap: 24px;
+        min-width: 0;
       }
 
       .editorial-header {
@@ -173,7 +174,7 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
         padding: 2px 8px;
         border-radius: 6px;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 12px;
         font-weight: 700;
       }
@@ -190,6 +191,7 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
         font-weight: 700;
         line-height: 1.3;
         color: var(--on-surface);
+        overflow-wrap: break-word;
       }
 
       .roman-title {
@@ -206,8 +208,10 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
 
       .toolbar-pills {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
+        max-width: 100%;
       }
 
       .font-stepper {
@@ -217,6 +221,7 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         overflow: hidden;
+        flex-shrink: 0;
       }
 
       .step-btn {
@@ -227,6 +232,23 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
         font-size: 13px;
         font-weight: 600;
         cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .step-btn:hover {
+        background-color: var(--surface-hover);
+      }
+
+      .step-btn:active {
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+      }
+
+      .step-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
       }
 
       .font-size-val {
@@ -253,7 +275,7 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
         flex-shrink: 0;
         font-size: 13px;
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
         user-select: none;
       }
 
@@ -262,6 +284,7 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
         min-width: 0;
         margin: 0;
         white-space: pre-line;
+        overflow-wrap: break-word;
         line-height: 1.75;
         color: var(--on-surface);
         transition: font-size var(--dur-fast) var(--ease-decelerate);

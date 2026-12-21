@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
 
+let nextSearchId = 0;
+
 export interface CaSearchSuggestion {
   id: string;
   label: string;
@@ -19,7 +21,11 @@ export interface CaSearchSuggestion {
           type="search"
           class="search-input"
           role="combobox"
+          [attr.aria-label]="ariaLabel() || placeholder()"
+          aria-autocomplete="list"
           [attr.aria-expanded]="open() && suggestions().length > 0"
+          [attr.aria-controls]="open() && suggestions().length > 0 ? listboxId : null"
+          [attr.aria-activedescendant]="open() && activeIndex() >= 0 && suggestions().length > 0 ? optionId(activeIndex()) : null"
           [placeholder]="placeholder()"
           [value]="value()"
           (focus)="open.set(true)"
@@ -40,12 +46,13 @@ export interface CaSearchSuggestion {
       </div>
 
       @if (open() && suggestions().length > 0) {
-        <div class="suggestions-dropdown" role="listbox">
+        <div class="suggestions-dropdown" role="listbox" [id]="listboxId">
           @for (item of suggestions(); track item.id; let i = $index) {
             <button
               type="button"
               role="option"
               class="suggestion-item"
+              [id]="optionId(i)"
               [class.is-active]="activeIndex() === i"
               [attr.aria-selected]="activeIndex() === i"
               (mousedown)="selectSuggestion(item, $event)"
@@ -75,6 +82,7 @@ export interface CaSearchSuggestion {
       .ca-search-wrap {
         position: relative;
         width: 100%;
+        min-width: 0;
       }
 
       .variant-topbar {
@@ -85,6 +93,7 @@ export interface CaSearchSuggestion {
         display: flex;
         align-items: center;
         gap: var(--space-2);
+        min-width: 0;
         height: 44px;
         padding-inline: 14px var(--space-2);
         border-radius: var(--radius-pill);
@@ -92,21 +101,28 @@ export interface CaSearchSuggestion {
         border: var(--border-hairline) solid var(--surface-border);
         transition:
           border-color var(--dur-fast) var(--ease-standard),
-          background-color var(--dur-fast) var(--ease-standard);
+          background-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
       .variant-topbar .search-box {
         height: 40px;
       }
 
+      .search-box:hover:not(:focus-within) {
+        border-color: var(--surface-border-strong);
+      }
+
       .search-box:focus-within {
         background-color: var(--surface);
         border-color: var(--accent);
+        box-shadow: inset 0 0 0 1px var(--accent);
       }
 
       .search-icon {
         font-size: 20px;
         color: var(--on-surface-muted);
+        flex-shrink: 0;
       }
 
       .search-input {
@@ -116,6 +132,11 @@ export interface CaSearchSuggestion {
         background: transparent;
         outline: none;
         font-size: var(--text-body-md);
+        color: var(--on-surface);
+      }
+
+      .search-input::placeholder {
+        color: var(--on-surface-muted);
       }
 
       .search-input::-webkit-search-cancel-button {
@@ -130,13 +151,32 @@ export interface CaSearchSuggestion {
         height: 28px;
         border-radius: 50%;
         color: var(--on-surface-muted);
+        flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
       .clear-btn:hover {
         background-color: var(--surface-hover);
         color: var(--on-surface);
       }
+      .clear-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
       .clear-btn .material-symbols-rounded {
         font-size: 18px;
+      }
+
+      @media (pointer: coarse) {
+        .search-box {
+          min-height: var(--touch-min);
+        }
+
+        .clear-btn {
+          width: var(--touch-desktop);
+          height: var(--touch-desktop);
+        }
       }
 
       .search-spinner {
@@ -207,13 +247,19 @@ export interface CaSearchSuggestion {
       .item-sub {
         font-size: var(--text-label-md);
         color: var(--on-surface-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
     `,
   ],
 })
 export class CaSearchBarComponent {
+  protected readonly listboxId = `ca-search-listbox-${++nextSearchId}`;
+
   readonly variant = input<'topbar' | 'inline'>('inline');
   readonly placeholder = input('Search...');
+  readonly ariaLabel = input<string | undefined>(undefined);
   readonly value = input('');
   readonly suggestions = input<readonly CaSearchSuggestion[]>([]);
   readonly loading = input(false);
@@ -225,6 +271,10 @@ export class CaSearchBarComponent {
 
   protected readonly open = signal(false);
   protected readonly activeIndex = signal(-1);
+
+  protected optionId(index: number): string {
+    return `${this.listboxId}-opt-${index}`;
+  }
 
   protected onInput(event: Event): void {
     const val = (event.target as HTMLInputElement).value;

@@ -1,11 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
-import { AudioSeries } from '../models/audio.model';
+import { AudioSeries, AudioTrack } from '../models/audio.model';
 
 @Injectable({ providedIn: 'root' })
 export class AudioLibraryService {
   private readonly api = inject(ApiService);
+  private readonly youtubeTrackCache = new Map<string, AudioTrack | null>();
 
   readonly seriesList = signal<AudioSeries[]>([]);
   readonly loading = signal<boolean>(false);
@@ -88,6 +89,31 @@ export class AudioLibraryService {
       return Array.isArray(res) ? res : (res?.data ?? res?.series ?? []);
     } catch {
       return [];
+    }
+  }
+
+  /** Look up an audio track linked to a YouTube video ID. */
+  async findTrackByYoutubeId(videoId: string): Promise<AudioTrack | null> {
+    const clean = videoId.trim();
+    if (!clean) return null;
+    if (this.youtubeTrackCache.has(clean)) {
+      return this.youtubeTrackCache.get(clean) ?? null;
+    }
+    try {
+      const res = await firstValueFrom(
+        this.api.get<{ data?: AudioTrack | null } | AudioTrack | null>(
+          `/api/audio/track-by-youtube/${encodeURIComponent(clean)}`,
+        ),
+      );
+      const track =
+        res && typeof res === 'object' && 'data' in res
+          ? (res.data ?? null)
+          : ((res as AudioTrack | null) ?? null);
+      this.youtubeTrackCache.set(clean, track);
+      return track;
+    } catch {
+      this.youtubeTrackCache.set(clean, null);
+      return null;
     }
   }
 

@@ -9,7 +9,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       <div class="progress-line" [style.width.%]="progressPct()"></div>
 
       <button type="button" class="pill-chip" [disabled]="!canPrev()" (click)="prevPage.emit()">
-        <span class="material-symbols-rounded">chevron_left</span>
+        <span class="material-symbols-rounded" aria-hidden="true">chevron_left</span>
         Prev
       </button>
 
@@ -27,14 +27,14 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
           } @else {
             <strong class="label-text">{{ label() }}</strong>
           }
-          <span class="dot">·</span>
+          <span class="dot" aria-hidden="true">·</span>
         }
         <span>Page {{ page() }} of {{ totalPages() }}</span>
       </span>
 
       <button type="button" class="pill-chip" [disabled]="!canNext()" (click)="nextPage.emit()">
         Next
-        <span class="material-symbols-rounded">chevron_right</span>
+        <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
       </button>
     </footer>
   `,
@@ -42,15 +42,23 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
     `
       .spread-footer {
         position: relative;
-        height: 52px;
-        padding: 0 16px;
+        min-block-size: 52px;
+        height: auto;
+        padding: var(--space-1) var(--space-4);
         background-color: var(--reader-bg, var(--surface));
-        border-top: 1px solid var(--reader-border, var(--surface-border));
+        border-top: var(--border-hairline) solid var(--reader-border, var(--surface-border));
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
         flex-shrink: 0;
+      }
+
+      @media (max-width: 400px) {
+        .spread-footer {
+          padding-inline: var(--space-2);
+          gap: var(--space-2);
+        }
       }
 
       .progress-line {
@@ -59,15 +67,17 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         left: 0;
         height: 2px;
         background-color: var(--accent);
-        transition: width 200ms ease;
+        transition: width var(--dur-normal) var(--ease-standard);
       }
 
       .page-status {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 6px;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         color: var(--reader-muted, var(--on-surface-muted));
+        flex: 1;
         min-width: 0;
         white-space: nowrap;
         overflow: hidden;
@@ -85,11 +95,25 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         border-radius: var(--radius-sm);
         padding-inline: 6px;
         font-weight: 600;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .chapter-picker:focus-visible {
-        outline: 2px solid var(--accent);
+      .chapter-picker:hover {
+        background-color: var(--surface-hover);
+      }
+
+      .chapter-picker:focus-visible,
+      .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: -2px;
+      }
+
+      .pill-chip {
+        flex-shrink: 0;
+      }
+
+      .pill-chip:hover:not(:disabled) {
+        border-color: var(--accent);
       }
 
       .pill-chip:disabled {
@@ -99,6 +123,13 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
       .pill-chip .material-symbols-rounded {
         font-size: 18px;
+      }
+
+      @media (pointer: coarse) {
+        .pill-chip,
+        .chapter-picker {
+          min-block-size: var(--touch-min);
+        }
       }
     `,
   ],

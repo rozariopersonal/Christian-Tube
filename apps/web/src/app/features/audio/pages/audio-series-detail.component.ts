@@ -252,14 +252,17 @@ const MAX_BG_PAGES = 20;
       .hero-cover {
         width: 140px;
         height: 140px;
-        border-radius: var(--radius-md);
+        aspect-ratio: 1 / 1;
+        border-radius: var(--radius-lg);
+        background-color: var(--surface-variant);
+        box-shadow: var(--shadow-2);
         object-fit: cover;
         flex-shrink: 0;
       }
 
       .hero-meta {
         flex: 1;
-        min-width: 220px;
+        min-width: 200px;
         display: flex;
         flex-direction: column;
         align-items: flex-start;
@@ -268,7 +271,8 @@ const MAX_BG_PAGES = 20;
 
       .hero-meta h1 {
         margin: 0;
-        font-size: 22px;
+        font-size: var(--text-headline-lg);
+        line-height: 1.25;
       }
 
       .speaker {
@@ -327,8 +331,8 @@ const MAX_BG_PAGES = 20;
       }
 
       .series-toolbar .search-box {
-        flex: 1;
-        min-width: 180px;
+        flex: 1 1 180px;
+        min-width: 0;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -337,6 +341,11 @@ const MAX_BG_PAGES = 20;
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
+      }
+
+      .series-toolbar .search-box:focus-within {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 1px;
       }
 
       .series-toolbar .search-box input {
@@ -372,11 +381,41 @@ const MAX_BG_PAGES = 20;
         border-radius: var(--radius-md);
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .track-row:hover {
+        background-color: var(--surface-hover);
       }
 
       .track-row.active {
-        border-color: var(--accent);
+        border-color: color-mix(in srgb, var(--accent) 45%, transparent);
         background-color: var(--accent-soft);
+      }
+
+      .track-row.active::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 10px;
+        bottom: 10px;
+        width: 3px;
+        border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+        background-color: var(--accent);
+      }
+
+      .track-row.active .track-title {
+        color: var(--accent-text);
+      }
+
+      .track-main:focus-visible,
+      .desc-toggle:focus-visible,
+      .sort-select:focus-visible,
+      .row-action-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .track-main {
@@ -410,15 +449,16 @@ const MAX_BG_PAGES = 20;
       }
 
       .track-title {
-        font-size: 14px;
+        font-size: var(--text-body-md);
         font-weight: 600;
+        line-height: 1.32;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
       .track-sub {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         white-space: nowrap;
         overflow: hidden;
@@ -426,8 +466,8 @@ const MAX_BG_PAGES = 20;
       }
 
       .track-remaining {
-        color: var(--accent);
-        font-weight: 500;
+        color: var(--accent-text);
+        font-weight: 600;
       }
 
       .play-icon {
@@ -438,7 +478,8 @@ const MAX_BG_PAGES = 20;
       .track-thumb {
         width: 44px;
         height: 44px;
-        border-radius: 8px;
+        border-radius: var(--radius-sm);
+        background-color: var(--surface-variant);
         object-fit: cover;
         flex-shrink: 0;
       }
@@ -451,13 +492,28 @@ const MAX_BG_PAGES = 20;
       }
 
       .row-action-btn {
-        width: 32px;
-        height: 32px;
+        width: 36px;
+        height: 36px;
         color: var(--on-surface-muted);
       }
 
       .row-action-btn .material-symbols-rounded {
         font-size: 19px;
+      }
+
+      @media (max-width: 479px) {
+        .track-row {
+          flex-wrap: wrap;
+        }
+
+        .track-main {
+          flex-basis: 100%;
+        }
+
+        .track-actions {
+          width: 100%;
+          justify-content: flex-end;
+        }
       }
 
       .resume-bar-track {
@@ -498,7 +554,7 @@ const MAX_BG_PAGES = 20;
 
       .error-state .material-symbols-rounded {
         font-size: 40px;
-        color: #ef4444;
+        color: var(--error);
       }
 
       .error-state p {

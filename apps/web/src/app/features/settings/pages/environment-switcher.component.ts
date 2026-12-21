@@ -8,10 +8,42 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
   standalone: true,
   imports: [CaChipComponent],
   styles: [`
-    .field-group { display: grid; gap: 8px; margin-top: 16px; }
-    .label { font-weight: 600; }
-    .chip-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
-    [role="alertdialog"] { padding: 12px; border: 1px solid var(--border-color, currentColor); border-radius: 12px; }
+    .field-group {
+      display: grid;
+      gap: var(--space-2);
+      margin-top: var(--space-1);
+      padding-top: var(--space-3);
+      border-top: 1px solid var(--surface-border);
+      min-width: 0;
+    }
+    .label {
+      font-size: var(--text-body-sm);
+      font-weight: 600;
+      color: var(--on-surface-muted);
+    }
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    [role="alertdialog"] {
+      padding: var(--space-3);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius-md);
+      background: var(--surface-variant);
+      display: grid;
+      gap: var(--space-3);
+    }
+    [role="alertdialog"] p {
+      margin: 0;
+      font-size: var(--text-body-sm);
+      color: var(--on-surface);
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+    .pill-chip:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .pill-chip.active {
+      color: var(--accent-text);
+    }
   `],
   template: `
     @if (switcher.canSwitch()) {

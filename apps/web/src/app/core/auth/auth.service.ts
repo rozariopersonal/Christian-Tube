@@ -14,6 +14,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../api/api.service';
 import { AppConfig } from '../config/app-config';
 import { IndexedDbCacheService } from '../storage/indexed-db-cache.service';
+import { ToastService } from '../../shared/ui/toast.service';
 import { AuthTokenStore, StoredAuthUser } from './auth-token.store';
 
 export type AuthUser = StoredAuthUser;
@@ -65,6 +66,7 @@ declare global {
             options: Record<string, unknown>,
           ) => void;
           disableAutoSelect: () => void;
+          cancel?: () => void;
         };
       };
     };
@@ -80,6 +82,7 @@ export class AuthService implements OnDestroy {
   private readonly rawHttp = new HttpClient(this.httpBackend);
   private readonly idbCache = inject(IndexedDbCacheService);
   private readonly tokenStore = inject(AuthTokenStore);
+  private readonly toast = inject(ToastService);
 
   readonly currentUser = signal<AuthUser | null>(this.tokenStore.readUser());
   readonly sessionExpired = signal<boolean>(this.computeInitialExpired());
@@ -87,6 +90,7 @@ export class AuthService implements OnDestroy {
   readonly sessionPromptDismissed = signal<boolean>(false);
   readonly isAdmin = signal<boolean>(false);
   readonly isLoading = signal<boolean>(false);
+  readonly isSwitchingAccount = signal<boolean>(false);
   readonly lastError = signal<string | null>(null);
   readonly pendingAccountSwitch = signal<AccountSwitchPrompt | null>(null);
 
@@ -100,6 +104,8 @@ export class AuthService implements OnDestroy {
   private lastRefreshFailureAt = 0;
   private legacyUpgradeStarted = false;
   private signedOutDuringUpgrade = false;
+  private sessionEpoch = 0;
+  private readonly signOutCleanups = new Set<() => void>();
   private unsubExternal: (() => void) | null = null;
 
   constructor() {
@@ -178,10 +184,58 @@ export class AuthService implements OnDestroy {
 
   promptGoogleSignIn(): void {
     if (!this.initGoogleSignIn()) {
-      this.lastError.set('Google Sign-In is still loading. Please try again.');
+      const msg = 'Google Sign-In is still loading. Please try again.';
+      this.lastError.set(msg);
+      this.toast.show(msg, 'error');
       return;
     }
     window.google?.accounts?.id?.prompt();
+  }
+
+  /**
+   * Clears Google's cached auto-select account before opening the account
+   * chooser so the browser does not silently sign back into the same account.
+   */
+  switchAccount(): boolean {
+    if (this.isLoading() || this.isSwitchingAccount()) {
+      return false;
+    }
+    if (!this.initGoogleSignIn()) {
+      const msg = 'Google Sign-In is still loading. Please try again.';
+      this.lastError.set(msg);
+      this.toast.show(msg, 'error');
+      return false;
+    }
+
+    this.lastError.set(null);
+    this.isSwitchingAccount.set(true);
+    const gsi = window.google?.accounts?.id;
+    try {
+      gsi?.disableAutoSelect();
+      gsi?.cancel?.();
+      gsi?.prompt();
+      return true;
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? `Could not open the Google account chooser: ${err.message}`
+          : 'Could not open the Google account chooser.';
+      this.lastError.set(msg);
+      this.isSwitchingAccount.set(false);
+      this.toast.show(msg, 'error');
+      return false;
+    }
+  }
+
+  /**
+   * Registers a user-scoped cleanup callback invoked synchronously on sign-out
+   * or confirmed account switch. Returns an unsubscribe function.
+   */
+  registerSignOutCleanup(cleanup: () => void): () => void {
+    this.signOutCleanups.add(cleanup);
+    return () => {
+      this.signOutCleanups.delete(cleanup);
+    };
   }
 
   async refreshSession(): Promise<string | null> {
@@ -259,8 +313,11 @@ export class AuthService implements OnDestroy {
     return this.inFlightRefresh;
   }
 
-  signOut(): void {
+  signOut(options?: { silent?: boolean; keepSwitchingState?: boolean }): void {
     this.signedOutDuringUpgrade = true;
+    const epochAtSignOut = ++this.sessionEpoch;
+    this.resolveAccountSwitch(false);
+
     const accessToken = this.tokenStore.getAccessToken();
     const sessionId = this.tokenStore.getSessionId();
     if (accessToken && sessionId) {
@@ -275,8 +332,16 @@ export class AuthService implements OnDestroy {
 
     try {
       window.google?.accounts?.id?.disableAutoSelect();
+      window.google?.accounts?.id?.cancel?.();
     } catch {
       // ignore
+    }
+    for (const cleanup of this.signOutCleanups) {
+      try {
+        cleanup();
+      } catch {
+        // isolate failing cleanup handlers so session wipe always completes
+      }
     }
     this.tokenStore.wipeAllKeepingDeviceId();
     void this.idbCache.clear();
@@ -284,9 +349,19 @@ export class AuthService implements OnDestroy {
     this.sessionExpired.set(false);
     this.sessionPromptDismissed.set(false);
     this.isAdmin.set(false);
+    if (!options?.keepSwitchingState) {
+      this.isSwitchingAccount.set(false);
+    }
     this.lastError.set(null);
     this.lastRefreshFailureAt = 0;
-    queueMicrotask(() => this.tokenStore.wipeAllKeepingDeviceId());
+    queueMicrotask(() => {
+      if (this.sessionEpoch === epochAtSignOut) {
+        this.tokenStore.wipeAllKeepingDeviceId();
+      }
+    });
+    if (!options?.silent) {
+      this.toast.show('Signed out.', 'info');
+    }
   }
 
   resolveAccountSwitch(confirmed: boolean): void {
@@ -331,8 +406,11 @@ export class AuthService implements OnDestroy {
         : undefined;
 
       const existing = this.currentUser();
+      const switchedAccount =
+        existing !== null && Boolean(nextSub) && existing.id !== nextSub;
+      const wasSwitching = this.isSwitchingAccount() || switchedAccount;
 
-      if (existing !== null && nextSub && existing.id !== nextSub) {
+      if (switchedAccount) {
         const confirmed = await this.confirmAccountSwitch(existing, {
           id: nextSub,
           email: nextEmail,
@@ -340,9 +418,14 @@ export class AuthService implements OnDestroy {
           photoUrl: nextPhoto,
         });
         if (!confirmed) {
+          try {
+            window.google?.accounts?.id?.disableAutoSelect();
+          } catch {
+            // ignore
+          }
           return;
         }
-        this.signOut();
+        this.signOut({ silent: true, keepSwitchingState: true });
       }
 
       const res = await firstValueFrom(
@@ -362,6 +445,7 @@ export class AuthService implements OnDestroy {
         displayName: res.user.displayName || nextName,
         photoUrl: res.user.photoUrl ?? nextPhoto,
       };
+      this.sessionEpoch++;
       this.lastRefreshFailureAt = 0;
       this.tokenStore.saveSession({
         user,
@@ -372,14 +456,21 @@ export class AuthService implements OnDestroy {
       this.currentUser.set(user);
       this.sessionExpired.set(false);
       this.sessionPromptDismissed.set(false);
+      this.toast.show(
+        wasSwitching
+          ? `Switched to ${user.displayName}`
+          : `Welcome, ${user.displayName}!`,
+        'success',
+      );
       await this.syncUser(user);
       await this.checkIsAdmin(user.email);
     } catch (err) {
-      this.lastError.set(
-        err instanceof Error ? err.message : 'Sign-in failed',
-      );
+      const msg = err instanceof Error ? err.message : 'Sign-in failed';
+      this.lastError.set(msg);
+      this.toast.show(msg, 'error');
     } finally {
       this.isLoading.set(false);
+      this.isSwitchingAccount.set(false);
     }
   }
 

@@ -1,9 +1,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   HostListener,
   OnDestroy,
   OnInit,
+  ViewChild,
   computed,
   effect,
   inject,
@@ -29,6 +31,7 @@ import { VideoNotesService } from '../services/video-notes.service';
 import { VideoPlayerService } from '../services/video-player.service';
 import { VideoService } from '../services/video.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
+import { ShellVisibilityService } from '../../../core/services/shell-visibility.service';
 import { normalizeVideo } from '../models/video.model';
 
 @Component({
@@ -56,12 +59,13 @@ import { normalizeVideo } from '../models/video.model';
           <button
             type="button"
             class="stage-pill"
+            aria-label="Back to Shorts grid"
             (click)="exitStage()"
           >
             <span class="material-symbols-rounded">grid_view</span>
             Shorts
           </button>
-          <span class="stage-counter">
+          <span class="stage-counter" aria-live="polite">
             {{ activeIndex()! + 1 }} / {{ visibleShorts().length }}
           </span>
         </div>
@@ -80,14 +84,52 @@ import { normalizeVideo } from '../models/video.model';
             (touchstart)="onPlayerTouchStart($event)"
             (touchend)="onPlayerTouchEnd($event)"
           >
-            @if (current.streamUrl) {
+            @if (playbackError(); as errMsg) {
+              <div class="player-error-overlay" role="alert">
+                <span class="material-symbols-rounded player-error-icon">error_outline</span>
+                <p class="player-error-title">Couldn't play this Short</p>
+                <p class="player-error-message">{{ errMsg }}</p>
+                <div class="player-error-actions">
+                  <button
+                    type="button"
+                    class="player-recovery-btn primary"
+                    (click)="retryPlayback()"
+                  >
+                    <span class="material-symbols-rounded">refresh</span>
+                    Retry
+                  </button>
+                  @if (activeIndex()! < visibleShorts().length - 1) {
+                    <button
+                      type="button"
+                      class="player-recovery-btn"
+                      (click)="next()"
+                    >
+                      Next Short
+                    </button>
+                  }
+                  <a
+                    class="player-recovery-btn"
+                    [routerLink]="['/watch', current.id]"
+                  >
+                    Open Watch Page
+                  </a>
+                </div>
+              </div>
+            } @else if (current.streamUrl) {
               <video
+                #shortVideo
                 class="short-media"
                 [src]="current.streamUrl"
+                [muted]="isMuted()"
                 controls
                 autoplay
                 playsinline
                 loop
+                (play)="isPaused.set(false)"
+                (pause)="isPaused.set(true)"
+                (volumechange)="onShortVolumeChange($event)"
+                (loadedmetadata)="onShortLoadedMetadata($event)"
+                (error)="onShortMediaError()"
                 (timeupdate)="onShortVideoTimeUpdate($event, current)"
               ></video>
             } @else if (activeEmbedUrl(); as safeUrl) {
@@ -113,17 +155,29 @@ import { normalizeVideo } from '../models/video.model';
 
             <div class="bottom-overlay">
               <div class="channel-row">
+                @if (current.channelAvatarUrl) {
+                  <img
+                    class="overlay-avatar"
+                    [src]="current.channelAvatarUrl"
+                    [alt]="current.channelTitle"
+                  />
+                } @else {
+                  <span class="overlay-avatar fallback" aria-hidden="true">
+                    {{ (current.channelTitle || 'C').slice(0, 1).toUpperCase() }}
+                  </span>
+                }
                 <a
                   class="channel-link"
                   [routerLink]="['/channels', current.channelId]"
                 >
-                  {{ current.channelTitle }}
+                  &#64;{{ current.channelTitle }}@if (current.groupName) { · {{ current.groupName }} }
                 </a>
                 @if (current.channelId) {
                   <button
                     type="button"
                     class="follow-btn"
                     [class.active]="!isFollowing(current.channelId)"
+                    [attr.aria-pressed]="isFollowing(current.channelId)"
                     (click)="channelService.toggleSubscribe(current.channelId)"
                   >
                     {{ isFollowing(current.channelId) ? 'Following' : 'Follow' }}
@@ -131,15 +185,51 @@ import { normalizeVideo } from '../models/video.model';
                 }
               </div>
               <p class="overlay-title">{{ current.title }}</p>
+              @if (current.streamUrl && shortDuration() > 0) {
+                <div class="playback-progress-wrap">
+                  <div
+                    class="playback-progress-track"
+                    role="progressbar"
+                    aria-label="Short playback progress"
+                    [attr.aria-valuenow]="shortProgressPercent()"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                  >
+                    <div
+                      class="playback-progress-fill"
+                      [style.width.%]="shortProgressPercent()"
+                    ></div>
+                  </div>
+                  <div class="playback-time-row">
+                    <span>{{ formatShortTime(shortCurrentTime()) }}</span>
+                    <span>{{ formatShortTime(shortDuration()) }}</span>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <div
+              class="feed-progress-rail"
+              role="progressbar"
+              aria-label="Shorts feed position"
+              [attr.aria-valuenow]="activeIndex()! + 1"
+              aria-valuemin="1"
+              [attr.aria-valuemax]="visibleShorts().length"
+            >
+              <div
+                class="feed-progress-fill"
+                [style.height.%]="feedProgressPercent()"
+              ></div>
             </div>
           </div>
 
           <div class="side-rail">
             <button
               type="button"
-              class="rail-btn"
+              class="rail-btn rail-favourite"
               [class.active]="isShortFavourite(current.id)"
               [attr.aria-pressed]="isShortFavourite(current.id)"
+              [attr.aria-label]="isShortFavourite(current.id) ? 'Remove from favourites' : 'Favourite Short'"
               title="Favourite"
               (click)="toggleShortFavourite(current)"
             >
@@ -147,7 +237,45 @@ import { normalizeVideo } from '../models/video.model';
             </button>
             <button
               type="button"
+              class="rail-btn rail-watch-later"
+              [class.active]="isShortSaved(current.id)"
+              [attr.aria-pressed]="isShortSaved(current.id)"
+              [attr.aria-label]="isShortSaved(current.id) ? 'Remove from Watch Later' : 'Save to Watch Later'"
+              title="Save to Watch Later"
+              (click)="toggleWatchLater(current)"
+            >
+              <span class="material-symbols-rounded" [class.filled]="isShortSaved(current.id)">
+                {{ isShortSaved(current.id) ? 'bookmark_added' : 'bookmark' }}
+              </span>
+            </button>
+            @if (current.streamUrl) {
+              <button
+                type="button"
+                class="rail-btn"
+                [class.active]="isPaused()"
+                [attr.aria-pressed]="isPaused()"
+                [attr.aria-label]="isPaused() ? 'Play Short' : 'Pause Short'"
+                [title]="isPaused() ? 'Play (Space)' : 'Pause (Space)'"
+                (click)="togglePlayPause()"
+              >
+                <span class="material-symbols-rounded">{{ isPaused() ? 'play_arrow' : 'pause' }}</span>
+              </button>
+              <button
+                type="button"
+                class="rail-btn"
+                [class.active]="isMuted()"
+                [attr.aria-pressed]="isMuted()"
+                [attr.aria-label]="isMuted() ? 'Unmute Short' : 'Mute Short'"
+                [title]="isMuted() ? 'Unmute (M)' : 'Mute (M)'"
+                (click)="toggleMute()"
+              >
+                <span class="material-symbols-rounded">{{ isMuted() ? 'volume_off' : 'volume_up' }}</span>
+              </button>
+            }
+            <button
+              type="button"
               class="rail-btn"
+              aria-label="Previous Short"
               title="Previous Short"
               [disabled]="activeIndex()! <= 0 || transitionPhase() !== 'idle'"
               (click)="prev()"
@@ -157,6 +285,7 @@ import { normalizeVideo } from '../models/video.model';
             <button
               type="button"
               class="rail-btn"
+              aria-label="Next Short"
               title="Next Short"
               [disabled]="activeIndex()! >= visibleShorts().length - 1 || transitionPhase() !== 'idle'"
               (click)="next()"
@@ -167,6 +296,8 @@ import { normalizeVideo } from '../models/video.model';
               type="button"
               class="rail-btn"
               [class.active]="hasShortNote(current.id)"
+              [attr.aria-pressed]="hasShortNote(current.id)"
+              aria-label="Personal Note"
               title="Personal Note"
               (click)="noteOpen.set(true)"
             >
@@ -175,6 +306,7 @@ import { normalizeVideo } from '../models/video.model';
             <button
               type="button"
               class="rail-btn"
+              aria-label="Share Short"
               title="Share Short"
               (click)="shareShort(current)"
             >
@@ -182,6 +314,7 @@ import { normalizeVideo } from '../models/video.model';
             </button>
             <a
               class="rail-btn"
+              aria-label="Watch full video"
               title="Watch full video"
               [routerLink]="['/watch', current.id]"
             >
@@ -235,14 +368,21 @@ import { normalizeVideo } from '../models/video.model';
           </div>
         </header>
 
-        <div class="shorts-filter-strip" aria-label="Filter shorts by channel or group">
-          <button type="button" class="pill-chip" [class.active]="statusFilter() === 'favourite'" (click)="selectShortStatus('favourite')">
-            <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'">favorite</span> Favourite
+        <div class="shorts-filter-strip" role="group" aria-label="Filter shorts by channel or group">
+          <button
+            type="button"
+            class="pill-chip chip-favourite"
+            [class.active]="statusFilter() === 'favourite'"
+            [attr.aria-pressed]="statusFilter() === 'favourite'"
+            (click)="selectShortStatus('favourite')"
+          >
+            <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'" aria-hidden="true">favorite</span> Favourite
           </button>
           <button
             type="button"
             class="pill-chip"
             [class.active]="selectedChannelId() === null && selectedGroupId() === null && statusFilter() === 'all'"
+            [attr.aria-pressed]="selectedChannelId() === null && selectedGroupId() === null && statusFilter() === 'all'"
             (click)="selectShortStatus('all')"
           >
             All
@@ -251,6 +391,7 @@ import { normalizeVideo } from '../models/video.model';
             type="button"
             class="pill-chip"
             [class.active]="statusFilter() === 'watched'"
+            [attr.aria-pressed]="statusFilter() === 'watched'"
             (click)="selectShortStatus('watched')"
           >
             Watched
@@ -259,6 +400,7 @@ import { normalizeVideo } from '../models/video.model';
             type="button"
             class="pill-chip"
             [class.active]="statusFilter() === 'unwatched'"
+            [attr.aria-pressed]="statusFilter() === 'unwatched'"
             (click)="selectShortStatus('unwatched')"
           >
             Unwatched
@@ -267,6 +409,7 @@ import { normalizeVideo } from '../models/video.model';
             type="button"
             class="pill-chip"
             [class.active]="statusFilter() === 'in_progress'"
+            [attr.aria-pressed]="statusFilter() === 'in_progress'"
             (click)="selectShortStatus('in_progress')"
           >
             In Progress
@@ -276,6 +419,7 @@ import { normalizeVideo } from '../models/video.model';
               type="button"
               class="pill-chip"
               [class.active]="selectedChannelId() === ch.id"
+              [attr.aria-pressed]="selectedChannelId() === ch.id"
               (click)="selectShortChannel(ch.id)"
             >
               @if (ch.avatarUrl) {
@@ -293,6 +437,7 @@ import { normalizeVideo } from '../models/video.model';
               type="button"
               class="pill-chip"
               [class.active]="selectedGroupId() === g.id"
+              [attr.aria-pressed]="selectedGroupId() === g.id"
               (click)="selectShortGroup(g.id)"
             >
               <app-group-avatar
@@ -426,9 +571,10 @@ import { normalizeVideo } from '../models/video.model';
         align-items: center;
         gap: 8px;
         overflow-x: auto;
+        scroll-padding-inline: 8px;
         scrollbar-width: none;
         -ms-overflow-style: none;
-        padding: 4px 0 12px;
+        padding: 4px 2px 12px;
       }
 
       .shorts-filter-strip::-webkit-scrollbar {
@@ -437,6 +583,47 @@ import { normalizeVideo } from '../models/video.model';
 
       .shorts-filter-strip .pill-chip {
         flex: 0 0 auto;
+        height: var(--control-sm, 32px);
+        padding-inline: var(--space-3, 12px);
+        font-size: var(--text-body-sm, 13px);
+        font-weight: 500;
+        line-height: 1.25;
+      }
+
+      .shorts-filter-strip .pill-chip:hover {
+        background-color: var(--surface-hover);
+        border-color: var(--surface-border-strong, var(--surface-border));
+      }
+
+      .shorts-filter-strip .pill-chip.active,
+      .shorts-filter-strip .pill-chip[aria-pressed='true'] {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      .shorts-filter-strip .pill-chip.chip-favourite.active,
+      .shorts-filter-strip .pill-chip.chip-favourite[aria-pressed='true'] {
+        background-color: var(--favourite-soft, color-mix(in srgb, var(--favourite) 14%, transparent));
+        border-color: var(--favourite);
+        color: var(--favourite);
+      }
+
+      .shorts-filter-strip .pill-chip .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .shorts-filter-strip .pill-chip:focus-visible,
+      .icon-btn:focus-visible,
+      .short-tile:focus-visible,
+      .stage-pill:focus-visible,
+      .rail-btn:focus-visible,
+      .follow-btn:focus-visible,
+      .channel-link:focus-visible,
+      .player-recovery-btn:focus-visible {
+        outline: var(--border-focus, 2px) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .chip-avatar {
@@ -576,7 +763,7 @@ import { normalizeVideo } from '../models/video.model';
         z-index: 2;
         padding: 2px 6px;
         border-radius: 6px;
-        background-color: rgba(0, 0, 0, 0.78);
+        background-color: color-mix(in srgb, var(--scrim) 78%, transparent);
         color: var(--on-scrim);
         font-size: 11px;
         font-weight: 700;
@@ -592,7 +779,7 @@ import { normalizeVideo } from '../models/video.model';
         width: 40px;
         height: 40px;
         border-radius: var(--radius-pill);
-        background-color: rgba(0, 0, 0, 0.56);
+        background-color: color-mix(in srgb, var(--scrim) 56%, transparent);
         color: var(--on-scrim);
         display: grid;
         place-items: center;
@@ -611,7 +798,11 @@ import { normalizeVideo } from '../models/video.model';
         position: absolute;
         inset: auto 0 0 0;
         padding: 32px 10px 12px;
-        background: linear-gradient(to top, rgba(0, 0, 0, 0.84), transparent);
+        background: linear-gradient(
+          to top,
+          color-mix(in srgb, var(--scrim) 84%, transparent),
+          transparent
+        );
         color: var(--on-scrim);
         display: flex;
         flex-direction: column;
@@ -659,7 +850,7 @@ import { normalizeVideo } from '../models/video.model';
 
       .short-meta {
         font-size: 11px;
-        color: rgba(255, 255, 255, 0.78);
+        color: var(--on-scrim-muted);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -697,8 +888,8 @@ import { normalizeVideo } from '../models/video.model';
         color: var(--on-surface);
         display: flex;
         flex-direction: column;
-        padding: 12px 16px;
-        gap: 10px;
+        padding: 10px 12px;
+        gap: 8px;
         overflow: hidden;
         touch-action: none;
       }
@@ -706,6 +897,7 @@ import { normalizeVideo } from '../models/video.model';
       @media (min-width: 600px) {
         .shorts-stage {
           padding: 16px 24px;
+          gap: 10px;
         }
       }
 
@@ -713,6 +905,9 @@ import { normalizeVideo } from '../models/video.model';
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 8px;
+        min-width: 0;
+        flex-wrap: nowrap;
       }
 
       .stage-pill {
@@ -725,8 +920,14 @@ import { normalizeVideo } from '../models/video.model';
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--text-body-sm, 13px);
         font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+        max-width: calc(100% - 76px);
+        flex-shrink: 1;
       }
 
       .stage-pill:hover {
@@ -734,9 +935,12 @@ import { normalizeVideo } from '../models/video.model';
       }
 
       .stage-counter {
-        font-size: 12px;
+        font-size: var(--text-label-md, 12px);
         font-weight: 600;
         color: var(--on-surface-muted);
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
       }
 
       .stage-center {
@@ -745,7 +949,13 @@ import { normalizeVideo } from '../models/video.model';
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 14px;
+        gap: 8px;
+      }
+
+      @media (min-width: 600px) {
+        .stage-center {
+          gap: 14px;
+        }
       }
 
       .stage-center.transition-exit-next,
@@ -819,17 +1029,108 @@ import { normalizeVideo } from '../models/video.model';
       .vertical-player {
         position: relative;
         width: min(
-          calc(100% - 60px),
+          calc(100% - 48px),
           calc((100dvh - var(--shell-bottom-offset, 0px) - var(--shell-top-offset) - 84px) * 9 / 16),
           440px
         );
         height: auto;
         max-height: 780px;
         aspect-ratio: 9 / 16;
-        background-color: #000000;
+        background-color: var(--scrim);
         border-radius: var(--radius-lg);
         overflow: hidden;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        box-shadow: var(--shadow-3);
+      }
+
+      @media (min-width: 600px) {
+        .vertical-player {
+          width: min(
+            calc(100% - 60px),
+            calc((100dvh - var(--shell-bottom-offset, 0px) - var(--shell-top-offset) - 84px) * 9 / 16),
+            440px
+          );
+        }
+      }
+
+      .player-error-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        background-color: color-mix(in srgb, var(--scrim) 90%, transparent);
+        color: var(--on-scrim);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 24px;
+        text-align: center;
+      }
+
+      .player-error-icon {
+        font-size: 40px;
+        color: var(--error);
+      }
+
+      .player-error-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .player-error-message {
+        margin: 0;
+        font-size: 13px;
+        color: var(--on-scrim-muted);
+      }
+
+      .player-error-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 6px;
+      }
+
+      .player-recovery-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border-radius: var(--radius-pill);
+        border: 1px solid color-mix(in srgb, var(--on-scrim) 28%, transparent);
+        background-color: color-mix(in srgb, var(--on-scrim) 12%, transparent);
+        color: var(--on-scrim);
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
+      .player-recovery-btn.primary {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .feed-progress-rail {
+        position: absolute;
+        top: 12px;
+        bottom: 12px;
+        right: 4px;
+        width: 3px;
+        border-radius: var(--radius-pill);
+        background-color: color-mix(in srgb, var(--on-scrim) 24%, transparent);
+        pointer-events: none;
+        z-index: 2;
+        overflow: hidden;
+      }
+
+      .feed-progress-fill {
+        width: 100%;
+        background-color: var(--accent);
+        border-radius: var(--radius-pill);
+        transition: height var(--dur-normal) var(--ease-standard);
       }
 
       .short-media {
@@ -881,8 +1182,12 @@ import { normalizeVideo } from '../models/video.model';
         bottom: 0;
         z-index: 2;
         padding: 36px 14px 14px;
-        background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
-        color: #ffffff;
+        background: linear-gradient(
+          to top,
+          color-mix(in srgb, var(--scrim) 88%, transparent),
+          transparent
+        );
+        color: var(--on-scrim);
         pointer-events: none;
       }
 
@@ -895,27 +1200,57 @@ import { normalizeVideo } from '../models/video.model';
       .channel-row {
         display: flex;
         align-items: center;
-        gap: 10px;
+        flex-wrap: nowrap;
+        gap: 6px;
         margin-bottom: 6px;
+        min-width: 0;
+      }
+
+      .overlay-avatar {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-pill);
+        object-fit: cover;
+        flex-shrink: 0;
+        border: 1px solid color-mix(in srgb, var(--on-scrim) 24%, transparent);
+      }
+
+      .overlay-avatar.fallback {
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 700;
+        background-color: var(--accent-soft);
+        color: var(--accent);
       }
 
       .channel-link {
-        font-size: 13px;
+        flex: 1 1 auto;
+        font-size: var(--text-body-sm, 13px);
         font-weight: 700;
-        color: #ffffff;
+        color: var(--on-scrim);
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-decoration: none;
       }
 
       .follow-btn {
         padding: 4px 10px;
         border-radius: var(--radius-pill);
-        background-color: rgba(255, 255, 255, 0.2);
-        color: #ffffff;
-        font-size: 12px;
+        background-color: color-mix(in srgb, var(--scrim) 48%, transparent);
+        border: 1px solid color-mix(in srgb, var(--on-scrim) 24%, transparent);
+        color: var(--on-scrim);
+        font-size: var(--text-label-md, 12px);
         font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
       }
 
       .follow-btn.active {
         background-color: var(--accent);
+        border-color: var(--accent);
         color: var(--on-accent);
       }
 
@@ -929,21 +1264,73 @@ import { normalizeVideo } from '../models/video.model';
         overflow: hidden;
       }
 
+      .playback-progress-wrap {
+        margin-top: 10px;
+      }
+
+      .playback-progress-track {
+        height: 4px;
+        border-radius: var(--radius-pill);
+        background-color: color-mix(in srgb, var(--on-scrim) 25%, transparent);
+        overflow: hidden;
+      }
+
+      .playback-progress-fill {
+        height: 100%;
+        background-color: var(--accent);
+        border-radius: var(--radius-pill);
+        transition: width 120ms linear;
+      }
+
+      .playback-time-row {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--on-scrim-muted);
+      }
+
       .side-rail {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 8px;
+        max-height: 100%;
+        overflow-y: auto;
+        scrollbar-width: none;
+        padding: 2px;
+        flex-shrink: 0;
+      }
+
+      .side-rail::-webkit-scrollbar {
+        display: none;
       }
 
       .rail-btn {
-        width: 44px;
-        height: 44px;
+        width: 40px;
+        height: 40px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
         display: grid;
         place-items: center;
+        flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (min-width: 600px) {
+        .side-rail {
+          gap: 10px;
+        }
+
+        .rail-btn {
+          width: 44px;
+          height: 44px;
+        }
       }
 
       .rail-btn.active,
@@ -951,6 +1338,20 @@ import { normalizeVideo } from '../models/video.model';
         background-color: var(--accent-soft);
         color: var(--accent);
         border-color: var(--accent);
+      }
+
+      .rail-btn.rail-favourite.active,
+      .rail-btn.rail-favourite:hover:not([disabled]) {
+        background-color: var(--favourite-soft, color-mix(in srgb, var(--favourite) 16%, transparent));
+        color: var(--favourite);
+        border-color: var(--favourite);
+      }
+
+      .rail-btn.rail-watch-later.active,
+      .rail-btn.rail-watch-later:hover:not([disabled]) {
+        background-color: var(--watch-later-soft, color-mix(in srgb, var(--watch-later) 16%, transparent));
+        color: var(--watch-later);
+        border-color: var(--watch-later);
       }
 
       .rail-btn[disabled] {
@@ -998,11 +1399,99 @@ export class ShortsComponent implements OnInit, OnDestroy {
   private readonly playerService = inject(VideoPlayerService);
   private readonly toast = inject(ToastService);
   private readonly analytics = inject(WebAnalyticsService);
+  @ViewChild('shortVideo') private shortVideoRef?: ElementRef<HTMLVideoElement>;
+  private readonly shellVisibility = inject(ShellVisibilityService);
   private lastShortSavedSec = -1;
+
+  readonly isMuted = signal<boolean>(false);
+  readonly isPaused = signal<boolean>(false);
+  readonly playbackError = signal<string | null>(null);
+  readonly shortCurrentTime = signal<number>(0);
+  readonly shortDuration = signal<number>(0);
+  readonly shortProgressPercent = computed(() => {
+    const dur = this.shortDuration();
+    if (!Number.isFinite(dur) || dur <= 0) return 0;
+    return Math.min(100, Math.max(0, Math.round((this.shortCurrentTime() / dur) * 100)));
+  });
+  readonly feedProgressPercent = computed(() => {
+    const total = this.visibleShorts().length;
+    const idx = this.activeIndex();
+    if (total <= 0 || idx === null) return 0;
+    return Math.min(100, Math.max(0, Math.round(((idx + 1) / total) * 100)));
+  });
+
+  formatShortTime(seconds: number): string {
+    const safe = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  }
+
+  private resetPlaybackState(): void {
+    this.isPaused.set(false);
+    this.playbackError.set(null);
+    this.shortCurrentTime.set(0);
+    this.shortDuration.set(0);
+    this.lastShortSavedSec = -1;
+  }
+
+  onShortLoadedMetadata(event: Event): void {
+    const el = event.target as HTMLVideoElement | null;
+    if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+    this.shortDuration.set(el.duration);
+    this.playbackError.set(null);
+  }
+
+  onShortVolumeChange(event: Event): void {
+    const el = event.target as HTMLVideoElement | null;
+    if (!el) return;
+    this.isMuted.set(el.muted);
+  }
+
+  onShortMediaError(): void {
+    this.isPaused.set(true);
+    this.playbackError.set('The video stream could not be loaded. Please try again or skip to the next Short.');
+  }
+
+  retryPlayback(): void {
+    this.playbackError.set(null);
+    this.isPaused.set(false);
+    const el = this.shortVideoRef?.nativeElement;
+    if (el) {
+      el.load();
+      void el.play()?.catch(() => {});
+    }
+  }
+
+  toggleMute(): void {
+    const next = !this.isMuted();
+    this.isMuted.set(next);
+    const el = this.shortVideoRef?.nativeElement;
+    if (el) {
+      el.muted = next;
+    }
+  }
+
+  togglePlayPause(): void {
+    const el = this.shortVideoRef?.nativeElement;
+    if (!el) {
+      this.isPaused.set(!this.isPaused());
+      return;
+    }
+    if (el.paused) {
+      this.isPaused.set(false);
+      void el.play()?.catch(() => {});
+    } else {
+      el.pause();
+      this.isPaused.set(true);
+    }
+  }
 
   onShortVideoTimeUpdate(event: Event, short: Video): void {
     const el = event.target as HTMLVideoElement | null;
     if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+    this.shortCurrentTime.set(el.currentTime);
+    this.shortDuration.set(el.duration);
     const pos = Math.floor(el.currentTime);
     const dur = Math.floor(el.duration);
     if (pos !== this.lastShortSavedSec && (pos % 2 === 0 || pos >= dur - 10)) {
@@ -1129,6 +1618,13 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
   constructor() {
     effect(() => {
+      const playing = this.activeShort() !== null;
+      untracked(() => {
+        this.shellVisibility.setShortPlaying(playing);
+      });
+    });
+
+    effect(() => {
       const shortId = this.requestedShortId();
       if (!shortId) return;
 
@@ -1193,16 +1689,18 @@ export class ShortsComponent implements OnInit, OnDestroy {
     if (index < 0 || index >= shorts.length) return;
     this.audioPlayer.pause();
     this.playerService.closeMiniPlayer();
+    this.resetPlaybackState();
     this.playerShorts.set([...shorts]);
     this.activeIndex.set(index);
   }
 
   isShortFavourite(id: string): boolean { return this.userSync.isFavourite('favourite_short', id); }
   toggleShortFavourite(short: Video): void {
+    const nextFavourite = !this.isShortFavourite(short.id);
     const applied = this.userSync.setFavourite({
       itemType: 'favourite_short',
       itemId: short.id,
-      favourite: !this.isShortFavourite(short.id),
+      favourite: nextFavourite,
       payloadSnapshot: {
         id: short.id,
         title: short.title,
@@ -1217,7 +1715,24 @@ export class ShortsComponent implements OnInit, OnDestroy {
     });
     if (!applied) {
       this.toast.show('Sign in to favourite Shorts', 'info');
+      return;
     }
+    this.toast.show(
+      nextFavourite ? 'Saved to Favourites' : 'Removed from Favourites',
+      'success',
+    );
+  }
+
+  isShortSaved(id: string): boolean {
+    return this.library.isWatchLater(id);
+  }
+
+  toggleWatchLater(short: Video): void {
+    const saved = this.library.toggleWatchLater(short);
+    this.toast.show(
+      saved ? 'Saved to Watch Later' : 'Removed from Watch Later',
+      'success',
+    );
   }
   toggleFavouriteFilter(): void {
     this.selectShortStatus('favourite');
@@ -1229,12 +1744,24 @@ export class ShortsComponent implements OnInit, OnDestroy {
   onKeyDown(event: KeyboardEvent): void {
     if (this.noteOpen()) {
       if (event.key === 'Escape') {
+        event.preventDefault();
         this.noteOpen.set(false);
       }
       return;
     }
     if (this.activeIndex() === null) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
     if (event.key === 'Escape') {
+      event.preventDefault();
       this.exitStage();
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
       event.preventDefault();
@@ -1242,6 +1769,16 @@ export class ShortsComponent implements OnInit, OnDestroy {
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
       event.preventDefault();
       this.prev();
+    } else if (event.key === 'm' || event.key === 'M') {
+      if (this.activeShort()?.streamUrl) {
+        event.preventDefault();
+        this.toggleMute();
+      }
+    } else if (event.key === ' ' || event.key === 'k' || event.key === 'K') {
+      if (this.activeShort()?.streamUrl) {
+        event.preventDefault();
+        this.togglePlayPause();
+      }
     }
   }
 
@@ -1365,12 +1902,15 @@ export class ShortsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.shellVisibility.setShortPlaying(false);
     if (this.wheelGestureResetTimer !== null) {
       clearTimeout(this.wheelGestureResetTimer);
     }
   }
 
   exitStage(): void {
+    this.noteOpen.set(false);
+    this.resetPlaybackState();
     this.activeIndex.set(null);
     this.playerShorts.set(null);
     const subKey = [...this.channelService.subscribedIds()].sort().join(',');
@@ -1478,6 +2018,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
         targetIndex >= 0 &&
         targetIndex < this.visibleShorts().length
       ) {
+        this.resetPlaybackState();
         this.activeIndex.set(targetIndex);
       }
       this.transitionPhase.set('enter');
@@ -1510,12 +2051,15 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
   shareShort(v: Video): void {
     const url = `${window.location.origin}/watch/${encodeURIComponent(v.id)}`;
+    const copyFallback = () => {
+      void navigator.clipboard?.writeText(url).then(() => {
+        this.toast.show('Link copied to clipboard', 'success');
+      }).catch(() => {});
+    };
     if (navigator.share) {
-      void navigator.share({ title: v.title, url }).catch(() => {
-        void navigator.clipboard?.writeText(url);
-      });
+      void navigator.share({ title: v.title, url }).catch(copyFallback);
     } else {
-      void navigator.clipboard?.writeText(url);
+      copyFallback();
     }
   }
 }

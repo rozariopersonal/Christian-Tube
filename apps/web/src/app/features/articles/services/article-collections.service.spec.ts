@@ -7,13 +7,15 @@ import { ArticleCollectionsService } from './article-collections.service';
 
 describe('ArticleCollectionsService', () => {
   const user = signal<{ id: string } | null>(null);
+  const canSync = signal(true);
   const api = { get: vi.fn(() => of([])), post: vi.fn(() => of({})) };
-  const auth = { currentUser: user, canSync: () => true };
+  const auth = { currentUser: user, canSync };
   let collections: ArticleCollectionsService;
 
   beforeEach(() => {
     localStorage.clear();
     user.set(null);
+    canSync.set(true);
     vi.clearAllMocks();
     TestBed.configureTestingModule({ providers: [ArticleCollectionsService,
       { provide: ApiService, useValue: api }, { provide: AuthService, useValue: auth }] });
@@ -67,5 +69,26 @@ describe('ArticleCollectionsService', () => {
     expect(localStorage.getItem('ct_article_collections_v1_guest')).toBeNull();
     expect(api.post).toHaveBeenCalled();
     await new Promise(resolve => setTimeout(resolve, 0));
+  });
+
+  it('triggers sync when canSync transitions from false to true', async () => {
+    canSync.set(false);
+    user.set({ id: 'one' });
+    TestBed.flushEffects();
+    const key = collections.key('en', 'sync-later');
+    collections.favourite(key);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(api.get).not.toHaveBeenCalled();
+
+    canSync.set(true);
+    TestBed.flushEffects();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(api.post).toHaveBeenCalledWith('/api/user/article-collections', expect.objectContaining({
+      key,
+      kind: 'favourite',
+      value: true,
+    }));
+    expect(api.get).toHaveBeenCalledWith('/api/user/article-collections');
   });
 });

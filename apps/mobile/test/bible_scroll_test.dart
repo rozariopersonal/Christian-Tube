@@ -297,6 +297,123 @@ void main() {
     expect(find.text('John 4'), findsOneWidget);
   });
 
+  testWidgets('switching translations keeps the visible passage in a whole-Bible list',
+      (tester) async {
+    late BibleController controller;
+    await tester.runAsync(() async {
+      final service = LocalBibleService();
+      for (final version in ['WEB', 'TAOBVSI']) {
+        final existing = [
+          ...await service.getChapter(version, 'John', 3),
+          if (version == 'WEB') ...await service.getChapter(version, 'John', 4),
+        ];
+        await service.insertVerses(version, [
+          ...existing,
+          for (var v = 1; v <= 31; v++)
+            {
+              'bookNumber': 1,
+              'bookName': 'Genesis',
+              'chapter': 1,
+              'verse': v,
+              'text': 'Genesis $v in $version',
+            },
+        ]);
+      }
+      controller = BibleController(
+        initialVersionId: 'WEB',
+        initialBook: 'John',
+        initialChapter: 3,
+        initialVerse: 16,
+        saveProgress: false,
+      );
+      await controller.init();
+    });
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+      home: BibleScreen(controller: controller),
+    ));
+    await tester.pumpAndSettle();
+    await tester.pump();
+    expect(controller.currentBook, 'John');
+    expect(controller.currentChapter, 3);
+    final visibleVerse = controller.currentVerse;
+    expect(visibleVerse, inInclusiveRange(15, 16));
+
+    await tester.runAsync(() => controller.selectVersionById('TAOBVSI'));
+    await tester.pumpAndSettle();
+    await tester.pump();
+    expect(controller.selectedVersion?.shortname, 'TAOBVSI');
+    expect(controller.currentBook, 'John');
+    expect(controller.currentChapter, 3);
+    expect(controller.currentVerse, visibleVerse);
+    final verse = find.byWidgetPredicate((w) => w is VerseText &&
+        w.verse.number == visibleVerse && w.verse.versionLabel == 'TAOBVSI');
+    expect(verse, findsOneWidget);
+    expect(tester.getRect(verse).overlaps(
+        tester.getRect(find.byType(ScrollablePositionedList))), isTrue);
+    await tester.runAsync(() => controller.selectVersionById('WEB'));
+    await tester.pumpAndSettle();
+    expect(controller.currentBook, 'John');
+    expect(controller.currentChapter, 3);
+    expect(controller.currentVerse, visibleVerse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 12));
+  });
+
+  test('a verse in a combined passage resolves to its visible row', () async {
+    final service = LocalBibleService();
+    final rows = await service.getChapter('TAOBVSI', 'John', 3);
+    await service.insertVerses('TAOBVSI', [
+      for (final row in rows)
+        {
+          ...row,
+          if (row['verse'] == 15 || row['verse'] == 16) 'text': 'Combined passage',
+        },
+    ]);
+    final controller = BibleController(
+      initialVersionId: 'TAOBVSI',
+      initialBook: 'John',
+      initialChapter: 3,
+      initialVerse: 16,
+      saveProgress: false,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    final index = controller.state.index!;
+    expect(controller.readerRowFor('John', 3, 16),
+        index.globalRowFor(bookNumber: 43, chapter: 3, verse: 15));
+  });
+
+  test('switching versions preserves selected references and replaces their text', () async {
+    final service = LocalBibleService();
+    await service.insertVerses('TAOBVSI', [
+      for (var v = 1; v <= 30; v++)
+        {'bookNumber': 43, 'bookName': 'John', 'chapter': 3, 'verse': v, 'text': 'யோவான் 3:$v தமிழ்'},
+      {'bookNumber': 43, 'bookName': 'John', 'chapter': 4, 'verse': 1, 'text': 'Tamil fourth chapter'},
+    ]);
+    final controller = BibleController(
+      initialVersionId: 'WEB', initialBook: 'John', initialChapter: 3, initialVerse: null, saveProgress: false,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    controller.toggleVerseSelection(2, book: 'John', chapter: 3);
+    controller.toggleVerseSelection(3, book: 'John', chapter: 3);
+    controller.toggleVerseSelection(1, book: 'John', chapter: 4);
+    await controller.selectVersionById('TAOBVSI');
+    expect(controller.selectedVersion?.shortname, 'TAOBVSI', reason: controller.versionSwitchError);
+    expect(controller.state.selection.keys.map((v) => (v.chapter, v.number)),
+        [(3, 2), (3, 3), (4, 1)]);
+    expect(controller.state.selectedText(), contains('யோவான் 3:2'));
+    expect(controller.state.selectedText(), contains('Tamil fourth chapter'));
+    await controller.selectVersionById('WEB');
+    expect(controller.state.selection.length, 3);
+    expect(controller.state.selectedText(), contains('Verse text for John 3:2'));
+    controller.clearSelection();
+    expect(controller.state.selection, isEmpty);
+  });
+
   test('unavailable chapter keeps the translation and text already open', () async {
     final controller = BibleController(
       initialVersionId: 'WEB',
@@ -309,10 +426,13 @@ void main() {
     await controller.init();
 
     final previous = controller.state.verses.first.text;
+    controller.toggleVerseSelection(2);
+    final selection = controller.state.selection;
     await controller.selectVersionById('TAOBVSI');
 
     expect(controller.selectedVersion?.shortname, 'WEB');
     expect(controller.state.verses.first.text, previous);
+    expect(controller.state.selection, equals(selection));
     expect(controller.versionSwitchError, contains('Tamil'));
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getKeys().where((key) => key.startsWith('bible_reader_selection_')), isEmpty);

@@ -86,7 +86,7 @@ export type CaBadgeSize = 'sm' | 'md';
 
       .variant-accent {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .variant-success {
@@ -113,7 +113,7 @@ export type CaBadgeSize = 'sm' | 'md';
       }
 
       .variant-duration {
-        background-color: rgba(0, 0, 0, 0.78);
+        background-color: color-mix(in srgb, var(--scrim) 78%, transparent);
         color: var(--on-scrim);
         border-radius: var(--radius-xs);
       }

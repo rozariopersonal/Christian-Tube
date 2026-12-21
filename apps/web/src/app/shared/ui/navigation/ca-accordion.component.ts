@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
+let nextAccordionId = 0;
+
 @Component({
   selector: 'ca-accordion',
   standalone: true,
@@ -9,7 +11,9 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       <button
         type="button"
         class="acc-trigger"
+        [id]="triggerId"
         [attr.aria-expanded]="expanded()"
+        [attr.aria-controls]="expanded() ? panelId : null"
         [disabled]="disabled()"
         (click)="toggle()"
       >
@@ -29,7 +33,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       </button>
 
       @if (expanded()) {
-        <div class="acc-body">
+        <div class="acc-body" role="region" [id]="panelId" [attr.aria-labelledby]="triggerId">
           <ng-content />
         </div>
       }
@@ -68,6 +72,11 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         background-color: var(--surface-hover);
       }
 
+      .acc-trigger:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
+      }
+
       .acc-copy {
         display: flex;
         flex-direction: column;
@@ -78,6 +87,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       .acc-title {
         font-size: var(--text-title-sm);
         font-weight: 600;
+        color: var(--on-surface);
       }
 
       .acc-sub {
@@ -88,6 +98,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       .acc-chevron {
         font-size: 20px;
         color: var(--on-surface-muted);
+        flex-shrink: 0;
         transition: transform var(--dur-fast) var(--ease-standard);
       }
 
@@ -100,11 +111,16 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         font-size: var(--text-body-md);
         color: var(--on-surface-muted);
         line-height: 1.5;
+        overflow-wrap: anywhere;
       }
     `,
   ],
 })
 export class CaAccordionComponent {
+  private readonly uid = ++nextAccordionId;
+  protected readonly triggerId = `ca-acc-trigger-${this.uid}`;
+  protected readonly panelId = `ca-acc-panel-${this.uid}`;
+
   readonly title = input.required<string>();
   readonly subtitle = input<string | undefined>(undefined);
   readonly expanded = input(false);

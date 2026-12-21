@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
+let nextSelectId = 0;
+
 export interface CaSelectOption<T = string> {
   value: T;
   label: string;
@@ -15,7 +17,7 @@ export interface CaSelectOption<T = string> {
   template: `
     <div class="ca-select-wrap" [class.has-error]="!!errorText()">
       @if (label()) {
-        <span class="select-label">{{ label() }}</span>
+        <span class="select-label" [id]="labelId">{{ label() }}</span>
       }
 
       <button
@@ -24,7 +26,12 @@ export interface CaSelectOption<T = string> {
         [class.is-open]="open()"
         [disabled]="disabled()"
         role="combobox"
+        aria-haspopup="listbox"
         [attr.aria-expanded]="open()"
+        [attr.aria-controls]="open() ? menuId : null"
+        [attr.aria-labelledby]="label() ? labelId : null"
+        [attr.aria-invalid]="errorText() ? 'true' : null"
+        [attr.aria-describedby]="errorText() ? errorId : null"
         (click)="toggle()"
         (keydown.escape)="open.set(false)"
       >
@@ -38,7 +45,7 @@ export interface CaSelectOption<T = string> {
 
       @if (open()) {
         <div class="select-backdrop" (click)="open.set(false)"></div>
-        <div class="select-menu" role="listbox">
+        <div class="select-menu" role="listbox" [id]="menuId">
           @for (opt of options(); track opt.value) {
             <button
               type="button"
@@ -67,7 +74,7 @@ export interface CaSelectOption<T = string> {
       }
 
       @if (errorText()) {
-        <span class="select-error" role="alert">{{ errorText() }}</span>
+        <span class="select-error" [id]="errorId" role="alert">{{ errorText() }}</span>
       }
     </div>
   `,
@@ -95,24 +102,33 @@ export interface CaSelectOption<T = string> {
         align-items: center;
         justify-content: space-between;
         gap: var(--space-2);
+        min-width: 0;
         min-height: var(--control-md);
         padding: 0 var(--space-3);
         border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
         border: var(--border-hairline) solid var(--surface-border);
+        color: var(--on-surface);
         text-align: start;
         transition:
           border-color var(--dur-fast) var(--ease-standard),
-          background-color var(--dur-fast) var(--ease-standard);
+          background-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
+      }
+
+      .select-trigger:hover:not(:disabled):not(.is-open) {
+        border-color: var(--surface-border-strong);
       }
 
       .select-trigger.is-open {
         background-color: var(--surface);
         border-color: var(--accent);
+        box-shadow: inset 0 0 0 1px var(--accent);
       }
 
       .has-error .select-trigger {
         border-color: var(--error);
+        box-shadow: inset 0 0 0 1px var(--error);
       }
 
       .select-trigger:disabled {
@@ -121,13 +137,14 @@ export interface CaSelectOption<T = string> {
       }
 
       .trigger-text {
+        min-width: 0;
         font-size: var(--text-body-md);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
       .trigger-text.is-placeholder {
-        color: var(--on-surface-disabled);
+        color: var(--on-surface-muted);
       }
 
       .chevron {
@@ -165,8 +182,10 @@ export interface CaSelectOption<T = string> {
         display: flex;
         align-items: center;
         gap: 10px;
+        min-height: 40px;
         padding: 8px 10px;
         border-radius: var(--radius-sm);
+        color: var(--on-surface);
         text-align: start;
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
@@ -177,7 +196,7 @@ export interface CaSelectOption<T = string> {
 
       .select-option.is-selected {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .select-option:disabled {
@@ -185,8 +204,16 @@ export interface CaSelectOption<T = string> {
         cursor: not-allowed;
       }
 
+      @media (pointer: coarse) {
+        .select-trigger,
+        .select-option {
+          min-height: var(--touch-min);
+        }
+      }
+
       .opt-icon {
         font-size: 18px;
+        flex-shrink: 0;
       }
 
       .opt-text {
@@ -199,16 +226,23 @@ export interface CaSelectOption<T = string> {
       .opt-label {
         font-size: var(--text-body-md);
         font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .opt-sub {
         font-size: var(--text-label-md);
         color: var(--on-surface-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .opt-check {
         font-size: 18px;
-        color: var(--accent);
+        color: var(--accent-text);
+        flex-shrink: 0;
       }
 
       .select-error {
@@ -219,6 +253,11 @@ export interface CaSelectOption<T = string> {
   ],
 })
 export class CaSelectComponent<T = string> {
+  private readonly uid = ++nextSelectId;
+  protected readonly labelId = `ca-select-label-${this.uid}`;
+  protected readonly menuId = `ca-select-menu-${this.uid}`;
+  protected readonly errorId = `ca-select-error-${this.uid}`;
+
   readonly label = input<string | undefined>(undefined);
   readonly placeholder = input('Select an option');
   readonly options = input<readonly CaSelectOption<T>[]>([]);

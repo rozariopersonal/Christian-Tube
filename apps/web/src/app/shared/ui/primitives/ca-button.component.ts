@@ -145,7 +145,7 @@ export type CaButtonSize = 'sm' | 'md' | 'lg';
 
       .variant-tonal {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
       .variant-tonal:hover:not(:disabled) {
         background-color: color-mix(in srgb, var(--accent) 22%, transparent);
@@ -174,6 +174,11 @@ export type CaButtonSize = 'sm' | 'md' | 'lg';
       }
       .variant-danger:hover:not(:disabled) {
         background-color: var(--error-hover);
+      }
+
+      .ca-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .ca-btn:disabled {

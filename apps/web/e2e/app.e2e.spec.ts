@@ -308,13 +308,13 @@ test.describe('ChristianApp Web E2E', () => {
     await page.keyboard.press('Enter');
     await expect(actions).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: /Add to queue/ }).first()).toBeFocused();
+    await expect(page.getByRole('menuitem', { name: /Add to queue/ }).first()).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(actions).toBeFocused();
     await expect(actions).toHaveAttribute('aria-expanded', 'false');
 
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: /Save to playlist/ }).click();
+    await page.getByRole('menuitem', { name: /Save to playlist/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Save video to...' });
     await expect(sheet).toBeVisible();
     await sheet.getByRole('button', { name: 'Close', exact: true }).click();
@@ -460,14 +460,15 @@ test.describe('ChristianApp Web E2E', () => {
         await page.goto(route, { waitUntil: 'domcontentloaded' });
         await page.waitForTimeout(150);
 
-        const isSubpage = route.startsWith('/watch/');
+        const isRootTab = ['/feed', '/shorts', '/words', '/bible', '/audio'].includes(route);
         if (vp.expectRail) {
           await expect(page.locator('.yt-topbar')).toBeVisible();
           await expect(page.locator('.bottom-nav')).toBeHidden();
-        } else if (isSubpage) {
-          await expect(page.locator('.bottom-nav')).toBeHidden();
-        } else {
+        } else if (isRootTab) {
           await expect(page.locator('.bottom-nav')).toBeVisible();
+          await expect(page.locator('.yt-topbar')).toBeHidden();
+        } else {
+          await expect(page.locator('.bottom-nav')).toBeHidden();
           await expect(page.locator('.yt-topbar')).toBeHidden();
         }
 
@@ -489,6 +490,48 @@ test.describe('ChristianApp Web E2E', () => {
       });
     });
   }
+});
+
+test('shares a bounded article and selection with a reopenable language link', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await mockBackendAndCdn(page);
+  await page.route(/https:\/\/(cdn\.jsdelivr\.net|raw\.githubusercontent\.com)\/.*articles\/ta\/art1\.json/, route =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: {
+        id: 'art1', title: 'Walking in Humility', author: 'Zac Poonen', date: '2026-10-15',
+        lines: [{ line: 1, text: 'Grace ' + 'helps us grow in faith. '.repeat(60) }],
+      },
+    }));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        (window as unknown as { sharedArticle: ShareData }).sharedArticle = data;
+      },
+    });
+  });
+  await page.goto('/article/art1?lang=ta');
+  await expect(page.getByText('Walking in Humility').first()).toBeVisible();
+  await page.getByTitle('Share article link').click();
+  const shared = () => page.evaluate(() => (window as unknown as { sharedArticle?: ShareData }).sharedArticle?.text);
+  await expect.poll(shared).toContain('/article/art1?lang=ta');
+  await expect.poll(shared).toMatch(/…$/);
+  await page.locator('p.article-para').first().evaluate(element => {
+    const range = document.createRange();
+    const text = element.querySelector('span')!.firstChild!;
+    range.setStart(text, 0);
+    range.setEnd(text, 5);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  });
+  await page.locator('app-text-selection-popover').getByRole('button', { name: 'Share', exact: true }).click();
+  await expect.poll(shared).toMatch(/\n\nGrace$/);
+  await expect.poll(shared).toContain('/article/art1?lang=ta');
+  await page.goto('/article/art1?lang=ta');
+  await expect(page.getByText('Grace', { exact: false }).first()).toBeVisible();
 });
 
 test('article collections retain favourites and completed readings', async ({ page }) => {
@@ -598,4 +641,43 @@ test.describe('Bible touch reading', () => {
     await expect(first).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(second).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   });
+});
+
+test('switching versions keeps the chapter visible in the continuous reader', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await mockBackendAndCdn(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text: string) => {
+        document.body.dataset['copied'] = text;
+        return Promise.resolve();
+      } },
+    });
+  });
+  await page.route(/\/bibles\/(kjv|web)\/1\/(1|2)\.json/, async (route) => {
+    const match = route.request().url().match(/bibles\/(kjv|web)\/1\/(\d+)\.json/)!;
+    return route.fulfill({
+      json: Array.from({ length: 30 }, (_, i) => ({
+        verse: i + 1,
+        text: `${match[1]} Genesis ${match[2]}:${i + 1}. ${'Reading passage. '.repeat(8)}`,
+      })),
+    });
+  });
+  await page.goto('/bible?version=kjv&book=GEN&chapter=1');
+  await page.locator('.scroll-sentinel').scrollIntoViewIfNeeded();
+  const verse = page.locator('#verse-1-2-8');
+  await verse.scrollIntoViewIfNeeded();
+  await expect(verse).toBeInViewport();
+  await verse.click();
+  await expect(verse).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.version-trigger:visible').first().click();
+  await page.getByRole('button', { name: 'WEB World English Bible' }).click();
+  await expect(page).toHaveURL(/version=web.*chapter=2/);
+  await expect(page.locator('#verse-1-2-8')).toBeInViewport();
+  await expect(page.locator('#verse-1-2-8')).toContainText('web Genesis 2:8');
+  await expect(page.locator('#verse-1-2-8 .verse-row-target')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('toolbar', { name: 'Reader actions' })
+    .getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /WEB[\s\S]*web Genesis 2:8/);
 });

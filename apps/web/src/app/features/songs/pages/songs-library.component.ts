@@ -175,8 +175,14 @@ import { SongsService } from '../services/songs.service';
         gap: 12px;
       }
 
+      .title-col {
+        min-width: 0;
+        max-width: 100%;
+      }
+
       .title-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
       }
@@ -194,7 +200,7 @@ import { SongsService } from '../services/songs.service';
         padding: 2px 8px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 12px;
         font-weight: 600;
       }
@@ -220,6 +226,7 @@ import { SongsService } from '../services/songs.service';
         gap: 8px;
         overflow-x: auto;
         scrollbar-width: none;
+        padding: 2px;
         min-width: 0;
         max-width: 100%;
       }
@@ -240,7 +247,7 @@ import { SongsService } from '../services/songs.service';
 
       .songs-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
         gap: 12px;
       }
 
@@ -254,6 +261,11 @@ import { SongsService } from '../services/songs.service';
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
         text-decoration: none;
+        min-width: 0;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
       }
 
       .song-card:hover {
@@ -261,12 +273,22 @@ import { SongsService } from '../services/songs.service';
         background-color: var(--surface-elevated);
       }
 
+      .song-card:active {
+        background-color: var(--surface-variant);
+        border-color: var(--accent);
+      }
+
+      .song-card:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .song-icon-box {
         width: 44px;
         height: 44px;
         border-radius: var(--radius-md);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         display: grid;
         place-items: center;
         flex-shrink: 0;

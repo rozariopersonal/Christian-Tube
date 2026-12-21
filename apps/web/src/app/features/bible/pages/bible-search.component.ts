@@ -74,29 +74,41 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
       </div>
 
       @if (showsRecents()) {
-        <app-search-recents [terms]="matchingRecents()" (picked)="submitRecent($event)"
-          (removed)="removeRecent($event)" />
+        <app-search-recents
+          [terms]="matchingRecents()"
+          [highlight]="query()"
+          [showClearAll]="true"
+          [showFill]="true"
+          (picked)="submitRecent($event)"
+          (filled)="fillRecent($event)"
+          (removed)="removeRecent($event)"
+          (clearedAll)="clearAllRecents()"
+        />
       } @else {
         @if (directRef(); as ref) {
           <a
             class="ref-jump-card"
             [routerLink]="['/bible', bible.version(), ref.bookNumber, ref.chapter, ref.startVerse]"
           >
-            <span class="material-symbols-rounded">menu_book</span>
+            <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
             <div>
               <strong>Go to {{ refLabel(ref.bookNumber, ref.chapter, ref.startVerse) }}</strong>
               <p class="muted">Open passage directly in {{ versionLabel(bible.version()) }}</p>
             </div>
-            <span class="material-symbols-rounded arrow">arrow_forward</span>
+            <span class="material-symbols-rounded arrow" aria-hidden="true">arrow_forward</span>
           </a>
         }
 
         @if (searching()) {
-          <p class="status-msg" role="status">
-            Searching {{ scope() === 'book' ? currentBookName() : 'Bible' }}...
-          </p>
+          <div class="status-msg" role="status" aria-busy="true">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Searching {{ scope() === 'book' ? currentBookName() : 'Bible' }}...</span>
+          </div>
         } @else if (searched() && results().length === 0 && !directRef()) {
-          <p class="status-msg" role="status">No verses matched "{{ activeQuery() }}".</p>
+          <div class="status-msg empty-status" role="status">
+            <span class="material-symbols-rounded empty-icon" aria-hidden="true">search_off</span>
+            <span>No verses matched "{{ activeQuery() }}".</span>
+          </div>
         } @else if (results().length > 0) {
           <div class="search-ai-action">
             <button type="button" class="pill-chip active" (click)="askAiAboutResults()">
@@ -104,14 +116,28 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
               Ask AI about these verses
             </button>
           </div>
-          <p class="results-count" role="status">
-            {{ results().length }}{{ results().length >= maxResults ? '+' : '' }}
-            {{ results().length === 1 ? 'result' : 'results' }} for "{{ activeQuery() }}"
-          </p>
-          <div class="results-list">
+          <div class="results-meta">
+            <p class="results-count" role="status">
+              {{ results().length }}{{ results().length >= maxResults ? '+' : '' }}
+              {{ results().length === 1 ? 'result' : 'results' }} for "{{ activeQuery() }}"
+            </p>
+            @if (translating()) {
+              <span class="translating-badge" role="status" aria-busy="true">
+                <span class="spinner small" aria-hidden="true"></span>
+                Updating version...
+              </span>
+            }
+          </div>
+          @if (offlineFallback()) {
+            <p class="fallback-notice" role="status">
+              Offline mode — showing local matches in {{ versionLabel(bible.version()) }}.
+            </p>
+          }
+          <div class="results-list" role="list" aria-label="Bible search results">
             @for (hit of results(); track $index) {
               <a
                 class="result-row"
+                role="listitem"
                 [routerLink]="['/bible', bible.version(), hit.bookNumber, hit.chapter, hit.verse]"
               >
                 <div class="res-head">
@@ -162,15 +188,51 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         border-radius: var(--radius-md);
         background-color: var(--accent-soft);
         border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+        color: var(--on-surface);
+      }
+
+      .ref-jump-card:focus-visible,
+      .result-row:focus-visible,
+      .scope-row .pill-chip:focus-visible,
+      .search-ai-action .pill-chip:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .ref-jump-card .arrow {
         margin-left: auto;
       }
 
+      .results-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
       .results-count {
         margin: 0;
         font-size: 13px;
+        color: var(--on-surface-muted);
+      }
+
+      .translating-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--accent-text);
+      }
+
+      .fallback-notice {
+        margin: 6px 0 0;
+        padding: 6px 12px;
+        border-radius: var(--radius-sm);
+        background-color: var(--surface-variant);
+        border: 1px solid var(--surface-border);
+        font-size: 12px;
         color: var(--on-surface-muted);
       }
 
@@ -190,6 +252,7 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         border-radius: var(--radius-md);
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
+        color: var(--on-surface);
         transition: border-color 140ms ease;
       }
 
@@ -209,7 +272,7 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         display: block;
         font-size: 13px;
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .res-kind-pill {
@@ -218,7 +281,7 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         padding: 2px 8px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
@@ -226,12 +289,42 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         margin: 0;
         font-size: 14px;
         line-height: 1.5;
+        color: var(--on-surface);
+        overflow-wrap: anywhere;
       }
 
       .status-msg {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
         text-align: center;
         padding: 36px 20px;
         color: var(--on-surface-muted);
+      }
+
+      .empty-icon {
+        font-size: 40px;
+        color: var(--on-surface-muted);
+      }
+
+      .spinner {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid var(--surface-border);
+        border-top-color: var(--accent);
+        animation: ct-spin 700ms linear infinite;
+      }
+
+      .spinner.small {
+        width: 14px;
+        height: 14px;
+      }
+
+      @keyframes ct-spin {
+        to { transform: rotate(360deg); }
       }
 
       .muted {
@@ -278,7 +371,9 @@ export class BibleSearchPageComponent implements OnInit {
 
   readonly scope = signal<SearchScope>('all');
   readonly searching = signal<boolean>(false);
+  readonly translating = signal<boolean>(false);
   readonly searched = signal<boolean>(false);
+  readonly offlineFallback = signal<boolean>(false);
   readonly results = signal<BibleSearchHit[]>([]);
   readonly directRef = signal<{
     bookNumber: number;
@@ -343,8 +438,16 @@ export class BibleSearchPageComponent implements OnInit {
     this.submitQuery();
   }
 
+  fillRecent(term: string): void {
+    this.query.set(term);
+  }
+
   removeRecent(term: string): void {
     this.writeRecents(this.recents().filter((recent) => recent !== term));
+  }
+
+  clearAllRecents(): void {
+    this.writeRecents([]);
   }
 
   private readRecents(): string[] {
@@ -394,6 +497,8 @@ export class BibleSearchPageComponent implements OnInit {
     this.rawResults = [];
     this.results.set([]);
     this.directRef.set(null);
+    this.offlineFallback.set(false);
+    this.translating.set(false);
     this.searched.set(!!q);
     this.searching.set(!!q);
     if (!q) this.filtersVisible.set(false);
@@ -406,20 +511,25 @@ export class BibleSearchPageComponent implements OnInit {
 
   async onVersionChange(versionId: string): Promise<void> {
     this.showVersionPicker.set(false);
-    await this.bible.loadVersion(
-      versionId,
-      this.bible.bookNumber(),
-      this.bible.chapter(),
-    );
-    if (this.rawResults.length > 0) {
-      const runId = this.searchRunId;
-      const resolved = await this.bible.resolveSearchHitsInVersion(
-        this.rawResults,
-        this.bible.version(),
+    const runId = this.searchRunId;
+    if (this.rawResults.length > 0) this.translating.set(true);
+    try {
+      await this.bible.loadVersion(
+        versionId,
+        this.bible.bookNumber(),
+        this.bible.chapter(),
       );
-      if (runId === this.searchRunId) this.results.set(resolved);
-    } else if (this.activeQuery().length >= 2) {
-      void this.executeSearch(this.activeQuery(), this.scope());
+      if (this.rawResults.length > 0) {
+        const resolved = await this.bible.resolveSearchHitsInVersion(
+          this.rawResults,
+          this.bible.version(),
+        );
+        if (runId === this.searchRunId) this.results.set(resolved);
+      } else if (this.activeQuery().length >= 2 && runId === this.searchRunId) {
+        void this.executeSearch(this.activeQuery(), this.scope());
+      }
+    } finally {
+      if (runId === this.searchRunId) this.translating.set(false);
     }
   }
 
@@ -459,6 +569,7 @@ export class BibleSearchPageComponent implements OnInit {
 
     this.searching.set(true);
     this.searched.set(true);
+    this.offlineFallback.set(false);
     this.rawResults = [];
     this.results.set([]);
 
@@ -569,6 +680,7 @@ export class BibleSearchPageComponent implements OnInit {
     }
 
     if (runId === this.searchRunId) {
+      this.offlineFallback.set(!remoteSucceeded);
       this.results.set(hits);
       this.finishSearch();
     }

@@ -36,6 +36,16 @@ appId: org.rozario.christiantube.mobile
     timeout: 60000
 - tapOn: '1\s*'
 
+# A selected verse remains available for actions after changing translation.
+- tapOn: "Bible Translation:.*"
+- tapOn: "Search translation, code, or language..."
+- inputText: "WEB"
+- tapOn: "World English Bible"
+- extendedWaitUntil:
+    visible: "Bible Translation: WEB.*"
+    timeout: 60000
+- assertVisible: "Open Verse Study"
+
 # 7. Open Verse Study using its explicit button (never by swiping the sheet).
 - assertVisible: "Open Verse Study"
 - tapOn: "Open Verse Study"
@@ -53,3 +63,17 @@ appId: org.rozario.christiantube.mobile
 # 9. Back dismisses the selection before leaving the reader.
 - pressKey: Back
 - assertNotVisible: "Open Verse Study"
+
+# Changing translations keeps the reader in the current chapter.
+- tapOn: "Next chapter"
+- extendedWaitUntil:
+    visible: "Book and chapter selector: Genesis 2"
+    timeout: 60000
+- tapOn: "Bible Translation:.*"
+- tapOn: "Search translation, code, or language..."
+- inputText: "KJV"
+- tapOn: "(?s)KJV.*King James Version.*"
+- extendedWaitUntil:
+    visible: "Bible Translation: KJV.*"
+    timeout: 60000
+- assertVisible: "Book and chapter selector: Genesis 2"

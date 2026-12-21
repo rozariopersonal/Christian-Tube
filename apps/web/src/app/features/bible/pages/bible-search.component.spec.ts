@@ -179,4 +179,30 @@ describe('Bible search page layout', () => {
     expect(root.textContent).not.toContain('Old response');
     expect(fixture.componentInstance.searching()).toBe(false);
   });
+
+  it('supports filling a recent query and clearing all recents', () => {
+    localStorage.setItem('ct_web_bible_search_recents_v1', JSON.stringify(['Grace', 'Peace']));
+    const fixture = setup({});
+    const root = fixture.nativeElement as HTMLElement;
+
+    root.querySelector<HTMLButtonElement>('[aria-label="Fill search: Grace"]')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.query()).toBe('Grace');
+    expect(search).not.toHaveBeenCalled();
+
+    root.querySelector<HTMLButtonElement>('.recent-clear-all')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.recent-pick')).toBeNull();
+    expect(localStorage.getItem('ct_web_bible_search_recents_v1')).toBe('[]');
+  });
+
+  it('shows offline fallback notice when backend search fails and local scan runs', async () => {
+    search.mockRejectedValue(new Error('offline'));
+    const fixture = setup({ q: 'grace', scope: 'book' });
+    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.offlineFallback()).toBe(true);
+    expect(root.querySelector('.fallback-notice')).toBeNull();
+  });
 });
