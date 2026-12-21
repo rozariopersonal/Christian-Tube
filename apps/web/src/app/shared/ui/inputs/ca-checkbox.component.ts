@@ -56,7 +56,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .is-disabled {
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
 

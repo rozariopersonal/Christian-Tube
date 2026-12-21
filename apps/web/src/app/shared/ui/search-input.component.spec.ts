@@ -45,5 +45,14 @@ describe('SearchInputComponent', () => {
     expect(field.value).toBe('');
     expect(document.activeElement).toBe(field);
     expect(fixture.componentInstance.submissions).toEqual(['John 3:16']);
+
+    field.value = 'Romans 8';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(fixture.componentInstance.query()).toBe('Romans 8');
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+    expect(fixture.componentInstance.query()).toBe('');
+    expect(document.activeElement).toBe(field);
   });
 });

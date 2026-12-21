@@ -7,21 +7,23 @@ import { FormsModule } from '@angular/forms';
   imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="search-input-box">
+    <div class="search-input-box" [class.is-disabled]="disabled()">
       @if (!submitButton()) {
         <span class="material-symbols-rounded search-ico" aria-hidden="true">search</span>
       }
       <input
         #searchField
         type="search"
+        [disabled]="disabled()"
         [attr.enterkeyhint]="submitButton() ? 'search' : null"
         [attr.aria-label]="label() || placeholder()"
         [placeholder]="placeholder()"
         [ngModel]="value()"
         [ngModelOptions]="{ standalone: true }"
         (ngModelChange)="valueChange.emit($event)"
+        (keydown.escape)="onEscape(searchField)"
       />
-      @if (value()) {
+      @if (value() && !disabled()) {
         <button
           type="button"
           class="clear-btn"
@@ -32,7 +34,7 @@ import { FormsModule } from '@angular/forms';
         </button>
       }
       @if (submitButton()) {
-        <button type="submit" class="inline-submit">Search</button>
+        <button type="submit" class="inline-submit" [disabled]="disabled()">Search</button>
       }
     </div>
   `,
@@ -51,11 +53,21 @@ import { FormsModule } from '@angular/forms';
         padding: 0 12px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         color: var(--on-surface);
         transition:
           border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard),
           box-shadow var(--dur-fast) var(--ease-standard);
+      }
+
+      .search-input-box:hover:not(:focus-within):not(.is-disabled) {
+        border-color: var(--surface-border-strong);
+      }
+
+      .search-input-box.is-disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
       }
 
       .inline-submit {
@@ -63,13 +75,17 @@ import { FormsModule } from '@angular/forms';
         min-block-size: 44px;
         padding-inline: 12px;
         border-radius: var(--radius-pill);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 700;
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .inline-submit:hover {
+      .inline-submit:hover:not(:disabled) {
         background-color: var(--accent-soft);
+      }
+
+      .inline-submit:disabled {
+        cursor: not-allowed;
       }
 
       .inline-submit:focus-visible {
@@ -78,8 +94,9 @@ import { FormsModule } from '@angular/forms';
       }
 
       .search-input-box:focus-within {
+        background-color: var(--surface);
         border-color: var(--accent);
-        box-shadow: 0 0 0 1px var(--accent);
+        box-shadow: inset 0 0 0 1px var(--accent);
       }
 
       .search-ico {
@@ -111,7 +128,7 @@ import { FormsModule } from '@angular/forms';
       .clear-btn {
         width: var(--search-input-clear-target, var(--touch-desktop, 40px));
         height: var(--search-input-clear-target, var(--touch-desktop, 40px));
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
@@ -149,9 +166,17 @@ export class SearchInputComponent {
   readonly placeholder = input<string>('Search...');
   readonly label = input<string>('');
   readonly submitButton = input(false);
+  readonly disabled = input(false);
   readonly valueChange = output<string>();
   readonly cleared = output<void>();
+
+  onEscape(field: HTMLInputElement): void {
+    if (this.disabled() || !this.value()) return;
+    this.clear(field);
+  }
+
   clear(field: HTMLInputElement): void {
+    if (this.disabled()) return;
     this.valueChange.emit('');
     this.cleared.emit();
     field.focus();
