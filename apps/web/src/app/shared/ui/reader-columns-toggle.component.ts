@@ -23,6 +23,7 @@ import { ReaderAppearanceService } from '../../core/services/reader-appearance.s
                 type="button"
                 class="col-btn"
                 [class.active]="activeCols() === c"
+                [attr.aria-pressed]="activeCols() === c"
                 [title]="c + (c === 1 ? ' column' : ' columns')"
                 (click)="appearance.setBookColumns(c)"
               >
@@ -37,6 +38,7 @@ import { ReaderAppearanceService } from '../../core/services/reader-appearance.s
               type="button"
               class="layout-btn"
               [class.active]="appearance.singleColPaginated()"
+              [attr.aria-pressed]="appearance.singleColPaginated()"
               [title]="
                 appearance.singleColPaginated()
                   ? 'Paginated pages (click for vertical scroll)'
@@ -45,7 +47,7 @@ import { ReaderAppearanceService } from '../../core/services/reader-appearance.s
               aria-label="Toggle single-column pagination"
               (click)="appearance.toggleSingleColPaginated()"
             >
-              <span class="material-symbols-rounded">menu_book</span>
+              <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
             </button>
           }
 
@@ -57,21 +59,23 @@ import { ReaderAppearanceService } from '../../core/services/reader-appearance.s
               type="button"
               class="layout-btn"
               [class.active]="appearance.bibleLayout() === 'verses'"
+              [attr.aria-pressed]="appearance.bibleLayout() === 'verses'"
               title="Verse by verse"
               aria-label="Verse by verse"
               (click)="appearance.setBibleLayout('verses')"
             >
-              <span class="material-symbols-rounded">format_list_numbered</span>
+              <span class="material-symbols-rounded" aria-hidden="true">format_list_numbered</span>
             </button>
             <button
               type="button"
               class="layout-btn"
               [class.active]="appearance.bibleLayout() === 'paragraph'"
+              [attr.aria-pressed]="appearance.bibleLayout() === 'paragraph'"
               title="Paragraph flow"
               aria-label="Paragraph flow"
               (click)="appearance.setBibleLayout('paragraph')"
             >
-              <span class="material-symbols-rounded">subject</span>
+              <span class="material-symbols-rounded" aria-hidden="true">subject</span>
             </button>
           }
         </div>
@@ -90,11 +94,11 @@ import { ReaderAppearanceService } from '../../core/services/reader-appearance.s
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        height: 32px;
-        padding: 0 4px 0 8px;
+        height: var(--control-sm);
+        padding: 0 var(--space-1) 0 var(--space-2);
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
       }
 
       .cols-icon {
@@ -108,11 +112,26 @@ import { ReaderAppearanceService } from '../../core/services/reader-appearance.s
         width: 24px;
         height: 24px;
         border-radius: var(--radius-pill);
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 700;
         color: var(--on-surface-muted);
         display: grid;
         place-items: center;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .col-btn:hover,
+      .layout-btn:hover {
+        background-color: var(--surface-hover);
+        color: var(--on-surface);
+      }
+
+      .col-btn:focus-visible,
+      .layout-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .layout-btn .material-symbols-rounded {
@@ -134,13 +153,15 @@ import { ReaderAppearanceService } from '../../core/services/reader-appearance.s
 
       @media (pointer: coarse) {
         .cols-seg {
-          height: 38px;
+          height: auto;
+          min-height: var(--control-md);
+          padding-block: var(--space-1);
         }
 
         .col-btn,
         .layout-btn {
-          width: 32px;
-          height: 32px;
+          min-width: var(--control-md);
+          min-height: var(--control-md);
         }
       }
     `,

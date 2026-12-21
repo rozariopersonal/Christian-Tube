@@ -20,7 +20,7 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
     } @else {
       <div class="appearance-section">
         <span class="label">Paper Theme</span>
-        <div class="paper-grid">
+        <div class="paper-grid" role="group" aria-label="Paper theme">
           @for (p of appearance.paperThemes(); track p.id) {
             <button
               type="button"
@@ -42,7 +42,7 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
       @if (reader() === 'bible') {
         <div class="appearance-section">
           <span class="label">Reading Layout</span>
-          <div class="chip-wrap">
+          <div class="chip-wrap" role="group" aria-label="Reading layout">
             <button
               type="button"
               class="pill-chip"
@@ -144,7 +144,7 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
             </button>
           </div>
         </div>
-        <div class="chip-wrap">
+        <div class="chip-wrap" role="group" aria-label="Line spacing presets">
           @for (p of linePresets; track p.id) {
             <button
               type="button"
@@ -192,7 +192,7 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
             </button>
           </div>
         </div>
-        <div class="chip-wrap">
+        <div class="chip-wrap" role="group" aria-label="Letter spacing presets">
           @for (p of letterPresets; track p.id) {
             <button
               type="button"
@@ -219,7 +219,7 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
       @if (reader() === 'book') {
         <div class="appearance-section">
           <span class="label">Alignment</span>
-          <div class="chip-wrap">
+          <div class="chip-wrap" role="group" aria-label="Text alignment">
             <button
               type="button"
               class="pill-chip"
@@ -243,7 +243,7 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
 
         <div class="appearance-section">
           <span class="label">Margins</span>
-          <div class="chip-wrap">
+          <div class="chip-wrap" role="group" aria-label="Page margins">
             @for (m of margins; track m) {
               <button
                 type="button"
@@ -268,7 +268,7 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
 
       <div class="appearance-section">
         <span class="label">Auto-Fullscreen (Idle)</span>
-        <div class="chip-wrap">
+        <div class="chip-wrap" role="group" aria-label="Auto-fullscreen delay">
           @for (opt of autoFullscreenOptions; track opt.value) {
             <button
               type="button"
@@ -295,25 +295,35 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
 
       input[type='range'] {
         min-inline-size: 0;
+        width: 100%;
         max-inline-size: 100%;
+        accent-color: var(--accent);
       }
 
       button:focus-visible,
       input:focus-visible {
-        outline: var(--space-0-5) solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: var(--space-0-5);
       }
 
       .pill-chip {
         min-block-size: var(--control-sm);
         block-size: auto;
+        max-inline-size: 100%;
         white-space: normal;
+        cursor: pointer;
+      }
+
+      .pill-chip.active,
+      .pill-chip[aria-pressed='true'] {
+        color: var(--accent-text);
       }
 
       .appearance-section {
         display: flex;
         flex-direction: column;
         gap: var(--space-2);
+        min-inline-size: 0;
       }
 
       .label {
@@ -332,16 +342,26 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
         display: flex;
         flex-direction: column;
         align-items: center;
+        justify-content: center;
         gap: var(--space-1);
         padding: var(--space-2) var(--space-1);
         min-inline-size: 0;
         overflow-wrap: anywhere;
         border-radius: var(--radius-md);
-        border: 2px solid var(--surface-border);
+        border: var(--border-focus) solid var(--surface-border);
+        cursor: pointer;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
+      }
+
+      .paper-swatch:hover {
+        border-color: var(--accent);
       }
 
       .paper-swatch.active {
         border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
       }
 
       .swatch-aa {
@@ -373,17 +393,23 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
         min-inline-size: var(--control-sm);
         min-block-size: var(--control-sm);
         border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         background-color: var(--surface-variant);
         color: var(--on-surface);
         font-weight: 700;
         display: grid;
         place-items: center;
+        cursor: pointer;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .step-btn:hover:not(:disabled) {
         border-color: var(--accent);
-        color: var(--accent);
+        background-color: var(--surface-hover);
+        color: var(--accent-text);
       }
 
       .step-btn:disabled {
@@ -401,30 +427,35 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: var(--space-2);
+        padding: var(--space-1);
+        border-radius: var(--radius-md);
+        border: var(--border-hairline) solid var(--surface-border);
+        background-color: var(--surface-variant);
       }
 
       .format-btn {
         min-block-size: var(--control-sm);
-        border-radius: var(--radius-md);
-        border: 1px solid var(--surface-border);
-        background-color: var(--surface-variant);
+        border-radius: var(--radius-sm);
+        border: var(--border-hairline) solid transparent;
+        background-color: transparent;
         color: var(--on-surface);
         font-size: var(--text-body-md);
         cursor: pointer;
         transition:
-          border-color 0.15s ease,
-          background-color 0.15s ease,
-          color 0.15s ease;
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .format-btn:hover {
-        border-color: var(--accent);
+        background-color: var(--surface-hover);
+        border-color: var(--surface-border);
       }
 
       .format-btn.active {
         border-color: var(--accent);
-        background-color: var(--accent);
-        color: var(--on-accent, #ffffff);
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
       }
 
       .format-bold {
@@ -438,6 +469,19 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
 
       .format-underline {
         text-decoration: underline;
+      }
+
+      @media (pointer: coarse) {
+        .step-btn {
+          min-inline-size: var(--touch-min);
+          min-block-size: var(--touch-min);
+        }
+
+        .format-btn,
+        .pill-chip,
+        .paper-swatch {
+          min-block-size: var(--touch-min);
+        }
       }
     `,
   ],
