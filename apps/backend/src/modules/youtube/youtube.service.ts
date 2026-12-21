@@ -962,11 +962,11 @@ export class YoutubeService {
   }
 
   // Verify recent uploads against public YouTube sources during API outages.
-  async fetchPublicWebSubVideo(videoId: string, channelId: string) {
-    if (!STRICT_YOUTUBE_ID_RE.test(videoId) || !/^UC[A-Za-z0-9_-]{22}$/.test(channelId)) return null;
-    const feed = await this.scrapeRssFeed(channelId);
-    const entry = feed.find((video) => video.videoId === videoId);
-    if (!entry?.publishedAt) return null;
+  async fetchPublicWebSubVideo(videoId: string, channelId: string, publishedAt: Date) {
+    if (!STRICT_YOUTUBE_ID_RE.test(videoId) || !/^UC[A-Za-z0-9_-]{22}$/.test(channelId) ||
+        !Number.isFinite(publishedAt.getTime())) return null;
+    // The signed event supplies the timestamp. RSS can lag or omit uploads,
+    // so verify public visibility and ownership with the player or channel listing.
     try {
       const response = await axios.get<string>(`https://www.youtube.com/watch?v=${videoId}`, {
         responseType: 'text', timeout: 12000, maxContentLength: 5 * 1024 * 1024,
@@ -976,7 +976,7 @@ export class YoutubeService {
         },
       });
       const item = typeof response.data === 'string'
-        ? publicWatchItem(response.data, videoId, channelId, entry.publishedAt)
+        ? publicWatchItem(response.data, videoId, channelId, publishedAt)
         : null;
       if (item) return item;
     } catch (error: unknown) {
@@ -990,7 +990,7 @@ export class YoutubeService {
     try {
       const listing = await this.scrapeChannelVideosTab(channelId, { maxBatches: 1 });
       const video = listing.videos.find((v) => v.videoId === videoId);
-      return video ? publicChannelVideoItem(video, videoId, channelId, entry.publishedAt) : null;
+      return video ? publicChannelVideoItem(video, videoId, channelId, publishedAt) : null;
     } catch {
       this.logger.warn('Public WebSub channel listing verification failed');
       return null;
