@@ -284,4 +284,72 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(launcher.preferences().language).toBeNull();
     expect(open).not.toHaveBeenCalled();
   });
+
+  it('shows save feedback, resets to defaults, and previews/copies sample prompts', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const fixture = TestBed.createComponent(AskAiSettingsComponent);
+    const launcher = TestBed.inject(AiSearchLauncherService);
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+
+    // Verify accessibility links
+    const langBtn = root.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    expect(langBtn.getAttribute('aria-controls')).toBe('ask-ai-language-picker-panel');
+    const firstFieldset = root.querySelector('fieldset')!;
+    const describedById = firstFieldset.getAttribute('aria-describedby')!;
+    expect(root.querySelector(`#${describedById}`)?.classList.contains('depth-description')).toBe(true);
+
+    // Change language and detail, assert live status feedback
+    langBtn.click();
+    fixture.detectChanges();
+    chooseLanguage(root, 'Tamil', () => fixture.detectChanges());
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('Saved response language: Tamil.');
+
+    const verseQuickRadio = root.querySelectorAll<HTMLInputElement>('.cards .card input[type="radio"]')[0];
+    verseQuickRadio.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('Saved Verse detail: Quick summary.');
+
+    // Preview prompt shows Tamil quick summary prompt
+    const verseActions = root.querySelectorAll<HTMLButtonElement>('.cards .card .card-actions button');
+    verseActions[0].click();
+    fixture.detectChanges();
+    const preview = root.querySelector('.prompt-preview');
+    expect(preview?.textContent).toContain('Respond in Tamil.');
+    expect(preview?.textContent).toContain('3–5 concise bullet points');
+
+    // Copy sample prompt writes to clipboard and shows confirmation
+    verseActions[1].click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(writeText.mock.calls[0][0]).toContain('Respond in Tamil.');
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('Sample prompt copied');
+
+    // Clipboard failure shows error status
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    verseActions[1].click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const status = root.querySelector('[role="status"]')!;
+    expect(status.classList.contains('error')).toBe(true);
+    expect(status.textContent).toContain('Unable to copy prompt');
+
+    // Reset to defaults restores source language and detailed mode
+    const resetBtn = root.querySelector<HTMLButtonElement>('.reset-btn')!;
+    resetBtn.click();
+    fixture.detectChanges();
+    expect(launcher.preferences().language).toBe('source');
+    expect(launcher.preferences().modes).toEqual({
+      verse: 'detailed',
+      video: 'detailed',
+      moments: 'detailed',
+    });
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('Reset Ask AI settings to defaults.');
+  });
 });

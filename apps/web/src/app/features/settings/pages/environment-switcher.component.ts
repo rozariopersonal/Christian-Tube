@@ -11,7 +11,7 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
     .field-group { display: grid; gap: 8px; margin-top: 16px; }
     .label { font-weight: 600; }
     .chip-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
-    [role="alertdialog"] { padding: 12px; border: 1px solid var(--border-color, currentColor); border-radius: 12px; }
+    [role="alertdialog"] { padding: 12px; border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface-variant); }
   `],
   template: `
     @if (switcher.canSwitch()) {
