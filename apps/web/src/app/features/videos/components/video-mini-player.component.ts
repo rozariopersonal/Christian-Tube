@@ -124,18 +124,26 @@ import { WatchQueueService } from '../services/watch-queue.service';
         display: flex;
         flex-direction: column;
         text-align: left;
+        border-radius: var(--radius-xs);
+      }
+
+      .mini-info:focus-visible,
+      .mini-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .mini-title {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 600;
+        line-height: 1.3;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
 
       .mini-sub {
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         color: var(--on-surface-muted);
         white-space: nowrap;
         overflow: hidden;
@@ -143,13 +151,16 @@ import { WatchQueueService } from '../services/watch-queue.service';
       }
 
       .mini-btn {
-        width: 30px;
-        height: 30px;
+        width: 32px;
+        height: 32px;
         border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
         flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .mini-btn:hover {
