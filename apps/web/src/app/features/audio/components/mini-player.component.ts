@@ -349,7 +349,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       }
 
       .mini-err {
-        color: #ef4444;
+        color: var(--error);
       }
 
       .queue-btn {
@@ -408,9 +408,9 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         gap: 8px;
         padding: 10px 12px;
         border-radius: var(--radius-md);
-        border: 1px solid rgba(239, 68, 68, 0.4);
-        background-color: rgba(239, 68, 68, 0.1);
-        color: #ef4444;
+        border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
+        background-color: var(--error-soft);
+        color: var(--error);
         font-size: 13px;
         text-align: left;
       }

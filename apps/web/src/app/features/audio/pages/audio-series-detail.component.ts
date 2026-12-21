@@ -498,7 +498,7 @@ const MAX_BG_PAGES = 20;
 
       .error-state .material-symbols-rounded {
         font-size: 40px;
-        color: #ef4444;
+        color: var(--error);
       }
 
       .error-state p {

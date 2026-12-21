@@ -575,7 +575,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
 
       .theater-stage {
         width: 100%;
-        background-color: #000000;
+        background-color: var(--scrim);
         display: flex;
         justify-content: center;
       }
@@ -609,7 +609,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
         position: relative;
         width: 100%;
         aspect-ratio: 16 / 9;
-        background-color: #000000;
+        background-color: var(--scrim);
         border-radius: var(--radius-md);
         overflow: hidden;
       }
@@ -632,8 +632,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
       .autoplay-overlay {
         position: absolute;
         inset: 0;
-        background: rgba(0, 0, 0, 0.82);
-        color: #ffffff;
+        background: color-mix(in srgb, var(--scrim) 82%, transparent);
+        color: var(--on-scrim);
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -974,8 +974,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
         border-radius: 4px;
         font-size: 10px;
         font-weight: 600;
-        background: rgba(0, 0, 0, 0.85);
-        color: #ffffff;
+        background: color-mix(in srgb, var(--scrim) 85%, transparent);
+        color: var(--on-scrim);
       }
 
       .rel-meta {

@@ -85,7 +85,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
         background-color: var(--surface-elevated);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+        box-shadow: var(--shadow-3);
         overflow: hidden;
         z-index: 70;
       }
@@ -101,7 +101,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
       .mini-media {
         width: 100%;
         aspect-ratio: 16 / 9;
-        background-color: #000000;
+        background-color: var(--scrim);
       }
 
       .mini-el {

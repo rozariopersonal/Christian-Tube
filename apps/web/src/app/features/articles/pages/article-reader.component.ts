@@ -822,7 +822,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
       }
 
       .inline-hl {
-        color: #111827;
+        color: var(--scrim);
         border-radius: 3px;
         padding: 1px 0;
         cursor: pointer;

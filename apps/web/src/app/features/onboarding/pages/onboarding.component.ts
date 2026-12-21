@@ -496,7 +496,7 @@ const POPULAR_CHANNEL_LIMIT = 4;
 
       .swatch-check {
         font-size: 16px;
-        color: #ffffff;
+        color: var(--on-scrim);
       }
 
       .cta-footer {

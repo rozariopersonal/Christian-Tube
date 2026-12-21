@@ -119,7 +119,7 @@ export class ReadingLanguagePickerComponent {
   styles: [`
     dialog { box-sizing: border-box; width: min(27rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.35rem;
       border: 1px solid var(--surface-border); border-radius: 1rem; color: var(--on-surface); background: var(--surface-elevated); }
-    dialog::backdrop { background: var(--barrier, rgb(0 0 0 / 55%)); backdrop-filter: blur(4px); }
+    dialog::backdrop { background: var(--barrier); backdrop-filter: blur(4px); }
     h2 { margin: 0; } p { margin: .5rem 0 1rem; color: var(--on-surface-muted); }
     footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
     button { min-height: 44px; padding: .5rem .85rem; border-radius: .65rem; border: 1px solid var(--surface-border);
@@ -183,7 +183,7 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
     dialog { box-sizing: border-box; width: min(27rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
       padding: 1.25rem; border: 1px solid var(--surface-border); border-radius: 1rem;
       color: var(--on-surface); background: var(--surface-elevated); }
-    dialog::backdrop { background: var(--barrier, rgb(0 0 0 / 55%)); backdrop-filter: blur(4px); }
+    dialog::backdrop { background: var(--barrier); backdrop-filter: blur(4px); }
     header { display: flex; align-items: center; gap: .65rem; }
     h2 { flex: 1; margin: 0; font-size: 1.2rem; }
     p { margin: 1rem 0 .45rem; color: var(--on-surface-muted); }

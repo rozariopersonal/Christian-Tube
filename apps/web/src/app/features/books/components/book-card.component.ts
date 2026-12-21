@@ -73,7 +73,7 @@ import { BooksService } from '../services/books.service';
         overflow: hidden;
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
-        box-shadow: 1px 3px 8px rgba(0, 0, 0, 0.2);
+        box-shadow: var(--shadow-1);
       }
 
       .cover {
@@ -117,7 +117,7 @@ import { BooksService } from '../services/books.service';
         right: 0;
         bottom: 0;
         height: 4px;
-        background-color: rgba(0, 0, 0, 0.35);
+        background-color: color-mix(in srgb, var(--scrim) 35%, transparent);
       }
 
       .cover-progress-fill {

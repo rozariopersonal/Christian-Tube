@@ -46,13 +46,61 @@ const KEY_COLOR_THEME = 'color_theme';
 const KEY_AMOLED = 'is_amoled';
 const KEY_APP_FONT = 'app_font_family';
 
-function relativeLuminance(hex: string): number {
+function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
-  const r = parseInt(clean.slice(0, 2), 16) / 255;
-  const g = parseInt(clean.slice(2, 4), 16) / 255;
-  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const toByte = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${toByte(r)}${toByte(g)}${toByte(b)}`;
+}
+
+function relativeLuminance(hex: string): number {
+  const [rRaw, gRaw, bRaw] = hexToRgb(hex);
+  const r = rRaw / 255;
+  const g = gRaw / 255;
+  const b = bRaw / 255;
   const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
   return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function contrastRatio(a: string, b: string): number {
+  const x = relativeLuminance(a);
+  const y = relativeLuminance(b);
+  return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05);
+}
+
+function lerpHex(from: string, to: string, t: number): string {
+  const [r1, g1, b1] = hexToRgb(from);
+  const [r2, g2, b2] = hexToRgb(to);
+  return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+}
+
+/**
+ * Matches mobile `AppTokens.accentText`: blends accent toward the active theme's
+ * primary surface ink until it reaches WCAG AA (4.5:1) against bg, surface, and
+ * surface-variant.
+ */
+export function computeAccentText(accentHex: string, dark: boolean, amoled: boolean): string {
+  const surfaceInk = dark ? (amoled ? '#FFFFFF' : '#F8FAFC') : '#0F172A';
+  const surfaces = dark
+    ? amoled
+      ? ['#000000', '#0A0A0A', '#141414']
+      : ['#0F172A', '#1E293B', '#162032']
+    : ['#F8FAFC', '#FFFFFF', '#F1F5F9'];
+
+  for (let step = 0; step <= 20; step++) {
+    const candidate = lerpHex(accentHex, surfaceInk, step / 20);
+    if (surfaces.every((s) => contrastRatio(candidate, s) >= 4.5)) {
+      return candidate;
+    }
+  }
+  return surfaceInk;
 }
 
 function contrastOnColor(hex: string): string {
@@ -99,6 +147,7 @@ export class ThemeService {
       root.setAttribute('data-amoled', dark && amoled ? 'true' : 'false');
       root.setAttribute('data-accent', accent.id);
       root.style.setProperty('--accent', accent.color);
+      root.style.setProperty('--accent-text', computeAccentText(accent.color, dark, amoled));
       root.style.setProperty('--on-accent', contrastOnColor(accent.color));
 
       this.ensureFontLoaded(font);
