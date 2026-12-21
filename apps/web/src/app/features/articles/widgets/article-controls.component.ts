@@ -7,10 +7,10 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
   selector: 'app-article-controls', standalone: true, imports: [CaChipComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="controls" [class.reader]="reader()">
+    <div class="controls" [class.reader]="reader()" role="group" aria-label="Article actions">
       <ca-chip label="Read later" variant="filter" [size]="reader() ? 'md' : 'sm'" leadingIcon="schedule"
         [selected]="!!state().later" (clicked)="collections.later(articleKey())" />
-      <ca-chip class="favourite" label="Favourite" variant="filter" [size]="reader() ? 'md' : 'sm'"
+      <ca-chip class="favourite" [class.is-favourite]="!!state().favourite" label="Favourite" variant="filter" [size]="reader() ? 'md' : 'sm'"
         [leadingIcon]="state().favourite ? 'favorite' : 'favorite_border'"
         [selected]="!!state().favourite" (clicked)="collections.favourite(articleKey())" />
       @if (reader()) {
@@ -19,7 +19,8 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
     </div>
   `,
   styles: [`
-    .controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+    .controls { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); }
+    .favourite.is-favourite { --accent:var(--favourite); --accent-soft:var(--favourite-soft); --accent-text:var(--favourite); }
     .reader .favourite { order:-1; }
   `],
 })

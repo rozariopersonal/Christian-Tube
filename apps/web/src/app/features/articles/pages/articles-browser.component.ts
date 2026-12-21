@@ -74,9 +74,10 @@ export interface ArticleYearGroup {
         <div class="header-filters">
           @if (screen.isCompact()) {
             <div class="search-box">
-              <span class="material-symbols-rounded">search</span>
+              <span class="material-symbols-rounded" aria-hidden="true">search</span>
               <input
                 type="search"
+                aria-label="Search articles by title or date"
                 placeholder="Search articles by title or date..."
                 [ngModel]="search()"
                 (ngModelChange)="search.set($event)"
@@ -84,7 +85,7 @@ export interface ArticleYearGroup {
             </div>
           }
 
-          <div class="lang-strip">
+          <div class="lang-strip" role="group" aria-label="Filter by language">
             <button type="button" class="pill-chip" [class.active]="favourites()"
               [attr.aria-pressed]="favourites()" (click)="favourites.set(!favourites())">
               <span class="material-symbols-rounded" aria-hidden="true">favorite</span> Favourites
@@ -94,6 +95,7 @@ export interface ArticleYearGroup {
                 type="button"
                 class="pill-chip"
                 [class.active]="selectedLanguages().includes(code)"
+                [attr.aria-pressed]="selectedLanguages().includes(code)"
                 (click)="selectLanguageChip(code)"
               >
                 {{ langLabel(code) }}
@@ -118,19 +120,20 @@ export interface ArticleYearGroup {
           <ca-chip label="Dismiss" variant="action" (clicked)="collections.dismissGuestMerge()" />
         </div>
       }
-      <div class="status-filters">
+      <div class="status-filters" role="group" aria-label="Filter by reading status">
         @for (label of ['Read later', 'In progress', 'Completed']; track label) {
           <button type="button" class="pill-chip" [class.active]="filter() === label"
             [attr.aria-pressed]="filter() === label" (click)="filter.set(filter() === label ? '' : label)">{{ label }}</button>
         }
       </div>
 
-      <div class="year-strip">
+      <div class="year-strip" role="group" aria-label="Filter by year">
         @for (y of years(); track y) {
           <button
             type="button"
             class="pill-chip"
             [class.active]="selectedYear() === y"
+            [attr.aria-pressed]="selectedYear() === y"
             (click)="selectedYear.set(y)"
           >
             {{ y }}
@@ -268,9 +271,17 @@ export interface ArticleYearGroup {
         transition: border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
       }
 
-      .refresh-btn:hover:not(:disabled) {
+      .refresh-btn:active:not(:disabled) {
+        background: var(--accent-soft);
         border-color: var(--accent);
         color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .refresh-btn:hover:not(:disabled) {
+          border-color: var(--accent);
+          color: var(--accent-text);
+        }
       }
 
       .refresh-btn:focus-visible,
@@ -431,9 +442,16 @@ export interface ArticleYearGroup {
       .article-card > app-article-progress { grid-row:span 2; align-self:center; }
       .article-heading { display:flex; align-items:flex-start; min-width: 0; }
 
-      .article-card:hover {
-        border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-border));
-        box-shadow: var(--shadow-1);
+      .article-card:active {
+        border-color: var(--accent);
+        background-color: var(--surface-hover);
+      }
+
+      @media (hover: hover) {
+        .article-card:hover {
+          border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-border));
+          box-shadow: var(--shadow-1);
+        }
       }
 
       .card-top {
@@ -523,6 +541,18 @@ export interface ArticleYearGroup {
 
       .sk-line.short {
         width: 55%;
+      }
+
+      @media (pointer: coarse) {
+        .refresh-btn {
+          min-width: var(--touch-min);
+          min-height: var(--touch-min);
+        }
+
+        .pill-chip,
+        .search-box {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

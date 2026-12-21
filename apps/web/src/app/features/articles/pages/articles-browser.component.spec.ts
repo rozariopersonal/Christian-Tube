@@ -338,4 +338,31 @@ describe('ArticlesBrowserComponent', () => {
     expect(component.selectedLanguages()).toEqual(['All']);
     expect(component.filteredArticles().length).toBe(4);
   });
+
+  it('exposes ARIA group labels, aria-pressed on year chips, favourite tint, and aria-hidden icons on progress', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.lang-strip')?.getAttribute('role')).toBe('group');
+    expect(el.querySelector('.status-filters')?.getAttribute('role')).toBe('group');
+    expect(el.querySelector('.year-strip')?.getAttribute('role')).toBe('group');
+
+    const yearButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('.year-strip .pill-chip'),
+    );
+    expect(yearButtons[0].getAttribute('aria-pressed')).toBe('true');
+    component.selectedYear.set('2025');
+    fixture.detectChanges();
+    const pressedYear = yearButtons.find((b) => b.textContent?.trim() === '2025');
+    expect(pressedYear?.getAttribute('aria-pressed')).toBe('true');
+
+    component.selectedYear.set('All');
+    fixture.detectChanges();
+    const favChip = el.querySelector<HTMLElement>('app-article-controls .favourite');
+    expect(favChip?.classList.contains('is-favourite')).toBe(true);
+
+    const progressIcons = Array.from(
+      el.querySelectorAll('app-article-progress .material-symbols-rounded'),
+    );
+    expect(progressIcons.length).toBeGreaterThan(0);
+    expect(progressIcons.every((icon) => icon.getAttribute('aria-hidden') === 'true')).toBe(true);
+  });
 });
