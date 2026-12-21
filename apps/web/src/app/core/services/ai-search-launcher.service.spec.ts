@@ -159,7 +159,7 @@ describe('AiSearchLauncherService', () => {
       expect(query.startsWith('Respond in the language of the question or source material.\n')).toBe(true);
     }
   });
-  it('requires a first language and reuses it across all contexts afterward', () => {
+  it('requires a first language and keeps video language independent from verse/moments', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     try {
       service.launchVideoSummary({ videoId: 'video1' });
@@ -169,11 +169,15 @@ describe('AiSearchLauncherService', () => {
       expect(open).not.toHaveBeenCalled();
       service.confirmVideoChoice('breakdown', 'ta');
       expect(service.pendingContext()).toBeNull();
+      expect(service.videoLanguageSelection()).toBe('Tamil');
+      expect(service.preferences().language).toBeNull();
+      expect(localStorage.getItem('ask-ai-video-language-v1')).toBe('ta');
       service.launchBibleStudy({ reference: 'John 3:16' });
       expect(service.pendingContext()).toBe('verse');
-      expect(service.askLanguageSelection()).toBe('Tamil');
+      expect(service.askLanguageSelection()).toBe('');
       expect(open).toHaveBeenCalledTimes(1);
       service.confirmFirstLanguage('Tamil');
+      expect(service.askLanguageSelection()).toBe('Tamil');
       service.launchMomentsSummary({
         userQuery: 'Faith ~ * + & தமிழ்',
         moments: [{ videoId: 'moment1', startSeconds: 42 }],
@@ -201,13 +205,54 @@ describe('AiSearchLauncherService', () => {
     }
   });
 
+  it('supports matchedExcerptsOnly for moments summary URLs and launches', () => {
+    const quickUrl = service.buildMomentsSummaryUrl({
+      userQuery: 'What does faith mean?',
+      moments: [{ videoId: 'vid1', startSeconds: 30 }],
+      responseLanguage: 'English',
+      mode: 'quick',
+      matchedExcerptsOnly: true,
+    });
+    const quickPrompt = new URL(quickUrl).searchParams.get('q') ?? '';
+    expect(quickPrompt).toContain('Answer using only the matched sermon excerpts at the timestamps below.');
+    expect(quickPrompt).toContain('Use 3–5 concise bullet points.');
+    expect(quickPrompt).not.toContain('Use verifiable books, articles');
+    expect(quickPrompt).toContain('https://youtu.be/vid1?t=30');
+
+    const detailedUrl = service.buildMomentsSummaryUrl({
+      userQuery: 'What does faith mean?',
+      moments: [{ videoId: 'vid1', startSeconds: 30 }],
+      mode: 'detailed',
+      matchedExcerptsOnly: true,
+    });
+    const detailedPrompt = new URL(detailedUrl).searchParams.get('q') ?? '';
+    expect(detailedPrompt).toContain('Answer using only the matched sermon excerpts at the timestamps below.');
+    expect(detailedPrompt).toContain('Explain the main points and practical takeaways.');
+
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      service.launchMomentsSummary({
+        userQuery: 'Peace',
+        moments: [{ videoId: 'vid2', startSeconds: 90 }],
+        matchedExcerptsOnly: true,
+      });
+      service.confirmFirstLanguage('source');
+      const launchedPrompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q') ?? '';
+      expect(launchedPrompt).toContain('Answer using only the matched sermon excerpts at the timestamps below.');
+      expect(launchedPrompt).toContain('https://youtu.be/vid2?t=90');
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it('persists depth independently and uses the matching quick prompt', () => {
     service.setMode('verse', 'quick');
     service.setMode('moments', 'quick');
+    service.setMode('video', 'quick');
     service.setLanguage('source');
     const restored = new AiSearchLauncherService();
     expect(restored.preferences()).toEqual({
-      language: 'source', modes: { verse: 'quick', video: 'detailed', moments: 'quick' },
+      language: 'source', modes: { verse: 'quick', video: 'quick', moments: 'quick' },
     });
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     try {
@@ -216,12 +261,18 @@ describe('AiSearchLauncherService', () => {
       const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q') ?? '';
       expect(prompt).toContain('Respond in the language of the question or source material.\n');
       expect(prompt).toContain('https://youtu.be/video1?t=12');
+      expect(prompt).toContain('3–5 bullet points');
       expect(prompt).not.toContain('Step-by-Step Mental Model');
-      const quick = new URL(restored.buildVideoSummaryUrl({ videoId: 'video1', mode: 'quick' })).searchParams.get('q');
-      expect(quick).not.toContain('Recall Q&A');
-      expect(quick).toContain('Focus only on the sermon');
+
+      restored.launchVideoSummary({ videoId: 'video1' });
+      restored.confirmVideoChoice('breakdown', 'en');
+      const videoPrompt = new URL(open.mock.calls[1][0] as string).searchParams.get('q') ?? '';
+      expect(videoPrompt).not.toContain('Recall Q&A');
+      expect(videoPrompt).toContain('3–5 concise bullet points');
+      expect(videoPrompt).toContain('Focus only on the sermon');
+
       expect(new URL(restored.buildBibleStudyUrl({ reference: 'John 3:16', mode: 'quick' })).searchParams.get('q'))
-        .toContain('Briefly explain John 3:16');
+        .toContain('Summarize John 3:16 in 3–5 concise bullet points.');
     } finally {
       open.mockRestore();
     }

@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, Subscription, catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
+import { ToastService } from '../../../shared/ui/toast.service';
 import {
   ActivityGridResponse,
   AdminAnalyticsPlatform,
@@ -18,6 +19,7 @@ import {
 @Injectable({ providedIn: 'root' })
 export class AdminAnalyticsService {
   private readonly api = inject(ApiService);
+  private readonly toast = inject(ToastService);
   private loadSub: Subscription | null = null;
   private rollupSub: Subscription | null = null;
   private timeSub: Subscription | null = null;
@@ -234,12 +236,18 @@ export class AdminAnalyticsService {
     this.rollupSub = this.api
       .post<RollupResponse>('/api/admin/analytics/rollup', { days: this.days() })
       .subscribe({
-        next: () => {
+        next: (res) => {
           this.isRollingUp.set(false);
+          this.toast.show(
+            `Rollup complete: ${res.daysProcessed} days, ${res.rowsUpserted} rows updated`,
+            'success',
+          );
           this.loadAll();
         },
         error: (err: unknown) => {
-          this.error.set(this.formatError(err, 'Unable to run analytics rollup'));
+          const msg = this.formatError(err, 'Unable to run analytics rollup');
+          this.error.set(msg);
+          this.toast.show(msg, 'error');
           this.isRollingUp.set(false);
         },
       });

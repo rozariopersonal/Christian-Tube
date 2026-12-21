@@ -63,7 +63,12 @@ import {
   computeElementToolbarAnchor,
 } from '../../../shared/ui/text-highlight.util';
 import { TextSelectionPopoverComponent } from '../../../shared/ui/text-selection-popover.component';
-import { BIBLE_VERSIONS, BOOK_ABBREVS, BibleVerse } from '../models/bible.model';
+import {
+  BIBLE_VERSIONS,
+  BIBLE_VERSION_TO_LANGUAGE,
+  BOOK_ABBREVS,
+  BibleVerse,
+} from '../models/bible.model';
 import { BibleReaderStateService } from '../services/bible-reader-state.service';
 import { BibleService } from '../services/bible.service';
 
@@ -313,6 +318,9 @@ interface AppendedBibleChapter {
                 [style.font-size.px]="appearance.fontSize()"
                 [style.line-height]="appearance.lineHeight()"
                 [style.letter-spacing.em]="appearance.letterSpacing()"
+                [style.font-weight]="appearance.isBold() ? 'bold' : null"
+                [style.font-style]="appearance.isItalic() ? 'italic' : null"
+                [style.text-decoration]="appearance.isUnderline() ? 'underline' : null"
                 (dblclick)="lookupFromSelection()"
               >
                 <ng-container [ngTemplateOutlet]="bibleVersesTpl" />
@@ -381,6 +389,9 @@ interface AppendedBibleChapter {
               [style.font-size.px]="appearance.fontSize()"
               [style.line-height]="appearance.lineHeight()"
               [style.letter-spacing.em]="appearance.letterSpacing()"
+              [style.font-weight]="appearance.isBold() ? 'bold' : null"
+              [style.font-style]="appearance.isItalic() ? 'italic' : null"
+              [style.text-decoration]="appearance.isUnderline() ? 'underline' : null"
               (dblclick)="lookupFromSelection()"
             >
               <ng-container [ngTemplateOutlet]="bibleVersesTpl" />
@@ -421,16 +432,24 @@ interface AppendedBibleChapter {
                   [style.font-size.px]="appearance.fontSize()"
                   [style.line-height]="appearance.lineHeight()"
                   [style.letter-spacing.em]="appearance.letterSpacing()"
+                  [style.font-weight]="appearance.isBold() ? 'bold' : null"
+                  [style.font-style]="appearance.isItalic() ? 'italic' : null"
+                  [style.text-decoration]="appearance.isUnderline() ? 'underline' : null"
                   (dblclick)="lookupFromSelection()"
                 >
                   @for (v of extra.verses; track v.verse) {
                     @let target = verseTarget(v, extra);
+                    @let note = state.noteFor(v.verse, target);
+                    @let bookmarked = state.isBookmarked(v.verse, target);
+                    @let highlighted = !!state.highlightColorFor(v.verse, target);
                     @if (bible.compareVersions().length > 0) {
                       <div
                         class="parallel-row"
                         [id]="verseId(target)"
                         [class.selected]="state.selectedKeys().has(verseId(target))"
+                        [class.highlighted]="highlighted"
                         [style.background-color]="state.highlightFor(v.verse, target)"
+                        [style.color]="state.highlightForegroundFor(v.verse, target)"
                         role="button"
                         tabindex="0"
                         [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
@@ -443,6 +462,14 @@ interface AppendedBibleChapter {
                         <div class="parallel-cell">
                           <span class="verse-num">{{ v.verse }}</span>
                           <span>{{ v.text }}</span>
+                          @if (bookmarked) {
+                            <span class="material-symbols-rounded verse-mark-inline">bookmark</span>
+                          }
+                          @if (note) {
+                            <span class="material-symbols-rounded verse-mark-inline"
+                              >sticky_note_2</span
+                            >
+                          }
                         </div>
                         @for (compId of bible.compareVersions(); track compId) {
                           <div class="parallel-cell">
@@ -456,7 +483,9 @@ interface AppendedBibleChapter {
                         class="verse-inline"
                         [id]="verseId(target)"
                         [class.selected]="state.selectedKeys().has(verseId(target))"
+                        [class.highlighted]="highlighted"
                         [style.background-color]="state.highlightFor(v.verse, target)"
+                        [style.color]="state.highlightForegroundFor(v.verse, target)"
                         role="button"
                         tabindex="0"
                         [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
@@ -467,14 +496,25 @@ interface AppendedBibleChapter {
                         (keydown.f2)="focusVerseActions($event)"
                       >
                         <sup class="verse-sup">{{ v.verse }}</sup>
-                        <span>{{ v.text }}</span>{{ ' ' }}
+                        <span>{{ v.text }}</span>
+                        @if (bookmarked) {
+                          <span class="material-symbols-rounded verse-mark-inline">bookmark</span>
+                        }
+                        @if (note) {
+                          <span class="material-symbols-rounded verse-mark-inline"
+                            >sticky_note_2</span
+                          >
+                        }
+                        {{ ' ' }}
                       </span>
                     } @else {
                       <div
                         class="verse-row"
                         [id]="verseId(target)"
                         [class.selected]="state.selectedKeys().has(verseId(target))"
+                        [class.highlighted]="highlighted"
                         [style.background-color]="state.highlightFor(v.verse, target)"
+                        [style.color]="state.highlightForegroundFor(v.verse, target)"
                         role="button"
                         tabindex="0"
                         [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
@@ -487,7 +527,20 @@ interface AppendedBibleChapter {
                         <span class="verse-num">{{ v.verse }}</span>
                         <div class="verse-content">
                           <span class="verse-text">{{ v.text }}</span>
+                          @if (note) {
+                            <p class="verse-note-preview">{{ note }}</p>
+                          }
                         </div>
+                        @if (bookmarked || note) {
+                          <div class="verse-badges">
+                            @if (bookmarked) {
+                              <span class="material-symbols-rounded verse-mark">bookmark</span>
+                            }
+                            @if (note) {
+                              <span class="material-symbols-rounded verse-mark">sticky_note_2</span>
+                            }
+                          </div>
+                        }
                       </div>
                     }
                   }
@@ -512,6 +565,8 @@ interface AppendedBibleChapter {
               @let target = verseTarget(v);
               @let selected = state.selectedKeys().has(verseId(target));
               @let note = state.noteFor(v.verse);
+              @let bookmarked = bible.isBookmarked(v.verse);
+              @let highlighted = !!state.highlightColorFor(v.verse);
               @let studyCount = state.studyCountMap().get(v.verse) ?? 0;
 
               @if (bible.compareVersions().length > 0) {
@@ -519,7 +574,9 @@ interface AppendedBibleChapter {
                   [id]="verseId(target)"
                   class="parallel-row"
                   [class.selected]="selected"
+                  [class.highlighted]="highlighted"
                   [style.background-color]="state.highlightFor(v.verse)"
+                  [style.color]="state.highlightForegroundFor(v.verse)"
                   role="button"
                   tabindex="0"
                   [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
@@ -532,6 +589,12 @@ interface AppendedBibleChapter {
                   <div class="parallel-cell">
                     <span class="verse-num">{{ v.verse }}</span>
                     <span>{{ v.text }}</span>
+                    @if (bookmarked) {
+                      <span class="material-symbols-rounded verse-mark-inline">bookmark</span>
+                    }
+                    @if (note) {
+                      <span class="material-symbols-rounded verse-mark-inline">sticky_note_2</span>
+                    }
                   </div>
                   @for (compId of bible.compareVersions(); track compId) {
                     <div class="parallel-cell">
@@ -545,7 +608,9 @@ interface AppendedBibleChapter {
                   [id]="verseId(target)"
                   class="verse-inline"
                   [class.selected]="selected"
+                  [class.highlighted]="highlighted"
                   [style.background-color]="state.highlightFor(v.verse)"
+                  [style.color]="state.highlightForegroundFor(v.verse)"
                   role="button"
                   tabindex="0"
                   [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
@@ -557,7 +622,7 @@ interface AppendedBibleChapter {
                 >
                   <sup class="verse-sup">{{ v.verse }}</sup>
                   <span>{{ v.text }}</span>
-                  @if (bible.isBookmarked(v.verse)) {
+                  @if (bookmarked) {
                     <span class="material-symbols-rounded verse-mark-inline">bookmark</span>
                   }
                   @if (note) {
@@ -570,7 +635,9 @@ interface AppendedBibleChapter {
                   [id]="verseId(target)"
                   class="verse-row"
                   [class.selected]="selected"
+                  [class.highlighted]="highlighted"
                   [style.background-color]="state.highlightFor(v.verse)"
+                  [style.color]="state.highlightForegroundFor(v.verse)"
                 >
                   <div
                     class="verse-row-target"
@@ -1599,6 +1666,14 @@ interface AppendedBibleChapter {
         flex-shrink: 0;
       }
 
+      .highlighted .verse-num,
+      .highlighted .verse-sup,
+      .highlighted .verse-mark,
+      .highlighted .verse-mark-inline,
+      .highlighted .verse-note-preview {
+        color: currentColor;
+      }
+
       .scroll-sentinel {
         height: 48px;
         display: grid;
@@ -1935,6 +2010,9 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       this.appearance.fontSize();
       this.appearance.lineHeight();
       this.appearance.letterSpacing();
+      this.appearance.isBold();
+      this.appearance.isItalic();
+      this.appearance.isUnderline();
       this.appearance.fontId();
       this.appearance.bibleLayout();
       this.immersive();
@@ -1966,6 +2044,10 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       }
     });
 
+    effect(() => {
+      const lang = BIBLE_VERSION_TO_LANGUAGE[this.bible.version()] ?? 'en';
+      this.appearance.setActiveLanguage(lang);
+    });
     effect(() => {
       if (!this.routeReady()) return;
       const version = this.bible.version();
@@ -2441,7 +2523,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   }
 
   saveSelectionNote(text: string): void {
-    for (const v of this.state.selection()) this.bible.saveNote(v.verse, text, v);
+    for (const v of this.state.selection()) this.bible.saveNote(v.verse, text, v, v.text);
     this.showNoteModal.set(false);
   }
 

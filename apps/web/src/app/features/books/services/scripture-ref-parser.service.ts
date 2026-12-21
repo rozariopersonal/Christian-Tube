@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { ReleaseDataService } from '../../../core/api/release-data.service';
 
 export interface ParsedScriptureRef {
   bookNumber: number;
@@ -102,10 +103,120 @@ const ABBREV_TO_BOOK: Record<string, number> = {
 
 const TAG_REGEX = /\[ref:(\d+)\.(\d+)\.(\d+)(?:-(\d+))?\|([^\]]+)\]/g;
 const INLINE_REGEX =
-  /(?:^|(?<=[\s("\u201C;\[]))((?:[123]|I{1,3})\.?\s*)?([A-Za-z]{2,20}(?:\s+of\s+[A-Za-z]{2,20})?)\.?\s+(\d+)(?:[:.]\s*(\d+)(?:[-–](\d+))?)?(?=\s|$|[.;,!?)\u201D"–—])/g;
+  /(?:^|(?<=[\s("\u201C;\[]))((?:[123]|I{1,3})\.?\s*)?([\p{L}\p{M}]{2,30}(?:\s+of\s+[\p{L}\p{M}]{2,20}|\s+[\p{L}\p{M}]{2,20})?)\.?\s+(\d+)(?:[:.]\s*(\d+)(?:[-–](\d+))?)?(?=\s|$|[.;,!?)\u201D"–—])/gu;
+
+function normalizeBookKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\.$/, '')
+    .replace(/\s+/g, ' ');
+}
+
+function normalizeOrdinal(raw: string): string {
+  const ord = raw.trim().replace(/\.$/, '').toLowerCase();
+  if (ord === 'i' || ord === '1st') return '1';
+  if (ord === 'ii' || ord === '2nd') return '2';
+  if (ord === 'iii' || ord === '3rd') return '3';
+  return ord.replace(/(st|nd|rd)$/, '');
+}
 
 @Injectable({ providedIn: 'root' })
 export class ScriptureRefParserService {
+  private readonly releases = inject(ReleaseDataService, { optional: true });
+  private readonly localizedMap = new Map<string, number>();
+  private loadPromise: Promise<void> | null = null;
+  private loaded = false;
+
+  /** Incremented when localized book names finish loading so consumers can react. */
+  readonly localizedVersion = signal<number>(0);
+
+  /**
+   * Fetches and caches `book_names.json` from ReleaseDataService.
+   * Idempotent and non-fatal: falls back to English names on error.
+   */
+  async ensureLocalizedNamesLoaded(): Promise<void> {
+    if (this.loaded) return;
+    if (this.loadPromise) return this.loadPromise;
+    if (!this.releases) {
+      this.loaded = true;
+      return;
+    }
+
+    this.loadPromise = (async () => {
+      try {
+        const data = await this.releases!.getJson<
+          Record<string, Record<string, string>>
+        >('book_names.json');
+        if (data && typeof data === 'object') {
+          this.registerLocalizedNames(data);
+        }
+        this.loaded = true;
+      } catch {
+        // Non-fatal: continue with English book names
+      } finally {
+        this.loadPromise = null;
+      }
+    })();
+
+    return this.loadPromise;
+  }
+
+  /**
+   * Registers localized book name entries (`{ [versionId]: { [bookNumber]: name } }`).
+   */
+  registerLocalizedNames(data: Record<string, Record<string, string>>): void {
+    let added = 0;
+    for (const bookMap of Object.values(data)) {
+      if (!bookMap || typeof bookMap !== 'object') continue;
+      for (const [numStr, rawName] of Object.entries(bookMap)) {
+        const bookNumber = Number(numStr);
+        if (
+          !Number.isInteger(bookNumber) ||
+          bookNumber < 1 ||
+          bookNumber > 66 ||
+          typeof rawName !== 'string'
+        ) {
+          continue;
+        }
+        const key = normalizeBookKey(rawName);
+        if (!key) continue;
+        if (!this.localizedMap.has(key)) {
+          this.localizedMap.set(key, bookNumber);
+          added++;
+        }
+        // Also allow matching without leading ordinal (e.g. "1 கொரிந்தியர்")
+        const withoutOrd = key.replace(/^(?:[123]|i{1,3})\.?\s+/, '');
+        if (withoutOrd && withoutOrd !== key && !this.localizedMap.has(withoutOrd)) {
+          this.localizedMap.set(withoutOrd, bookNumber);
+          added++;
+        }
+      }
+    }
+    if (added > 0) {
+      this.localizedVersion.update((v) => v + 1);
+    }
+  }
+
+  private lookupBookNumber(ordinal: string, bookWord: string): number | undefined {
+    const normalizedWord = normalizeBookKey(bookWord);
+    const withOrd = ordinal ? `${ordinal} ${normalizedWord}` : normalizedWord;
+
+    const eng = ABBREV_TO_BOOK[withOrd];
+    if (eng) return eng;
+
+    const locWithOrd = this.localizedMap.get(withOrd);
+    if (locWithOrd) return locWithOrd;
+
+    if (ordinal) {
+      const locNoOrd = this.localizedMap.get(normalizedWord);
+      if (locNoOrd) return locNoOrd;
+    }
+
+    // Also try matching only the first word in case the regex greedily grabbed two words
+    return undefined;
+  }
+
   parse(text: string): ScriptureSpanToken[] {
     if (!text) return [];
     if (text.includes('[ref:')) {
@@ -156,18 +267,30 @@ export class ScriptureRefParserService {
 
     let match: RegExpExecArray | null;
     while ((match = INLINE_REGEX.exec(text)) !== null) {
-      const ordinalRaw = (match[1] ?? '').trim().replace(/\.$/, '').toLowerCase();
-      const ordinal =
-        ordinalRaw === 'i'
-          ? '1'
-          : ordinalRaw === 'ii'
-            ? '2'
-            : ordinalRaw === 'iii'
-              ? '3'
-              : ordinalRaw;
-      const bookWord = match[2].trim().toLowerCase();
-      const lookupKey = ordinal ? `${ordinal} ${bookWord}` : bookWord;
-      const bookNumber = ABBREV_TO_BOOK[lookupKey];
+      const ordinal = normalizeOrdinal(match[1] ?? '');
+      const fullBookWord = match[2].trim();
+      let bookNumber = this.lookupBookNumber(ordinal, fullBookWord);
+      let matchedStart = match.index;
+      let rawMatch = match[0];
+
+      // If greedy two-word capture didn't match (e.g., "in John 3:16"),
+      // retry with just the second word (without ordinal prefix).
+      if (!bookNumber && !ordinal) {
+        const spaceIdx = fullBookWord.indexOf(' ');
+        if (spaceIdx > 0) {
+          const tail = fullBookWord.slice(spaceIdx + 1).trim();
+          const tailBook = this.lookupBookNumber('', tail);
+          if (tailBook) {
+            bookNumber = tailBook;
+            const tailOffset = rawMatch.indexOf(tail);
+            if (tailOffset > 0) {
+              matchedStart = match.index + tailOffset;
+              rawMatch = rawMatch.slice(tailOffset);
+            }
+          }
+        }
+      }
+
       const chapter = Number(match[3]);
       const startVerse = match[4] ? Number(match[4]) : 1;
       const endVerse = match[5] ? Number(match[5]) : undefined;
@@ -178,22 +301,21 @@ export class ScriptureRefParserService {
         continue;
       }
 
-      if (match.index > lastIndex) {
-        tokens.push({ text: text.slice(lastIndex, match.index), ref: null });
+      if (matchedStart > lastIndex) {
+        tokens.push({ text: text.slice(lastIndex, matchedStart), ref: null });
       }
-      const rawMatch = match[0];
       tokens.push({
         text: rawMatch,
         ref: {
           bookNumber,
-          bookName: BOOK_NAMES[bookNumber] || match[2],
+          bookName: BOOK_NAMES[bookNumber] || fullBookWord,
           chapter,
           startVerse,
           endVerse,
           rawMatch,
         },
       });
-      lastIndex = match.index + rawMatch.length;
+      lastIndex = matchedStart + rawMatch.length;
     }
 
     if (lastIndex < text.length) {
@@ -204,8 +326,9 @@ export class ScriptureRefParserService {
 
   /**
    * Parses user Bible search input cleanly, supporting chapter-only citations
-   * ("Psalm 23") and minor book-name typos ("mathew 6:33", "1 corintians 13:4")
-   * with length-scaled edit distance so short words never misfire.
+   * ("Psalm 23"), localized Unicode book names, and minor book-name typos
+   * ("mathew 6:33", "1 corintians 13:4") with length-scaled edit distance so
+   * short words never misfire.
    */
   parseSearchQuery(text: string): ParsedScriptureRef | null {
     const trimmed = text.trim();
@@ -215,24 +338,15 @@ export class ScriptureRefParserService {
     if (strict) return strict;
 
     const m = trimmed.match(
-      /^((?:[123](?:st|nd|rd)?|I{1,3})\.?\s+)?([A-Za-z]{3,20}(?:\s+of\s+(?:solomon|songs))?)\s+(\d{1,3})(?:[:.]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?$/i,
+      /^((?:[123](?:st|nd|rd)?|I{1,3})\.?\s+)?([\p{L}\p{M}]{2,30}(?:\s+of\s+(?:solomon|songs)|\s+[\p{L}\p{M}]{2,20})?)\s+(\d{1,3})(?:[:.]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?$/iu,
     );
     if (!m) return null;
 
-    const ordRaw = (m[1] ?? '').trim().replace(/\.$/, '').toLowerCase();
-    const ord =
-      ordRaw === 'i' || ordRaw === '1st'
-        ? '1'
-        : ordRaw === 'ii' || ordRaw === '2nd'
-          ? '2'
-          : ordRaw === 'iii' || ordRaw === '3rd'
-            ? '3'
-            : ordRaw.replace(/(st|nd|rd)$/, '');
+    const ord = normalizeOrdinal(m[1] ?? '');
     const word = m[2].trim().toLowerCase();
-    const key = ord ? `${ord} ${word}` : word;
-    let bookNumber: number | undefined = ABBREV_TO_BOOK[key];
+    let bookNumber: number | undefined = this.lookupBookNumber(ord, word);
 
-    if (!bookNumber) {
+    if (!bookNumber && /^[a-z]+$/.test(word)) {
       const maxDist = word.length <= 4 ? 0 : word.length <= 7 ? 1 : 2;
       let bestDist = maxDist + 1;
       for (let b = 1; b < BOOK_NAMES.length; b++) {

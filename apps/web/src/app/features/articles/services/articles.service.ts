@@ -21,13 +21,14 @@ export class ArticlesService {
   readonly loading = signal<boolean>(false);
   readonly error = signal<string | null>(null);
 
-  async loadIndex(): Promise<void> {
-    if (this.entries().length > 0) return;
+  async loadIndex(forceRefresh = false): Promise<void> {
+    if (!forceRefresh && this.entries().length > 0) return;
     this.loading.set(true);
     this.error.set(null);
     try {
       const list = await this.releases.getJson<ArticleIndexEntry[]>(
         'articles/articles_index.json',
+        !forceRefresh,
       );
       const sorted = Array.isArray(list)
         ? [...list].sort((a, b) => (b.date || '').localeCompare(a.date || ''))

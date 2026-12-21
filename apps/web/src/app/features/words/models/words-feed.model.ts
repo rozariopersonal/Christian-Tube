@@ -25,6 +25,16 @@ export interface WordComparisonEntry {
   text: string;
 }
 
+export interface WordsCardStyleOverrides {
+  fontSizeScale?: number;
+  activeFontFamily?: string;
+  textColorHex?: string;
+  isBold?: boolean;
+  isItalic?: boolean;
+  textAlign?: TextAlignOption;
+  backgroundPreset?: string;
+}
+
 export interface WordFeedItem {
   id: string;
   dayOfYear?: number;
@@ -45,6 +55,7 @@ export interface WordFeedItem {
   isSaved?: boolean;
   customBackgroundPreset?: string;
   customFontFamily?: string;
+  appearanceOverrides?: WordsCardStyleOverrides;
 }
 
 export interface WordsFilterState {
@@ -200,4 +211,65 @@ export function buildCardId(raw: {
   }
   const end = raw.endVerse ?? raw.startVerse;
   return `${raw.bookNumber}_${raw.chapter}_${raw.startVerse}_${end}`;
+}
+
+export function resolveCardAppearance(
+  item: WordFeedItem | null | undefined,
+  defaults: WordsAppearanceState,
+): WordsAppearanceState {
+  const overrides = item?.appearanceOverrides;
+  return {
+    ...defaults,
+    fontSizeScale: overrides?.fontSizeScale ?? defaults.fontSizeScale,
+    activeFontFamily:
+      overrides?.activeFontFamily ??
+      item?.customFontFamily ??
+      defaults.activeFontFamily,
+    textColorHex: overrides?.textColorHex ?? defaults.textColorHex,
+    isBold: overrides?.isBold ?? defaults.isBold,
+    isItalic: overrides?.isItalic ?? defaults.isItalic,
+    textAlign: overrides?.textAlign ?? defaults.textAlign,
+    backgroundPreset:
+      overrides?.backgroundPreset ??
+      item?.customBackgroundPreset ??
+      defaults.backgroundPreset,
+  };
+}
+
+export function computeDynamicQuotePx(
+  text: string,
+  scale: number,
+  opts?: { basePx?: number; minPx?: number; isComparing?: boolean },
+): number {
+  const basePx = opts?.basePx ?? 28;
+  const minPx = opts?.minPx ?? 16;
+  const clean = (text ?? '').trim();
+  const len = clean.length;
+  const words = clean ? clean.split(/\s+/).length : 0;
+  const hasIndic = /[\u0900-\u0DFF]/.test(clean);
+
+  let factor = 1.0;
+  if (len <= 60) {
+    factor = 1.15;
+  } else if (len <= 110) {
+    factor = 1.0;
+  } else if (len <= 180) {
+    factor = 0.88;
+  } else if (len <= 280) {
+    factor = 0.78;
+  } else if (len <= 420) {
+    factor = 0.68;
+  } else {
+    factor = 0.6;
+  }
+
+  if (hasIndic) {
+    factor *= words > 10 ? 0.88 : 0.94;
+  }
+
+  if (opts?.isComparing) {
+    factor *= 0.82;
+  }
+
+  return Math.max(minPx, Math.round(basePx * factor * scale));
 }

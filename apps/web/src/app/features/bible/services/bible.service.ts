@@ -2,7 +2,12 @@ import type { BibleVerseLocation } from '../models/bible-verse-selection';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
-import { DEFAULT_HIGHLIGHT_HEX, migrateLegacyWebHex } from '../../../shared/ui/highlight-palette';
+import {
+  DEFAULT_HIGHLIGHT_HEX,
+  HIGHLIGHT_PALETTE,
+  findSwatchByHex,
+  migrateLegacyWebHex,
+} from '../../../shared/ui/highlight-palette';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
@@ -24,6 +29,78 @@ const KEY_BOOKMARKS = 'bible_bookmarks';
 const KEY_NOTES = 'bible_notes';
 const FALLBACK_VERSION = 'kjv';
 const INCOMPLETE_VERSIONS = new Set(['nasb', 'nlt', 'msg']);
+
+const ENGLISH_BOOK_NAMES: readonly string[] = [
+  '',
+  'Genesis',
+  'Exodus',
+  'Leviticus',
+  'Numbers',
+  'Deuteronomy',
+  'Joshua',
+  'Judges',
+  'Ruth',
+  '1 Samuel',
+  '2 Samuel',
+  '1 Kings',
+  '2 Kings',
+  '1 Chronicles',
+  '2 Chronicles',
+  'Ezra',
+  'Nehemiah',
+  'Esther',
+  'Job',
+  'Psalms',
+  'Proverbs',
+  'Ecclesiastes',
+  'Song of Solomon',
+  'Isaiah',
+  'Jeremiah',
+  'Lamentations',
+  'Ezekiel',
+  'Daniel',
+  'Hosea',
+  'Joel',
+  'Amos',
+  'Obadiah',
+  'Jonah',
+  'Micah',
+  'Nahum',
+  'Habakkuk',
+  'Zephaniah',
+  'Haggai',
+  'Zechariah',
+  'Malachi',
+  'Matthew',
+  'Mark',
+  'Luke',
+  'John',
+  'Acts',
+  'Romans',
+  '1 Corinthians',
+  '2 Corinthians',
+  'Galatians',
+  'Ephesians',
+  'Philippians',
+  'Colossians',
+  '1 Thessalonians',
+  '2 Thessalonians',
+  '1 Timothy',
+  '2 Timothy',
+  'Titus',
+  'Philemon',
+  'Hebrews',
+  'James',
+  '1 Peter',
+  '2 Peter',
+  '1 John',
+  '2 John',
+  '3 John',
+  'Jude',
+  'Revelation',
+];
+
+const MAX_HIGHLIGHT_RANGE = 200;
 
 @Injectable({ providedIn: 'root' })
 export class BibleService {
@@ -135,8 +212,18 @@ export class BibleService {
     const exactMatch = booksList.find((b) => b.name.toLowerCase() === normalized);
     if (exactMatch) return exactMatch.bookNumber;
 
+    const englishExactIdx = ENGLISH_BOOK_NAMES.findIndex(
+      (name, idx) => idx > 0 && name.toLowerCase() === normalized,
+    );
+    if (englishExactIdx > 0) return englishExactIdx;
+
     const prefixMatch = booksList.find((b) => b.name.toLowerCase().startsWith(normalized));
-    return prefixMatch?.bookNumber ?? null;
+    if (prefixMatch) return prefixMatch.bookNumber;
+
+    const englishPrefixIdx = ENGLISH_BOOK_NAMES.findIndex(
+      (name, idx) => idx > 0 && name.toLowerCase().startsWith(normalized),
+    );
+    return englishPrefixIdx > 0 ? englishPrefixIdx : null;
   }
 
   private bookNamesCache: Record<string, Record<string, string>> | null = null;
@@ -566,6 +653,7 @@ export class BibleService {
         verseStart: verseNum,
         verseEnd: verseNum,
         color,
+        colorIndex: color ? (findSwatchByHex(color)?.index ?? null) : null,
         deleted: !color,
       });
     }
@@ -615,7 +703,12 @@ export class BibleService {
     return this.bookmarks().some((b) => b.key === key);
   }
 
-  saveNote(verseNum: number, text: string, location = this.verseLocation()): void {
+  saveNote(
+    verseNum: number,
+    text: string,
+    location = this.verseLocation(),
+    contextText?: string | null,
+  ): void {
     const key = this.verseKeyFor(location.bookNumber, location.chapter, verseNum);
     const next = { ...this.notes() };
     const clean = text.trim();
@@ -639,6 +732,7 @@ export class BibleService {
         verseStart: verseNum,
         verseEnd: verseNum,
         text: clean,
+        ...(contextText !== undefined ? { contextText } : {}),
         deleted: !clean,
       });
     }
@@ -658,6 +752,94 @@ export class BibleService {
     chapter?: number;
   } {
     return this.readJson(KEY_STATE, {});
+  }
+
+  private resolveRemoteRef(item: SyncUserItem): {
+    bookNumber: number;
+    chapter: number;
+    verseStart: number;
+    verseEnd: number;
+  } | null {
+    let bookNumber: number | null = null;
+    if (item.payloadJson) {
+      try {
+        const parsed = JSON.parse(item.payloadJson) as { bookNumber?: unknown };
+        const n = Number(parsed?.bookNumber);
+        if (Number.isInteger(n) && n >= 1 && n <= 66) bookNumber = n;
+      } catch {
+        // ignore malformed payloadJson
+      }
+    }
+
+    let chapter =
+      typeof item.chapter === 'number' && Number.isInteger(item.chapter) && item.chapter > 0
+        ? item.chapter
+        : null;
+    let verseStart =
+      typeof item.verseStart === 'number' &&
+      Number.isInteger(item.verseStart) &&
+      item.verseStart > 0
+        ? item.verseStart
+        : null;
+    let verseEnd =
+      typeof item.verseEnd === 'number' && Number.isInteger(item.verseEnd) && item.verseEnd > 0
+        ? item.verseEnd
+        : null;
+
+    if (bookNumber === null && item.book) {
+      bookNumber = this.resolveBookNumber(item.book);
+    }
+
+    const rawTarget = item.targetId?.trim() ?? '';
+    if (rawTarget && (bookNumber === null || chapter === null || verseStart === null)) {
+      const colonParts = rawTarget.split(':');
+      if (colonParts.length === 3) {
+        const b = this.resolveBookNumber(colonParts[0]);
+        const c = Number(colonParts[1]);
+        const vMatch = colonParts[2].trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+        if (bookNumber === null && b !== null) bookNumber = b;
+        if (chapter === null && Number.isInteger(c) && c > 0) chapter = c;
+        if (vMatch) {
+          const vs = Number(vMatch[1]);
+          const ve = vMatch[2] ? Number(vMatch[2]) : null;
+          if (verseStart === null && Number.isInteger(vs) && vs > 0) verseStart = vs;
+          if (verseEnd === null && ve !== null && Number.isInteger(ve) && ve > 0) verseEnd = ve;
+        }
+      } else {
+        const spaceMatch = rawTarget.match(/^(.+?)\s+(\d+):(\d+)(?:\s*[-–]\s*(\d+))?$/);
+        if (spaceMatch) {
+          const b = this.resolveBookNumber(spaceMatch[1]);
+          const c = Number(spaceMatch[2]);
+          const vs = Number(spaceMatch[3]);
+          const ve = spaceMatch[4] ? Number(spaceMatch[4]) : null;
+          if (bookNumber === null && b !== null) bookNumber = b;
+          if (chapter === null && Number.isInteger(c) && c > 0) chapter = c;
+          if (verseStart === null && Number.isInteger(vs) && vs > 0) verseStart = vs;
+          if (verseEnd === null && ve !== null && Number.isInteger(ve) && ve > 0) verseEnd = ve;
+        }
+      }
+    }
+
+    if (bookNumber === null || chapter === null || verseStart === null) {
+      return null;
+    }
+    const clampedEnd = verseEnd !== null && verseEnd >= verseStart ? verseEnd : verseStart;
+    return { bookNumber, chapter, verseStart, verseEnd: clampedEnd };
+  }
+
+  private resolveHighlightColor(item: SyncUserItem): string {
+    if (item.color) {
+      return migrateLegacyWebHex(item.color);
+    }
+    if (
+      typeof item.colorIndex === 'number' &&
+      Number.isInteger(item.colorIndex) &&
+      item.colorIndex >= 0 &&
+      item.colorIndex < HIGHLIGHT_PALETTE.length
+    ) {
+      return HIGHLIGHT_PALETTE[item.colorIndex].hex;
+    }
+    return DEFAULT_HIGHLIGHT_HEX;
   }
 
   private applyRemoteBibleItems(remote: SyncUserItem[]): void {
@@ -681,27 +863,35 @@ export class BibleService {
 
     for (const item of mergedById.values()) {
       if (item.deleted) continue;
+      const ref = this.resolveRemoteRef(item);
       if (item.itemType === 'highlight') {
-        nextHl[item.targetId] = migrateLegacyWebHex(item.color ?? DEFAULT_HIGHLIGHT_HEX);
-      } else if (item.itemType === 'note') {
-        if (item.text) nextNotes[item.targetId] = item.text;
-      } else if (item.itemType === 'bookmark') {
-        let bookNumber = 1;
-        if (item.payloadJson) {
-          try {
-            bookNumber = Number(JSON.parse(item.payloadJson)?.bookNumber ?? 1);
-          } catch {
-            bookNumber = 1;
+        const color = this.resolveHighlightColor(item);
+        if (ref) {
+          const end = Math.min(ref.verseEnd, ref.verseStart + MAX_HIGHLIGHT_RANGE);
+          for (let v = ref.verseStart; v <= end; v++) {
+            nextHl[this.verseKeyFor(ref.bookNumber, ref.chapter, v)] = color;
           }
-        } else if (item.targetId.includes(':')) {
-          bookNumber = Number(item.targetId.split(':')[0]) || 1;
+        } else {
+          nextHl[item.targetId] = color;
         }
+      } else if (item.itemType === 'note') {
+        if (item.text) {
+          const key = ref
+            ? this.verseKeyFor(ref.bookNumber, ref.chapter, ref.verseStart)
+            : item.targetId;
+          nextNotes[key] = item.text;
+        }
+      } else if (item.itemType === 'bookmark') {
+        const bookNumber = ref?.bookNumber ?? 1;
+        const chapter = ref?.chapter ?? item.chapter ?? 1;
+        const verse = ref?.verseStart ?? item.verseStart ?? 1;
+        const key = ref ? this.verseKeyFor(bookNumber, chapter, verse) : item.targetId;
         nextBm.push({
-          key: item.targetId,
+          key,
           bookNumber,
-          bookName: item.book ?? '',
-          chapter: item.chapter ?? 1,
-          verse: item.verseStart ?? 1,
+          bookName: item.book || ENGLISH_BOOK_NAMES[bookNumber] || '',
+          chapter,
+          verse,
           text: item.text ?? '',
           createdAt: item.createdAt ?? item.updatedAt,
         });

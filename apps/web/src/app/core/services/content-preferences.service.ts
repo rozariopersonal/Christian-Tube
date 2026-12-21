@@ -8,6 +8,25 @@ import { SUPPORTED_LANGUAGES, canonicalLanguageCode } from '../../shared/ui/lang
 
 const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
 const KEY_DEFAULT_PAGE = 'ct_default_page';
+const KEY_ONBOARDING_COMPLETED = 'onboarding_completed';
+
+function detectBrowserLanguage(): string {
+  try {
+    if (typeof navigator === 'undefined') return 'en';
+    const raw = (navigator.language ?? '').trim().toLowerCase();
+    if (!raw) return 'en';
+    if (raw !== 'all' && SUPPORTED_LANGUAGES[raw]) {
+      return SUPPORTED_LANGUAGES[raw].code;
+    }
+    const base = raw.split(/[-_]/)[0];
+    if (base && base !== 'all' && SUPPORTED_LANGUAGES[base]) {
+      return SUPPORTED_LANGUAGES[base].code;
+    }
+  } catch {
+    // ignore
+  }
+  return 'en';
+}
 
 export function normalizeDefaultPage(page: string | null | undefined): string {
   const clean = (page ?? 'feed').trim().toLowerCase();
@@ -35,7 +54,7 @@ export function resolveDefaultWebRoute(page: string | null | undefined): string 
     case 'words':
       return 'words';
     case 'library':
-      return 'books';
+      return 'library';
     case 'articles':
       return 'articles';
     case 'audio':
@@ -57,6 +76,9 @@ export class ContentPreferencesService {
 
   readonly preferredLanguages = signal<string[]>(this.readLocalLanguages());
   readonly defaultPage = signal<string>(this.readLocalDefaultPage());
+  readonly hasCompletedOnboarding = signal<boolean>(
+    this.readLocalOnboardingCompleted(),
+  );
 
   constructor() {
     effect(() => {
@@ -108,6 +130,20 @@ export class ContentPreferencesService {
         }
         if (!pending['pref:defaultPage'] && remote.defaultPage) {
           this.setDefaultPage(remote.defaultPage, false);
+        }
+        if (
+          !pending['pref:hasCompletedOnboarding'] &&
+          typeof remote.hasCompletedOnboarding === 'boolean'
+        ) {
+          this.hasCompletedOnboarding.set(remote.hasCompletedOnboarding);
+          try {
+            localStorage.setItem(
+              KEY_ONBOARDING_COMPLETED,
+              String(remote.hasCompletedOnboarding),
+            );
+          } catch {
+            // ignore
+          }
         }
       });
     });
@@ -173,6 +209,26 @@ export class ContentPreferencesService {
     }
   }
 
+  setOnboardingCompleted(completed: boolean, sync = true): void {
+    this.hasCompletedOnboarding.set(completed);
+    try {
+      localStorage.setItem(KEY_ONBOARDING_COMPLETED, String(completed));
+    } catch {
+      // ignore
+    }
+    if (sync && this.auth.isAuthenticated()) {
+      this.userSync.enqueuePreference('hasCompletedOnboarding', completed);
+    }
+  }
+
+  private readLocalOnboardingCompleted(): boolean {
+    try {
+      return localStorage.getItem(KEY_ONBOARDING_COMPLETED) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
   private readLocalDefaultPage(): string {
     try {
       const raw = localStorage.getItem(
@@ -186,14 +242,18 @@ export class ContentPreferencesService {
 
   private readLocalLanguages(): string[] {
     try {
-      const raw = localStorage.getItem(KEY_PREFERRED_LANGUAGES) ??
+      const raw =
+        localStorage.getItem(KEY_PREFERRED_LANGUAGES) ??
         localStorage.getItem('selected_languages');
-      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-      return Array.isArray(parsed) && parsed.length > 0
-        ? parsed.map(String)
-        : ['en'];
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map(String);
+        }
+      }
     } catch {
-      return ['en'];
+      // ignore
     }
+    return [detectBrowserLanguage()];
   }
 }

@@ -27,6 +27,7 @@ export class VideoService {
   private readonly limit = 24;
   private readonly shortsLimit = 30;
   private activeChannelId: string | null = null;
+  private activeChannelIds: string[] = [];
   private activeGroupIds: string[] = [];
   private activeCategory: string | null = null;
   private subscribedIds: string[] = [];
@@ -34,12 +35,19 @@ export class VideoService {
 
   setFilter(opts: {
     channelId?: string | null;
+    channelIds?: string[];
     groupIds?: string[];
     category?: string | null;
     subscribedIds?: string[];
     onlySubscribed?: boolean;
   }): void {
-    this.activeChannelId = opts.channelId ?? null;
+    if (opts.channelIds !== undefined) {
+      this.activeChannelIds = opts.channelIds.filter(Boolean);
+      this.activeChannelId = null;
+    } else {
+      this.activeChannelId = opts.channelId ?? null;
+      this.activeChannelIds = this.activeChannelId ? [this.activeChannelId] : [];
+    }
     if (opts.groupIds !== undefined) {
       this.activeGroupIds = opts.groupIds;
     }
@@ -70,10 +78,23 @@ export class VideoService {
         limit: this.limit,
         type: 'VIDEO',
       };
-      if (this.activeChannelId) {
-        params['channelId'] = this.activeChannelId;
-      } else if (this.activeGroupIds.length > 0) {
-        params['groupIds'] = this.activeGroupIds.join(',');
+      const effectiveChannelIds =
+        this.activeChannelIds.length > 0
+          ? this.activeChannelIds
+          : this.activeChannelId
+            ? [this.activeChannelId]
+            : [];
+      const hasChannelFilter = effectiveChannelIds.length > 0;
+      const hasGroupFilter = this.activeGroupIds.length > 0;
+      if (hasChannelFilter || hasGroupFilter) {
+        if (effectiveChannelIds.length === 1 && !hasGroupFilter) {
+          params['channelId'] = effectiveChannelIds[0];
+        } else if (hasChannelFilter) {
+          params['channelIds'] = effectiveChannelIds.join(',');
+        }
+        if (hasGroupFilter) {
+          params['groupIds'] = this.activeGroupIds.join(',');
+        }
       } else if (this.onlySubscribed) {
         params['channelIds'] =
           this.subscribedIds.length > 0
@@ -204,9 +225,15 @@ export class VideoService {
       .filter((v) => v.id !== video.id);
   }
 
-  async fetchShorts(refresh = false, groupIds: string[] = []): Promise<void> {
+  async fetchShorts(
+    refresh = false,
+    groupIds: string[] = [],
+    channelIdsOverride?: string[],
+  ): Promise<void> {
     const followedIds = this.channelService.subscribedIds();
-    const channelKey = `${[...followedIds].sort().join(',')}::${[...groupIds].sort().join(',')}`;
+    const effectiveChannelIds = channelIdsOverride ?? followedIds;
+    const overrideKey = channelIdsOverride ? 'override' : 'default';
+    const channelKey = `${overrideKey}::${[...effectiveChannelIds].sort().join(',')}::${[...groupIds].sort().join(',')}`;
     if (this.lastShortsChannelKey !== null && this.lastShortsChannelKey !== channelKey) {
       refresh = true;
     }
@@ -230,6 +257,8 @@ export class VideoService {
       };
       if (groupIds.length > 0) {
         params['groupIds'] = groupIds.join(',');
+      } else if (channelIdsOverride && channelIdsOverride.length > 0) {
+        params['channelIds'] = channelIdsOverride.join(',');
       } else {
         params['channelIds'] =
           followedIds.length > 0 ? followedIds.join(',') : '__none__';

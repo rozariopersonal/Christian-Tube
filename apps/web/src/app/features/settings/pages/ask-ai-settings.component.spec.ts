@@ -57,7 +57,7 @@ describe('Ask AI settings and first-use dialog', () => {
     }
   });
 
-  it('shares one language across contexts and remembers each response-depth choice', () => {
+  it('shows Verse and Moments cards together and remembers each response-depth choice', () => {
     const fixture = TestBed.createComponent(AskAiSettingsComponent);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
@@ -68,46 +68,39 @@ describe('Ask AI settings and first-use dialog', () => {
     fixture.detectChanges();
     chooseLanguage(root, 'Tamil', () => fixture.detectChanges());
 
-    const contexts = root.querySelectorAll<HTMLButtonElement>('.contexts button');
-    expect(Array.from(contexts, (item) => item.textContent?.trim())).toEqual(['Verse', 'Videos', 'Moments']);
-    const depth = () => root.querySelectorAll<HTMLInputElement>('input[name="ask-ai-depth"]');
-    expect(depth()[1].checked).toBe(true);
-    depth()[0].click();
-    fixture.detectChanges();
-    expect(depth()[0].checked).toBe(true);
+    const cards = [...root.querySelectorAll<HTMLElement>('.cards .card')];
+    expect(cards.map((card) => card.querySelector('h2')?.textContent?.trim())).toEqual(['Verse', 'Moments']);
+    expect(cards[0].textContent).toContain('Bible study guide');
+    expect(cards[1].textContent).toContain('Answer from matched moments');
+    expect(cards[0].querySelector('.depth-description')?.textContent?.trim())
+      .toBe('A fuller explanation with context and references.');
+    expect(cards[1].querySelector('.depth-description')?.textContent?.trim())
+      .toBe('A fuller explanation with context and references.');
 
-    const press = (tab: HTMLButtonElement, key: string) => {
-      tab.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-      fixture.detectChanges();
-    };
-    contexts[0].focus();
-    press(contexts[0], 'Tab');
-    expect(contexts[0].getAttribute('aria-selected')).toBe('true');
-    press(contexts[0], 'ArrowLeft');
-    expect(contexts[2].getAttribute('aria-selected')).toBe('true');
-    press(contexts[2], 'Home');
-    expect(contexts[0].getAttribute('aria-selected')).toBe('true');
-    press(contexts[0], 'ArrowRight');
-    expect(contexts[1].getAttribute('aria-selected')).toBe('true');
-    expect(document.activeElement).toBe(contexts[1]);
+    const verseDepth = () => cards[0].querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    const momentsDepth = () => cards[1].querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    expect(verseDepth()[1].checked).toBe(true);
+    expect(momentsDepth()[1].checked).toBe(true);
+
+    verseDepth()[0].click();
+    fixture.detectChanges();
+    expect(verseDepth()[0].checked).toBe(true);
+    expect(cards[0].querySelector('.depth-description')?.textContent?.trim())
+      .toBe('A brief answer in a few points.');
+    expect(momentsDepth()[1].checked).toBe(true);
+
+    momentsDepth()[0].click();
+    fixture.detectChanges();
+    expect(momentsDepth()[0].checked).toBe(true);
+    expect(cards[1].querySelector('.depth-description')?.textContent?.trim())
+      .toBe('A brief answer in a few points.');
+
     expect(languageButton.textContent).toContain('Tamil');
-    expect(depth()[1].checked).toBe(true);
-    depth()[0].click();
-    fixture.detectChanges();
-    press(contexts[1], 'End');
-    expect(contexts[2].getAttribute('aria-selected')).toBe('true');
-    expect(depth()[1].checked).toBe(true);
-
-    contexts[0].click();
-    fixture.detectChanges();
-    expect(depth()[0].checked).toBe(true);
-    depth()[1].click();
-    fixture.detectChanges();
 
     const restored = new AiSearchLauncherService();
     expect(restored.preferences()).toEqual({
       language: 'ta',
-      modes: { verse: 'detailed', video: 'quick', moments: 'detailed' },
+      modes: { verse: 'quick', video: 'detailed', moments: 'quick' },
     });
   });
 
@@ -144,7 +137,8 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(prompt).toContain('https://youtu.be/video1');
     expect(prompt).toContain('Focus only on the sermon');
     expect(prompt).toContain('Recall Q&A');
-    expect(launcher.preferences().language).toBe('ta');
+    expect(launcher.videoLanguageSelection()).toBe('Tamil');
+    expect(launcher.preferences().language).toBeNull();
   });
 
   it('saves a custom Ask AI language in Settings without changing Read history', () => {
@@ -179,7 +173,7 @@ describe('Ask AI settings and first-use dialog', () => {
     fixture.detectChanges();
     expect(chip().textContent).toContain('English');
     expect(actions().map((button) => button.textContent?.trim()))
-      .toEqual(['Read as article', 'Give me detailed analysis']);
+      .toEqual(['Read full message', 'Give me detailed analysis']);
     expect(root.querySelector('.picker[open]')).toBeNull();
 
     const originalAction = actions()[0];
@@ -217,7 +211,8 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(article).toContain('If the transcript is unavailable');
     expect(article).not.toContain('Use verifiable books');
     expect(article).not.toContain('Recall Q&A');
-    expect(launcher.preferences().language).toBe('ta');
+    expect(launcher.videoLanguageSelection()).toBe('Tamil');
+    expect(launcher.preferences().language).toBe('en');
 
     launcher.launchVideoSummary({ videoId: 'video2' });
     fixture.detectChanges();
@@ -226,7 +221,8 @@ describe('Ask AI settings and first-use dialog', () => {
     fixture.detectChanges();
     const detail = new URL(open.mock.calls[1][0] as string).searchParams.get('q');
     expect(detail?.startsWith('Respond in Tamil.\n')).toBe(true);
-    expect(detail).toContain('Recall Q&A');
+    expect(detail).toContain('3–5 concise bullet points');
+    expect(detail).not.toContain('Recall Q&A');
     expect(launcher.preferences().modes.video).toBe('quick');
 
     launcher.launchVideoSummary({ videoId: 'video3' });

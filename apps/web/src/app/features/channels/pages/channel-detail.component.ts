@@ -28,7 +28,14 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
       @if (loading()) {
         <p class="status-msg">Loading channel...</p>
       } @else if (!channel()) {
-        <p class="status-msg">Channel not found.</p>
+        <div class="status-empty">
+          <p class="status-msg">
+            {{ loadError() ? 'Failed to load channel.' : 'Channel not found.' }}
+          </p>
+          <button type="button" class="pill-chip active" (click)="retryLoad()">
+            Retry
+          </button>
+        </div>
       } @else {
         @if (channel()!.bannerUrl) {
           <img class="banner" [src]="channel()!.bannerUrl" [alt]="channel()!.title" />
@@ -179,7 +186,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
             <p class="status-msg">No {{ activeTab() }} found.</p>
           }
 
-          @if (hasMore() && activeTab() !== 'streams') {
+          @if (hasMore()) {
             <div
               class="load-more-wrap"
               appInfiniteScrollTrigger
@@ -492,6 +499,19 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         color: var(--on-surface-muted);
         padding: 24px 0;
       }
+
+      .status-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 24px 0;
+      }
+
+      .status-empty .status-msg {
+        padding: 0;
+        margin: 0;
+      }
     `,
   ],
 })
@@ -518,6 +538,7 @@ export class ChannelDetailComponent implements OnInit, OnDestroy {
 
   readonly channel = signal<Channel | null>(null);
   readonly loading = signal<boolean>(true);
+  readonly loadError = signal<boolean>(false);
   readonly activeTab = signal<ChannelTab>('home');
   readonly sort = signal<ChannelSort>('latest');
   readonly channelQuery = signal<string>('');
@@ -542,7 +563,9 @@ export class ChannelDetailComponent implements OnInit, OnDestroy {
 
   readonly visibleItems = computed(() => {
     if (this.activeTab() === 'streams') {
-      return this.items().filter((v) => v.isLive);
+      return this.items().filter(
+        (v) => v.isLive || (v.duration ?? '').toLowerCase().includes('live'),
+      );
     }
     return this.items();
   });
@@ -552,28 +575,39 @@ export class ChannelDetailComponent implements OnInit, OnDestroy {
       if (this.searchTimer) clearTimeout(this.searchTimer);
     });
     void this.channelService.loadSubscriptions();
-    this.route.paramMap.subscribe(async (params) => {
+    this.route.paramMap.subscribe((params) => {
       const id = params.get('id');
       if (!id) return;
       this.channelId = id;
-      this.loading.set(true);
-      this.activeTab.set('home');
-      this.channelQuery.set('');
-      try {
-        const ch = await this.channelService.fetchChannelDetails(id);
-        this.channel.set(ch);
-        const [vids, shorts] = await Promise.all([
-          this.videoService.queryVideos({ channelId: id, type: 'VIDEO', limit: 8, offset: 0 }),
-          this.videoService.queryVideos({ channelId: id, type: 'SHORT', limit: 8, offset: 0 }),
-        ]);
-        this.homeVideos.set(vids);
-        this.homeShorts.set(shorts);
-      } catch {
-        this.channel.set(null);
-      } finally {
-        this.loading.set(false);
-      }
+      void this.loadChannel(id);
     });
+  }
+
+  retryLoad(): void {
+    if (!this.channelId) return;
+    void this.loadChannel(this.channelId);
+  }
+
+  private async loadChannel(id: string): Promise<void> {
+    this.loading.set(true);
+    this.loadError.set(false);
+    this.activeTab.set('home');
+    this.channelQuery.set('');
+    try {
+      const ch = await this.channelService.fetchChannelDetails(id);
+      this.channel.set(ch);
+      const [vids, shorts] = await Promise.all([
+        this.videoService.queryVideos({ channelId: id, type: 'VIDEO', limit: 8, offset: 0 }),
+        this.videoService.queryVideos({ channelId: id, type: 'SHORT', limit: 8, offset: 0 }),
+      ]);
+      this.homeVideos.set(vids);
+      this.homeShorts.set(shorts);
+    } catch {
+      this.channel.set(null);
+      this.loadError.set(true);
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   selectTab(tab: ChannelTab): void {

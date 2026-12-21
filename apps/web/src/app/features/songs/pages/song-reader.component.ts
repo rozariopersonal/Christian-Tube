@@ -6,14 +6,22 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
-import { Song, songHasTransliteration } from '../models/song.model';
+import { ToastService } from '../../../shared/ui/toast.service';
+import {
+  Song,
+  formatSongShareText,
+  songHasTransliteration,
+} from '../models/song.model';
 import { SongsService } from '../services/songs.service';
+
+const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
 
 @Component({
   selector: 'app-song-reader',
   standalone: true,
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-width-box song-reader-page ca-page-forward">
@@ -26,7 +34,13 @@ import { SongsService } from '../services/songs.service';
         <div class="state-card">
           <span class="material-symbols-rounded state-ico">music_off</span>
           <h3>Song not found</h3>
-          <p class="muted">This song could not be loaded.</p>
+          <p class="muted">{{ loadError() || 'This song could not be loaded.' }}</p>
+          <div class="state-actions">
+            <button type="button" class="pill-chip active" (click)="retryLoad()">
+              Retry
+            </button>
+            <a class="pill-chip" routerLink="/songs">Browse Songbook</a>
+          </div>
         </div>
       } @else {
         <div class="reading-measure">
@@ -45,12 +59,21 @@ import { SongsService } from '../services/songs.service';
                     type="button"
                     class="pill-chip"
                     [class.active]="showRoman()"
-                    (click)="showRoman.set(!showRoman())"
+                    (click)="toggleRoman()"
                   >
                     <span class="material-symbols-rounded">translate</span>
                     <span>{{ showRoman() ? 'Native' : 'Romanized' }}</span>
                   </button>
                 }
+                <button
+                  type="button"
+                  class="pill-chip share-btn"
+                  aria-label="Share song"
+                  (click)="shareSong()"
+                >
+                  <span class="material-symbols-rounded">share</span>
+                  <span>Share</span>
+                </button>
                 <div class="font-stepper">
                   <button
                     type="button"
@@ -95,7 +118,10 @@ import { SongsService } from '../services/songs.service';
                 <span class="stanza-num tabular-nums">{{ $index + 1 }}</span>
                 <p
                   class="stanza-text"
-                  [style.fontSize.px]="appearance.fontSize()"
+                  [style.font-family]="appearance.activeFont().cssFamily"
+                  [style.font-size.px]="appearance.fontSize()"
+                  [style.line-height]="appearance.lineHeight()"
+                  [style.letter-spacing.em]="appearance.letterSpacing()"
                 >
                   {{ verse }}
                 </p>
@@ -265,17 +291,37 @@ import { SongsService } from '../services/songs.service';
         font-size: 13px;
         color: var(--on-surface-muted);
       }
+
+      .state-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 8px;
+      }
+
+      .share-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .share-btn .material-symbols-rounded {
+        font-size: 16px;
+      }
     `,
   ],
 })
 export class SongReaderComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly songsService = inject(SongsService);
+  private readonly toast = inject(ToastService);
   readonly appearance = inject(ReaderAppearanceService);
 
   readonly song = signal<Song | null>(null);
   readonly loading = signal(true);
-  readonly showRoman = signal(false);
+  readonly loadError = signal<string | null>(null);
+  readonly showRoman = signal(this.readShowRoman());
 
   readonly hasRoman = computed(() => {
     const s = this.song();
@@ -292,11 +338,87 @@ export class SongReaderComponent implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
+    await this.loadSong();
+  }
+
+  async retryLoad(): Promise<void> {
+    await this.loadSong();
+  }
+
+  toggleRoman(): void {
+    const next = !this.showRoman();
+    this.showRoman.set(next);
+    this.writeShowRoman(next);
+  }
+
+  async shareSong(): Promise<void> {
+    const s = this.song();
+    if (!s) return;
+    const romanized = this.showRoman() && this.hasRoman();
+    const url =
+      typeof window !== 'undefined' ? window.location.href : `/song/${s.id}`;
+    const title = romanized && s.titleRoman?.trim() ? s.titleRoman.trim() : s.title;
+    const text = formatSongShareText(s, url, romanized);
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title, text, url });
+        return;
+      } catch (error: unknown) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        this.toast.show('Song copied to clipboard', 'success');
+        return;
+      } catch {
+        // Fall through to error toast
+      }
+    }
+    this.toast.show('Unable to share song', 'error');
+  }
+
+  private async loadSong(): Promise<void> {
+    this.loading.set(true);
+    this.loadError.set(null);
     const id = this.route.snapshot.paramMap.get('id') ?? '';
-    if (id) {
+    if (!id) {
+      this.song.set(null);
+      this.loading.set(false);
+      return;
+    }
+    try {
       const loaded = await this.songsService.getSong(id);
       this.song.set(loaded);
+    } catch (err) {
+      this.song.set(null);
+      this.loadError.set(
+        err instanceof Error ? err.message : 'Unable to load song lyrics.',
+      );
+    } finally {
+      this.loading.set(false);
     }
-    this.loading.set(false);
+  }
+
+  private readShowRoman(): boolean {
+    try {
+      const val = localStorage.getItem(KEY_SHOW_TRANSLITERATION);
+      return val === '1' || val === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  private writeShowRoman(value: boolean): void {
+    try {
+      localStorage.setItem(KEY_SHOW_TRANSLITERATION, value ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
   }
 }

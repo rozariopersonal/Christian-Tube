@@ -39,8 +39,8 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
   template: `
     <app-search-layout
       class="search-page max-width-box"
-      label="Search videos, shorts and moments"
-      placeholder="Search media…"
+      [label]="shortsOnlyMode() ? 'Search shorts' : 'Search videos, shorts and moments'"
+      [placeholder]="shortsOnlyMode() ? 'Search shorts' : 'Search media…'"
       [value]="draftQuery()"
       [docked]="query().length > 0"
       (valueChange)="draftQuery.set($event)"
@@ -48,35 +48,50 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       (cleared)="clearSearch()"
     >
       <div search-controls>
-        @if (!legacyFilter()) {
-          <div class="filter-bar">
-            <div class="filter-chips" role="group" aria-label="Search result type">
-              @for (f of typeFilters; track f.id) {
-                <button type="button" class="pill-chip" [attr.aria-pressed]="isSelected(f.id)"
-                  (click)="toggleMediaType(f.id)">{{ f.label }}</button>
-              }
-            </div>
-            @if (filtersVisible() && searchesVideos()) {
-              <select class="app-native-select sort-select" aria-label="Sort search results"
-                [ngModel]="sort()" (ngModelChange)="selectSort($event)">
-                <option value="relevance">Relevance</option>
-                <option value="latest">Newest</option>
-                <option value="popular">Most viewed</option>
-              </select>
+        <div class="filter-bar">
+          <div class="filter-chips" role="group" aria-label="Search result type">
+            @for (f of visibleTypeFilters(); track f.id) {
+              <button type="button" class="pill-chip" [attr.aria-pressed]="isSelected(f.id)"
+                (click)="toggleMediaType(f.id)">{{ f.label }}</button>
+            }
+            @for (f of legacyFilters; track f.id) {
+              <button type="button" class="pill-chip" [attr.aria-pressed]="typeFilter() === f.id"
+                (click)="selectType(f.id)">{{ f.label }}</button>
             }
           </div>
-        }
+          @if (filtersVisible() && searchesVideos()) {
+            <select class="app-native-select sort-select" aria-label="Sort search results"
+              [ngModel]="sort()" (ngModelChange)="selectSort($event)">
+              <option value="relevance">Relevance</option>
+              <option value="latest">Newest</option>
+              <option value="popular">Most viewed</option>
+            </select>
+          }
+        </div>
       </div>
 
       @if (showsRecents()) {
-        <app-search-recents [terms]="recentQueries()" (picked)="submitSearch($event)"
-          (removed)="library.removeRecentSearch($event)" />
+        <app-search-recents
+          [terms]="recentQueries()"
+          [highlight]="draftQuery()"
+          [showClearAll]="true"
+          [showFill]="true"
+          emptyHint="Your recent searches will appear here."
+          (picked)="submitSearch($event)"
+          (filled)="draftQuery.set($event)"
+          (removed)="library.removeRecentSearch($event)"
+          (clearedAll)="library.clearRecentSearches()"
+        />
       } @else if (loading() && resultCount() === 0) {
         <p class="hint" role="status">Searching...</p>
       } @else if (errorMessage() && resultCount() === 0) {
         <ca-error-state title="Could not search" [message]="errorMessage() ?? ''" (retry)="loadMore(true)" />
       } @else if (resultCount() === 0) {
         <ca-empty-state icon="search_off" title="No results for &quot;{{ query() }}&quot;." />
+        <div class="empty-actions">
+          <button type="button" class="pill-chip active" (click)="selectType('ALL')">Try All</button>
+          <button type="button" class="pill-chip" (click)="clearSearch()">Clear search</button>
+        </div>
       } @else {
         <div class="section-head result-summary">
           <span role="status">{{ resultCount() }} {{ resultCount() === 1 ? 'result' : 'results' }} loaded</span>
@@ -194,8 +209,76 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
           </section>
         }
 
+        @if (visibleShorts().length > 0 && !isShortsOnly()) {
+          <section class="section">
+            <div class="section-head">
+              <h2 class="section-title">Shorts</h2>
+              <button type="button" class="see-all-link see-all-btn" (click)="selectType('SHORT')">
+                See all
+              </button>
+            </div>
+            <div class="shorts-shelf">
+              @for (s of visibleShorts(); track s.id) {
+                <a class="short-card" [routerLink]="['/shorts']" [queryParams]="{ shortId: s.id }">
+                  <div class="short-thumb-wrap">
+                    <img
+                      class="short-thumb"
+                      [src]="s.thumbnailUrl"
+                      [alt]="s.title"
+                      loading="lazy"
+                    />
+                  </div>
+                  <h3 class="short-title">{{ s.title }}</h3>
+                  @if (s.viewCount > 0) {
+                    <p class="short-stats">{{ formatViews(s.viewCount) }}</p>
+                  }
+                </a>
+              }
+            </div>
+          </section>
+        }
+
+        @if (visibleShorts().length > 0 && isShortsOnly()) {
+          <section class="section">
+            <h2 class="section-title">Shorts</h2>
+            <div class="shorts-grid">
+              @for (s of visibleShorts(); track s.id) {
+                <a class="short-card" [routerLink]="['/shorts']" [queryParams]="{ shortId: s.id }">
+                  <div class="short-thumb-wrap">
+                    <img
+                      class="short-thumb"
+                      [src]="s.thumbnailUrl"
+                      [alt]="s.title"
+                      loading="lazy"
+                    />
+                  </div>
+                  <h3 class="short-title">{{ s.title }}</h3>
+                  @if (s.viewCount > 0) {
+                    <p class="short-stats">{{ formatViews(s.viewCount) }}</p>
+                  }
+                </a>
+              }
+            </div>
+            @if (hasMore()) {
+              <div
+                class="load-more-wrap"
+                appInfiniteScrollTrigger
+                [disabled]="loading()"
+                (triggered)="loadMore(false)"
+              >
+                @if (loading()) {
+                  <span class="hint-inline" role="status">Loading more shorts...</span>
+                }
+              </div>
+            }
+          </section>
+        }
+
         @if (typeFilter() !== 'CHANNELS' && filteredResults().length > 0) {
           <section class="section">
+            @if (visibleShorts().length > 0) {
+              <h2 class="section-title">Videos</h2>
+            }
             <div class="results-list">
               @for (v of filteredResults(); track v.id) {
                 <a class="result-row" [routerLink]="['/watch', v.id]">
@@ -559,6 +642,90 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         overflow: hidden;
       }
 
+      .empty-actions {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: -12px;
+        margin-bottom: 24px;
+      }
+
+      .empty-actions button {
+        min-block-size: 44px;
+      }
+
+      .see-all-btn {
+        background: none;
+        border: none;
+        padding: 4px 8px;
+        cursor: pointer;
+        border-radius: var(--radius-pill);
+      }
+
+      .see-all-btn:hover {
+        background-color: var(--surface-variant);
+      }
+
+      .shorts-shelf {
+        display: flex;
+        gap: 12px;
+        overflow-x: auto;
+        padding-bottom: 6px;
+        scroll-snap-type: x proximity;
+      }
+
+      .shorts-shelf .short-card {
+        flex: 0 0 148px;
+        scroll-snap-align: start;
+      }
+
+      .shorts-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 12px;
+      }
+
+      .short-card {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .short-thumb-wrap {
+        position: relative;
+        aspect-ratio: 9 / 16;
+        border-radius: var(--radius-md);
+        overflow: hidden;
+        background-color: var(--surface-variant);
+      }
+
+      .short-thumb {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .short-title {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.3;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .short-stats {
+        margin: 0;
+        font-size: 12px;
+        color: var(--on-surface-muted);
+      }
+
       .load-more-wrap {
         min-height: 36px;
         display: flex;
@@ -586,6 +753,16 @@ export class SearchComponent implements OnInit, OnDestroy {
     { id: 'SHORT', label: 'Shorts' },
     { id: 'MOMENTS', label: 'Moments' },
   ];
+  readonly legacyFilters: readonly { id: 'CHANNELS' | 'BIBLE'; label: string }[] = [
+    { id: 'CHANNELS', label: 'Channels' },
+    { id: 'BIBLE', label: 'Bible' },
+  ];
+  readonly shortsOnlyMode = signal<boolean>(false);
+  readonly visibleTypeFilters = computed(() =>
+    this.shortsOnlyMode()
+      ? this.typeFilters.filter((f) => f.id !== 'MOMENTS')
+      : this.typeFilters,
+  );
 
   readonly query = signal<string>('');
   readonly draftQuery = signal<string>('');
@@ -618,6 +795,7 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   readonly sort = signal<SearchSort>('relevance');
   readonly results = signal<Video[]>([]);
+  readonly shortResults = signal<Video[]>([]);
   readonly bibleResults = signal<BibleSemanticHit[]>([]);
   readonly momentResults = signal<SermonMoment[]>([]);
   private readonly loadedMomentQuery = signal<string | null>(null);
@@ -633,8 +811,22 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   private offset = 0;
   private readonly limit = 24;
+  private readonly shortsShelfLimit = 8;
   private rawBibleResults: BibleSemanticHit[] = [];
   private requestId = 0;
+
+  readonly isShortsOnly = computed(() =>
+    !this.legacyFilter() &&
+    this.effectiveTypes().includes('SHORT') &&
+    !this.effectiveTypes().includes('VIDEO'),
+  );
+
+  readonly visibleShorts = computed(() => {
+    const f = this.typeFilter();
+    if (f === 'CHANNELS' || f === 'BIBLE') return [];
+    if (!this.effectiveTypes().includes('SHORT')) return [];
+    return this.shortResults();
+  });
 
   readonly matchedChannels = computed(() => {
     const q = this.query().trim().toLowerCase();
@@ -659,7 +851,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.typeFilter() === 'BIBLE' ? this.bibleResults() : [],
   );
   readonly resultCount = computed(() =>
-    this.filteredResults().length + this.visibleBibleResults().length +
+    this.filteredResults().length + this.visibleShorts().length + this.visibleBibleResults().length +
     this.matchedChannels().length + this.momentResults().length,
   );
 
@@ -674,6 +866,8 @@ export class SearchComponent implements OnInit, OnDestroy {
     }
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((qp) => {
       const q = (qp.get('q') ?? '').trim();
+      const rawFilter = (qp.get('filter') ?? '').toLowerCase();
+      const isShortsFilter = rawFilter === 'shorts';
       const rawType = qp.get('type') as SearchTypeFilter | null;
       const rawSort = qp.get('sort') as SearchSort | null;
       const requested = (qp.get('types') ?? '').split(',');
@@ -681,7 +875,9 @@ export class SearchComponent implements OnInit, OnDestroy {
       const nextType: SearchTypeFilter =
         rawType && ['ALL', 'VIDEO', 'SHORT', 'CHANNELS', 'BIBLE', 'MOMENTS'].includes(rawType)
           ? rawType
-          : 'ALL';
+          : isShortsFilter && nextSelection.length === 0
+            ? 'SHORT'
+            : 'ALL';
       const nextSort: SearchSort =
         rawSort && ['relevance', 'latest', 'popular'].includes(rawSort)
           ? rawSort
@@ -689,6 +885,7 @@ export class SearchComponent implements OnInit, OnDestroy {
 
       const changed =
         q !== this.query() ||
+        isShortsFilter !== this.shortsOnlyMode() ||
         nextType !== this.typeFilter() ||
         nextSelection.join(',') !== this.selectedTypes().join(',') ||
         nextSort !== this.sort();
@@ -697,6 +894,7 @@ export class SearchComponent implements OnInit, OnDestroy {
           this.draftQuery.set(q);
           this.clearResultSets();
         }
+        this.shortsOnlyMode.set(isShortsFilter);
         this.query.set(q);
         this.typeFilter.set(nextType);
         this.selectedTypes.set(nextSelection);
@@ -798,6 +996,7 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   private clearResultSets(): void {
     this.results.set([]);
+    this.shortResults.set([]);
     this.rawBibleResults = [];
     this.bibleResults.set([]);
     this.momentResults.set([]);
@@ -866,23 +1065,45 @@ export class SearchComponent implements OnInit, OnDestroy {
       }
 
       const requested = this.effectiveTypes();
-      const type = requested.includes('SHORT') && requested.includes('VIDEO')
-        ? 'ALL' : requested.includes('SHORT') ? 'SHORT' : 'VIDEO';
-      const [videos, moments] = await Promise.allSettled([
-        this.searchesVideos() ? this.videoService.searchVideos(q, {
-          type, sort: this.sort(), limit: this.limit, offset: this.offset,
-        }) : Promise.resolve([] as Video[]),
+      const wantsVideos = requested.includes('VIDEO');
+      const wantsShorts = requested.includes('SHORT');
+      const [videos, shorts, moments] = await Promise.allSettled([
+        wantsVideos ? this.videoService.searchVideos(q, {
+          type: 'VIDEO', sort: this.sort(), limit: this.limit, offset: this.offset,
+        }) : Promise.resolve(null),
+        wantsShorts && (!wantsVideos || refresh) ? this.videoService.searchVideos(q, {
+          type: 'SHORT',
+          sort: this.sort(),
+          limit: wantsVideos ? this.shortsShelfLimit : this.limit,
+          offset: wantsVideos ? 0 : this.offset,
+        }) : Promise.resolve(null),
         refresh && requested.includes('MOMENTS') ? this.sermonRag.searchMoments(q, 30) : Promise.resolve(null),
       ]);
       if (reqId !== this.requestId) return;
 
-      if (videos.status === 'fulfilled') {
-        const batch = videos.value;
-        const seen = new Set(this.results().map((v) => v.id));
-        this.results.update((current) => [...current, ...batch.filter((v) => !seen.has(v.id))]);
-        this.offset += batch.length;
-        this.hasMore.set(this.searchesVideos() && batch.length >= this.limit);
-      } else {
+      if (wantsVideos) {
+        if (videos.status === 'fulfilled' && videos.value) {
+          const batch = videos.value;
+          const seen = new Set(this.results().map((v) => v.id));
+          this.results.update((current) => [...current, ...batch.filter((v) => !seen.has(v.id))]);
+          this.offset += batch.length;
+          this.hasMore.set(batch.length >= this.limit);
+        } else {
+          this.hasMore.set(false);
+        }
+      }
+
+      if (wantsShorts && shorts.status === 'fulfilled' && shorts.value) {
+        const batch = shorts.value;
+        const seen = new Set(this.shortResults().map((v) => v.id));
+        this.shortResults.update((current) => [...current, ...batch.filter((v) => !seen.has(v.id))]);
+        if (!wantsVideos) {
+          this.offset += batch.length;
+          this.hasMore.set(batch.length >= this.limit);
+        }
+      } else if (!wantsVideos && wantsShorts && shorts.status === 'rejected') {
+        this.hasMore.set(false);
+      } else if (!wantsVideos && !wantsShorts) {
         this.hasMore.set(false);
       }
 
@@ -890,7 +1111,11 @@ export class SearchComponent implements OnInit, OnDestroy {
         this.momentResults.set(moments.value);
         this.loadedMomentQuery.set(q);
       }
-      if (videos.status === 'rejected' || moments.status === 'rejected') {
+      if (
+        videos.status === 'rejected' ||
+        shorts.status === 'rejected' ||
+        moments.status === 'rejected'
+      ) {
         this.errorMessage.set('Search failed. Please check your connection and try again.');
       }
     } catch {

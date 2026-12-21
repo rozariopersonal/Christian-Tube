@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Channel } from '../models/channel.model';
+import { Channel, channelLanguageCodes } from '../models/channel.model';
 
 @Component({
   selector: 'app-channel-card',
@@ -47,8 +47,8 @@ import { Channel } from '../models/channel.model';
             <span>{{ formatCount(channel().subscriberCount) }} followers · </span>
           }
           <span>{{ channel().videoCount }} videos</span>
-          @if (channel().language) {
-            <span class="lang-tag">{{ channel().language!.toUpperCase() }}</span>
+          @for (code of languageCodes(); track code) {
+            <span class="lang-tag">{{ code.toUpperCase() }}</span>
           }
         </p>
 
@@ -57,14 +57,27 @@ import { Channel } from '../models/channel.model';
         }
 
         <div class="card-footer">
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="!channel().isSubscribed"
-            (click)="subscribeToggled.emit(channel().id)"
-          >
-            {{ channel().isSubscribed ? 'Following' : 'Follow' }}
-          </button>
+          <div class="primary-actions">
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="!channel().isSubscribed"
+              (click)="subscribeToggled.emit(channel().id)"
+            >
+              {{ channel().isSubscribed ? 'Following' : 'Follow' }}
+            </button>
+            <button
+              type="button"
+              class="fav-btn"
+              [class.active]="isFavourite()"
+              [attr.aria-label]="isFavourite() ? 'Remove from favourites' : 'Add to favourites'"
+              [attr.aria-pressed]="isFavourite()"
+              [title]="isFavourite() ? 'Remove from favourites' : 'Add to favourites'"
+              (click)="favouriteToggled.emit(channel().id)"
+            >
+              <span class="material-symbols-rounded fav-icon">{{ isFavourite() ? 'favorite' : 'favorite_border' }}</span>
+            </button>
+          </div>
 
           @if (isAdmin()) {
             <div class="admin-actions">
@@ -214,6 +227,40 @@ import { Channel } from '../models/channel.model';
         flex-wrap: wrap;
       }
 
+      .primary-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .fav-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
+        background: transparent;
+        color: var(--on-surface-muted);
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .fav-btn.active {
+        color: var(--accent);
+        border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+        background-color: var(--accent-soft);
+      }
+
+      .fav-icon {
+        font-size: 18px;
+      }
+
+      .fav-btn.active .fav-icon {
+        font-variation-settings: 'FILL' 1;
+      }
+
       .admin-actions {
         display: flex;
         align-items: center;
@@ -243,11 +290,11 @@ import { Channel } from '../models/channel.model';
         }
 
         .banner-stack,
-        .desc {
+        .ch-desc {
           display: none;
         }
 
-        .body {
+        .card-body {
           padding: 10px 12px;
           flex-direction: row;
           align-items: center;
@@ -255,19 +302,20 @@ import { Channel } from '../models/channel.model';
           gap: 10px;
         }
 
-        .title-row {
+        .title-link {
           margin-top: 0;
           flex: 1;
           min-width: 0;
         }
 
-        .avatar-link {
+        .overlapping-avatar {
           width: 44px;
           height: 44px;
         }
 
-        .footer-row {
+        .card-footer {
           margin-top: 0;
+          padding-top: 0;
           flex-shrink: 0;
         }
       }
@@ -277,9 +325,13 @@ import { Channel } from '../models/channel.model';
 export class ChannelCardComponent {
   readonly channel = input.required<Channel>();
   readonly isAdmin = input<boolean>(false);
+  readonly isFavourite = input<boolean>(false);
   readonly subscribeToggled = output<string>();
+  readonly favouriteToggled = output<string>();
   readonly suspendToggled = output<Channel>();
   readonly deleteRequested = output<Channel>();
+
+  readonly languageCodes = computed(() => channelLanguageCodes(this.channel()));
 
   formatCount(n: number): string {
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
