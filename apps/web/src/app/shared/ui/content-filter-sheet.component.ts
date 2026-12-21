@@ -1,0 +1,479 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import { ChannelService } from '../../features/channels/services/channel.service';
+import { CaModalSheetComponent } from './feedback/ca-modal-sheet.component';
+import { GroupAvatarComponent } from './group-avatar.component';
+import { CaButtonComponent } from './primitives/ca-button.component';
+
+export type ContentFilterWatchStatus = 'all' | 'unwatched' | 'in_progress' | 'watched';
+
+export interface ContentFilterGroupOption {
+  id: string;
+  name: string;
+  iconName?: string;
+  iconColor?: string;
+  videoCount?: number;
+}
+
+export interface ContentFilterSelection {
+  watchStatus: ContentFilterWatchStatus;
+  channelIds: string[];
+  groupIds: string[];
+}
+
+const WATCH_STATUS_OPTIONS: ReadonlyArray<{
+  value: ContentFilterWatchStatus;
+  label: string;
+}> = [
+  { value: 'all', label: 'All' },
+  { value: 'unwatched', label: 'Unwatched' },
+  { value: 'in_progress', label: 'In Progress' },
+  { value: 'watched', label: 'Watched' },
+];
+
+@Component({
+  selector: 'app-content-filter-sheet',
+  standalone: true,
+  imports: [CaModalSheetComponent, GroupAvatarComponent, CaButtonComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <ca-modal-sheet
+      [open]="open()"
+      title="Filters"
+      [maxWidth]="560"
+      (closed)="closed.emit()"
+    >
+      <div class="filter-sheet-content">
+        <section class="filter-section">
+          <h3 class="section-label">Watch Status</h3>
+          <div class="chip-wrap" role="group" aria-label="Watch status">
+            @for (opt of watchStatusOptions; track opt.value) {
+              <button
+                type="button"
+                class="pill-chip status-pill"
+                [class.active]="draftWatchStatus() === opt.value"
+                [attr.aria-pressed]="draftWatchStatus() === opt.value"
+                (click)="draftWatchStatus.set(opt.value)"
+              >
+                {{ opt.label }}
+              </button>
+            }
+          </div>
+        </section>
+
+        @if (availableGroups().length > 0) {
+          <section class="filter-section">
+            <div class="section-head">
+              <h3 class="section-label">Groups</h3>
+              @if (draftGroupIds().length > 0) {
+                <span class="section-count">{{ draftGroupIds().length }} selected</span>
+              }
+            </div>
+            <div class="chip-wrap" role="group" aria-label="Groups">
+              @for (group of availableGroups(); track group.id) {
+                <button
+                  type="button"
+                  class="pill-chip group-chip"
+                  [class.active]="isGroupSelected(group.id)"
+                  [attr.aria-pressed]="isGroupSelected(group.id)"
+                  (click)="toggleGroup(group.id)"
+                >
+                  <app-group-avatar
+                    [iconName]="group.iconName"
+                    [iconColor]="group.iconColor"
+                    [size]="18"
+                  />
+                  <span>{{ group.name }}</span>
+                </button>
+              }
+            </div>
+          </section>
+        }
+
+        <section class="filter-section">
+          <div class="section-head">
+            <h3 class="section-label">Channels</h3>
+            @if (draftChannelIds().length > 0) {
+              <span class="section-count">{{ draftChannelIds().length }} selected</span>
+            }
+          </div>
+
+          <div class="channel-search">
+            <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
+            <input
+              type="search"
+              class="channel-search-input"
+              placeholder="Search subscribed channels..."
+              aria-label="Search subscribed channels"
+              [value]="channelQuery()"
+              (input)="onChannelQueryInput($event)"
+            />
+            @if (channelQuery()) {
+              <button
+                type="button"
+                class="clear-query-btn"
+                aria-label="Clear channel search"
+                (click)="channelQuery.set('')"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
+              </button>
+            }
+          </div>
+
+          @if (filteredChannels().length === 0) {
+            <p class="empty-channels">
+              @if (channels.subscribedChannels().length === 0) {
+                No subscribed channels yet.
+              } @else {
+                No channels match "{{ channelQuery() }}".
+              }
+            </p>
+          } @else {
+            <div class="channel-list" role="group" aria-label="Subscribed channels">
+              @for (ch of filteredChannels(); track ch.id) {
+                <button
+                  type="button"
+                  class="channel-row"
+                  [class.selected]="isChannelSelected(ch.id)"
+                  [attr.aria-pressed]="isChannelSelected(ch.id)"
+                  (click)="toggleChannel(ch.id)"
+                >
+                  @if (ch.avatarUrl) {
+                    <img class="channel-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                  } @else {
+                    <span class="channel-avatar fallback" aria-hidden="true">
+                      {{ ch.title.slice(0, 1).toUpperCase() }}
+                    </span>
+                  }
+                  <span class="channel-title">{{ ch.title }}</span>
+                  <span
+                    class="material-symbols-rounded check-icon"
+                    [class.visible]="isChannelSelected(ch.id)"
+                    aria-hidden="true"
+                  >
+                    check_circle
+                  </span>
+                </button>
+              }
+            </div>
+          }
+        </section>
+      </div>
+
+      <div sheetFooter class="sheet-actions">
+        <ca-button
+          variant="ghost"
+          size="md"
+          label="Reset"
+          [disabled]="draftActiveCount() === 0"
+          (clicked)="resetDraft()"
+        />
+        <ca-button
+          variant="filled"
+          size="md"
+          [label]="applyLabel()"
+          (clicked)="apply()"
+        />
+      </div>
+    </ca-modal-sheet>
+  `,
+  styles: [
+    `
+      .filter-sheet-content {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .filter-section {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .section-label {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        color: var(--on-surface-muted);
+      }
+
+      .section-count {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--accent);
+      }
+
+      .chip-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .group-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .channel-search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-variant);
+        border: 1px solid var(--surface-border);
+      }
+
+      .channel-search:focus-within {
+        background-color: var(--surface);
+        border-color: var(--accent);
+      }
+
+      .search-icon {
+        font-size: 18px;
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+
+      .channel-search-input {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        background: transparent;
+        outline: none;
+        color: var(--on-surface);
+        font-size: 14px;
+      }
+
+      .channel-search-input::-webkit-search-cancel-button {
+        display: none;
+      }
+
+      .clear-query-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        color: var(--on-surface-muted);
+      }
+
+      .clear-query-btn:hover {
+        background-color: var(--surface-hover);
+        color: var(--on-surface);
+      }
+
+      .clear-query-btn .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .channel-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-height: 260px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+
+      .channel-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 8px 10px;
+        border-radius: var(--radius-md);
+        text-align: start;
+        color: var(--on-surface);
+        border: 1px solid transparent;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .channel-row:hover {
+        background-color: var(--surface-hover);
+      }
+
+      .channel-row.selected {
+        background-color: var(--accent-soft);
+        border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+      }
+
+      .channel-avatar {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-pill);
+        object-fit: cover;
+        flex-shrink: 0;
+      }
+
+      .channel-avatar.fallback {
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 700;
+        background-color: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .channel-title {
+        flex: 1;
+        min-width: 0;
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .check-icon {
+        font-size: 20px;
+        color: var(--accent);
+        opacity: 0;
+        flex-shrink: 0;
+        transition: opacity var(--dur-fast) var(--ease-standard);
+      }
+
+      .check-icon.visible {
+        opacity: 1;
+      }
+
+      .empty-channels {
+        margin: 0;
+        padding: 16px 0;
+        text-align: center;
+        font-size: 13px;
+        color: var(--on-surface-muted);
+      }
+
+      .sheet-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        width: 100%;
+      }
+    `,
+  ],
+})
+export class ContentFilterSheetComponent {
+  readonly channels = inject(ChannelService);
+
+  readonly open = input(false);
+  readonly watchStatus = input<ContentFilterWatchStatus>('all');
+  readonly selectedChannelIds = input<readonly string[]>([]);
+  readonly selectedGroupIds = input<readonly string[]>([]);
+  readonly groups = input<readonly ContentFilterGroupOption[]>([]);
+
+  readonly applied = output<ContentFilterSelection>();
+  readonly closed = output<void>();
+
+  readonly watchStatusOptions = WATCH_STATUS_OPTIONS;
+  readonly draftWatchStatus = signal<ContentFilterWatchStatus>('all');
+  readonly draftChannelIds = signal<string[]>([]);
+  readonly draftGroupIds = signal<string[]>([]);
+  readonly channelQuery = signal('');
+
+  readonly availableGroups = computed(() =>
+    this.groups().filter((g) => g.videoCount === undefined || g.videoCount > 0),
+  );
+
+  readonly filteredChannels = computed(() => {
+    const query = this.channelQuery().trim().toLowerCase();
+    const list = this.channels.subscribedChannels();
+    if (!query) return list;
+    return list.filter((ch) => ch.title.toLowerCase().includes(query));
+  });
+
+  readonly draftActiveCount = computed(
+    () =>
+      (this.draftWatchStatus() !== 'all' ? 1 : 0) +
+      this.draftChannelIds().length +
+      this.draftGroupIds().length,
+  );
+
+  readonly applyLabel = computed(() => {
+    const count = this.draftActiveCount();
+    return count > 0 ? `Apply (${count})` : 'Apply';
+  });
+
+  constructor() {
+    effect(() => {
+      if (this.open()) {
+        untracked(() => {
+          this.draftWatchStatus.set(this.watchStatus());
+          this.draftChannelIds.set([...this.selectedChannelIds()]);
+          this.draftGroupIds.set([...this.selectedGroupIds()]);
+          this.channelQuery.set('');
+        });
+      }
+    });
+  }
+
+  isGroupSelected(groupId: string): boolean {
+    return this.draftGroupIds().includes(groupId);
+  }
+
+  isChannelSelected(channelId: string): boolean {
+    return this.draftChannelIds().includes(channelId);
+  }
+
+  toggleGroup(groupId: string): void {
+    this.draftGroupIds.update((ids) =>
+      ids.includes(groupId)
+        ? ids.filter((id) => id !== groupId)
+        : [...ids, groupId],
+    );
+  }
+
+  toggleChannel(channelId: string): void {
+    this.draftChannelIds.update((ids) =>
+      ids.includes(channelId)
+        ? ids.filter((id) => id !== channelId)
+        : [...ids, channelId],
+    );
+  }
+
+  onChannelQueryInput(event: Event): void {
+    this.channelQuery.set((event.target as HTMLInputElement).value);
+  }
+
+  resetDraft(): void {
+    this.draftWatchStatus.set('all');
+    this.draftChannelIds.set([]);
+    this.draftGroupIds.set([]);
+    this.channelQuery.set('');
+  }
+
+  apply(): void {
+    this.applied.emit({
+      watchStatus: this.draftWatchStatus(),
+      channelIds: [...this.draftChannelIds()],
+      groupIds: [...this.draftGroupIds()],
+    });
+    this.closed.emit();
+  }
+}
