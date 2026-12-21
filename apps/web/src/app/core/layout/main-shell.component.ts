@@ -100,6 +100,10 @@ const ROOT_TAB_PATHS = new Set<string>([
   template: `
     <div
       class="shell"
+      [attr.data-screen-class]="screen.screenClass()"
+      [class.compact-shell]="screen.isCompact() && !screen.isLandscapeCompact()"
+      [class.medium-shell]="screen.screenClass() === 'medium' || screen.isLandscapeCompact()"
+      [class.expanded-shell]="screen.screenClass() === 'expanded'"
       [class.reader-fullscreen]="readerFullscreen.activeReader() !== null"
       [class.chrome-hidden]="shellVisibility.hideChrome()"
       [style.--sidebar-width]="sidebarWidthCss()"
@@ -113,13 +117,15 @@ const ROOT_TAB_PATHS = new Set<string>([
               type="button"
               class="icon-btn"
               aria-label="Toggle navigation sidebar"
+              aria-controls="shell-sidebar"
+              [attr.aria-expanded]="isDrawerMode() ? drawerOpen() : sidebarExpanded()"
               (click)="toggleSidebar()"
             >
-              <span class="material-symbols-rounded">menu</span>
+              <span class="material-symbols-rounded" aria-hidden="true">menu</span>
             </button>
             <a class="top-brand" routerLink="/feed" aria-label="Home">
               <img src="logo.png" alt="ChristianApp" width="28" height="28" />
-              @if (screen.isDesktop()) {
+              @if (screen.screenClass() === 'expanded') {
                 <span class="font-display brand-name">{{ appName }}</span>
               }
             </a>
@@ -233,10 +239,11 @@ const ROOT_TAB_PATHS = new Set<string>([
       <div class="shell-body" [class.has-sidebar]="showTopChrome()">
         @if (showTopChrome()) {
           @if (isDrawerMode() && drawerOpen()) {
-            <div class="drawer-backdrop" (click)="drawerOpen.set(false)"></div>
+            <div class="drawer-backdrop" aria-hidden="true" (click)="drawerOpen.set(false)"></div>
           }
 
           <aside
+            id="shell-sidebar"
             class="yt-sidebar"
             [class.expanded]="sidebarExpanded()"
             [class.mini]="!sidebarExpanded() && !(isDrawerMode() && drawerOpen())"
@@ -251,9 +258,10 @@ const ROOT_TAB_PATHS = new Set<string>([
                       class="side-link"
                       [routerLink]="dest.route"
                       routerLinkActive="active"
+                      ariaCurrentWhenActive="page"
                       (click)="closeDrawerIfNeeded()"
                     >
-                      <span class="material-symbols-rounded">{{ dest.icon }}</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">{{ dest.icon }}</span>
                       <span>{{ dest.label }}</span>
                     </a>
                   }
@@ -267,10 +275,11 @@ const ROOT_TAB_PATHS = new Set<string>([
                       class="side-link"
                       [routerLink]="dest.route"
                       routerLinkActive="active"
+                      ariaCurrentWhenActive="page"
                       [routerLinkActiveOptions]="{ exact: dest.route === '/channels' }"
                       (click)="closeDrawerIfNeeded()"
                     >
-                      <span class="material-symbols-rounded">{{ dest.icon }}</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">{{ dest.icon }}</span>
                       <span>{{ dest.label }}</span>
                     </a>
                   }
@@ -284,28 +293,31 @@ const ROOT_TAB_PATHS = new Set<string>([
                       class="side-link"
                       routerLink="/admin/analytics"
                       routerLinkActive="active"
+                      ariaCurrentWhenActive="page"
                       (click)="closeDrawerIfNeeded()"
                     >
-                      <span class="material-symbols-rounded">analytics</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">analytics</span>
                       <span>Analytics Heatmap</span>
                     </a>
                     <a
                       class="side-link"
                       routerLink="/admin/users"
                       routerLinkActive="active"
+                      ariaCurrentWhenActive="page"
                       (click)="closeDrawerIfNeeded()"
                     >
-                      <span class="material-symbols-rounded">admin_panel_settings</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">admin_panel_settings</span>
                       <span>Manage Users</span>
                     </a>
                     <a
                       class="side-link"
                       routerLink="/channels"
                       routerLinkActive="active"
+                      ariaCurrentWhenActive="page"
                       [routerLinkActiveOptions]="{ exact: true }"
                       (click)="closeDrawerIfNeeded()"
                     >
-                      <span class="material-symbols-rounded">tune</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">tune</span>
                       <span>Manage Channels</span>
                       @if (channels.pendingRequestsSummary().total > 0) {
                         <span class="nav-badge">
@@ -324,9 +336,10 @@ const ROOT_TAB_PATHS = new Set<string>([
                       class="side-link"
                       [routerLink]="dest.route"
                       routerLinkActive="active"
+                      ariaCurrentWhenActive="page"
                       (click)="closeDrawerIfNeeded()"
                     >
-                      <span class="material-symbols-rounded">{{ dest.icon }}</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">{{ dest.icon }}</span>
                       <span>{{ dest.label }}</span>
                     </a>
                   }
@@ -339,8 +352,11 @@ const ROOT_TAB_PATHS = new Set<string>([
                     class="rail-link"
                     [routerLink]="dest.route"
                     routerLinkActive="active"
+                    ariaCurrentWhenActive="page"
                   >
-                    <span class="material-symbols-rounded">{{ dest.icon }}</span>
+                    <span class="pill-indicator">
+                      <span class="material-symbols-rounded" aria-hidden="true">{{ dest.icon }}</span>
+                    </span>
                     <span class="rail-label">{{ dest.label }}</span>
                   </a>
                 }
@@ -370,9 +386,10 @@ const ROOT_TAB_PATHS = new Set<string>([
               class="bottom-item"
               [routerLink]="dest.route"
               routerLinkActive="active"
+              ariaCurrentWhenActive="page"
             >
               <span class="pill-indicator">
-                <span class="material-symbols-rounded">{{ dest.icon }}</span>
+                <span class="material-symbols-rounded" aria-hidden="true">{{ dest.icon }}</span>
               </span>
               <span class="bottom-label">{{ dest.label }}</span>
             </a>
@@ -388,44 +405,66 @@ const ROOT_TAB_PATHS = new Set<string>([
         display: flex;
         flex-direction: column;
         background-color: var(--bg);
+        color: var(--on-surface);
+        transition:
+          background-color var(--dur-normal) var(--ease-standard),
+          color var(--dur-normal) var(--ease-standard);
       }
 
       .yt-topbar {
         position: sticky;
         top: 0;
-        z-index: 45;
+        z-index: var(--z-topbar);
         height: var(--topbar-height);
-        padding: 0 16px;
+        padding: 0 var(--space-4);
         background-color: var(--surface);
-        border-bottom: 1px solid var(--surface-border);
+        border-bottom: var(--border-hairline) solid var(--surface-border);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
+        gap: var(--space-4);
+        transition:
+          background-color var(--dur-normal) var(--ease-standard),
+          border-color var(--dur-normal) var(--ease-standard);
       }
 
       .topbar-left {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         flex-shrink: 0;
       }
 
       .top-brand {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
+        border-radius: var(--radius-sm);
+        padding: var(--space-0-5) var(--space-1);
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .top-brand:hover {
+        background-color: var(--surface-hover);
       }
 
       .brand-name {
-        font-size: 17px;
+        font-size: var(--text-title-lg);
         font-weight: 700;
         letter-spacing: -0.02em;
+        line-height: 1.2;
       }
 
-      @media (max-width: 899px) {
+      @media (max-width: 839px) {
         .brand-name {
           display: none;
+        }
+      }
+
+      @media (max-width: 599px) {
+        .yt-topbar {
+          padding: 0 var(--space-2);
+          gap: var(--space-2);
         }
       }
 
@@ -458,12 +497,15 @@ const ROOT_TAB_PATHS = new Set<string>([
         height: 100%;
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 0 12px;
+        gap: var(--space-2);
+        padding: 0 var(--space-3);
         background-color: var(--bg);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-right: none;
         border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+        transition:
+          background-color var(--dur-normal) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .search-input-wrap:focus-within {
@@ -481,7 +523,7 @@ const ROOT_TAB_PATHS = new Set<string>([
         border: none;
         outline: none;
         background: transparent;
-        font-size: 14px;
+        font-size: var(--text-body-md);
       }
 
       .clear-btn {
@@ -491,10 +533,18 @@ const ROOT_TAB_PATHS = new Set<string>([
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .clear-btn:hover {
+        background-color: var(--surface-hover);
+        color: var(--on-surface);
       }
 
       .clear-btn .material-symbols-rounded {
-        font-size: 16px;
+        font-size: var(--icon-sm);
       }
 
       .search-submit-btn {
@@ -503,13 +553,16 @@ const ROOT_TAB_PATHS = new Set<string>([
         display: grid;
         place-items: center;
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
         color: var(--on-surface);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
       }
 
       .search-submit-btn:hover {
-        background-color: var(--surface-elevated);
+        background-color: var(--surface-hover);
       }
 
       .search-dropdown {
@@ -518,14 +571,14 @@ const ROOT_TAB_PATHS = new Set<string>([
         left: 0;
         right: 0;
         background-color: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
         padding: 6px;
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
-        z-index: 60;
+        box-shadow: var(--shadow-2);
+        z-index: var(--z-dropdown);
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
       }
 
       .dropdown-row {
@@ -581,15 +634,15 @@ const ROOT_TAB_PATHS = new Set<string>([
       .topbar-right {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         flex-shrink: 0;
       }
 
       .topbar-divider {
-        width: 1px;
+        width: var(--border-hairline);
         height: 20px;
         background-color: var(--surface-border);
-        margin-inline: 2px;
+        margin-inline: var(--space-0-5);
       }
 
       .user-avatar {
@@ -607,84 +660,93 @@ const ROOT_TAB_PATHS = new Set<string>([
 
       .yt-sidebar {
         flex-shrink: 0;
+        z-index: var(--z-sidebar);
         background-color: var(--surface);
-        border-right: 1px solid var(--surface-border);
+        border-right: var(--border-hairline) solid var(--surface-border);
         position: sticky;
         top: var(--topbar-height);
         height: calc(100dvh - var(--topbar-height));
         overflow-y: auto;
         scrollbar-width: thin;
+        transition:
+          width var(--dur-normal) var(--ease-standard),
+          background-color var(--dur-normal) var(--ease-standard),
+          border-color var(--dur-normal) var(--ease-standard);
       }
 
       .yt-sidebar.expanded {
-        width: 232px;
+        width: var(--ca-sidebar-width);
       }
 
       .yt-sidebar.mini {
-        width: 72px;
+        width: var(--rail-width);
       }
 
-      @media (max-width: 1023px) {
+      @media (max-width: 839px) {
         .yt-sidebar.drawer-open {
           position: fixed;
           top: var(--topbar-height);
           left: 0;
           bottom: 0;
-          width: 240px;
+          width: var(--ca-sidebar-width);
           height: auto;
-          z-index: 55;
-          box-shadow: 4px 0 24px rgba(0, 0, 0, 0.28);
+          z-index: var(--z-drawer);
+          box-shadow: var(--shadow-3);
         }
       }
 
       .drawer-backdrop {
         position: fixed;
         inset: var(--topbar-height) 0 0 0;
-        background-color: rgba(0, 0, 0, 0.45);
-        z-index: 50;
+        background-color: var(--barrier);
+        backdrop-filter: blur(var(--blur-sm));
+        z-index: var(--z-drawer-backdrop);
       }
 
       .sidebar-scroll {
-        padding: 10px 8px 24px;
+        padding: var(--space-3) var(--space-2) var(--space-6);
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: var(--space-1);
       }
 
       .nav-group {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
       }
 
       .nav-heading {
-        padding: 6px 12px 4px;
-        font-size: 12px;
+        padding: 6px var(--space-3) var(--space-1);
+        font-size: var(--text-label-md);
         font-weight: 700;
+        letter-spacing: 0.02em;
         color: var(--on-surface-muted);
       }
 
       .nav-divider {
-        height: 1px;
+        height: var(--border-hairline);
         background-color: var(--surface-border);
-        margin: 6px 8px;
+        margin: 6px var(--space-2);
       }
 
       .side-link {
         display: flex;
         align-items: center;
-        gap: 14px;
-        height: 38px;
-        padding: 0 12px;
-        border-radius: var(--radius-sm);
-        font-size: 13px;
+        gap: var(--space-3);
+        min-height: var(--control-md);
+        padding: 0 var(--space-3);
+        border-radius: var(--radius-md);
+        font-size: var(--text-body-sm);
         font-weight: 500;
         color: var(--on-surface);
-        transition: background-color 140ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .side-link:hover {
-        background-color: var(--surface-variant);
+        background-color: var(--surface-hover);
       }
 
       .side-link.active {
@@ -694,7 +756,7 @@ const ROOT_TAB_PATHS = new Set<string>([
       }
 
       .side-link .material-symbols-rounded {
-        font-size: 20px;
+        font-size: var(--icon-md);
         flex-shrink: 0;
       }
 
@@ -707,10 +769,10 @@ const ROOT_TAB_PATHS = new Set<string>([
         min-width: 20px;
         height: 20px;
         padding: 0 6px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--accent);
-        color: var(--on-accent, #ffffff);
-        font-size: 11px;
+        color: var(--on-accent);
+        font-size: var(--text-label-sm);
         font-weight: 700;
         display: inline-flex;
         align-items: center;
@@ -741,43 +803,60 @@ const ROOT_TAB_PATHS = new Set<string>([
       }
 
       .mini-rail {
-        padding: 8px 4px;
+        padding: var(--space-2) var(--space-1);
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
       }
 
       .rail-link {
-        width: 64px;
-        padding: 10px 4px;
-        border-radius: var(--radius-sm);
+        width: 100%;
+        padding: var(--space-1) var(--space-0-5);
+        border-radius: var(--radius-md);
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 4px;
+        justify-content: center;
+        gap: var(--space-1);
         color: var(--on-surface-muted);
+        transition: color var(--dur-fast) var(--ease-standard);
       }
 
       .rail-link:hover {
-        background-color: var(--surface-variant);
         color: var(--on-surface);
       }
 
+      .rail-link:hover .pill-indicator {
+        background-color: var(--surface-hover);
+      }
+
       .rail-link.active {
+        color: var(--accent);
+        font-weight: 700;
+      }
+
+      .rail-link.active .pill-indicator {
         background-color: var(--accent-soft);
         color: var(--accent);
-        font-weight: 600;
       }
 
       .rail-link .material-symbols-rounded {
         font-size: 22px;
       }
 
+      .rail-link.active .material-symbols-rounded {
+        font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+      }
+
       .rail-label {
-        font-size: 10px;
+        max-width: 100%;
+        font-size: var(--text-label-sm);
         text-align: center;
         line-height: 1.15;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .shell-content {
@@ -796,26 +875,46 @@ const ROOT_TAB_PATHS = new Set<string>([
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 4px;
+        gap: var(--space-0-5);
+        min-width: 0;
         color: var(--on-surface-muted);
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         font-weight: 500;
-        padding: 4px 0;
-        transition: color 150ms ease;
+        padding: var(--space-1) var(--space-0-5);
+        border-radius: var(--radius-sm);
+        transition: color var(--dur-fast) var(--ease-standard);
+      }
+
+      .bottom-item:hover {
+        color: var(--on-surface);
+      }
+
+      .bottom-item:hover .pill-indicator {
+        background-color: var(--surface-hover);
       }
 
       .pill-indicator {
-        width: 44px;
-        height: 30px;
+        width: 48px;
+        height: 28px;
         border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
-        transition: background-color 150ms ease, color 150ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .bottom-label {
+        max-width: 100%;
+        line-height: 1.15;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .bottom-item.active {
-        color: var(--on-surface);
-        font-weight: 600;
+        color: var(--accent);
+        font-weight: 700;
       }
 
       .bottom-item.active .pill-indicator {
@@ -835,11 +934,30 @@ const ROOT_TAB_PATHS = new Set<string>([
         height: calc(var(--shell-bottom-height) + env(safe-area-inset-bottom, 0px));
         padding-bottom: env(safe-area-inset-bottom, 0px);
         background-color: var(--surface);
-        border-top: 1px solid var(--surface-border);
+        border-top: var(--border-hairline) solid var(--surface-border);
         display: grid;
         grid-template-columns: repeat(6, minmax(0, 1fr));
         align-items: center;
-        z-index: 50;
+        z-index: var(--z-bottom-nav);
+        transition:
+          background-color var(--dur-normal) var(--ease-standard),
+          border-color var(--dur-normal) var(--ease-standard);
+      }
+
+      .top-brand:focus-visible,
+      .side-link:focus-visible,
+      .clear-btn:focus-visible,
+      .search-submit-btn:focus-visible,
+      .dropdown-main:focus-visible,
+      .dropdown-remove:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .rail-link:focus-visible,
+      .bottom-item:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
       }
 
       .more-section {
@@ -961,7 +1079,7 @@ export class MainShellComponent implements OnInit {
 
   readonly sidebarExpanded = signal<boolean>(false);
   readonly drawerOpen = signal<boolean>(false);
-  readonly isDrawerMode = computed(() => !this.screen.isDesktop());
+  readonly isDrawerMode = computed(() => this.screen.screenClass() !== 'expanded');
   readonly currentUrl = signal<string>(this.router.url);
 
   readonly showTopChrome = computed(
@@ -979,8 +1097,8 @@ export class MainShellComponent implements OnInit {
 
   readonly sidebarWidthCss = computed(() => {
     if (!this.showTopChrome()) return '0px';
-    if (this.sidebarExpanded() && !this.isDrawerMode()) return '232px';
-    return '72px';
+    if (this.sidebarExpanded() && !this.isDrawerMode()) return 'var(--ca-sidebar-width)';
+    return 'var(--rail-width)';
   });
 
   readonly isAudioPage = computed(() =>
