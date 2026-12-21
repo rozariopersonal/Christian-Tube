@@ -22,6 +22,7 @@ const { contentRoot } = require('./lib/content_stage');
 const { decodeUtf8 } = require('./lib/utf8_stream');
 const { getBytes } = require('./lib/http_bytes');
 const { findPublishedBook } = require('./lib/published_book');
+const { bookDirectory } = require('./lib/book_records');
 const BASE_DIR = contentRoot(path.join(__dirname, '..'));
 const RELEASES_DIR = path.join(BASE_DIR, 'releases');
 const RELEASES_BOOKS_DIR = path.join(RELEASES_DIR, 'books');
@@ -559,7 +560,9 @@ async function processLanguage(langConfig) {
     }
     const missing = published.filter(book => !seen.has(book.id)).map(book => book.id);
     if (missing.length) throw new Error(`Missing source catalog entries: ${missing.join(', ')}`);
-    rawBooks.splice(0, rawBooks.length, ...selected);
+    const missingOutput = selected.filter(book => !fs.existsSync(path.join(
+      bookDirectory(RELEASES_BOOKS_DIR, book.published), 'toc.json')));
+    rawBooks.splice(0, rawBooks.length, ...missingOutput);
   }
 
   const langResults = [];

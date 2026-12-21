@@ -13,6 +13,7 @@ if (!process.env.CFC_STAGE_ROOT) throw new Error('A prepared stage is required')
 const marker = JSON.parse(fs.readFileSync(path.join(root, '.cfc-rebuild-stage.json'), 'utf8'));
 const baseline = marker.baseline;
 const part = marker.part;
+const sourcesOnly = process.argv.includes('--sources-only');
 const errors = [];
 const report = { part, baselineRevision: marker.baselineRevision, checked: 0, changed: 0, errors };
 
@@ -136,13 +137,13 @@ function verifyBooks() {
       if (oldImages && newImages !== oldImages) issue(`${old.id}: ${newImages} images, published ${oldImages}`);
       checkImages(data);
       if (book.coverFile && !fs.existsSync(path.join(newDir, 'covers', book.coverFile))) throw new Error('Missing cover');
-      checkBookDatabase(path.join(newDir, book.lang, 'published', `${book.id}.sqlite.gz`), [{ id: book.id, data }]);
+      if (!sourcesOnly) checkBookDatabase(path.join(newDir, book.lang, 'published', `${book.id}.sqlite.gz`), [{ id: book.id, data }]);
       if (!byLanguage.has(book.lang)) byLanguage.set(book.lang, []);
       byLanguage.get(book.lang).push({ id: book.id, data });
       report.checked++;
     } catch (error) { issue(`${old.id}: ${error.message}`); }
   }
-  for (const [lang, books] of byLanguage) {
+  for (const [lang, books] of sourcesOnly ? [] : byLanguage) {
     try { checkBookDatabase(path.join(newDir, lang, 'books.sqlite.gz'), books); }
     catch (error) { issue(`${lang} SQLite: ${error.message}`); }
   }
@@ -151,7 +152,7 @@ function verifyBooks() {
 if (part === 'articles') verifyArticles();
 else if (part === 'books') verifyBooks();
 else throw new Error(`Unknown rebuild part ${part}`);
-fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify(report, null, 2));
+fs.writeFileSync(path.join(root, sourcesOnly ? 'source-report.json' : 'report.json'), JSON.stringify(report, null, 2));
 console.log(`Verified ${report.checked} ${part}; ${report.changed} text changes; ${errors.length} issues`);
 for (const error of errors.slice(0, 30)) console.error(error);
 if (!report.checked || errors.length) process.exitCode = 1;

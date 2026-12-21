@@ -25,6 +25,10 @@ on:
         description: Previous rebuild run containing a partial article artifact
         type: string
         default: ''
+      resume_books_run_id:
+        description: Previous rebuild run containing a partial book artifact
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -229,12 +233,27 @@ jobs:
           revision=$(node -p "require(process.env.RUNNER_TEMP + '/cfc-seed/.cfc-rebuild-stage.json').baselineRevision")
           git -C content-baseline fetch --depth=1 origin "$revision"
           git -C content-baseline checkout --detach "$revision"
+      - name: Download previous book checkpoint
+        if: matrix.part == 'books' && inputs.resume_books_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: cfc-partial-books
+          run-id: ${{ inputs.resume_books_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/cfc-book-seed
+      - name: Use the book checkpoint's published revision
+        if: matrix.part == 'books' && inputs.resume_books_run_id != ''
+        run: |
+          revision=$(node -p "require(process.env.RUNNER_TEMP + '/cfc-book-seed/.cfc-rebuild-stage.json').baselineRevision")
+          git -C content-baseline fetch --depth=1 origin "$revision"
+          git -C content-baseline checkout --detach "$revision"
       - name: Test rebuild tools
         run: node --test tool/test/*.test.js
       - name: Re-fetch and verify against published content
         env:
           PART: ${{ matrix.part }}
           CFC_RESUME_ARTICLES: ${{ matrix.part == 'articles' && inputs.resume_run_id != '' && format('{0}/cfc-seed', runner.temp) || '' }}
+          CFC_RESUME_BOOKS: ${{ matrix.part == 'books' && inputs.resume_books_run_id != '' && format('{0}/cfc-book-seed', runner.temp) || '' }}
         run: |
           set -eu
           stage="$RUNNER_TEMP/cfc-$PART"
@@ -279,6 +298,20 @@ jobs:
             ${{ runner.temp }}/cfc-articles/releases/articles
             ${{ runner.temp }}/cfc-articles/fetch-errors.json
             ${{ runner.temp }}/cfc-articles/report.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
+          compression-level: 1
+      - name: Upload unverified book checkpoint
+        if: failure() && matrix.part == 'books'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfc-partial-books
+          path: |
+            ${{ runner.temp }}/cfc-books/.cfc-rebuild-stage.json
+            ${{ runner.temp }}/cfc-books/releases/books
+            ${{ runner.temp }}/cfc-books/source-report.json
+            ${{ runner.temp }}/cfc-books/report.json
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 3

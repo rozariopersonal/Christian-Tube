@@ -22,6 +22,15 @@ fs.mkdirSync(stage, { recursive: true });
 const revision = spawnSync('git', ['-C', baseline, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
 const marker = { kind: 'cfc-content-rebuild', part, baseline,
   baselineRevision: revision.status === 0 ? revision.stdout.trim() : null, imageBookIds: [] };
+function resumeFrom(seedArg) {
+  if (!seedArg) return null;
+  const seed = path.resolve(seedArg);
+  const previous = readJson(path.join(seed, MARKER));
+  if (!marker.baselineRevision || previous.baselineRevision !== marker.baselineRevision || previous.part !== part) {
+    throw new Error('Resume artifact does not match the published revision');
+  }
+  return seed;
+}
 if (part === 'books') {
   const publishedBooks = path.join(baseline, 'books');
   const catalog = readJson(path.join(publishedBooks, 'catalog.json'), false);
@@ -32,9 +41,13 @@ if (part === 'books') {
     if (first.some(line => line.contentType === 'img')) marker.imageBookIds.push(book.id);
   }
   const booksDir = path.join(stage, 'releases', 'books');
-  fs.mkdirSync(booksDir, { recursive: true });
-  fs.copyFileSync(path.join(publishedBooks, 'catalog.json'), path.join(booksDir, 'catalog.json'));
-  fs.cpSync(path.join(publishedBooks, 'covers'), path.join(booksDir, 'covers'), { recursive: true });
+  const seed = resumeFrom(process.env.CFC_RESUME_BOOKS);
+  if (seed) fs.cpSync(path.join(seed, 'releases', 'books'), booksDir, { recursive: true });
+  else {
+    fs.mkdirSync(booksDir, { recursive: true });
+    fs.copyFileSync(path.join(publishedBooks, 'catalog.json'), path.join(booksDir, 'catalog.json'));
+    fs.cpSync(path.join(publishedBooks, 'covers'), path.join(booksDir, 'covers'), { recursive: true });
+  }
   const appCatalog = path.join(stage, 'apps', 'mobile', 'assets', 'books', 'catalog.json');
   fs.mkdirSync(path.dirname(appCatalog), { recursive: true });
   fs.copyFileSync(path.join(publishedBooks, 'catalog.json'), appCatalog);
@@ -54,12 +67,8 @@ function run(script, ...args) {
 }
 
 if (part === 'articles') {
-  if (process.env.CFC_RESUME_ARTICLES) {
-    const seed = path.resolve(process.env.CFC_RESUME_ARTICLES);
-    const previous = readJson(path.join(seed, MARKER));
-    if (!marker.baselineRevision || previous.baselineRevision !== marker.baselineRevision || previous.part !== part) {
-      throw new Error('Resume artifact does not match the published revision');
-    }
+  const seed = resumeFrom(process.env.CFC_RESUME_ARTICLES);
+  if (seed) {
     fs.mkdirSync(path.join(stage, 'releases'), { recursive: true });
     fs.cpSync(path.join(seed, 'releases', 'articles'), path.join(stage, 'releases', 'articles'), { recursive: true });
   }
@@ -69,6 +78,7 @@ if (part === 'articles') {
   run('scrape_and_publish_languages.js');
   run('scrape_tamil_book.js');
   run('scrape_tamil_image_books.js');
+  run('verify_cfc_rebuild.js', '--sources-only');
   run('preprocess_scripture_tags.js', '--books');
   run('build_book_packages_from_json.js');
 }

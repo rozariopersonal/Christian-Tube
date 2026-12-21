@@ -17,6 +17,7 @@ const zlib = require("zlib");
 const { DatabaseSync } = require("node:sqlite");
 
 const { contentRoot } = require('./lib/content_stage');
+const { correctBookText } = require('./lib/book_text_corrections');
 const { decodeUtf8 } = require('./lib/utf8_stream');
 const { getBytes } = require('./lib/http_bytes');
 const BASE = contentRoot(path.join(__dirname, ".."));
@@ -523,6 +524,7 @@ async function processBook(b, catalog) {
   console.log(`  Total chapters: ${extractedData.chapters.length}`);
 
   const { totalPages, totalLines, chRecs, content } = paginate(b.id, extractedData.chapters);
+  for (const row of content) row.text = correctBookText(b.id, row.text);
   console.log(`  Pages: ${totalPages}, Lines: ${totalLines}`);
 
   if (totalPages <= 1 && totalLines <= 5) {
@@ -593,8 +595,10 @@ async function main() {
     const published = catalog.filter(book => book.lang === LANG);
     books = books.flatMap(book => {
       const match = findPublishedBook(published, book.id, book.title);
-      return match && !marker.imageBookIds.includes(match.id) ? [{ ...book, id: match.id }] : [];
+      return match && !marker.imageBookIds.includes(match.id) &&
+        !fs.existsSync(path.join(LANG_DIR, match.id, 'toc.json')) ? [{ ...book, id: match.id }] : [];
     });
+    if (!books.length) return;
   }
   console.log(`Site has ${books.length} Tamil books.`);
 
