@@ -7,6 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ChannelService } from '../../channels/services/channel.service';
 import { CuratedVideosService } from '../../curated/services/curated-videos.service';
+import { ShellVisibilityService } from '../../../core/services/shell-visibility.service';
 import { Video } from '../models/video.model';
 import { VideoService } from '../services/video.service';
 import { ShortsComponent } from './shorts.component';
@@ -240,5 +241,30 @@ describe('ShortsComponent', () => {
     await promise;
     expect(videos.shorts().map((s) => s.id)).toEqual(['ov-1']);
     httpMock.verify();
+  });
+
+  it('notifies ShellVisibilityService when a Short opens, exits, and on destroy', () => {
+    const shellVisibility = TestBed.inject(ShellVisibilityService);
+    videos.shorts.set([makeShort({ id: 's1' })]);
+    fixture.detectChanges();
+    expect(shellVisibility.shortPlaying()).toBe(false);
+
+    fixture.componentInstance.openShort(0);
+    fixture.detectChanges();
+    expect(shellVisibility.shortPlaying()).toBe(true);
+    expect(shellVisibility.hideChrome()).toBe(true);
+
+    fixture.componentInstance.exitStage();
+    fixture.detectChanges();
+    expect(shellVisibility.shortPlaying()).toBe(false);
+    expect(shellVisibility.hideChrome()).toBe(false);
+
+    fixture.componentInstance.openShort(0);
+    fixture.detectChanges();
+    expect(shellVisibility.shortPlaying()).toBe(true);
+
+    fixture.destroy();
+    expect(shellVisibility.shortPlaying()).toBe(false);
+    expect(shellVisibility.hideChrome()).toBe(false);
   });
 });

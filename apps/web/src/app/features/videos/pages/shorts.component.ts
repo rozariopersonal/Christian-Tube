@@ -29,6 +29,7 @@ import { VideoNotesService } from '../services/video-notes.service';
 import { VideoPlayerService } from '../services/video-player.service';
 import { VideoService } from '../services/video.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
+import { ShellVisibilityService } from '../../../core/services/shell-visibility.service';
 import { normalizeVideo } from '../models/video.model';
 
 @Component({
@@ -998,6 +999,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
   private readonly playerService = inject(VideoPlayerService);
   private readonly toast = inject(ToastService);
   private readonly analytics = inject(WebAnalyticsService);
+  private readonly shellVisibility = inject(ShellVisibilityService);
   private lastShortSavedSec = -1;
 
   onShortVideoTimeUpdate(event: Event, short: Video): void {
@@ -1128,6 +1130,13 @@ export class ShortsComponent implements OnInit, OnDestroy {
   private lastLoadedSubKey = [...this.channelService.subscribedIds()].sort().join(',');
 
   constructor() {
+    effect(() => {
+      const playing = this.activeShort() !== null;
+      untracked(() => {
+        this.shellVisibility.setShortPlaying(playing);
+      });
+    });
+
     effect(() => {
       const shortId = this.requestedShortId();
       if (!shortId) return;
@@ -1365,6 +1374,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.shellVisibility.setShortPlaying(false);
     if (this.wheelGestureResetTimer !== null) {
       clearTimeout(this.wheelGestureResetTimer);
     }

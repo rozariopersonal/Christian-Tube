@@ -1,9 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
 import { App } from './app';
+import { adminGuard, routes } from './app.routes';
 import { ReleaseDataService } from './core/api/release-data.service';
+import { AuthService } from './core/auth/auth.service';
 import { MainShellComponent } from './core/layout/main-shell.component';
 import {
   ScreenClassService,
@@ -185,5 +187,31 @@ describe('App & Phase 1 Core Services', () => {
     expect(coverUrls.length).toBe(2);
     expect(coverUrls[0]).toContain('cdn.jsdelivr.net');
     expect(coverUrls[1]).toContain('raw.githubusercontent.com');
+  });
+
+  it('protects /admin/users and /admin/analytics with adminGuard redirecting non-admins to /feed', async () => {
+    const shellRoute = routes.find((r) => r.path === '');
+    const usersRoute = shellRoute?.children?.find((r) => r.path === 'admin/users');
+    const analyticsRoute = shellRoute?.children?.find((r) => r.path === 'admin/analytics');
+
+    expect(usersRoute?.canActivate).toContain(adminGuard);
+    expect(analyticsRoute?.canActivate).toContain(adminGuard);
+
+    const auth = TestBed.inject(AuthService);
+    const router = TestBed.inject(Router);
+    auth.isAdmin.set(false);
+    vi.spyOn(auth, 'checkIsAdmin').mockResolvedValue(false);
+
+    const denied = await TestBed.runInInjectionContext(() =>
+      adminGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+    );
+    expect(denied instanceof UrlTree).toBe(true);
+    expect(router.serializeUrl(denied as UrlTree)).toBe('/feed');
+
+    auth.isAdmin.set(true);
+    const allowed = await TestBed.runInInjectionContext(() =>
+      adminGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+    );
+    expect(allowed).toBe(true);
   });
 });
