@@ -50,6 +50,7 @@ import { BookHighlightsSheetComponent } from '../components/book-highlights-shee
 import { BookReaderNavComponent } from '../components/book-reader-nav.component';
 import { BookSearchSheetComponent } from '../components/book-search-sheet.component';
 import { BookTocSheetComponent, TocSubtitleTarget } from '../components/book-toc-sheet.component';
+import { DictionaryService } from '../../../core/services/dictionary.service';
 import { DictionarySheetComponent } from '../components/dictionary-sheet.component';
 import { ScriptureVerseSheetComponent } from '../components/scripture-verse-sheet.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
@@ -2541,7 +2542,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   defineSelection(): void {
     const anchor = this.selectionAnchor();
     const raw = anchor?.text ?? window.getSelection()?.toString().trim() ?? '';
-    const firstWord = raw.split(/\s+/)[0]?.replace(/[^a-zA-Z'-]/g, '');
+    const firstWord = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (firstWord && firstWord.length >= 2) {
       this.lookupWord.set(firstWord);
     }
@@ -3414,7 +3415,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
 
   lookupFromSelection(): void {
     const raw = window.getSelection()?.toString().trim() ?? '';
-    const firstWord = raw.split(/\s+/)[0]?.replace(/[^a-zA-Z'-]/g, '');
+    const firstWord = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (firstWord && firstWord.length >= 2) {
       this.lookupWord.set(firstWord);
     }
@@ -3422,7 +3423,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
 
   defineSelected(): void {
     const raw = window.getSelection()?.toString().trim() ?? '';
-    const wordFromSelection = raw.split(/\s+/)[0]?.replace(/[^a-zA-Z'-]/g, '');
+    const wordFromSelection = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (wordFromSelection && wordFromSelection.length >= 2) {
       this.lookupWord.set(wordFromSelection);
       return;
@@ -3431,7 +3432,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     if (!line) return;
     const firstWord = line.text
       .split(/\s+/)
-      .map((w) => w.replace(/[^a-zA-Z'-]/g, ''))
+      .map((w) => DictionaryService.cleanWord(w))
       .find((w) => w.length >= 4);
     if (firstWord) {
       this.lookupWord.set(firstWord);
