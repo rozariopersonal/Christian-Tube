@@ -2,7 +2,7 @@ name: Pull Request Quality Gate & Auto-Merge
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - develop
       - main
@@ -121,25 +121,25 @@ jobs:
         working-directory: apps/backend
 
       - name: Production Migration Tests
-          run: node --test apps/backend/scripts/migrate-prod-v1-to-v2.test.cjs apps/backend/scripts/migrate-prod-v2-vectors.test.cjs apps/backend/scripts/cutover-prod-v2-video-vectors.test.cjs
+        run: node --test apps/backend/scripts/migrate-prod-v1-to-v2.test.cjs apps/backend/scripts/migrate-prod-v2-vectors.test.cjs apps/backend/scripts/cutover-prod-v2-video-vectors.test.cjs
 
       - name: Backend Diff Coverage (>= 80%)
         run: node scripts/check-diff-coverage.mjs --lcov apps/backend/coverage/lcov.info --prefix apps/backend/ --min 80 --base "origin/${{ github.base_ref }}"
 
-        - name: Prepare isolated legacy database for migration tests
-          env:
-            PGPASSWORD: pass
-            DATABASE_URL: postgresql://user:pass@localhost:5432/legacy_test?schema=public
-          run: |
-            createdb -h localhost -U user legacy_test
-            echo "CREATE EXTENSION IF NOT EXISTS vector;" | npx prisma db execute --stdin
-            npx prisma db push --skip-generate
-          working-directory: apps/backend
+      - name: Prepare isolated legacy database for migration tests
+        env:
+          PGPASSWORD: pass
+          DATABASE_URL: postgresql://user:pass@localhost:5432/legacy_test?schema=public
+        run: |
+          createdb -h localhost -U user legacy_test
+          echo "CREATE EXTENSION IF NOT EXISTS vector;" | npx prisma db execute --stdin
+          npx prisma db push --skip-generate
+        working-directory: apps/backend
 
-        - name: Backend DB Integration Tests
+      - name: Backend DB Integration Tests
         env:
           DATABASE_URL: postgresql://user:pass@localhost:5432/db?schema=public
-            LEGACY_TEST_DATABASE_URL: postgresql://user:pass@localhost:5432/legacy_test?schema=public
+          LEGACY_TEST_DATABASE_URL: postgresql://user:pass@localhost:5432/legacy_test?schema=public
         run: npm run test:int
         working-directory: apps/backend
 
@@ -299,6 +299,12 @@ jobs:
       - name: Run youtube-processor unit tests
         run: python -m unittest discover -p 'test_*.py'
         working-directory: services/youtube-processor
+
+      - name: Run transcript-chunker unit tests
+        run: |
+          python -m pip install -r requirements.txt
+          python -m unittest discover -p 'test_*.py'
+        working-directory: services/transcript-chunker
 
   transcriber_quality_check:
     name: 'Transcriber Quality Gate (Node, Python & TypeScript)'
