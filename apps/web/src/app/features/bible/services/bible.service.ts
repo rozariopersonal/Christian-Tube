@@ -135,6 +135,7 @@ export class BibleService {
   readonly notes = signal<Record<string, string>>({});
 
   private syncedUserId: string | null | undefined = undefined;
+  private lastPrimaryBibleVersion: string | undefined = undefined;
   private versionRequest = 0;
   private chapterRequest = 0;
   private crossRefsRequestId = 0;
@@ -149,6 +150,23 @@ export class BibleService {
         this.syncedUserId = uid;
         untracked(() => this.reloadAnnotationsFromCache());
       }
+    });
+
+    effect(() => {
+      const nextPrimary = this.appearance.primaryBibleVersion()?.trim().toLowerCase();
+      if (!nextPrimary) return;
+      if (this.lastPrimaryBibleVersion === undefined) {
+        this.lastPrimaryBibleVersion = nextPrimary;
+        return;
+      }
+      if (nextPrimary === this.lastPrimaryBibleVersion) return;
+      this.lastPrimaryBibleVersion = nextPrimary;
+      untracked(() => {
+        if (this.version() !== nextPrimary) {
+          this.version.set(nextPrimary);
+          this.saveState();
+        }
+      });
     });
 
     effect(() => {

@@ -1,9 +1,11 @@
-import { Injectable, Signal, computed, inject, signal } from '@angular/core';
+import { Injectable, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
 import { BIBLE_VERSIONS } from '../../features/bible/models/bible.model';
 import { ReaderAppearanceService } from './reader-appearance.service';
 
 export const DEFAULT_MAX_VERSIONS = 3;
 const STORAGE_PREFIX = 'bible_ctx_versions_';
+const SYNCED_PRIMARY_KEY = 'bible_ctx_synced_primary';
+const DEFAULT_SYNC_CONTEXTS = ['bible', 'words'] as const;
 
 interface ContextVersionState {
   primary: string;
@@ -17,6 +19,31 @@ export class BibleVersionSelectionService {
     string,
     ReturnType<typeof signal<ContextVersionState>>
   >();
+  private initialized = false;
+  private lastObservedPrimary: string | null = null;
+
+  constructor() {
+    effect(() => {
+      const normalized = this.normalizeId(this.appearance.primaryBibleVersion());
+      untracked(() => {
+        if (!this.initialized) {
+          this.initialized = true;
+          const lastSynced = this.readSyncedPrimary();
+          if (lastSynced !== null && lastSynced !== normalized) {
+            this.syncPrimaryVersion(normalized);
+          } else if (lastSynced === null) {
+            this.writeSyncedPrimary(normalized);
+          }
+          this.lastObservedPrimary = normalized;
+          return;
+        }
+        if (normalized !== this.lastObservedPrimary) {
+          this.lastObservedPrimary = normalized;
+          this.syncPrimaryVersion(normalized);
+        }
+      });
+    });
+  }
 
   selectedVersionsSignal(
     contextKey: string,
@@ -180,6 +207,45 @@ export class BibleVersionSelectionService {
         `${STORAGE_PREFIX}${contextKey}`,
         JSON.stringify(state),
       );
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  private syncPrimaryVersion(versionId: string): void {
+    const cleanPrimary = this.normalizeId(versionId);
+    for (const ctx of DEFAULT_SYNC_CONTEXTS) {
+      const cached = this.stateMap.get(ctx);
+      if (!cached && !this.hasStoredState(ctx)) continue;
+      const current = cached ? cached() : this.readState(ctx);
+      if (current.primary !== cleanPrimary) {
+        const nextCmp = current.comparisons.filter((v) => v !== cleanPrimary);
+        this.writeState(ctx, { primary: cleanPrimary, comparisons: nextCmp });
+      }
+    }
+    this.writeSyncedPrimary(cleanPrimary);
+  }
+
+  private hasStoredState(contextKey: string): boolean {
+    try {
+      return localStorage.getItem(`${STORAGE_PREFIX}${contextKey}`) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  private readSyncedPrimary(): string | null {
+    try {
+      const raw = localStorage.getItem(SYNCED_PRIMARY_KEY);
+      return raw ? this.normalizeId(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeSyncedPrimary(versionId: string): void {
+    try {
+      localStorage.setItem(SYNCED_PRIMARY_KEY, versionId);
     } catch {
       // ignore storage quota errors
     }
