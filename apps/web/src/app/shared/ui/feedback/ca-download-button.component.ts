@@ -72,8 +72,10 @@ export type CaDownloadState = 'idle' | 'downloading' | 'downloaded' | 'error';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .ca-dl-btn:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .ca-dl-btn:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .ca-dl-btn:focus-visible {

@@ -414,10 +414,12 @@ interface SubjectShelf {
           transform var(--dur-fast) var(--ease-standard);
       }
 
-      .recent-card:hover {
-        border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-border));
-        box-shadow: var(--shadow-1);
-        transform: translateY(-1px);
+      @media (hover: hover) {
+        .recent-card:hover {
+          border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-border));
+          box-shadow: var(--shadow-1);
+          transform: translateY(-1px);
+        }
       }
 
       .recent-card:focus-visible {

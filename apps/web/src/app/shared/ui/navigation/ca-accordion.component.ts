@@ -68,8 +68,10 @@ let nextAccordionId = 0;
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .acc-trigger:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .acc-trigger:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .acc-trigger:focus-visible {

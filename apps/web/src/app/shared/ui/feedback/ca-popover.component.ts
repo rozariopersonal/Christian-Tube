@@ -110,8 +110,10 @@ export interface CaMenuItem {
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .menu-item:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .menu-item:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
       }
 
       .menu-item:focus-visible {
@@ -122,8 +124,10 @@ export interface CaMenuItem {
       .menu-item.is-destructive {
         color: var(--error);
       }
-      .menu-item.is-destructive:hover:not(:disabled) {
-        background-color: var(--error-soft);
+      @media (hover: hover) {
+        .menu-item.is-destructive:hover:not(:disabled) {
+          background-color: var(--error-soft);
+        }
       }
 
       .menu-item:disabled {

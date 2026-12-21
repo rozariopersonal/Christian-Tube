@@ -116,9 +116,11 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
           background-color var(--dur-fast) var(--ease-standard),
           border-color var(--dur-fast) var(--ease-standard);
       }
-      .stepper-btn:hover:not(:disabled) {
-        background-color: var(--surface-hover);
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .stepper-btn:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong);
+        }
       }
       .stepper-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
