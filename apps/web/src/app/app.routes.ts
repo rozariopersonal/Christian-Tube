@@ -187,6 +187,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'saved',
+        loadComponent: () =>
+          import('./features/user-items/pages/user-items.component').then(
+            (m) => m.UserItemsComponent,
+          ),
+      },
+      {
         path: 'songs',
         loadComponent: () =>
           import('./features/songs/pages/songs-library.component').then(

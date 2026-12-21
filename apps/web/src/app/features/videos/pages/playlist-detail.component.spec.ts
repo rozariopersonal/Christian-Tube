@@ -6,6 +6,7 @@ import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { Video } from '../models/video.model';
+import { VideoLibraryService } from '../services/video-library.service';
 import { PlaylistService } from '../services/playlist.service';
 import { PlaylistDetailComponent } from './playlist-detail.component';
 
@@ -122,5 +123,55 @@ describe('PlaylistDetailComponent', () => {
     fixture.componentInstance.deletePlaylist();
     expect(playlistService.playlistById(pl.id)).toBeNull();
     expect(navSpy).toHaveBeenCalledWith(['/playlists']);
+  });
+
+  it('supports track filtering, Queue All, disabled move while filtering, inline error, and undo remove', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    const pl = playlistService.createPlaylist('Study', 'Series', makeVideo('v1'))!;
+    playlistService.addVideoToPlaylist(pl.id, makeVideo('v2'));
+    paramMap$.next(convertToParamMap({ id: pl.id }));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Filter matching
+    fixture.componentInstance.searchQuery.set('v2');
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.track-row')).toHaveLength(1);
+    expect(el.textContent).toContain('1 of 2 videos');
+
+    // Move ignored while filter active
+    fixture.componentInstance.move(1, 0);
+    expect(playlistService.playlistById(pl.id)?.videos.map((v) => v.id)).toEqual(['v1', 'v2']);
+
+    // Filter non-matching
+    fixture.componentInstance.searchQuery.set('missing');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('No matching videos');
+    fixture.componentInstance.searchQuery.set('');
+    fixture.detectChanges();
+
+    // Queue All
+    fixture.componentInstance.queueAll();
+    expect(library.queue().map((v) => v.id)).toEqual(['v1', 'v2']);
+
+    // Inline edit error
+    fixture.componentInstance.openEdit();
+    fixture.componentInstance.editTitle.set('');
+    fixture.componentInstance.saveEdit();
+    expect(fixture.componentInstance.editError()).toBeTruthy();
+    fixture.componentInstance.onEditTitleInput('Updated');
+    expect(fixture.componentInstance.editError()).toBeNull();
+
+    // Remove first video and undo restores at original index 0
+    fixture.componentInstance.removeVideo(makeVideo('v1'));
+    fixture.detectChanges();
+    expect(playlistService.playlistById(pl.id)?.videos.map((v) => v.id)).toEqual(['v2']);
+    expect(el.querySelector('.undo-banner')).not.toBeNull();
+
+    fixture.componentInstance.undoRemove();
+    fixture.detectChanges();
+    expect(playlistService.playlistById(pl.id)?.videos.map((v) => v.id)).toEqual(['v1', 'v2']);
+    expect(el.querySelector('.undo-banner')).toBeNull();
   });
 });
