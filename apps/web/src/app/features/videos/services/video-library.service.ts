@@ -415,7 +415,7 @@ export class VideoLibraryService {
     const next = [
       trimmed,
       ...this.recentSearches().filter((q) => q.toLowerCase() !== trimmed.toLowerCase()),
-    ].slice(0, 10);
+    ].slice(0, 20);
     this.recentSearches.set(next);
     this.writeJson(RECENT_SEARCHES_KEY, next);
   }
@@ -424,6 +424,11 @@ export class VideoLibraryService {
     const next = this.recentSearches().filter((q) => q !== query);
     this.recentSearches.set(next);
     this.writeJson(RECENT_SEARCHES_KEY, next);
+  }
+
+  clearRecentSearches(): void {
+    this.recentSearches.set([]);
+    this.writeJson(RECENT_SEARCHES_KEY, []);
   }
 
   getVideoPosition(videoId: string): number {
