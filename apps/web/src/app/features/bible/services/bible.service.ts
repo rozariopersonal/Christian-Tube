@@ -135,6 +135,8 @@ export class BibleService {
   readonly notes = signal<Record<string, string>>({});
 
   private syncedUserId: string | null | undefined = undefined;
+  private versionRequest = 0;
+  private chapterRequest = 0;
   private crossRefsRequestId = 0;
   private studyRequestId = 0;
 
@@ -251,6 +253,8 @@ export class BibleService {
     bookRef: number | string = this.bookNumber(),
     ch = this.chapter(),
   ): Promise<void> {
+    const request = ++this.versionRequest;
+    ++this.chapterRequest;
     const cleanVer = versionId.toLowerCase();
     this.version.set(cleanVer);
     this.loading.set(true);
@@ -266,6 +270,7 @@ export class BibleService {
         );
       }
       const localized = await this.getLocalizedBookNames(cleanVer);
+      if (request !== this.versionRequest) return;
       const books = localized
         ? rawBooks.map((b) => ({
             ...b,
@@ -275,10 +280,12 @@ export class BibleService {
       this.books.set(books);
       const resolvedNum = this.resolveBookNumber(bookRef, books);
       const validBook =
-        (resolvedNum ? books.find((b) => b.bookNumber === resolvedNum) : null) ?? books[0];
+        resolvedNum ? books.find((b) => b.bookNumber === resolvedNum) : books[0];
+      if (!validBook) throw new Error('The requested book is unavailable in this version');
       const clampedCh = Math.min(validBook.chapters, Math.max(1, ch));
       await this.loadChapter(validBook.bookNumber, clampedCh);
     } catch (err) {
+      if (request !== this.versionRequest) return;
       if (cleanVer !== FALLBACK_VERSION) {
         await this.loadVersion(FALLBACK_VERSION, bookRef, ch);
         return;
@@ -289,7 +296,9 @@ export class BibleService {
   }
 
   async loadChapter(bookNum: number, ch: number): Promise<void> {
+    const request = ++this.chapterRequest;
     const ver = this.version();
+    const isCurrent = () => request === this.chapterRequest && ver === this.version();
     this.bookNumber.set(bookNum);
     this.chapter.set(ch);
     this.saveState();
@@ -299,18 +308,22 @@ export class BibleService {
 
     try {
       const verses = await this.fetchVersionChapter(ver, bookNum, ch);
+      if (!isCurrent()) return;
       this.verses.set(verses);
     } catch (err) {
+      if (!isCurrent()) return;
       if (ver !== FALLBACK_VERSION) {
         try {
           const fallbackVerses = await this.releases.getJson<BibleVerse[]>(
             `bibles/${FALLBACK_VERSION}/${bookNum}/${ch}.json`,
           );
+          if (!isCurrent()) return;
           this.verses.set(fallbackVerses);
           this.fallbackNotice.set(
             `This chapter is unavailable in ${ver.toUpperCase()} — showing ${FALLBACK_VERSION.toUpperCase()}.`,
           );
         } catch {
+          if (!isCurrent()) return;
           this.verses.set([]);
           this.error.set(err instanceof Error ? err.message : 'Unable to load chapter');
         }
@@ -319,8 +332,10 @@ export class BibleService {
         this.error.set(err instanceof Error ? err.message : 'Unable to load chapter');
       }
     } finally {
-      this.loading.set(false);
+      if (isCurrent()) this.loading.set(false);
     }
+
+    if (!isCurrent()) return;
 
     // Load cross-references & study concepts in background
     void this.loadCrossRefsForChapter(bookNum, ch);

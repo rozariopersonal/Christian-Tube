@@ -641,3 +641,27 @@ test.describe('Bible touch reading', () => {
     await expect(second).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   });
 });
+
+test('switching versions keeps the chapter visible in the continuous reader', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await mockBackendAndCdn(page);
+  await page.route(/\/bibles\/(kjv|web)\/1\/(1|2)\.json/, async (route) => {
+    const match = route.request().url().match(/bibles\/(kjv|web)\/1\/(\d+)\.json/)!;
+    return route.fulfill({
+      json: Array.from({ length: 30 }, (_, i) => ({
+        verse: i + 1,
+        text: `${match[1]} Genesis ${match[2]}:${i + 1}. ${'Reading passage. '.repeat(8)}`,
+      })),
+    });
+  });
+  await page.goto('/bible?version=kjv&book=GEN&chapter=1');
+  await page.locator('.scroll-sentinel').scrollIntoViewIfNeeded();
+  const verse = page.locator('#verse-1-2-8');
+  await verse.scrollIntoViewIfNeeded();
+  await expect(verse).toBeInViewport();
+  await page.locator('.version-trigger:visible').first().click();
+  await page.getByRole('button', { name: 'WEB World English Bible' }).click();
+  await expect(page).toHaveURL(/version=web.*chapter=2/);
+  await expect(page.locator('#verse-1-2-8')).toBeInViewport();
+  await expect(page.locator('#verse-1-2-8')).toContainText('web Genesis 2:8');
+});
