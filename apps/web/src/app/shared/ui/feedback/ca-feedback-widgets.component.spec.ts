@@ -44,15 +44,23 @@ describe('feedback widgets', () => {
   });
 
   it('renders dialog with alertdialog role when tone is danger and badge icon', () => {
-    const proto = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
-    const origShowModal = proto['showModal'];
-    const origClose = proto['close'];
-    proto['showModal'] = function (this: HTMLDialogElement) {
-      this.setAttribute('open', '');
-    };
-    proto['close'] = function (this: HTMLDialogElement) {
-      this.removeAttribute('open');
-    };
+    const proto = HTMLDialogElement.prototype;
+    const origShowModalDesc = Object.getOwnPropertyDescriptor(proto, 'showModal');
+    const origCloseDesc = Object.getOwnPropertyDescriptor(proto, 'close');
+    Object.defineProperty(proto, 'showModal', {
+      configurable: true,
+      writable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      },
+    });
+    Object.defineProperty(proto, 'close', {
+      configurable: true,
+      writable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute('open');
+      },
+    });
 
     try {
       const fixture = TestBed.createComponent(CaDialogComponent);
@@ -68,10 +76,10 @@ describe('feedback widgets', () => {
       expect(dialog.querySelector('.dialog-icon-badge.is-danger')).not.toBeNull();
       fixture.destroy();
     } finally {
-      if (origShowModal !== undefined) proto['showModal'] = origShowModal;
-      else delete proto['showModal'];
-      if (origClose !== undefined) proto['close'] = origClose;
-      else delete proto['close'];
+      if (origShowModalDesc) Object.defineProperty(proto, 'showModal', origShowModalDesc);
+      else delete (proto as unknown as Record<string, unknown>)['showModal'];
+      if (origCloseDesc) Object.defineProperty(proto, 'close', origCloseDesc);
+      else delete (proto as unknown as Record<string, unknown>)['close'];
     }
   });
 

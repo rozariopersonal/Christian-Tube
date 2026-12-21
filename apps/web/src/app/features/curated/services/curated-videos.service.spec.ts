@@ -136,7 +136,7 @@ describe('CuratedVideosService', () => {
     avatarFixture.componentInstance.iconColor = 'accent';
     avatarFixture.componentInstance.label = 'Church';
     avatarFixture.detectChanges();
-    expect(avatarFixture.nativeElement.textContent).toContain('⛪');
+    expect(avatarFixture.nativeElement.textContent?.trim()).toBe('church');
 
     const cardFixture = TestBed.createComponent(VideoCardComponent);
     cardFixture.componentRef.setInput('video', {
