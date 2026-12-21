@@ -1,20 +1,57 @@
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { RouterLink } from '@angular/router';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
+import { GroupAvatarComponent } from '../../../shared/ui/group-avatar.component';
 import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
 import {
   canonicalLanguageCode,
   languageMetaFromCode,
 } from '../../../shared/ui/language-meta';
 import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
+import { SearchInputComponent } from '../../../shared/ui/search-input.component';
+import { rankChannels } from '../../channels/models/channel-ranking';
+import { ChannelService } from '../../channels/services/channel.service';
+import { VideoLibraryService } from '../../videos/services/video-library.service';
+import { AudioSeries, AudioTrack } from '../models/audio.model';
 import { AudioLibraryService } from '../services/audio-library.service';
 import { AudioPlayerService } from '../services/audio-player.service';
+
+export type AudioFormat = 'youtube' | 'archive' | 'songs';
+export type AudioSortOption = 'for_you' | 'most_tracks' | 'newest' | 'az';
+export type ArchiveStatusFilter = 'all' | 'in_progress';
+
+export const ARCHIVE_CATEGORIES = [
+  'Bible Survey',
+  'Foundations',
+  'Discipleship',
+  'Christian Living',
+  'Daily Devotions',
+  'Verse By Verse',
+  'Family & Home',
+  'The Church',
+  'Conferences',
+] as const;
+
+export const AUDIO_SORT_OPTIONS: readonly { id: AudioSortOption; label: string }[] = [
+  { id: 'for_you', label: 'For You' },
+  { id: 'most_tracks', label: 'Most Tracks' },
+  { id: 'newest', label: 'Newest' },
+  { id: 'az', label: 'A–Z' },
+];
+
+export interface ArchiveCategorySection {
+  category: string;
+  items: AudioSeries[];
+  totalCount: number;
+}
+
+const SEARCH_DEBOUNCE_MS = 300;
+const CATEGORY_PREVIEW_LIMIT = 6;
 
 @Component({
   selector: 'app-audio-library',
@@ -22,6 +59,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
   imports: [
     CaEmptyStateComponent,
     CaErrorStateComponent,
+    GroupAvatarComponent,
     SearchInputComponent,
     RouterLink,
     LanguageDropdownComponent,
@@ -44,7 +82,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
             <app-search-input
               class="search-box"
               label="Search audio"
-              placeholder="Search series or speakers..."
+              placeholder="Search series, tracks, or speakers..."
               [value]="search()"
               (valueChange)="search.set($event)"
             />
@@ -80,38 +118,180 @@ import { AudioPlayerService } from '../services/audio-player.service';
         </div>
       </header>
 
-      <div class="mode-strip">
+      <div class="mode-strip" role="tablist" aria-label="Audio format">
         @for (fmt of ['youtube', 'archive', 'songs']; track fmt) {
           <button
             type="button"
+            role="tab"
             class="pill-chip"
             [class.active]="format() === fmt"
-            (click)="format.set($any(fmt))"
+            [attr.aria-selected]="format() === fmt"
+            (click)="setFormat($any(fmt))"
           >
             {{ formatLabel(fmt) }}
           </button>
         }
       </div>
 
-      @if (player.currentTrack(); as last) {
-        <div class="continue-card" (click)="toggleContinuePlay(last)">
-          <span class="material-symbols-rounded filled continue-icon">
-            {{ player.isPlaying() ? 'pause_circle' : 'play_circle' }}
-          </span>
-          <div class="continue-meta">
-            <span class="continue-label">Continue Listening</span>
-            <strong>{{ last.title }}</strong>
-            <span class="muted">{{ last.speaker }} · {{ last.seriesTitle }}</span>
-          </div>
+      @if (format() === 'youtube') {
+        <div class="sub-filter-strip" role="tablist" aria-label="Sort audio series">
+          @for (opt of sortOptions; track opt.id) {
+            <button
+              type="button"
+              role="tab"
+              class="pill-chip"
+              [class.active]="sortBy() === opt.id"
+              [attr.aria-selected]="sortBy() === opt.id"
+              (click)="sortBy.set(opt.id)"
+            >
+              {{ opt.label }}
+            </button>
+          }
         </div>
       }
 
-      @if (library.loading()) {
+      @if (format() === 'archive') {
+        <div class="sub-filter-strip" aria-label="Archive category filters">
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="archiveStatus() === 'in_progress'"
+            (click)="toggleInProgress()"
+          >
+            In Progress
+          </button>
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="selectedCategory() === 'All' && archiveStatus() === 'all'"
+            (click)="selectCategory('All')"
+          >
+            All Categories
+          </button>
+          @for (cat of archiveCategories; track cat) {
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="selectedCategory() === cat"
+              (click)="selectCategory(cat)"
+            >
+              {{ cat }}
+            </button>
+          }
+        </div>
+      }
+
+      @if (player.currentTrack(); as last) {
+        <div
+          class="continue-card"
+          role="button"
+          tabindex="0"
+          (click)="toggleContinuePlay(last)"
+          (keydown.enter)="toggleContinuePlay(last)"
+          (keydown.space)="$event.preventDefault(); toggleContinuePlay(last)"
+        >
+          <div class="continue-cover-wrap">
+            @if (continueCover(last); as img) {
+              <img class="continue-cover" [src]="img" [alt]="last.title" />
+            } @else {
+              <div class="continue-cover continue-cover-fallback">
+                <span class="material-symbols-rounded filled">headphones</span>
+              </div>
+            }
+          </div>
+          <div class="continue-meta">
+            <span class="continue-label">Continue Listening</span>
+            <strong class="continue-title">{{ last.title }}</strong>
+            <span class="muted">{{ last.speaker }} · {{ last.seriesTitle }}</span>
+            <div
+              class="continue-progress-track"
+              role="progressbar"
+              aria-label="Playback progress"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              [attr.aria-valuenow]="roundedProgress()"
+            >
+              <div
+                class="continue-progress-fill"
+                [style.width.%]="player.progressPercent()"
+              ></div>
+            </div>
+          </div>
+          <span class="material-symbols-rounded filled continue-icon">
+            {{ player.isPlaying() ? 'pause_circle' : 'play_circle' }}
+          </span>
+        </div>
+      }
+
+      @if (library.loading() && !isSearching()) {
         <p class="status-msg" role="status">Loading audio series...</p>
       } @else if (library.error()) {
-        <ca-error-state title="Could not load audio" [message]="library.error() ?? ''" (retry)="library.loadCatalog(true)" />
+        <ca-error-state
+          title="Could not load audio"
+          [message]="library.error() ?? ''"
+          (retry)="library.loadCatalog(true)"
+        />
+      } @else if (isSearching()) {
+        <p class="status-msg" role="status">Searching audio catalog...</p>
       } @else if (displayedSeries().length === 0) {
-        <ca-empty-state icon="headphones" title="No audio series found." />
+        @if (format() === 'youtube' && !search().trim()) {
+          <div class="empty-cta-wrap">
+            <ca-empty-state
+              icon="subscriptions"
+              title="No subscribed YouTube audio series."
+              description="Follow channels to see their audio series here."
+            />
+            <a class="follow-channels-cta" routerLink="/channels">Follow channels</a>
+          </div>
+        } @else {
+          <ca-empty-state icon="headphones" title="No audio series found." />
+        }
+      } @else if (showGroupedArchive()) {
+        <div class="archive-sections">
+          @for (section of archiveSections(); track section.category) {
+            <section class="category-section">
+              <div class="section-head">
+                <h2 class="section-title">{{ section.category }}</h2>
+                <button
+                  type="button"
+                  class="see-all-btn"
+                  (click)="selectCategory(section.category)"
+                >
+                  See All
+                </button>
+              </div>
+              <div class="series-grid">
+                @for (s of section.items; track s.id) {
+                  <a class="series-card" [routerLink]="['/audio/series', s.id]">
+                    <div class="cover-wrap">
+                      @if (cardCover(s); as img) {
+                        <img class="cover" [src]="img" [alt]="s.title" loading="lazy" />
+                      } @else if (s.groupIconName) {
+                        <div class="cover fallback group-fallback">
+                          <app-group-avatar
+                            [iconName]="s.groupIconName"
+                            [iconColor]="s.groupIconColor"
+                            [label]="s.groupName || s.title"
+                            [size]="64"
+                          />
+                        </div>
+                      } @else {
+                        <div class="cover fallback">
+                          <span class="material-symbols-rounded">headphones</span>
+                        </div>
+                      }
+                      <div class="series-scrim"></div>
+                      <div class="series-meta">
+                        <h3 class="series-title">{{ s.title }}</h3>
+                        <p class="series-sub">{{ s.trackCount }} tracks</p>
+                      </div>
+                    </div>
+                  </a>
+                }
+              </div>
+            </section>
+          }
+        </div>
       } @else {
         <div class="series-grid">
           @for (s of displayedSeries(); track s.id) {
@@ -119,6 +299,15 @@ import { AudioPlayerService } from '../services/audio-player.service';
               <div class="cover-wrap">
                 @if (cardCover(s); as img) {
                   <img class="cover" [src]="img" [alt]="s.title" loading="lazy" />
+                } @else if (s.groupIconName) {
+                  <div class="cover fallback group-fallback">
+                    <app-group-avatar
+                      [iconName]="s.groupIconName"
+                      [iconColor]="s.groupIconColor"
+                      [label]="s.groupName || s.title"
+                      [size]="64"
+                    />
+                  </div>
                 } @else {
                   <div class="cover fallback">
                     <span class="material-symbols-rounded">headphones</span>
@@ -177,7 +366,9 @@ import { AudioPlayerService } from '../services/audio-player.service';
         max-width: 100%;
       }
 
-      .lang-strip {
+      .lang-strip,
+      .mode-strip,
+      .sub-filter-strip {
         display: flex;
         gap: 8px;
         overflow-x: auto;
@@ -186,32 +377,26 @@ import { AudioPlayerService } from '../services/audio-player.service';
         max-width: 100%;
       }
 
-      .lang-strip::-webkit-scrollbar {
+      .lang-strip::-webkit-scrollbar,
+      .mode-strip::-webkit-scrollbar,
+      .sub-filter-strip::-webkit-scrollbar {
         display: none;
       }
 
-
-      .lang-select {
-        height: 42px;
-        padding: 0 12px;
-        border-radius: var(--radius-md);
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+      .mode-strip {
+        padding-bottom: 10px;
       }
 
-      .mode-strip {
-        display: flex;
-        gap: 8px;
-        overflow-x: auto;
+      .sub-filter-strip {
         padding-bottom: 12px;
-        margin-bottom: 12px;
+        margin-bottom: 8px;
       }
 
       .continue-card {
         display: flex;
         align-items: center;
         gap: 12px;
-        padding: 14px;
+        padding: 12px;
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
@@ -219,15 +404,47 @@ import { AudioPlayerService } from '../services/audio-player.service';
         cursor: pointer;
       }
 
-      .continue-icon {
-        font-size: 40px;
+      .continue-cover-wrap {
+        width: 56px;
+        height: 56px;
+        border-radius: 10px;
+        overflow: hidden;
+        flex-shrink: 0;
+        background-color: var(--surface-variant);
+        border: 1px solid var(--surface-border);
+      }
+
+      .continue-cover {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .continue-cover-fallback {
+        display: grid;
+        place-items: center;
         color: var(--accent);
+      }
+
+      .continue-icon {
+        font-size: 38px;
+        color: var(--accent);
+        flex-shrink: 0;
       }
 
       .continue-meta {
         display: flex;
         flex-direction: column;
+        gap: 2px;
         min-width: 0;
+        flex: 1 1 auto;
+      }
+
+      .continue-title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .continue-label {
@@ -237,9 +454,79 @@ import { AudioPlayerService } from '../services/audio-player.service';
         color: var(--accent);
       }
 
+      .continue-progress-track {
+        height: 4px;
+        border-radius: 999px;
+        background-color: var(--surface-variant);
+        overflow: hidden;
+        margin-top: 6px;
+      }
+
+      .continue-progress-fill {
+        height: 100%;
+        border-radius: inherit;
+        background-color: var(--accent);
+        transition: width 150ms ease;
+      }
+
       .muted {
         font-size: 12px;
         color: var(--on-surface-muted);
+      }
+
+      .empty-cta-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .follow-channels-cta {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 20px;
+        border-radius: 999px;
+        background-color: var(--accent);
+        color: var(--on-accent, var(--on-scrim));
+        font-weight: 600;
+        font-size: 14px;
+        text-decoration: none;
+      }
+
+      .archive-sections {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+
+      .category-section {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .section-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .see-all-btn {
+        background: none;
+        border: none;
+        padding: 4px 8px;
+        color: var(--accent);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
       }
 
       .series-grid {
@@ -298,6 +585,10 @@ import { AudioPlayerService } from '../services/audio-player.service';
         color: var(--accent);
       }
 
+      .cover.group-fallback {
+        font-size: 30px;
+      }
+
       .series-title {
         margin: 0;
         font-size: 13px;
@@ -328,20 +619,47 @@ export class AudioLibraryComponent implements OnInit {
   readonly library = inject(AudioLibraryService);
   readonly player = inject(AudioPlayerService);
   readonly screen = inject(ScreenClassService);
+  readonly channelService = inject(ChannelService);
+  private readonly videoLibrary = inject(VideoLibraryService);
   private readonly prefs = inject(ContentPreferencesService);
   private readonly headerSearch = inject(HeaderSearchService);
   private readonly destroyRef = inject(DestroyRef);
   readonly analytics = inject(WebAnalyticsService);
 
+  readonly archiveCategories = ARCHIVE_CATEGORIES;
+  readonly sortOptions = AUDIO_SORT_OPTIONS;
+
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
-  readonly format = signal<'youtube' | 'archive' | 'songs'>('youtube');
+  readonly format = signal<AudioFormat>('youtube');
+  readonly sortBy = signal<AudioSortOption>('for_you');
+  readonly selectedCategory = signal<string>('All');
+  readonly archiveStatus = signal<ArchiveStatusFilter>('all');
+
+  readonly isSearching = signal<boolean>(false);
+  private readonly backendSearchResults = signal<AudioSeries[] | null>(null);
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  private searchRequestSeq = 0;
 
   constructor() {
     effect(() => {
       this.selectedLanguages.set(this.prefs.preferredLanguages());
     });
+
+    effect(() => {
+      const q = this.search().trim();
+      this.scheduleBackendSearch(q);
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.searchTimer !== null) {
+        clearTimeout(this.searchTimer);
+        this.searchTimer = null;
+      }
+    });
   }
+
+  readonly roundedProgress = computed(() => Math.round(this.player.progressPercent()));
 
   readonly quickLanguages = computed(() => {
     const counts = this.languageCounts();
@@ -360,6 +678,21 @@ export class AudioLibraryComponent implements OnInit {
 
   langLabel(code: string): string {
     return languageMetaFromCode(code).englishName;
+  }
+
+  setFormat(fmt: AudioFormat): void {
+    this.format.set(fmt);
+  }
+
+  selectCategory(category: string): void {
+    this.selectedCategory.set(category);
+    if (category === 'All') {
+      this.archiveStatus.set('all');
+    }
+  }
+
+  toggleInProgress(): void {
+    this.archiveStatus.update((cur) => (cur === 'in_progress' ? 'all' : 'in_progress'));
   }
 
   selectAllQuickLanguages(): void {
@@ -395,38 +728,147 @@ export class AudioLibraryComponent implements OnInit {
       .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
   });
 
+  private readonly subscribedChannelMatchers = computed(() => {
+    const ids = this.channelService.subscribedIds();
+    const idSet = new Set(ids);
+    const nameSet = new Set<string>(ids.map((id) => id.trim().toLowerCase()).filter(Boolean));
+    for (const ch of this.channelService.channels()) {
+      if (idSet.has(ch.id) && ch.title?.trim()) {
+        nameSet.add(ch.title.trim().toLowerCase());
+      }
+    }
+    return { idSet, nameSet };
+  });
+
+  private readonly forYouChannelRanks = computed(() => {
+    const ranked = rankChannels(
+      this.channelService.channels(),
+      this.videoLibrary.currentProfileHistory(),
+      this.prefs.preferredLanguages(),
+    );
+    const byId = new Map<string, number>();
+    const byName = new Map<string, number>();
+    ranked.forEach((ch, idx) => {
+      if (ch.id) byId.set(ch.id, idx);
+      if (ch.title?.trim()) byName.set(ch.title.trim().toLowerCase(), idx);
+    });
+    return { byId, byName };
+  });
+
   readonly displayedSeries = computed(() => {
     const q = this.search().trim().toLowerCase();
+    const remoteMatches = this.backendSearchResults();
     const selLangs = this.selectedLanguages();
     const allLangs = selLangs.length === 0 || selLangs.includes('All');
     const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
     const fmt = this.format();
-    return this.library.seriesList().filter((s) => {
+    const selCategory = this.selectedCategory();
+    const statusFilter = this.archiveStatus();
+    const activeTrackSeriesId = this.player.currentTrack()?.seriesId ?? null;
+    const { idSet, nameSet } = this.subscribedChannelMatchers();
+
+    const baseList = this.mergeSearchSources(this.library.seriesList(), remoteMatches, q);
+
+    const filtered = baseList.filter((s) => {
       const cat = s.category.toLowerCase();
       const isSong = cat === 'songs';
       const isYouTube = cat === 'youtube';
+
       if (fmt === 'youtube' && !isYouTube) return false;
       if (fmt === 'songs' && !isSong) return false;
       if (fmt === 'archive' && (isSong || isYouTube)) return false;
-      if (!allLangs && s.language && !langSet.has(canonicalLanguageCode(s.language).toLowerCase())) {
-        return false;
+
+      if (fmt === 'youtube') {
+        const matchesId = Boolean(s.channelId && idSet.has(s.channelId));
+        const matchesName = Boolean(
+          s.channelName && nameSet.has(s.channelName.trim().toLowerCase()),
+        );
+        if (!matchesId && !matchesName) return false;
       }
+
+      if (fmt === 'archive') {
+        if (selCategory !== 'All' && cat !== selCategory.toLowerCase()) {
+          return false;
+        }
+        if (statusFilter === 'in_progress' && s.id !== activeTrackSeriesId) {
+          return false;
+        }
+      }
+
       if (
-        q &&
-        !s.title.toLowerCase().includes(q) &&
-        !s.speaker.toLowerCase().includes(q) &&
-        !s.category.toLowerCase().includes(q)
+        !allLangs &&
+        s.language &&
+        !langSet.has(canonicalLanguageCode(s.language).toLowerCase())
       ) {
         return false;
       }
+
+      if (q) {
+        const localMatch =
+          s.title.toLowerCase().includes(q) ||
+          s.speaker.toLowerCase().includes(q) ||
+          s.category.toLowerCase().includes(q) ||
+          (s.tracks ?? []).some(
+            (t) =>
+              t.title.toLowerCase().includes(q) ||
+              t.speaker.toLowerCase().includes(q),
+          );
+        const remoteMatch = remoteMatches?.some((r) => r.id === s.id) ?? false;
+        if (!localMatch && !remoteMatch) return false;
+      }
+
       return true;
     });
+
+    if (fmt === 'youtube') {
+      return this.sortYouTubeSeries(filtered);
+    }
+    return filtered;
+  });
+
+  readonly showGroupedArchive = computed(
+    () =>
+      this.format() === 'archive' &&
+      this.selectedCategory() === 'All' &&
+      this.archiveStatus() === 'all' &&
+      !this.search().trim(),
+  );
+
+  readonly archiveSections = computed<ArchiveCategorySection[]>(() => {
+    if (!this.showGroupedArchive()) return [];
+    const grouped = new Map<string, AudioSeries[]>();
+    for (const cat of ARCHIVE_CATEGORIES) {
+      grouped.set(cat.toLowerCase(), []);
+    }
+    const labelByKey = new Map<string, string>(
+      ARCHIVE_CATEGORIES.map((cat) => [cat.toLowerCase(), cat]),
+    );
+
+    for (const s of this.displayedSeries()) {
+      const key = s.category.trim().toLowerCase();
+      if (!grouped.has(key)) {
+        grouped.set(key, []);
+        labelByKey.set(key, s.category);
+      }
+      grouped.get(key)!.push(s);
+    }
+
+    const sections: ArchiveCategorySection[] = [];
+    for (const [key, items] of grouped.entries()) {
+      if (items.length === 0) continue;
+      sections.push({
+        category: labelByKey.get(key) ?? key,
+        items: items.slice(0, CATEGORY_PREVIEW_LIMIT),
+        totalCount: items.length,
+      });
+    }
+    return sections;
   });
 
   ngOnInit(): void {
     void this.library.loadCatalog();
     const unregister = this.headerSearch.register({
-      placeholder: 'Search audio series or speakers...',
+      placeholder: 'Search audio series, tracks, or speakers...',
       onChange: (q) => this.search.set(q),
     });
     this.destroyRef.onDestroy(unregister);
@@ -440,6 +882,10 @@ export class AudioLibraryComponent implements OnInit {
       });
     }
     this.player.togglePlay();
+  }
+
+  continueCover(track: AudioTrack): string | undefined {
+    return track.coverUrl || track.thumbnailUrl || undefined;
   }
 
   cardCover(s: { category: string; channelThumbnail?: string; coverUrl?: string }): string | undefined {
@@ -457,6 +903,99 @@ export class AudioLibraryComponent implements OnInit {
         return 'Songs';
       default:
         return 'Archive';
+    }
+  }
+
+  private scheduleBackendSearch(q: string): void {
+    if (this.searchTimer !== null) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+    }
+    const seq = ++this.searchRequestSeq;
+    if (!q) {
+      this.backendSearchResults.set(null);
+      this.isSearching.set(false);
+      return;
+    }
+
+    this.searchTimer = setTimeout(() => {
+      this.searchTimer = null;
+      this.isSearching.set(true);
+      void this.library
+        .searchCatalog(q)
+        .then((results) => {
+          if (seq !== this.searchRequestSeq) return;
+          this.backendSearchResults.set(results);
+        })
+        .catch(() => {
+          if (seq !== this.searchRequestSeq) return;
+          this.backendSearchResults.set([]);
+        })
+        .finally(() => {
+          if (seq === this.searchRequestSeq) {
+            this.isSearching.set(false);
+          }
+        });
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  private mergeSearchSources(
+    catalog: AudioSeries[],
+    remote: AudioSeries[] | null,
+    q: string,
+  ): AudioSeries[] {
+    if (!q || !remote || remote.length === 0) return catalog;
+    const byId = new Map<string, AudioSeries>();
+    for (const s of catalog) {
+      byId.set(s.id, s);
+    }
+    for (const s of remote) {
+      const existing = byId.get(s.id);
+      if (existing) {
+        if ((s.tracks?.length ?? 0) > 0 && (existing.tracks?.length ?? 0) === 0) {
+          byId.set(s.id, { ...existing, tracks: s.tracks });
+        }
+      } else {
+        byId.set(s.id, s);
+      }
+    }
+    return Array.from(byId.values());
+  }
+
+  private sortYouTubeSeries(list: AudioSeries[]): AudioSeries[] {
+    const mode = this.sortBy();
+    const copy = [...list];
+    switch (mode) {
+      case 'most_tracks':
+        return copy.sort(
+          (a, b) =>
+            (b.trackCount ?? 0) - (a.trackCount ?? 0) ||
+            a.title.localeCompare(b.title),
+        );
+      case 'newest':
+        return copy.sort((a, b) => {
+          const da = a.latestPublishedAt ? Date.parse(a.latestPublishedAt) || 0 : 0;
+          const db = b.latestPublishedAt ? Date.parse(b.latestPublishedAt) || 0 : 0;
+          return db - da || a.title.localeCompare(b.title);
+        });
+      case 'az':
+        return copy.sort((a, b) => a.title.localeCompare(b.title));
+      case 'for_you':
+      default: {
+        const { byId, byName } = this.forYouChannelRanks();
+        const rankOf = (s: AudioSeries) => {
+          if (s.channelId && byId.has(s.channelId)) return byId.get(s.channelId)!;
+          const nameKey = s.channelName?.trim().toLowerCase();
+          if (nameKey && byName.has(nameKey)) return byName.get(nameKey)!;
+          return Number.MAX_SAFE_INTEGER;
+        };
+        return copy.sort(
+          (a, b) =>
+            rankOf(a) - rankOf(b) ||
+            (b.trackCount ?? 0) - (a.trackCount ?? 0) ||
+            a.title.localeCompare(b.title),
+        );
+      }
     }
   }
 }

@@ -72,6 +72,25 @@ export class AudioLibraryService {
     }
   }
 
+  async searchCatalog(q: string, limit = 20): Promise<AudioSeries[]> {
+    const clean = q.trim();
+    if (!clean) return [];
+    try {
+      const params = new URLSearchParams({
+        q: clean,
+        limit: String(limit),
+      });
+      const res = await firstValueFrom(
+        this.api.get<{ data?: AudioSeries[]; series?: AudioSeries[] } | AudioSeries[]>(
+          `/api/audio/search?${params.toString()}`,
+        ),
+      );
+      return Array.isArray(res) ? res : (res?.data ?? res?.series ?? []);
+    } catch {
+      return [];
+    }
+  }
+
   resolveStreamUrl(trackId: string, directUrl?: string, audioUrl?: string): string {
     // Override any static/expiring S3 streamUrl with our backend resolver for Audio.com tracks.
     const pageOrAudioUrl = audioUrl || directUrl || '';
