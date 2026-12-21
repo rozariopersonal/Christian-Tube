@@ -205,4 +205,82 @@ describe('Bible search page layout', () => {
     expect(fixture.componentInstance.offlineFallback()).toBe(true);
     expect(root.querySelector('.fallback-notice')).toBeNull();
   });
+
+  it('reads ?book= query param and defaults scope to book while filtering hits', async () => {
+    search.mockResolvedValue({
+      results: [
+        { bookNumber: 1, chapter: 1, verse: 1, text: 'In the beginning' },
+        { bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' },
+      ],
+    });
+    const fixture = setup({ q: 'love', book: '43' }, 1);
+    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
+    expect(fixture.componentInstance.scope()).toBe('book');
+    expect(fixture.componentInstance.currentBookNumber()).toBe(43);
+    expect(fixture.componentInstance.currentBookName()).toBe('John');
+    expect(fixture.componentInstance.results()).toHaveLength(1);
+    expect(fixture.componentInstance.results()[0].bookNumber).toBe(43);
+  });
+
+  it('respects explicit scope alongside ?book= and supports book abbreviation', async () => {
+    search.mockResolvedValue({
+      results: [
+        { bookNumber: 1, chapter: 1, verse: 1, text: 'In the beginning' },
+        { bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' },
+      ],
+    });
+    const fixture = setup({ q: 'beginning', book: 'GEN', scope: 'all' }, 43);
+    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
+    expect(fixture.componentInstance.scope()).toBe('all');
+    expect(fixture.componentInstance.currentBookNumber()).toBe(1);
+    expect(fixture.componentInstance.currentBookName()).toBe('Genesis');
+    expect(fixture.componentInstance.results()).toHaveLength(2);
+  });
+
+  it('reads ?version= query param and loads that version before searching', async () => {
+    const loadVersion = vi.fn().mockResolvedValue(undefined);
+    let currentVersion = 'kjv';
+    loadVersion.mockImplementation(async (v: string) => { currentVersion = v; });
+    search.mockResolvedValue({
+      results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' }],
+    });
+    TestBed.configureTestingModule({
+      imports: [BibleSearchPageComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: new BehaviorSubject(convertToParamMap({ q: 'love', version: 'NIV' })),
+          },
+        },
+        { provide: ScreenClassService, useValue: { isMediumOrExpanded: () => false } },
+        {
+          provide: BibleService,
+          useValue: {
+            books: () => [john],
+            currentBook: () => john,
+            bookNumber: () => 43,
+            loadChapter: async () => undefined,
+            loadVersion,
+            version: () => currentVersion,
+            chapter: () => 1,
+            searchSemantic: search,
+            resolveSearchHitsInVersion: async (hits: unknown[]) => hits,
+          },
+        },
+      ],
+    });
+    TestBed.overrideComponent(BibleSearchPageComponent, {
+      remove: { imports: [BibleVersionPickerComponent] },
+      add: { imports: [VersionPickerStub] },
+    });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(BibleSearchPageComponent);
+    fixture.detectChanges();
+
+    await vi.waitFor(() => expect(fixture.componentInstance.results()).toHaveLength(1));
+    expect(loadVersion).toHaveBeenCalledWith('niv', 43, 1);
+    expect(search).toHaveBeenCalledOnce();
+  });
 });

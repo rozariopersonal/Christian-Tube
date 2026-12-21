@@ -16,7 +16,7 @@ import { ScriptureRefParserService, canonicalBookName } from '../../books/servic
 import {
   BibleVersionPickerComponent,
 } from '../../../shared/ui/bible-version-picker.component';
-import { BIBLE_VERSIONS, BibleBook } from '../models/bible.model';
+import { BIBLE_VERSIONS, BOOK_ABBREVS, BibleBook } from '../models/bible.model';
 import { BibleService } from '../services/bible.service';
 
 interface BibleSearchHit {
@@ -343,8 +343,10 @@ export class BibleSearchPageComponent implements OnInit {
   private readonly parser = inject(ScriptureRefParserService);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly bookFilter = signal<number | null>(null);
+  readonly currentBookNumber = computed(() => this.bookFilter() ?? this.bible.bookNumber());
   readonly currentBookName = computed(() => {
-    const number = this.bible.bookNumber();
+    const number = this.currentBookNumber();
     const loaded = this.bible.books().find((book) => book.bookNumber === number)?.name.trim();
     return (loaded && loaded !== `Book ${number}` ? loaded : undefined) ??
       canonicalBookName(number) ?? 'Current Book';
@@ -392,25 +394,60 @@ export class BibleSearchPageComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    if (this.bible.books().length === 0) {
-      this.booksReady = this.bible.loadChapter(
-        this.bible.bookNumber(),
-        this.bible.chapter(),
-      ).catch(() => undefined);
-    }
-
     let initialized = false;
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((qp) => {
       const raw = (qp.get('q') ?? '').trim();
       const q = raw.length >= 2 ? raw : '';
+      const rawVersion = (qp.get('version') ?? '').trim().toLowerCase();
+      const validVersion =
+        rawVersion && BIBLE_VERSIONS.some((v) => v.id === rawVersion) ? rawVersion : '';
+      const resolvedBook = this.resolveBookParam(qp.get('book'));
       const rawScope = qp.get('scope');
       const scope: SearchScope =
-        rawScope === 'book' || rawScope === 'ot' || rawScope === 'nt' ? rawScope : 'all';
+        rawScope === 'book' || rawScope === 'ot' || rawScope === 'nt' || rawScope === 'all'
+          ? rawScope
+          : resolvedBook !== null
+            ? 'book'
+            : 'all';
+
+      const prevBook = this.bookFilter();
+      const bookChanged = resolvedBook !== prevBook;
+      this.bookFilter.set(resolvedBook);
+
+      const needsVersionLoad =
+        !!validVersion &&
+        validVersion !== this.bible.version().toLowerCase() &&
+        typeof this.bible.loadVersion === 'function';
+
+      if (needsVersionLoad) {
+        this.booksReady = this.bible
+          .loadVersion(validVersion, resolvedBook ?? this.bible.bookNumber(), this.bible.chapter())
+          .catch(() => undefined);
+      } else if (!initialized && this.bible.books().length === 0) {
+        this.booksReady = this.bible
+          .loadChapter(resolvedBook ?? this.bible.bookNumber(), this.bible.chapter())
+          .catch(() => undefined);
+      }
+
       const previous = this.activeQuery();
       if (!initialized || q !== previous) this.query.set(raw);
       initialized = true;
-      if (q !== previous || scope !== this.scope()) this.applySearch(q, scope);
+      if (q !== previous || scope !== this.scope() || bookChanged || needsVersionLoad) {
+        this.applySearch(q, scope);
+      }
     });
+  }
+
+  private resolveBookParam(raw: string | null): number | null {
+    const trimmed = (raw ?? '').trim();
+    if (!trimmed) return null;
+    if (typeof this.bible.resolveBookNumber === 'function') {
+      return this.bible.resolveBookNumber(trimmed);
+    }
+    const num = Number(trimmed);
+    if (Number.isInteger(num) && num >= 1 && num <= 66) return num;
+    const abbrevIdx = BOOK_ABBREVS.indexOf(trimmed.toUpperCase());
+    return abbrevIdx > 0 ? abbrevIdx : null;
   }
 
   submitQuery(): void {
@@ -579,7 +616,7 @@ export class BibleSearchPageComponent implements OnInit {
       if (runId !== this.searchRunId) return;
       remoteSucceeded = true;
 
-      const currentBookNum = this.bible.bookNumber();
+      const currentBookNum = this.currentBookNumber();
       const mapped: BibleSearchHit[] = [];
       for (const item of remote.results || []) {
         if (item.bookNumber == null || item.chapter == null || item.verse == null) {
@@ -691,6 +728,8 @@ export class BibleSearchPageComponent implements OnInit {
     if (scope === 'ot') return all.filter((b) => b.bookNumber <= 39);
     if (scope === 'nt') return all.filter((b) => b.bookNumber >= 40);
     if (scope === 'all') return all;
-    return [this.bible.currentBook()];
+    const targetNum = this.currentBookNumber();
+    const matched = all.find((b) => b.bookNumber === targetNum);
+    return [matched ?? this.bible.currentBook()];
   }
 }

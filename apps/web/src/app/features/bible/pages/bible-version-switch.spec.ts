@@ -128,4 +128,43 @@ describe('Bible version switching', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('focuses the target verse when jumping to a bookmark or cross-reference', async () => {
+    const loadChapter = vi.fn().mockResolvedValue(undefined);
+    const loadPrimaryParallel = vi.fn().mockResolvedValue(undefined);
+    const focusVerse = vi.fn();
+    const routeVerse = { set: vi.fn() };
+    const reader = Object.create(BibleReaderComponent.prototype) as BibleReaderComponent;
+    Object.assign(reader, {
+      showBookmarks: signal(true),
+      showCrossRefs: signal(true),
+      showStudy: signal(true),
+      state: { clearSelection: vi.fn() },
+      resetInfiniteChapters: vi.fn(),
+      routeVerse,
+      bible: { loadChapter, jumpToAbbrev: vi.fn() },
+      loadPrimaryParallel,
+      focusVerse,
+    });
+
+    await reader.jumpToBookmark(43, 3, 16);
+    expect(reader.showBookmarks()).toBe(false);
+    expect(routeVerse.set).toHaveBeenCalledWith(16);
+    expect(loadChapter).toHaveBeenCalledWith(43, 3);
+    expect(loadPrimaryParallel).toHaveBeenCalledTimes(1);
+    expect(focusVerse).toHaveBeenCalledWith(16);
+
+    loadChapter.mockClear();
+    loadPrimaryParallel.mockClear();
+    focusVerse.mockClear();
+    routeVerse.set.mockClear();
+
+    await reader.jumpToCrossRef('ROM', 5, 8);
+    expect(reader.showCrossRefs()).toBe(false);
+    expect(reader.showStudy()).toBe(false);
+    expect(routeVerse.set).toHaveBeenCalledWith(8);
+    expect(loadChapter).toHaveBeenCalledWith(45, 5);
+    expect(loadPrimaryParallel).toHaveBeenCalledTimes(1);
+    expect(focusVerse).toHaveBeenCalledWith(8);
+  });
 });

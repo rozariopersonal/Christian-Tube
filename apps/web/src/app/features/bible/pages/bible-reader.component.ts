@@ -951,7 +951,7 @@ interface AppendedBibleChapter {
         <app-bible-cross-refs-sheet
           [referenceLabel]="selectedRefLabel()"
           [refs]="state.selectedCrossRefs()"
-          (jumpTo)="jumpToCrossRef($event.abbrev, $event.chapter)"
+          (jumpTo)="jumpToCrossRef($event.abbrev, $event.chapter, $event.verse)"
           (closed)="showCrossRefs.set(false)"
         />
       }
@@ -961,7 +961,7 @@ interface AppendedBibleChapter {
           [verseNumber]="selected.verse"
           [terms]="state.selectedStudyTerms()"
           [crossRefs]="state.selectedCrossRefs()"
-          (jumpToCrossRef)="jumpToCrossRef($event.abbrev, $event.chapter)"
+          (jumpToCrossRef)="jumpToCrossRef($event.abbrev, $event.chapter, $event.verse)"
           (closed)="showStudy.set(false)"
         />
       }
@@ -969,7 +969,7 @@ interface AppendedBibleChapter {
       @if (showBookmarks()) {
         <app-bible-bookmarks-sheet
           [bookmarks]="bible.bookmarks()"
-          (jumpTo)="jumpToBookmark($event.bookNumber, $event.chapter)"
+          (jumpTo)="jumpToBookmark($event.bookNumber, $event.chapter, $event.verse)"
           (closed)="showBookmarks.set(false)"
         />
       }
@@ -3034,21 +3034,38 @@ ${url}`
     }
   }
 
-  jumpToCrossRef(abbrev: string, ch: number): void {
+  async jumpToCrossRef(abbrev: string, ch: number, verse?: number): Promise<void> {
     this.showCrossRefs.set(false);
     this.showStudy.set(false);
     this.state.clearSelection();
     this.resetInfiniteChapters();
-    this.bible.jumpToAbbrev(abbrev, ch);
-    void this.loadPrimaryParallel();
+    this.routeVerse.set(verse && verse > 0 ? verse : undefined);
+    const idx = BOOK_ABBREVS.indexOf(abbrev.toUpperCase());
+    if (idx > 0) {
+      await this.bible.loadChapter(idx, ch);
+      await this.loadPrimaryParallel();
+      if (verse && verse > 0) {
+        this.focusVerse(verse);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } else {
+      this.bible.jumpToAbbrev(abbrev, ch);
+      void this.loadPrimaryParallel();
+    }
   }
 
-  jumpToBookmark(bookNum: number, ch: number): void {
+  async jumpToBookmark(bookNum: number, ch: number, verse?: number): Promise<void> {
     this.showBookmarks.set(false);
     this.state.clearSelection();
     this.resetInfiniteChapters();
-    void this.bible.loadChapter(bookNum, ch).then(() => {
-      void this.loadPrimaryParallel();
-    });
+    this.routeVerse.set(verse && verse > 0 ? verse : undefined);
+    await this.bible.loadChapter(bookNum, ch);
+    await this.loadPrimaryParallel();
+    if (verse && verse > 0) {
+      this.focusVerse(verse);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 }

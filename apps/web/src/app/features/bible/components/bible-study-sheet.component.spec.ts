@@ -172,7 +172,7 @@ describe('BibleStudySheetComponent', () => {
     expect(el.textContent).toContain('In the beginning was the Word.');
 
     (el.querySelector('.ref-card') as HTMLButtonElement).click();
-    expect(jumpSpy).toHaveBeenCalledWith({ abbrev: 'JHN', chapter: 1 });
+    expect(jumpSpy).toHaveBeenCalledWith({ abbrev: 'JHN', chapter: 1, verse: 1 });
   });
 
   it('shows empty state on References tab when there are no cross-references', () => {

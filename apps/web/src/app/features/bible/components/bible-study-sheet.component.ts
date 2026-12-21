@@ -85,7 +85,7 @@ import { BibleService } from '../services/bible.service';
                   class="ref-card"
                   role="listitem"
                   [attr.aria-label]="'Jump to ' + label"
-                  (click)="jumpToCrossRef.emit({ abbrev, chapter: r.c })"
+                  (click)="jumpToCrossRef.emit({ abbrev, chapter: r.c, verse: r.v })"
                 >
                   <div class="ref-head">
                     <span class="ref-badge">{{ label }}</span>
@@ -680,7 +680,7 @@ export class BibleStudySheetComponent implements OnDestroy {
   readonly initialTab = input<'concepts' | 'references'>('concepts');
   readonly loading = input<boolean | undefined>(undefined);
   readonly error = input<string | null | undefined>(undefined);
-  readonly jumpToCrossRef = output<{ abbrev: string; chapter: number }>();
+  readonly jumpToCrossRef = output<{ abbrev: string; chapter: number; verse?: number }>();
   readonly closed = output<void>();
   readonly retried = output<void>();
 
