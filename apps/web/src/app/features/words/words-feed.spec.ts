@@ -8,7 +8,13 @@ import {
   getVersionsForLanguages,
 } from '../bible/models/bible.model';
 import { OnlineBibleService } from '../bible/services/online-bible.service';
-import { countActiveFilters } from './models/words-feed.model';
+import {
+  WordsAppearanceState,
+  computeDynamicQuotePx,
+  countActiveFilters,
+  resolveCardAppearance,
+} from './models/words-feed.model';
+import { WordsStyleDrawerComponent } from './components/words-style-drawer.component';
 import {
   BACKGROUND_PRESETS,
   getFontsForLanguage,
@@ -269,5 +275,135 @@ describe('Web Word Feed Feature', () => {
 
     comp.toggleSave(comp.currentItem()!);
     expect(comp.currentItem()?.isSaved).toBe(true);
+  });
+
+  it('resolves per-card appearance overrides and clears them when applying to all', () => {
+    const defaults: WordsAppearanceState = {
+      activeVersionId: 'kjv',
+      comparisonVersionIds: [],
+      fontSizeScale: 1.0,
+      activeFontFamily: 'Playfair',
+      textColorHex: '#FFFFFF',
+      isBold: false,
+      isItalic: false,
+      textAlign: 'center',
+      backgroundPreset: 'gradient_celestial_dawn',
+    };
+
+    const item = {
+      ...MOCK_SCRIPTURES[1],
+      id: 'override-card',
+      appearanceOverrides: {
+        fontSizeScale: 1.3,
+        activeFontFamily: 'Lora',
+        textColorHex: '#F59E0B',
+        isBold: true,
+        isItalic: true,
+        textAlign: 'left' as const,
+        backgroundPreset: 'obsidian_slate',
+      },
+    };
+
+    expect(resolveCardAppearance(item, defaults)).toEqual({
+      ...defaults,
+      fontSizeScale: 1.3,
+      activeFontFamily: 'Lora',
+      textColorHex: '#F59E0B',
+      isBold: true,
+      isItalic: true,
+      textAlign: 'left',
+      backgroundPreset: 'obsidian_slate',
+    });
+
+    const fixture = TestBed.createComponent(WordsFeedComponent);
+    const comp = fixture.componentInstance;
+    const prefs = TestBed.inject(WordsPreferencesService);
+    prefs.setVersion('kjv');
+    prefs.setFontScale(1.2);
+    comp.words.items.set([
+      { ...MOCK_SCRIPTURES[0], id: 'card-1', verseText: 'The Lord is my shepherd.' },
+      { ...MOCK_SCRIPTURES[1], id: 'card-2', verseText: 'For God so loved the world.' },
+    ]);
+
+    comp.onCardStyleUpdated({
+      appearanceOverrides: { fontSizeScale: 1.4, isBold: true, textAlign: 'right' },
+    });
+    expect(comp.cardAppearance().fontSizeScale).toBe(1.4);
+    expect(comp.cardAppearance().isBold).toBe(true);
+    expect(comp.cardAppearance().textAlign).toBe('right');
+    expect(prefs.appearance().fontSizeScale).toBe(1.2);
+    expect(prefs.appearance().isBold).toBe(false);
+
+    comp.resetFontScale();
+    expect(comp.cardAppearance().fontSizeScale).toBe(1.0);
+    expect(prefs.appearance().fontSizeScale).toBe(1.0);
+
+    comp.onCardStyleUpdated({
+      appearanceOverrides: { isBold: undefined, textAlign: undefined },
+    });
+    expect(comp.currentItem()?.appearanceOverrides).toBeUndefined();
+  });
+
+  it('computes dynamic quote typography for short, long, Indic, and comparison verses', () => {
+    const shortPx = computeDynamicQuotePx('Jesus wept.', 1.0);
+    const mediumPx = computeDynamicQuotePx(
+      'The Lord is my shepherd; I shall not want. He maketh me to lie down in green pastures and leadeth me beside still waters.',
+      1.0,
+    );
+    const longPx = computeDynamicQuotePx(
+      'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life. For God sent not his Son into the world to condemn the world; but that the world through him might be saved. '.repeat(2),
+      1.0,
+    );
+    expect(shortPx).toBeGreaterThan(mediumPx);
+    expect(mediumPx).toBeGreaterThan(longPx);
+
+    const latinSameLen = 'a '.repeat(15).trim();
+    const tamilDense = 'கர்த்தர் என் மேய்ப்பராயிருக்கிறார் நான் தாழ்ச்சியடையேன் அவர் என்னைப் புல்லுள்ள இடங்களில் மேய்த்து அமர்ந்த தண்ணீர்கள் அண்டையில் என்னைக் கொண்டுபோய்விடுகிறார்';
+    const tamilPx = computeDynamicQuotePx(tamilDense, 1.0);
+    const latinEquivPx = computeDynamicQuotePx(
+      'a'.repeat(tamilDense.length),
+      1.0,
+    );
+    expect(tamilPx).toBeLessThan(latinEquivPx);
+    expect(computeDynamicQuotePx(latinSameLen, 1.0, { isComparing: true })).toBeLessThan(
+      computeDynamicQuotePx(latinSameLen, 1.0),
+    );
+    expect(computeDynamicQuotePx('Jesus wept.', 1.5)).toBeGreaterThan(shortPx);
+  });
+
+  it('routes Style Studio controls through applyToAll and updates live preview', () => {
+    const prefs = TestBed.inject(WordsPreferencesService);
+    prefs.setVersion('kjv');
+    prefs.setFontScale(1.0);
+
+    const fixture = TestBed.createComponent(WordsStyleDrawerComponent);
+    const drawer = fixture.componentInstance;
+    fixture.componentRef.setInput('card', {
+      ...MOCK_SCRIPTURES[1],
+      id: 'john-card',
+      verseText: 'For God so loved the world.',
+    });
+
+    const emitted: unknown[] = [];
+    drawer.cardUpdated.subscribe((e) => emitted.push(e));
+    drawer.applyToAll.set(false);
+    fixture.detectChanges();
+
+    drawer.toggleBold();
+    drawer.toggleItalic();
+    drawer.setAlign('left');
+    drawer.selectColor('#F59E0B');
+    drawer.selectFont('Lora');
+    drawer.selectPreset('obsidian_slate');
+    drawer.onScaleInput({ target: { value: '1.3' } } as unknown as Event);
+
+    expect(prefs.appearance().isBold).toBe(false);
+    expect(prefs.appearance().isItalic).toBe(false);
+    expect(prefs.appearance().fontSizeScale).toBe(1.0);
+    expect(emitted.length).toBe(7);
+
+    const preview = fixture.nativeElement.querySelector('.mini-preview') as HTMLElement | null;
+    expect(preview).not.toBeNull();
+    expect(preview?.textContent).toContain('For God so loved the world.');
   });
 });

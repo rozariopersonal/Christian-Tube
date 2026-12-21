@@ -28,8 +28,11 @@ import { WordsFilterDrawerComponent } from '../components/words-filter-drawer.co
 import { WordsStyleDrawerComponent } from '../components/words-style-drawer.component';
 import {
   WordFeedItem,
+  WordsCardStyleOverrides,
   WordsFilterState,
+  computeDynamicQuotePx,
   countActiveFilters,
+  resolveCardAppearance,
 } from '../models/words-feed.model';
 import {
   findFontOption,
@@ -95,10 +98,19 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           class="tb-action-btn tb-font-step"
           title="Decrease font size"
           aria-label="Decrease font size"
-          [disabled]="prefs.appearance().fontSizeScale <= 0.8"
+          [disabled]="cardAppearance().fontSizeScale <= 0.8"
           (click)="stepFont(-0.1)"
         >
           <span class="material-symbols-rounded">remove</span>
+        </button>
+        <button
+          type="button"
+          class="tb-action-btn tb-scale-pill"
+          title="Reset font size to 100%"
+          aria-label="Reset font size to 100%"
+          (click)="resetFontScale()"
+        >
+          {{ (cardAppearance().fontSizeScale * 100).toFixed(0) }}%
         </button>
         <button
           type="button"
@@ -114,7 +126,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           class="tb-action-btn tb-font-step"
           title="Increase font size"
           aria-label="Increase font size"
-          [disabled]="prefs.appearance().fontSizeScale >= 1.5"
+          [disabled]="cardAppearance().fontSizeScale >= 1.5"
           (click)="stepFont(0.1)"
         >
           <span class="material-symbols-rounded">add</span>
@@ -227,7 +239,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
             [class.transition-exit-prev]="transitionPhase() === 'exit' && transitionDirection() === 'prev'"
             [class.transition-enter-next]="transitionPhase() === 'enter' && transitionDirection() === 'next'"
             [class.transition-enter-prev]="transitionPhase() === 'enter' && transitionDirection() === 'prev'"
-            [style.color]="prefs.appearance().textColorHex"
+            [style.color]="cardAppearance().textColorHex"
             (animationend)="onCardAnimationEnd($event)"
           >
             <div class="verse-scroll" #verseScroll>
@@ -243,9 +255,9 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
                       class="verse-quote"
                       [style.fontFamily]="activeFontCss()"
                       [style.fontSize.px]="quoteFontPx()"
-                      [style.fontWeight]="prefs.appearance().isBold ? '700' : '400'"
-                      [style.fontStyle]="prefs.appearance().isItalic ? 'italic' : 'normal'"
-                      [style.textAlign]="prefs.appearance().textAlign"
+                      [style.fontWeight]="cardAppearance().isBold ? '700' : '400'"
+                      [style.fontStyle]="cardAppearance().isItalic ? 'italic' : 'normal'"
+                      [style.textAlign]="cardAppearance().textAlign"
                     >
                       “{{ item.verseText || item.theme || item.referenceLabel }}”
                     </blockquote>
@@ -258,9 +270,9 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
                         class="verse-quote cmp-quote"
                         [style.fontFamily]="activeFontCss()"
                         [style.fontSize.px]="quoteFontPx()"
-                        [style.fontWeight]="prefs.appearance().isBold ? '700' : '400'"
-                        [style.fontStyle]="prefs.appearance().isItalic ? 'italic' : 'normal'"
-                        [style.textAlign]="prefs.appearance().textAlign"
+                        [style.fontWeight]="cardAppearance().isBold ? '700' : '400'"
+                        [style.fontStyle]="cardAppearance().isItalic ? 'italic' : 'normal'"
+                        [style.textAlign]="cardAppearance().textAlign"
                       >
                         “{{ c.text }}”
                       </blockquote>
@@ -272,9 +284,9 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
                   class="verse-quote"
                   [style.fontFamily]="activeFontCss()"
                   [style.fontSize.px]="quoteFontPx()"
-                  [style.fontWeight]="prefs.appearance().isBold ? '700' : '400'"
-                  [style.fontStyle]="prefs.appearance().isItalic ? 'italic' : 'normal'"
-                  [style.textAlign]="prefs.appearance().textAlign"
+                  [style.fontWeight]="cardAppearance().isBold ? '700' : '400'"
+                  [style.fontStyle]="cardAppearance().isItalic ? 'italic' : 'normal'"
+                  [style.textAlign]="cardAppearance().textAlign"
                 >
                   “{{ item.verseText || item.theme || item.referenceLabel }}”
                 </blockquote>
@@ -405,6 +417,15 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         font-family: Georgia, serif;
         font-weight: 700;
         font-size: 14px;
+      }
+
+      .tb-scale-pill {
+        width: auto;
+        min-width: 38px;
+        padding: 0 6px;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--on-surface-muted);
       }
 
       .tb-counter {
@@ -842,26 +863,33 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
     countActiveFilters(this.words.filterState()),
   );
 
+  readonly cardAppearance = computed(() =>
+    resolveCardAppearance(this.currentItem(), this.prefs.appearance()),
+  );
+
   readonly stageBackground = computed(() => {
-    const item = this.currentItem();
     const presetId =
-      item?.customBackgroundPreset ??
-      this.prefs.appearance().backgroundPreset ??
-      item?.backgroundPreset;
+      this.cardAppearance().backgroundPreset ??
+      this.currentItem()?.backgroundPreset;
     return resolvePresetCssBackground(getPreset(presetId), this.theme.isDark());
   });
 
   readonly activeFontCss = computed(() => {
-    const item = this.currentItem();
-    const ap = this.prefs.appearance();
+    const ap = this.cardAppearance();
     const lang = getLanguageForVersion(ap.activeVersionId);
-    const fontId = item?.customFontFamily ?? ap.activeFontFamily;
-    return findFontOption(fontId, lang).cssFamily;
+    return findFontOption(ap.activeFontFamily, lang).cssFamily;
   });
 
-  readonly quoteFontPx = computed(() =>
-    Math.round(24 * this.prefs.appearance().fontSizeScale),
-  );
+  readonly quoteFontPx = computed(() => {
+    const item = this.currentItem();
+    const text = item?.verseText || item?.theme || item?.referenceLabel || '';
+    const isComparing = (item?.comparisons?.length ?? 0) > 0;
+    return computeDynamicQuotePx(text, this.cardAppearance().fontSizeScale, {
+      basePx: 28,
+      minPx: 16,
+      isComparing,
+    });
+  });
 
   constructor() {
     this.destroyRef.onDestroy(() => this.headerSlot.clear());
@@ -986,6 +1014,20 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
     this.prefs.setFontScale(this.prefs.appearance().fontSizeScale + delta);
   }
 
+  resetFontScale(): void {
+    const idx = this.activeIndex();
+    const item = this.currentItem();
+    if (item?.appearanceOverrides?.fontSizeScale !== undefined) {
+      this.onCardStyleUpdated({
+        appearanceOverrides: { fontSizeScale: undefined },
+      });
+    }
+    this.prefs.setFontScale(1.0);
+    if (idx >= 0) {
+      this.showToast('Font size reset to 100%');
+    }
+  }
+
   onVersionsChanged(event: BibleVersionSelectionEvent): void {
     if (event.kind === 'primary') {
       void this.words.rehydrateVersion(this.activeIndex());
@@ -1002,10 +1044,32 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
   onCardStyleUpdated(patch: {
     customBackgroundPreset?: string;
     customFontFamily?: string;
+    appearanceOverrides?: WordsCardStyleOverrides;
   }): void {
     const idx = this.activeIndex();
     this.words.items.update((list) =>
-      list.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
+      list.map((item, i) => {
+        if (i !== idx) return item;
+        const nextOverrides: WordsCardStyleOverrides = {
+          ...(item.appearanceOverrides ?? {}),
+          ...(patch.appearanceOverrides ?? {}),
+        };
+        if (patch.appearanceOverrides) {
+          for (const key of Object.keys(
+            patch.appearanceOverrides,
+          ) as (keyof WordsCardStyleOverrides)[]) {
+            if (patch.appearanceOverrides[key] === undefined) {
+              delete nextOverrides[key];
+            }
+          }
+        }
+        return {
+          ...item,
+          ...patch,
+          appearanceOverrides:
+            Object.keys(nextOverrides).length > 0 ? nextOverrides : undefined,
+        };
+      }),
     );
   }
 
