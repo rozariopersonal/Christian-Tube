@@ -27,20 +27,21 @@ export type CaSkeletonPreset = 'rect' | 'circle' | 'text' | 'videoCard' | 'listT
         <div class="sk-video-card" aria-hidden="true">
           <div class="sk-block sk-thumb"></div>
           <div class="sk-meta-row">
-            <div class="sk-block sk-circle" style="width: 36px; height: 36px"></div>
-            <div class="sk-text-stack" style="flex: 1">
+            <div class="sk-block sk-circle sk-avatar-sm"></div>
+            <div class="sk-text-stack sk-grow">
               <div class="sk-block sk-line"></div>
               <div class="sk-block sk-line short"></div>
+              <div class="sk-block sk-line sk-meta-line"></div>
             </div>
           </div>
         </div>
       }
       @case ('listTile') {
-        <div class="sk-meta-row" style="padding: 8px 0" aria-hidden="true">
-          <div class="sk-block sk-circle" style="width: 40px; height: 40px"></div>
-          <div class="sk-text-stack" style="flex: 1">
-            <div class="sk-block sk-line" style="width: 55%"></div>
-            <div class="sk-block sk-line" style="width: 35%"></div>
+        <div class="sk-meta-row sk-list-tile" aria-hidden="true">
+          <div class="sk-block sk-circle sk-avatar-md"></div>
+          <div class="sk-text-stack sk-grow">
+            <div class="sk-block sk-line sk-w-55"></div>
+            <div class="sk-block sk-line sk-w-35"></div>
           </div>
         </div>
       }
@@ -58,6 +59,7 @@ export type CaSkeletonPreset = 'rect' | 'circle' | 'text' | 'videoCard' | 'listT
     `
       :host {
         display: block;
+        overflow: hidden;
       }
 
       .sk-block {
@@ -73,8 +75,23 @@ export type CaSkeletonPreset = 'rect' | 'circle' | 'text' | 'videoCard' | 'listT
       }
 
       .sk-circle {
-        border-radius: 50%;
+        border-radius: var(--radius-pill);
         flex-shrink: 0;
+      }
+
+      .sk-avatar-sm {
+        width: 36px;
+        height: 36px;
+      }
+
+      .sk-avatar-md {
+        width: 40px;
+        height: 40px;
+      }
+
+      .sk-grow {
+        flex: 1;
+        min-width: 0;
       }
 
       .sk-text-stack {
@@ -92,6 +109,19 @@ export type CaSkeletonPreset = 'rect' | 'circle' | 'text' | 'videoCard' | 'listT
         width: 65%;
       }
 
+      .sk-meta-line {
+        height: 10px;
+        width: 40%;
+      }
+
+      .sk-w-55 {
+        width: 55%;
+      }
+
+      .sk-w-35 {
+        width: 35%;
+      }
+
       .sk-video-card {
         display: flex;
         flex-direction: column;
@@ -106,8 +136,13 @@ export type CaSkeletonPreset = 'rect' | 'circle' | 'text' | 'videoCard' | 'listT
 
       .sk-meta-row {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: var(--space-3);
+      }
+
+      .sk-list-tile {
+        align-items: center;
+        padding-block: var(--space-2);
       }
     `,
   ],

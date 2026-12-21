@@ -21,6 +21,7 @@ const BANNER_ICONS: Record<CaBannerVariant, string> = {
       class="ca-banner"
       [class]="'ca-banner variant-' + variant()"
       [attr.role]="variant() === 'error' ? 'alert' : 'status'"
+      [attr.aria-live]="variant() === 'error' ? 'assertive' : 'polite'"
     >
       <span class="material-symbols-rounded banner-icon" aria-hidden="true">
         {{ icon() || defaultIcon() }}
@@ -31,14 +32,22 @@ const BANNER_ICONS: Record<CaBannerVariant, string> = {
         }
         <div class="banner-msg">{{ message() }}</div>
       </div>
-      <div class="banner-actions">
-        @if (actionLabel()) {
-          <ca-button variant="ghost" size="sm" [label]="actionLabel()" (clicked)="actionClick.emit()" />
-        }
-        @if (dismissible()) {
-          <ca-icon-button icon="close" label="Dismiss" size="sm" (clicked)="dismissed.emit()" />
-        }
-      </div>
+      @if (actionLabel() || dismissible()) {
+        <div class="banner-actions">
+          @if (actionLabel()) {
+            <ca-button
+              variant="ghost"
+              size="sm"
+              [label]="actionLabel()"
+              [loading]="actionLoading()"
+              (clicked)="actionClick.emit()"
+            />
+          }
+          @if (dismissible()) {
+            <ca-icon-button icon="close" label="Dismiss" size="sm" (clicked)="dismissed.emit()" />
+          }
+        </div>
+      }
     </div>
   `,
   styles: [
@@ -55,6 +64,7 @@ const BANNER_ICONS: Record<CaBannerVariant, string> = {
         padding: var(--space-3) var(--space-4);
         border-radius: var(--radius-md);
         border: var(--border-hairline) solid transparent;
+        min-width: 0;
       }
 
       .variant-info {
@@ -95,11 +105,13 @@ const BANNER_ICONS: Record<CaBannerVariant, string> = {
       }
 
       .banner-copy {
-        flex: 1;
-        min-width: 180px;
+        flex: 1 1 160px;
+        min-width: 0;
+        overflow-wrap: anywhere;
       }
 
       .banner-title {
+        color: var(--on-surface);
         font-size: var(--text-title-sm);
         font-weight: 600;
       }
@@ -107,12 +119,15 @@ const BANNER_ICONS: Record<CaBannerVariant, string> = {
       .banner-msg {
         font-size: var(--text-body-sm);
         color: var(--on-surface);
+        line-height: 1.4;
       }
 
       .banner-actions {
         display: inline-flex;
         align-items: center;
         gap: var(--space-1);
+        flex-shrink: 0;
+        margin-inline-start: auto;
       }
     `,
   ],
@@ -123,6 +138,7 @@ export class CaBannerComponent {
   readonly message = input.required<string>();
   readonly icon = input<string | undefined>(undefined);
   readonly actionLabel = input<string | undefined>(undefined);
+  readonly actionLoading = input(false);
   readonly dismissible = input(false);
 
   readonly actionClick = output<void>();

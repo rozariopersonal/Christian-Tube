@@ -13,23 +13,25 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
           class="ca-dialog-panel"
           [attr.role]="tone() === 'danger' ? 'alertdialog' : 'dialog'"
           [attr.aria-label]="title()"
-          [attr.aria-description]="message()"
+          [attr.aria-description]="message() || null"
           [modalDismissible]="dismissible() && !loading()"
           (modalDismiss)="cancelled.emit()"
         >
-          @if (icon() || tone() === 'danger') {
-            <span
-              class="material-symbols-rounded dialog-icon"
-              [class.is-danger]="tone() === 'danger'"
-              aria-hidden="true"
-            >
-              {{ icon() || 'warning_amber' }}
-            </span>
-          }
-          <h2 class="dialog-title">{{ title() }}</h2>
-          @if (message()) {
-            <p class="dialog-message">{{ message() }}</p>
-          }
+          <div class="dialog-header">
+            @if (icon() || tone() === 'danger') {
+              <div class="dialog-icon-badge" [class.is-danger]="tone() === 'danger'" aria-hidden="true">
+                <span class="material-symbols-rounded dialog-icon">
+                  {{ icon() || 'warning_amber' }}
+                </span>
+              </div>
+            }
+            <div class="dialog-header-copy">
+              <h2 class="dialog-title">{{ title() }}</h2>
+              @if (message()) {
+                <p class="dialog-message">{{ message() }}</p>
+              }
+            </div>
+          </div>
           <div class="dialog-body">
             <ng-content />
           </div>
@@ -65,29 +67,66 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
         height: fit-content;
         max-height: 90dvh;
         overscroll-behavior: contain;
-        background-color: var(--surface-elevated);
+        background-color: var(--glass-bg);
+        backdrop-filter: blur(var(--blur-md));
+        -webkit-backdrop-filter: blur(var(--blur-md));
         color: var(--on-surface);
         border: var(--border-hairline) solid var(--surface-border);
-        border-radius: var(--radius-lg);
+        border-radius: var(--radius-xl);
         box-shadow: var(--shadow-4);
-        padding: var(--space-6);
+        padding: var(--space-5);
         display: flex;
         flex-direction: column;
+        gap: var(--space-4);
+      }
+
+      .ca-dialog-panel:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .dialog-header {
+        display: flex;
+        align-items: flex-start;
         gap: var(--space-3);
+        min-width: 0;
+      }
+
+      .dialog-icon-badge {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .dialog-icon-badge.is-danger {
+        background-color: var(--error-soft);
+        color: var(--error);
       }
 
       .dialog-icon {
-        font-size: 28px;
-        color: var(--accent);
+        font-size: 24px;
       }
-      .dialog-icon.is-danger {
-        color: var(--error);
+
+      .dialog-header-copy {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
       }
 
       .dialog-title {
         margin: 0;
+        color: var(--on-surface);
         font-size: var(--text-title-md);
-        font-weight: 600;
+        font-weight: 700;
+        overflow-wrap: anywhere;
       }
 
       .dialog-message {
@@ -95,12 +134,14 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
         font-size: var(--text-body-md);
         color: var(--on-surface-muted);
         line-height: 1.5;
+        overflow-wrap: anywhere;
       }
 
       .dialog-body {
         max-height: 55dvh;
         overflow-y: auto;
         overscroll-behavior: contain;
+        min-width: 0;
       }
       .dialog-body:empty {
         display: none;
@@ -108,10 +149,10 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
 
       .dialog-actions {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: flex-end;
         gap: var(--space-2);
-        margin-top: var(--space-2);
       }
     `,
   ],

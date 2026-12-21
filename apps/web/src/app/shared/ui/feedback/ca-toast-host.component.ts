@@ -27,15 +27,17 @@ const TOAST_ICONS: Record<CaToastVariant, string> = {
           {{ iconFor(t.variant) }}
         </span>
         <span class="toast-msg">{{ t.message }}</span>
-        @if (t.actionLabel) {
-          <ca-button
-            variant="ghost"
-            size="sm"
-            [label]="t.actionLabel"
-            (clicked)="onAction(t.onAction)"
-          />
-        }
-        <ca-icon-button icon="close" label="Dismiss" size="sm" (clicked)="toast.dismiss()" />
+        <div class="toast-actions">
+          @if (t.actionLabel) {
+            <ca-button
+              variant="ghost"
+              size="sm"
+              [label]="t.actionLabel"
+              (clicked)="onAction(t.onAction)"
+            />
+          }
+          <ca-icon-button icon="close" label="Dismiss" size="sm" (clicked)="toast.dismiss()" />
+        </div>
       </div>
     }
   `,
@@ -47,16 +49,17 @@ const TOAST_ICONS: Record<CaToastVariant, string> = {
         inset-block-end: calc(var(--bottom-clearance) + var(--space-4));
         inset-inline: var(--space-4);
         margin-inline: auto;
-        max-width: 420px;
-        min-width: 260px;
+        max-width: min(420px, calc(100vw - 2 * var(--space-4)));
+        min-width: 0;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--space-3);
         padding: var(--space-3) var(--space-4);
         background-color: var(--surface-elevated);
         color: var(--on-surface);
         border: var(--border-hairline) solid var(--surface-border);
-        border-inline-start-width: 3px;
+        border-inline-start-width: var(--border-accent-bar);
         border-radius: var(--radius-md);
         box-shadow: var(--shadow-3);
       }
@@ -67,6 +70,7 @@ const TOAST_ICONS: Record<CaToastVariant, string> = {
           inset-inline-end: var(--space-6);
           inset-block-end: var(--space-6);
           margin-inline: 0;
+          min-width: 260px;
         }
       }
 
@@ -74,7 +78,7 @@ const TOAST_ICONS: Record<CaToastVariant, string> = {
         border-inline-start-color: var(--accent);
       }
       .variant-neutral .toast-icon {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .variant-success {
@@ -104,10 +108,19 @@ const TOAST_ICONS: Record<CaToastVariant, string> = {
       }
 
       .toast-msg {
-        flex: 1;
+        flex: 1 1 140px;
         min-width: 0;
         font-size: var(--text-body-md);
         line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+
+      .toast-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        flex-shrink: 0;
+        margin-inline-start: auto;
       }
     `,
   ],

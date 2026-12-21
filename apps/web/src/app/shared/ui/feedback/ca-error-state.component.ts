@@ -14,6 +14,7 @@ import { CaBannerComponent } from './ca-banner.component';
         [title]="title()"
         [message]="message()"
         [actionLabel]="retryLabel()"
+        [actionLoading]="retrying()"
         (actionClick)="retry.emit()"
       />
     } @else {

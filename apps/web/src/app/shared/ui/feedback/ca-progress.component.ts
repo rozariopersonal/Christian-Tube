@@ -10,13 +10,14 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
         class="ca-spinner"
         [class]="'ca-spinner size-' + size()"
         role="progressbar"
-        aria-label="Loading"
+        [attr.aria-label]="ariaLabel() || 'Loading'"
       ></span>
     } @else {
       <div
         class="ca-linear-track"
         [style.height.px]="thickness()"
         role="progressbar"
+        [attr.aria-label]="ariaLabel() || 'Progress'"
         aria-valuemin="0"
         aria-valuemax="100"
         [attr.aria-valuenow]="value() !== undefined ? clampedPct() : null"
@@ -102,6 +103,7 @@ export class CaProgressComponent {
   readonly value = input<number | undefined>(undefined);
   readonly size = input<'sm' | 'md' | 'lg'>('md');
   readonly thickness = input(4);
+  readonly ariaLabel = input<string | undefined>(undefined);
 
   protected readonly clampedPct = computed(() => {
     const v = this.value() ?? 0;
