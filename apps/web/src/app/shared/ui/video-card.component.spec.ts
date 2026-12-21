@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
+import { UserSyncService } from '../../core/services/user-sync.service';
 import { Video, parseDurationSeconds } from '../../features/videos/models/video.model';
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { WatchQueueService } from '../../features/videos/services/watch-queue.service';
@@ -345,5 +347,29 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     playNowBtn.click();
     expect(watchQueue.currentVideoId()).toBe('vid-play-now');
     expect(navSpy).toHaveBeenCalledWith(['/watch', 'vid-play-now']);
+  });
+
+  it('clears stale local favourite entry when unfavouriting while signed in', () => {
+    const auth = TestBed.inject(AuthService);
+    const userSync = TestBed.inject(UserSyncService);
+    vi.spyOn(userSync, 'pullAndFlush').mockResolvedValue();
+    vi.spyOn(userSync, 'flushOutbox').mockResolvedValue();
+    const video = makeVideo({ id: 'vid-stale-fav' });
+    fixture.componentRef.setInput('video', video);
+    auth.currentUser.set({ id: 'u1', email: 'u1@example.com', displayName: 'U1' });
+    TestBed.flushEffects();
+    userSync.remoteState.set({ serverTime: Date.now(), favouriteVideos: [] });
+
+    library.toggleFavourite(video.id);
+    expect(library.isFavourite(video.id)).toBe(true);
+
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isFavourite()).toBe(true);
+
+    fixture.componentInstance.toggleFavourite();
+    fixture.detectChanges();
+
+    expect(library.isFavourite(video.id)).toBe(false);
+    expect(fixture.componentInstance.isFavourite()).toBe(false);
   });
 });

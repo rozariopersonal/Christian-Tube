@@ -443,14 +443,19 @@ export class VideoCardComponent {
       : false,
   );
   readonly isFavourite = computed(() => {
-    this.userSync.remoteState();
-    this.userSync.pendingOps();
+    const remote = this.userSync.remoteState();
+    const pendingOps = this.userSync.pendingOps();
     const id = this.video().id;
     const localFav =
       typeof this.library.isFavourite === 'function'
         ? this.library.isFavourite(id)
         : false;
-    return this.userSync.isFavourite('favourite_video', id) || localFav;
+    const pendingOp = pendingOps[`favourite_video:${id}`];
+    if (pendingOp?.kind === 'watch_item' && pendingOp.isDeleted === true) {
+      return false;
+    }
+    const tombstoned = Boolean(remote?.favouriteVideoTombstones?.[id]);
+    return this.userSync.isFavourite('favourite_video', id) || (!tombstoned && localFav);
   });
   readonly watchStatus = computed(() => this.library.watchStatus(this.video().id));
   readonly isWatched = computed(() => this.watchStatus() === 'watched');
@@ -527,6 +532,12 @@ export class VideoCardComponent {
       },
     });
     if (!synced) {
+      this.library.toggleFavourite(v.id);
+    } else if (
+      !nextFavourite &&
+      typeof this.library.isFavourite === 'function' &&
+      this.library.isFavourite(v.id)
+    ) {
       this.library.toggleFavourite(v.id);
     }
     this.toast.show(

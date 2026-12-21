@@ -5,6 +5,7 @@ import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import { UserSyncService } from '../../../core/services/user-sync.service';
 import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { BibleService } from '../../bible/services/bible.service';
@@ -45,6 +46,8 @@ describe('SearchComponent Bulk Actions', () => {
   let addToQueue: ReturnType<typeof vi.fn>;
   let toggleWatchLater: ReturnType<typeof vi.fn>;
   let toggleFavourite: ReturnType<typeof vi.fn>;
+  let setFavourite: ReturnType<typeof vi.fn>;
+  let syncFavouriteIds: Set<string>;
   let addVideoToPlaylist: ReturnType<typeof vi.fn>;
   let createPlaylist: ReturnType<typeof vi.fn>;
   let saveModalOpen: ReturnType<typeof vi.fn>;
@@ -55,6 +58,7 @@ describe('SearchComponent Bulk Actions', () => {
     queueSig = signal<Video[]>([]);
     watchLaterIds = new Set<string>();
     favouriteIds = new Set<string>();
+    syncFavouriteIds = new Set<string>();
     playlistsSig = signal<UserPlaylist[]>([
       {
         id: 'pl-1',
@@ -87,6 +91,7 @@ describe('SearchComponent Bulk Actions', () => {
       favouriteIds.add(id);
       return true;
     });
+    setFavourite = vi.fn(() => false);
     addVideoToPlaylist = vi.fn((playlistId: string, video: Video) => {
       const target = playlistsSig().find((p) => p.id === playlistId);
       if (!target || target.videos.some((v) => v.id === video.id)) return false;
@@ -143,6 +148,13 @@ describe('SearchComponent Bulk Actions', () => {
             removeFromQueue: vi.fn(),
             clearQueue: vi.fn(),
             setAutoplay: vi.fn(),
+          },
+        },
+        {
+          provide: UserSyncService,
+          useValue: {
+            isFavourite: (_type: string, id: string) => syncFavouriteIds.has(id),
+            setFavourite,
           },
         },
         { provide: SaveToPlaylistModalService, useValue: { open: saveModalOpen } },
@@ -370,5 +382,45 @@ describe('SearchComponent Bulk Actions', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.search-shimmer ca-skeleton')).not.toBeNull();
+  });
+
+  it('uses UserSyncService.setFavourite when signed in for bulkFavourite', async () => {
+    setFavourite.mockImplementation((input: { itemId: string }) => {
+      syncFavouriteIds.add(input.itemId);
+      return true;
+    });
+    const { component } = await renderLoaded();
+    syncFavouriteIds.add('v2');
+
+    component.enterSelectionMode();
+    component.toggleSelectAllVideos();
+    component.bulkFavourite();
+
+    expect(setFavourite).toHaveBeenCalledTimes(1);
+    expect(setFavourite).toHaveBeenCalledWith(
+      expect.objectContaining({
+        itemType: 'favourite_video',
+        itemId: 'v1',
+        favourite: true,
+      }),
+    );
+    expect(toggleFavourite).not.toHaveBeenCalled();
+    expect(toastShow).toHaveBeenLastCalledWith('Added 1 video to Favourites', 'success');
+  });
+
+  it('pluralizes channel video counts in CHANNELS results', async () => {
+    const channelsService = TestBed.inject(ChannelService) as unknown as {
+      rankedChannels: () => unknown[];
+      subscribedIds: () => string[];
+    };
+    channelsService.rankedChannels = () => [
+      { id: 'c1', title: 'Grace One', description: '', avatarUrl: '', videoCount: 1 },
+      { id: 'c2', title: 'Grace Two', description: '', avatarUrl: '', videoCount: 3 },
+    ];
+    params.next(convertToParamMap({ q: 'grace', type: 'CHANNELS' }));
+    const { root } = await renderLoaded();
+
+    const subs = [...root.querySelectorAll('.ch-sub')].map((el) => el.textContent?.trim());
+    expect(subs).toEqual(['1 video', '3 videos']);
   });
 });

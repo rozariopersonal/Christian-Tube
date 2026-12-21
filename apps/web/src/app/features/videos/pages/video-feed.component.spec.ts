@@ -575,4 +575,36 @@ describe('VideoFeedComponent', () => {
     expect(channelChips.length).toBe(3);
     expect(channelChips[0]).toContain('Channel 1');
   });
+
+  it('excludes remotely tombstoned videos from Favourites even if locally cached', () => {
+    const userSync = TestBed.inject(UserSyncService);
+    const library = TestBed.inject(VideoLibraryService);
+    const video = {
+      id: 'tomb-fav-1',
+      title: 'Removed Favourite',
+      description: '',
+      thumbnailUrl: '',
+      channelId: 'ch-1',
+      channelTitle: 'Grace Church',
+      channelAvatarUrl: '',
+      publishedAt: '2026-01-01T00:00:00Z',
+      duration: '5:00',
+      viewCount: 10,
+      isLive: false,
+      type: 'VIDEO' as const,
+    };
+    videos.videos.set([video]);
+    library.toggleFavourite(video.id);
+    userSync.remoteState.set({
+      serverTime: Date.now(),
+      favouriteVideos: [],
+      favouriteVideoTombstones: { [video.id]: Date.now() },
+    });
+
+    fixture.detectChanges();
+    fixture.componentInstance.selectFavourite();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.displayVideos()).toEqual([]);
+  });
 });

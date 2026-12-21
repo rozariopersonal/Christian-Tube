@@ -15,7 +15,7 @@ import { VideoLibraryService } from '../services/video-library.service';
       <header class="page-head">
         <div>
           <h1 class="font-display">Watch History</h1>
-          <p class="sub">{{ history().length }} videos watched</p>
+          <p class="sub">{{ history().length }} {{ history().length === 1 ? 'video' : 'videos' }} watched</p>
         </div>
         @if (history().length > 0) {
           <button

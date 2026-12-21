@@ -1,5 +1,6 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
+import { AuthService } from '../../../core/auth/auth.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
 import {
   BookCatalogItem,
@@ -15,8 +16,10 @@ const KNOWN_LANG_PREFIXES = ['ta', 'hi', 'te', 'kn', 'ml', 'de'] as const;
 @Injectable({ providedIn: 'root' })
 export class BooksService {
   private readonly releases = inject(ReleaseDataService);
+  private readonly auth = inject(AuthService);
   private readonly userSync = inject(UserSyncService);
   private activePreloadBookId: string | null = null;
+  private syncedForUserId: string | null = this.auth.currentUser()?.id ?? null;
 
   readonly catalog = signal<BookCatalogItem[]>([]);
   readonly loading = signal<boolean>(false);
@@ -24,6 +27,16 @@ export class BooksService {
   readonly progressMap = signal<Record<string, BookReadingProgress>>(
     this.readProgress(),
   );
+
+  constructor() {
+    effect(() => {
+      const nextUid = this.auth.currentUser()?.id ?? null;
+      if (nextUid !== this.syncedForUserId) {
+        this.syncedForUserId = nextUid;
+        untracked(() => this.progressMap.set(this.readProgress()));
+      }
+    });
+  }
 
   async loadCatalog(forceRefresh = false): Promise<void> {
     if (!forceRefresh && this.catalog().length > 0) return;

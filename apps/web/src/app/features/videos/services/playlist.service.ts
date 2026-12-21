@@ -208,6 +208,19 @@ export class PlaylistService {
       },
       clientUpdatedAt: now,
     });
+
+    restored.videos.forEach((video, index) => {
+      if (!video?.id) return;
+      this.userSync.enqueuePlaylistOp({
+        playlistId: restored.id,
+        action: 'add_item',
+        payload: {
+          videoId: video.id,
+          playlist: restored,
+        },
+        clientUpdatedAt: now + index + 1,
+      });
+    });
     return true;
   }
 

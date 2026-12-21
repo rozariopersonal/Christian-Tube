@@ -816,8 +816,13 @@ export class VideoFeedComponent implements OnInit {
         if (video.id && video.title) byId.set(video.id, video);
       }
       const ids = this.userSync.favouriteIds('favourite_video');
+      const tombstones = this.userSync.remoteState()?.favouriteVideoTombstones ?? {};
+      const pendingOps = this.userSync.pendingOps();
       for (const video of feedList) {
-        if (ids.has(video.id) || this.library.isFavourite(video.id)) {
+        const pendingOp = pendingOps[`favourite_video:${video.id}`];
+        const pendingDeleted = pendingOp?.kind === 'watch_item' && pendingOp.isDeleted === true;
+        const tombstoned = Boolean(tombstones[video.id]);
+        if (ids.has(video.id) || (!tombstoned && !pendingDeleted && this.library.isFavourite(video.id))) {
           byId.set(video.id, video);
         }
       }
