@@ -23,6 +23,7 @@ import { VideoLibraryService } from '../../features/videos/services/video-librar
 import { ScreenClassService } from './screen-class.service';
 import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { ReaderFullscreenService } from '../services/reader-fullscreen.service';
+import { ShellVisibilityService } from '../services/shell-visibility.service';
 import { AskAiLanguageDialogComponent } from '../../features/settings/pages/ask-ai-settings.component';
 import { SaveToPlaylistModalComponent } from '../../shared/ui/save-to-playlist-modal.component';
 import { ToastHostComponent } from '../../shared/ui/toast-host.component';
@@ -66,15 +67,16 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
   { label: 'Audio', route: '/audio', icon: 'headphones' },
 ];
 
-const COMPACT_SUBPAGE_PREFIXES = [
-  '/watch/',
-  '/books/',
-  '/article/',
-  '/song/',
-  '/audio/series/',
-  '/channels/',
-  '/playlists/',
-];
+/** Top-level root tab routes matching mobile `kRootTabs`. */
+const ROOT_TAB_PATHS = new Set<string>([
+  '/feed',
+  '/shorts',
+  '/bible',
+  '/library',
+  '/words',
+  '/audio',
+  '/profile',
+]);
 
 @Component({
   selector: 'app-main-shell',
@@ -97,11 +99,12 @@ const COMPACT_SUBPAGE_PREFIXES = [
     <div
       class="shell"
       [class.reader-fullscreen]="readerFullscreen.activeReader() !== null"
+      [class.chrome-hidden]="shellVisibility.hideChrome()"
       [style.--sidebar-width]="sidebarWidthCss()"
-      [style.--shell-top-offset]="screen.showNavigationRail() ? 'var(--topbar-height)' : '0px'"
+      [style.--shell-top-offset]="showTopChrome() ? 'var(--topbar-height)' : '0px'"
       [style.--shell-bottom-offset]="showBottomBar() ? 'var(--shell-bottom-height)' : '0px'"
     >
-      @if (screen.showNavigationRail()) {
+      @if (showTopChrome()) {
         <header class="yt-topbar">
           <div class="topbar-left">
             <button
@@ -225,8 +228,8 @@ const COMPACT_SUBPAGE_PREFIXES = [
         </header>
       }
 
-      <div class="shell-body" [class.has-sidebar]="screen.showNavigationRail()">
-        @if (screen.showNavigationRail()) {
+      <div class="shell-body" [class.has-sidebar]="showTopChrome()">
+        @if (showTopChrome()) {
           @if (isDrawerMode() && drawerOpen()) {
             <div class="drawer-backdrop" (click)="drawerOpen.set(false)"></div>
           }
@@ -893,7 +896,13 @@ const COMPACT_SUBPAGE_PREFIXES = [
       .shell.reader-fullscreen .drawer-backdrop,
       .shell.reader-fullscreen .bottom-nav,
       .shell.reader-fullscreen app-video-mini-player,
-      .shell.reader-fullscreen app-mini-player {
+      .shell.reader-fullscreen app-mini-player,
+      .shell.chrome-hidden .yt-topbar,
+      .shell.chrome-hidden .yt-sidebar,
+      .shell.chrome-hidden .drawer-backdrop,
+      .shell.chrome-hidden .bottom-nav,
+      .shell.chrome-hidden app-video-mini-player,
+      .shell.chrome-hidden app-mini-player {
         display: none !important;
       }
 
@@ -909,7 +918,8 @@ const COMPACT_SUBPAGE_PREFIXES = [
         height: 100%;
       }
 
-      .shell.reader-fullscreen .shell-content.with-bottom-bar {
+      .shell.reader-fullscreen .shell-content.with-bottom-bar,
+      .shell.chrome-hidden .shell-content.with-bottom-bar {
         padding-bottom: 0;
       }
     `,
@@ -924,6 +934,7 @@ export class MainShellComponent implements OnInit {
   readonly headerSlot = inject(HeaderSlotService);
   readonly theme = inject(ThemeService);
   readonly readerFullscreen = inject(ReaderFullscreenService);
+  readonly shellVisibility = inject(ShellVisibilityService);
   private readonly router = inject(Router);
   private readonly analytics = inject(WebAnalyticsService);
 
@@ -950,14 +961,21 @@ export class MainShellComponent implements OnInit {
   readonly isDrawerMode = computed(() => !this.screen.isDesktop());
   readonly currentUrl = signal<string>(this.router.url);
 
+  readonly showTopChrome = computed(
+    () => this.screen.showNavigationRail() && !this.shellVisibility.hideChrome(),
+  );
+
   readonly showBottomBar = computed(() => {
+    if (this.shellVisibility.hideChrome()) return false;
     if (!this.screen.isCompact() || this.screen.isLandscapeCompact()) return false;
-    const path = this.currentUrl().split('?')[0];
-    return !COMPACT_SUBPAGE_PREFIXES.some((prefix) => path.startsWith(prefix));
+    const rawPath = this.currentUrl().split(/[?#]/)[0];
+    const path =
+      rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath;
+    return ROOT_TAB_PATHS.has(path);
   });
 
   readonly sidebarWidthCss = computed(() => {
-    if (!this.screen.showNavigationRail()) return '0px';
+    if (!this.showTopChrome()) return '0px';
     if (this.sidebarExpanded() && !this.isDrawerMode()) return '232px';
     return '72px';
   });
