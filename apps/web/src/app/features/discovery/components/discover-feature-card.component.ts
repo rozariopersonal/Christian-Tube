@@ -58,7 +58,7 @@ const TRIGGER_LABELS: Record<string, string> = {
             title="Dismiss"
             (click)="discovery.dismissRecommendation()"
           >
-            <span class="material-symbols-rounded">close</span>
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
           </button>
         </div>
       </aside>
@@ -92,7 +92,7 @@ const TRIGGER_LABELS: Record<string, string> = {
         height: var(--control-lg);
         border-radius: var(--radius-md);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         display: grid;
         place-items: center;
       }
@@ -122,7 +122,7 @@ const TRIGGER_LABELS: Record<string, string> = {
         padding: var(--space-0-5) var(--space-2);
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: var(--text-label-sm);
         font-weight: 600;
         line-height: 1.4;
@@ -161,17 +161,31 @@ const TRIGGER_LABELS: Record<string, string> = {
         gap: var(--space-1);
         min-height: var(--control-md);
         padding: 0 var(--space-4);
+        border: none;
         border-radius: var(--radius-pill);
         background-color: var(--accent);
         color: var(--on-accent);
         font-size: var(--text-label-lg);
         font-weight: 600;
         white-space: nowrap;
+        cursor: pointer;
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .cta-btn:hover {
-        background-color: var(--accent-hover);
+      .cta-btn:active:not(:disabled) {
+        background-color: var(--accent-pressed);
+      }
+
+      .cta-btn:focus-visible,
+      .dismiss-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .cta-btn:disabled,
+      .dismiss-btn:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
       }
 
       .cta-icon {
@@ -184,19 +198,33 @@ const TRIGGER_LABELS: Record<string, string> = {
         right: var(--space-3);
         width: var(--control-sm);
         height: var(--control-sm);
+        border: none;
         border-radius: var(--radius-pill);
+        background: transparent;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         color: var(--on-surface-muted);
+        cursor: pointer;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .dismiss-btn:hover {
+      .dismiss-btn:active:not(:disabled) {
         background-color: var(--surface-hover);
         color: var(--on-surface);
+      }
+
+      @media (hover: hover) {
+        .cta-btn:hover:not(:disabled) {
+          background-color: var(--accent-hover);
+        }
+
+        .dismiss-btn:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
       }
 
       .dismiss-btn .material-symbols-rounded {
