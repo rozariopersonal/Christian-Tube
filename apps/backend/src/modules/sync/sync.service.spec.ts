@@ -592,7 +592,9 @@ describe('SyncService fault-tolerant pagination & status', () => {
       syncStatus: 'COMPLETED',
       syncCursor: null,
     });
-    prisma.video.findMany = jest.fn().mockResolvedValue([{ id: 'v1' }, { id: 'v2' }]);
+    prisma.video.findMany = jest.fn().mockResolvedValue([
+      { id: 'v1', channelId: 'UC1' }, { id: 'v2', channelId: 'UC1' },
+    ]);
     youtubeService.hasApiKey.mockReturnValue(false);
     youtubeService.fetchChannelMetadata = jest.fn().mockResolvedValue(null);
     youtubeService.scrapeRssFeed.mockResolvedValue([]);
