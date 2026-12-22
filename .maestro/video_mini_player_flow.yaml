@@ -1,0 +1,33 @@
+appId: org.rozario.christiantube.mobile
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Skip"
+    optional: true
+- tapOn:
+    text: "Later"
+    optional: true
+- extendedWaitUntil:
+    visible: "ChristianApp"
+    timeout: 30000
+- tapOn:
+    point: 50%, 40%
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      text: "Minimize player"
+- tapOn: "Minimize player"
+- extendedWaitUntil:
+    visible: "Expand video"
+    timeout: 30000
+- tapOn:
+    id: "tab_Bible"
+- assertVisible: "Expand video"
+- tapOn: "Expand video"
+- extendedWaitUntil:
+    visible: "Minimize player"
+    timeout: 30000

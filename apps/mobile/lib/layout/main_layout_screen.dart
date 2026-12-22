@@ -24,6 +24,8 @@ import '../features/audio/controllers/audio_player_controller.dart';
 import '../features/audio/widgets/mini_audio_player.dart';
 import '../features/feedback/widgets/floating_feedback_button.dart';
 import '../features/watch/controllers/video_queue_controller.dart';
+import '../features/watch/controllers/video_mini_player_controller.dart';
+import '../features/watch/widgets/video_mini_player.dart';
 import '../features/watch/widgets/video_queue_mini_bar.dart';
 import '../shared/ui/sync_avatar_button.dart';
 
@@ -272,7 +274,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
       path: currentPath,
       child: ListenableBuilder(
         listenable: Listenable.merge(
-              [BottomBarVisibilityService.instance, widget.authService]),
+              [BottomBarVisibilityService.instance, widget.authService, VideoMiniPlayerController.instance]),
         builder: (context, _) {
           final service = BottomBarVisibilityService.instance;
           final size = MediaQuery.sizeOf(context);
@@ -289,12 +291,23 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
             isWeb: kIsWeb,
           );
 
+          final videoWatch = currentPath.startsWith('/watch/');
+          final miniVisible = !videoWatch && !service.isShortPlaying &&
+              !service.isReaderFullscreen && !service.isExplicitlyHidden;
+          final hasMini = miniVisible && VideoMiniPlayerController.instance.session != null;
+
+          Widget coordinate(Widget child) => VideoMiniPlayerCoordinator(
+            visible: miniVisible,
+            watchRoute: videoWatch,
+            child: child,
+          );
+
           switch (navMode) {
             case AppNavMode.bottomBar:
               // Keep the app bottom bar stationary on Bible so the docked
               // BibleBottomNav chapter navigator never shifts away on scroll.
               const isHidden = false;
-              return Scaffold(
+              return coordinate(Scaffold(
                 body: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -305,7 +318,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                 bottomNavigationBar: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (!isWatchRoute)
+                    if (hasMini) const VideoMiniPlayerDock(),
+                    if (!isWatchRoute && !hasMini)
                       VideoQueueMiniBar(controller: _videoQueueController),
                     _buildBottomBar(
                       isDark,
@@ -315,9 +329,9 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                     ),
                   ],
                 ),
-              );
+              ));
             case AppNavMode.rail:
-              return Scaffold(
+              return coordinate(Scaffold(
                 body: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -339,7 +353,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                               ],
                             ),
                           ),
-                          if (!isWatchRoute)
+                          if (hasMini) const VideoMiniPlayerDock(),
+                          if (!isWatchRoute && !hasMini)
                             VideoQueueMiniBar(
                               controller: _videoQueueController,
                             ),
@@ -361,31 +376,39 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                     ),
                   ],
                 ),
-              );
+              ));
             case AppNavMode.hidden:
               final showHiddenAudioMini = _isAudioTabEnabled &&
                   isAudioPage &&
                   !service.isShortPlaying &&
                   !service.isReaderFullscreen &&
                   !service.isExplicitlyHidden;
-              return Scaffold(
+              return coordinate(Scaffold(
                 body: widget.child,
-                bottomNavigationBar: showHiddenAudioMini
-                    ? ListenableBuilder(
-                        listenable: AudioPlayerController.instance,
-                        builder: (context, _) {
-                          final state = AudioPlayerController.instance.state;
-                          if (state.isMiniPlayerVisible && state.hasTrack) {
-                            return SafeArea(
-                              top: false,
-                              child: MiniAudioPlayer(state: state),
-                            );
-                          }
-                          return const SizedBox.shrink();
-                        },
+                bottomNavigationBar: hasMini || showHiddenAudioMini
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (hasMini)
+                            const SafeArea(top: false, child: VideoMiniPlayerDock()),
+                          if (showHiddenAudioMini && !hasMini)
+                            ListenableBuilder(
+                              listenable: AudioPlayerController.instance,
+                              builder: (context, _) {
+                                final state = AudioPlayerController.instance.state;
+                                if (state.isMiniPlayerVisible && state.hasTrack) {
+                                  return SafeArea(
+                                    top: false,
+                                    child: MiniAudioPlayer(state: state),
+                                  );
+                                }
+                                return const SizedBox.shrink();
+                              },
+                            ),
+                        ],
                       )
                     : null,
-              );
+              ));
           }
         },
       ),
