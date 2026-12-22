@@ -125,6 +125,7 @@ test('syncCatalog maps latestPublishedAt from the backend response', () async {
 
       final uri = verify(() => mockHttpClient.get(captureAny())).captured.single as Uri;
       expect(uri.queryParameters['since'], '123456789');
+      expect(uri.queryParameters['compact'], '1');
     });
 
     test('syncCatalog(fullRefresh: true) omits the since cursor and does not read one', () async {
@@ -135,6 +136,7 @@ test('syncCatalog maps latestPublishedAt from the backend response', () async {
 
       final uri = verify(() => mockHttpClient.get(captureAny())).captured.single as Uri;
       expect(uri.queryParameters.containsKey('since'), isFalse);
+      expect(uri.queryParameters.containsKey('compact'), isFalse);
       verifyNever(() => mockSqliteAdapter.getLastSyncTimestamp());
     });
   });

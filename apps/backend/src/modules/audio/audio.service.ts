@@ -378,9 +378,10 @@ export class AudioService implements OnModuleInit {
    * Retrieves the catalog for the mobile app to sync locally.
    * If `since` is provided, only returns tracks modified after that timestamp.
    */
-  async getSyncData(sinceTimestamp?: number) {
+  async getSyncData(sinceTimestamp?: number, compact = false) {
     if (sinceTimestamp) {
       const date = new Date(sinceTimestamp);
+      if (compact) return this.getCompactSyncData(date);
       // Include series whose row changed (title/count/metadata) even when no
       // individual track row changed, so mobile never keeps a stale trackCount.
       const changedSeries = await this.prisma.audioSeries.findMany({
@@ -440,6 +441,41 @@ export class AudioService implements OnModuleInit {
     } else {
       return this.getFullSyncDataUncached();
     }
+  }
+
+  // Fetch each series once and keep tracks flat for clients that opt in.
+  private async getCompactSyncData(date: Date) {
+    const tracks = await this.prisma.audioTrack.findMany({
+      where: {
+        updatedAt: { gt: date },
+        series: { OR: [{ groupId: null }, { group: { isActive: true } }] },
+      },
+    });
+    const seriesIds = [...new Set(tracks.map((track) => track.seriesId))];
+    const seriesRows = await this.prisma.audioSeries.findMany({
+      where: {
+        AND: [
+          { OR: [{ groupId: null }, { group: { isActive: true } }] },
+          { OR: [{ updatedAt: { gt: date } }, { id: { in: seriesIds } }] },
+        ],
+      },
+      include: {
+        channel: { select: { name: true, thumbnail: true } },
+        group: { select: { name: true, iconName: true, iconColor: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const seriesMap = new Map(seriesRows.map(({ channel, group, ...series }) => [series.id, {
+      ...series,
+      channelName: channel?.name ?? null,
+      channelThumbnail: channel?.thumbnail ?? null,
+      groupName: group?.name ?? null,
+      groupIconName: group?.iconName ?? null,
+      groupIconColor: group?.iconColor ?? null,
+      tracks: [] as typeof tracks,
+    }]));
+    for (const track of tracks) seriesMap.get(track.seriesId)?.tracks.push(track);
+    return [...seriesMap.values()];
   }
 
   async getFullSyncPayload(gzip: boolean): Promise<Buffer> {
