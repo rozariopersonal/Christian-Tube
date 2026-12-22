@@ -439,6 +439,11 @@ export class CacheService implements OnModuleDestroy {
     return [];
   }
 
+  async getLocalCacheVersion(namespace: string): Promise<string | undefined> {
+    if (!this.isEnabled() || this.isCircuitOpen()) return undefined;
+    const version = await this.getNamespaceVersion(namespace);
+    return this.isCircuitOpen() ? undefined : version;
+  }
   private async getNamespaceVersion(namespace: string): Promise<string> {
     const cached = this.versionCache.get(namespace);
     if (cached && Date.now() < cached.expiresAt) {
