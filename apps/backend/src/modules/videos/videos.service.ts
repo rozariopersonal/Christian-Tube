@@ -758,6 +758,15 @@ export class VideosService implements OnModuleInit {
   /**
    * Returns enriched video rows in the given id order.
    */
+  async lookupPublicVideos(value: unknown) {
+    if (!Array.isArray(value) || value.length > 100 ||
+        value.some((id) => typeof id !== 'string' || !id.trim() || id.length > 128)) {
+      throw new BadRequestException('videoIds must contain at most 100 non-empty IDs');
+    }
+    const ids = [...new Set((value as string[]).map((id) => id.trim()))];
+    return this.fetchEnrichedByIds(ids, { type: 'VIDEO' });
+  }
+
   private async fetchEnrichedByIds(ids: string[], query?: VideoQuery) {
     if (!ids.length) return [];
     const where: any = { id: { in: ids } };

@@ -181,7 +181,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         <ca-discover-feature-card surface="feed" />
         @if (videos.error()) {
           <ca-error-state title="Could not load videos" [message]="videos.error() ?? ''" (retry)="reload()" />
-        } @else if (displayVideos().length === 0 && videos.isLoading() && !isLocalOnlyFilter()) {
+        } @else if (displayVideos().length === 0 && ((videos.isLoading() && !isLocalOnlyFilter()) || videos.inProgressLoading() && watchStatus() === 'in_progress')) {
           <span class="sr-only" role="status">Loading videos</span>
           <div class="video-grid" aria-busy="true" aria-hidden="true">
             @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
@@ -226,6 +226,10 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
             }
           </div>
 
+          @if (!hasActiveFilters() && videos.shorts().length === 0 &&
+              videos.shortsHasMore() && !videos.shortsLoading() && !videos.shortsError()) {
+            <div appInfiniteScrollTrigger (triggered)="videos.fetchShorts()" aria-hidden="true"></div>
+          }
           @if (shelfShorts().length > 0 && !hasActiveFilters()) {
             <section class="shorts-shelf">
               <div class="shelf-head">
@@ -784,7 +788,8 @@ export class VideoFeedComponent implements OnInit {
   );
 
   readonly isLocalOnlyFilter = computed(
-    () => this.favouriteOnly() || this.watchLaterOnly(),
+    () => this.favouriteOnly() || this.watchLaterOnly() ||
+      (this.watchStatus() === 'in_progress' && !this.videos.inProgressLookupFailed()),
   );
 
   readonly emptyStateIcon = computed(() => {
@@ -808,7 +813,8 @@ export class VideoFeedComponent implements OnInit {
     this.userSync.pendingOps();
     const feedList = this.videos.videos();
 
-    let source = feedList;
+    let source = this.watchStatus() === 'in_progress' && !this.videos.inProgressLookupFailed()
+      ? this.videos.inProgressVideos() : feedList;
     if (this.favouriteOnly()) {
       const byId = new Map<string, ReturnType<typeof normalizeVideo>>();
       for (const item of this.userSync.favouriteItems('favourite_video')) {
@@ -837,7 +843,13 @@ export class VideoFeedComponent implements OnInit {
 
     if (this.isLocalOnlyFilter() && this.selectedChannelIds().length > 0) {
       const channelSet = new Set(this.selectedChannelIds());
-      source = source.filter((v) => channelSet.has(v.channelId));
+      const groupSet = new Set(this.selectedGroupIds());
+      source = source.filter((v) => channelSet.has(v.channelId) ||
+        (this.watchStatus() === 'in_progress' && !!v.groupId && groupSet.has(v.groupId)));
+    } else if (this.watchStatus() === 'in_progress' && !this.favouriteOnly() &&
+        !this.watchLaterOnly() && this.selectedGroupIds().length > 0) {
+      const groupSet = new Set(this.selectedGroupIds());
+      source = source.filter((v) => !!v.groupId && groupSet.has(v.groupId));
     }
 
     switch (this.watchStatus()) {
@@ -878,12 +890,19 @@ export class VideoFeedComponent implements OnInit {
 
   constructor() {
     effect(() => {
+      if (this.watchStatus() !== 'in_progress' || this.favouriteOnly() || this.watchLaterOnly()) return;
+      const ids = this.library.inProgressVideoIds();
+      untracked(() => { void this.videos.loadInProgressVideos(ids); });
+    });
+    effect(() => {
       const subs = this.channels.subscribedIds();
       const subKey = [...subs].sort().join(',');
       if (subKey !== this.lastSyncedSubKey) {
         this.lastSyncedSubKey = subKey;
         untracked(() => {
-          void this.videos.fetchShorts(true);
+          if (this.videos.shorts().length || this.videos.shortsLoading()) {
+            void this.videos.fetchShorts(true);
+          }
           const currentChannels = this.selectedChannelIds();
           const pruned = currentChannels.filter((id) => subs.includes(id));
           if (pruned.length !== currentChannels.length) {
@@ -905,7 +924,7 @@ export class VideoFeedComponent implements OnInit {
     void this.channels.fetchChannels();
     void this.curated.fetchPublicGroups();
     this.applyFilter();
-    void this.videos.fetchShorts();
+    this.videos.ensureVideosFresh();
   }
 
   openFilters(): void {
@@ -952,6 +971,10 @@ export class VideoFeedComponent implements OnInit {
   selectStatus(mode: 'watched' | 'unwatched' | 'in_progress'): void {
     const next: ContentFilterWatchStatus = this.watchStatus() === mode ? 'all' : mode;
     this.watchStatus.set(next);
+    if (next === 'in_progress' && !this.favouriteOnly() && !this.watchLaterOnly() &&
+        this.videos.inProgressLookupFailed()) {
+      void this.videos.loadInProgressVideos(this.library.inProgressVideoIds(), true);
+    }
     this.applyFilter();
     this.analytics.trackFeatureAction('video_feed', 'filter_status', { status: next });
   }

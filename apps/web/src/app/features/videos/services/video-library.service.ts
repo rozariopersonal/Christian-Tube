@@ -48,6 +48,17 @@ export class VideoLibraryService {
   readonly currentProfileHistory = computed(() =>
     this.historyOwner() === (this.auth.currentUser()?.id ?? null) ? this.history() : [],
   );
+  readonly inProgressVideoIds = computed(() => {
+    if (this.historyOwner() !== (this.auth.currentUser()?.id ?? null)) return [];
+    const dates = new Map<string, number>();
+    for (const entry of this.history()) dates.set(entry.video.id, entry.watchedAt);
+    for (const [id, playhead] of Object.entries(this.playheads())) {
+      dates.set(id, Math.max(dates.get(id) ?? 0, playhead.updatedAt));
+    }
+    return [...dates.keys()]
+      .filter((id) => this.isInProgress(id))
+      .sort((a, b) => (dates.get(b) ?? 0) - (dates.get(a) ?? 0));
+  });
 
   private syncedForUserId: string | null | undefined = undefined;
 

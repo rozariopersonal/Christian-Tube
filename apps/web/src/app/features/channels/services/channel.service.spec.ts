@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ApiService } from '../../../core/api/api.service';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -69,6 +69,28 @@ describe('ChannelService (requests & YouTube search)', () => {
       ],
     });
     service = TestBed.inject(ChannelService);
+  });
+
+  it('shares public channel requests and caches only successful responses', async () => {
+    const response = new Subject<unknown>();
+    apiMock.get.mockReturnValue(response);
+    const first = service.fetchChannels();
+    const second = service.fetchChannels();
+    expect(apiMock.get).toHaveBeenCalledTimes(1);
+    response.next([]);
+    await Promise.all([first, second]);
+    await service.fetchChannels();
+    expect(apiMock.get).toHaveBeenCalledTimes(1);
+    apiMock.get.mockReturnValue(of([]));
+    await service.fetchChannels(true);
+    expect(apiMock.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries public channels after a failed request', async () => {
+    apiMock.get.mockReturnValueOnce(throwError(() => new Error('offline')));
+    await service.fetchChannels();
+    await service.fetchChannels();
+    expect(apiMock.get).toHaveBeenCalledTimes(2);
   });
 
   it('reactively ranks public and followed channels without changing the admin source list', () => {

@@ -57,6 +57,78 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  test('status changes and unchanged subscriptions do not refetch the feed', () async {
+    final paths = <String>[];
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000'))
+      ..httpClientAdapter = _AsyncStubAdapter((request) async {
+        paths.add(request.path);
+        return _jsonResponse([_videoJson('v1')]);
+      });
+    final service = VideoService.forTesting(dio: dio);
+    service.updateSubscribedChannelIds({'UC1'}, triggerRefresh: true);
+    await pumpEventQueue();
+    service.setViewFilters(watchStatus: 'in_progress');
+    service.updateSubscribedChannelIds({'UC1'}, triggerRefresh: true);
+    await pumpEventQueue();
+    expect(paths, ['/api/videos']);
+    service.updateSubscribedChannelIds({'UC2'}, triggerRefresh: true);
+    await pumpEventQueue();
+    expect(paths, ['/api/videos', '/api/videos']);
+  });
+
+  test('video fallback only runs for a missing route', () async {
+    final paths = <String>[];
+    var status = 500;
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000'))
+      ..httpClientAdapter = _AsyncStubAdapter((request) async {
+        paths.add(request.path);
+        if (request.path == '/api/videos') return ResponseBody.fromString('{}', status);
+        return _jsonResponse([_videoJson('v1')]);
+      });
+    final service = VideoService.forTesting(dio: dio);
+    await service.refreshVideos();
+    expect(paths, ['/api/videos']);
+    expect(service.errorMessage, isNotNull);
+    paths.clear();
+    status = 404;
+    await service.refreshVideos();
+    expect(paths, ['/api/videos', '/videos']);
+    expect(service.errorMessage, isNull);
+  });
+
+  test('in-progress lookups batch IDs and reuse successful results', () async {
+    final batches = <List<dynamic>>[];
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000'))
+      ..httpClientAdapter = _AsyncStubAdapter((request) async {
+        expect(request.path, '/api/videos/lookup');
+        final ids = request.data['videoIds'] as List;
+        batches.add(ids);
+        return _jsonResponse([_videoJson(ids.first as String)]);
+      });
+    final service = VideoService.forTesting(dio: dio);
+    final ids = List.generate(101, (i) => 'v$i');
+    await service.loadInProgressVideos([...ids, 'v0']);
+    expect(batches.map((batch) => batch.length), [100, 1]);
+    expect(service.inProgressVideos.map((v) => v.id), ['v0', 'v100']);
+    await service.loadInProgressVideos(ids);
+    expect(batches, hasLength(2));
+  });
+
+  test('in-progress lookup failure allows fallback and explicit retry', () async {
+    var fail = true;
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000'))
+      ..httpClientAdapter = _AsyncStubAdapter((request) async {
+        return fail ? ResponseBody.fromString('{}', 404) : _jsonResponse([_videoJson('v1')]);
+      });
+    final service = VideoService.forTesting(dio: dio);
+    await service.loadInProgressVideos(['v1']);
+    expect(service.inProgressLookupFailed, isTrue);
+    fail = false;
+    await service.loadInProgressVideos(['v1'], force: true);
+    expect(service.inProgressLookupFailed, isFalse);
+    expect(service.inProgressVideos.single.id, 'v1');
+  });
+
   test(
     'filter change while loading executes immediately and discards stale response',
     () async {

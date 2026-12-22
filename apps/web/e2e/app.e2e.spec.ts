@@ -1,5 +1,42 @@
 import { expect, Page, test } from '@playwright/test';
 
+test('in-progress feed loads saved videos in one batch without refetching the feed', async ({ page }) => {
+  await mockBackendAndCdn(page);
+  const saved = {
+    id: 'older-video', title: 'Older video in progress', channelId: 'ch1',
+    channelTitle: 'Grace Fellowship', type: 'VIDEO', duration: '10:00',
+    publishedAt: '2025-01-01T00:00:00Z',
+  };
+  await page.addInitScript((video) => {
+    localStorage.setItem('ct_web_watch_history_v1', JSON.stringify([
+      { video, progressSeconds: 60, durationSeconds: 600, watchedAt: Date.now() },
+    ]));
+  }, saved);
+  let feedRequests = 0;
+  let lookupRequests = 0;
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (request.method() === 'GET' && url.pathname === '/api/videos' &&
+        url.searchParams.get('type') === 'VIDEO') feedRequests++;
+  });
+  await page.route(/\/api\/videos\/lookup$/, async (route) => {
+    lookupRequests++;
+    expect(route.request().postDataJSON().videoIds).toEqual(['older-video']);
+    await route.fulfill({ json: [saved] });
+  });
+  await page.goto('/feed');
+  await expect(page.getByText('Walking in the Light')).toBeVisible();
+  const filter = page.getByRole('button', { name: 'In Progress' });
+  await filter.click();
+  await expect(page.getByText('Older video in progress')).toBeVisible();
+  await filter.click();
+  await expect(page.getByText('Walking in the Light')).toBeVisible();
+  await filter.click();
+  await expect(page.getByText('Older video in progress')).toBeVisible();
+  expect(feedRequests).toBe(1);
+  expect(lookupRequests).toBe(1);
+});
+
 async function mockBackendAndCdn(page: Page): Promise<void> {
   if (process.env['E2E_LIVE'] === '1') {
     return;

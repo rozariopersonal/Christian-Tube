@@ -114,6 +114,9 @@ class ChannelService extends ChangeNotifier {
   final Map<String, String> _channelNamesById = {};
   int _subscriptionMutationVersion = 0;
   Future<void>? _inFlightSubscriptionsSync;
+  Future<void>? _inFlightChannels;
+  DateTime? _channelsFetchedAt;
+  static const _channelsCacheDuration = Duration(minutes: 1);
 
   List<Channel> get channels => _channels;
   List<Channel> get shortsChannels =>
@@ -205,12 +208,9 @@ class ChannelService extends ChangeNotifier {
     final acknowledgementVersion = _syncService.acknowledgementVersion;
     final userId = _authService?.currentUser?.id;
     try {
-      dynamic response;
-      try {
-        response = await _dio.get('/api/channels/subscriptions');
-      } catch (_) {
-        response = await _dio.get('/channels/subscriptions');
-      }
+      final response = await _with404Fallback(
+        (prefix) => _dio.get('$prefix/channels/subscriptions'),
+      );
 
       if (versionBefore != _subscriptionMutationVersion ||
           acknowledgementVersion != _syncService.acknowledgementVersion ||
@@ -295,24 +295,44 @@ class ChannelService extends ChangeNotifier {
   }
 
   void _invalidateChannel() {
+    _channelsFetchedAt = null;
     final id = ChannelRevocations.instance.lastChannelId;
     if (id == null) return;
     _channels = _channels.where((channel) => channel.id != id).toList();
     notifyListeners();
   }
 
-  Future<void> fetchChannels() async {
+  Future<void> fetchChannels() => _fetchChannels();
+
+  Future<void> refreshChannels() => _fetchChannels(force: true);
+
+  Future<void> _fetchChannels({bool force = false}) async {
+    final pending = _inFlightChannels;
+    if (pending != null) {
+      await pending;
+      if (!force) return;
+    }
+    final fetchedAt = _channelsFetchedAt;
+    if (!force && fetchedAt != null &&
+        DateTime.now().difference(fetchedAt) < _channelsCacheDuration) return;
+    final request = _loadPublicChannels();
+    _inFlightChannels = request;
+    try {
+      await request;
+    } finally {
+      if (identical(_inFlightChannels, request)) _inFlightChannels = null;
+    }
+  }
+
+  Future<void> _loadPublicChannels() async {
     final revision = ChannelRevocations.instance.revision;
     _isLoading = true;
     notifyListeners();
 
     try {
-      dynamic response;
-      try {
-        response = await _dio.get('/api/channels');
-      } catch (_) {
-        response = await _dio.get('/channels');
-      }
+      final response = await _with404Fallback(
+        (prefix) => _dio.get('$prefix/channels'),
+      );
 
       if (revision != ChannelRevocations.instance.revision) return;
       if (response.statusCode == 200 && response.data != null) {
@@ -328,6 +348,7 @@ class ChannelService extends ChangeNotifier {
         }
 
         _syncSubscriptionStatus();
+        _channelsFetchedAt = DateTime.now();
       }
     } catch (e) {
       debugPrint('Error fetching channels: $e');
@@ -466,7 +487,7 @@ class ChannelService extends ChangeNotifier {
         if (_isAdmin) {
           await fetchAdminChannels();
         } else {
-          await fetchChannels();
+          await refreshChannels();
         }
         return true;
       }
@@ -498,6 +519,7 @@ class ChannelService extends ChangeNotifier {
   }
 
   Future<void> fetchAdminChannels() async {
+    _channelsFetchedAt = null;
     _isLoading = true;
     notifyListeners();
     try {
@@ -519,7 +541,7 @@ class ChannelService extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Error fetching admin channels: $e');
-      await fetchChannels();
+      await refreshChannels();
     } finally {
       _isLoading = false;
       notifyListeners();

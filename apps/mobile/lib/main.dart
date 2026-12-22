@@ -185,7 +185,6 @@ class _ChristianAppState extends State<ChristianApp> {
   @override
   void initState() {
     super.initState();
-    _userService.fetchUserData();
     // Re-home device-local highlights/bookmarks/notes into the user tier and
     // sync with the backend when an account signs in or a cached session loads.
     UserItemSyncService.instance.attachTo(_authService);

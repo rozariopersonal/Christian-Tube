@@ -30,7 +30,55 @@ class VideoService extends ChangeNotifier {
   int _offset = 0;
   final int _limit = 25;
   int _requestGeneration = 0;
+  bool _hasRequestedVideos = false;
   String? _errorMessage;
+  List<Video> _inProgressVideos = [];
+  String? _inProgressKey;
+  int _inProgressGeneration = 0;
+  DateTime? _inProgressFetchedAt;
+  bool _inProgressLoading = false;
+  bool _inProgressLookupFailed = false;
+
+  List<Video> get inProgressVideos => List.unmodifiable(_inProgressVideos);
+  bool get inProgressLoading => _inProgressLoading;
+  bool get inProgressLookupFailed => _inProgressLookupFailed;
+
+  Future<void> loadInProgressVideos(List<String> ids, {bool force = false}) async {
+    final unique = ids.where((id) => id.isNotEmpty).toSet().toList();
+    final key = jsonEncode(unique);
+    final fetchedAt = _inProgressFetchedAt;
+    if (!force && key == _inProgressKey &&
+        (_inProgressLoading || _inProgressLookupFailed ||
+          (fetchedAt != null && DateTime.now().difference(fetchedAt).inSeconds < 60))) return;
+    final generation = ++_inProgressGeneration;
+    _inProgressKey = key;
+    _inProgressLoading = true;
+    _inProgressLookupFailed = false;
+    _inProgressVideos = [];
+    notifyListeners();
+    try {
+      final videos = <Video>[];
+      for (var start = 0; start < unique.length; start += 100) {
+        final end = (start + 100 < unique.length) ? start + 100 : unique.length;
+        final response = await _dio.post('/api/videos/lookup',
+            data: {'videoIds': unique.sublist(start, end)});
+        final raw = response.data;
+        final List<dynamic> list = raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
+        videos.addAll(list.whereType<Map>().map(
+            (v) => Video.fromJson(Map<String, dynamic>.from(v))));
+      }
+      if (generation != _inProgressGeneration) return;
+      _inProgressVideos = videos;
+      _inProgressFetchedAt = DateTime.now();
+    } catch (_) {
+      if (generation == _inProgressGeneration) _inProgressLookupFailed = true;
+    } finally {
+      if (generation == _inProgressGeneration) {
+        _inProgressLoading = false;
+        notifyListeners();
+      }
+    }
+  }
 
   String? _selectedCategory;
   Set<String> _selectedChannelIds = {};
@@ -141,7 +189,7 @@ class VideoService extends ChangeNotifier {
           }
         }
       }
-    } else if (triggerRefresh && _onlySubscribed) {
+    } else if (triggerRefresh && _onlySubscribed && !_hasRequestedVideos) {
       refreshVideos();
     }
   }
@@ -245,6 +293,7 @@ class VideoService extends ChangeNotifier {
     }
 
     final reqGen = ++_requestGeneration;
+    _hasRequestedVideos = true;
     final requestOffset = _offset;
     _isLoading = true;
     _errorMessage = null;
@@ -277,10 +326,11 @@ class VideoService extends ChangeNotifier {
         queryParams['includeGroups'] = 'true';
       }
 
-      dynamic response;
+      Response<dynamic> response;
       try {
         response = await _dio.get('/api/videos', queryParameters: queryParams);
-      } catch (_) {
+      } on DioException catch (e) {
+        if (e.response?.statusCode != 404) rethrow;
         response = await _dio.get('/videos', queryParameters: queryParams);
       }
 
@@ -317,6 +367,7 @@ class VideoService extends ChangeNotifier {
       }
     } catch (e) {
       if (reqGen != _requestGeneration) return;
+      if (requestOffset == 0) _hasRequestedVideos = false;
       _errorMessage = e.toString();
       debugPrint('Error fetching videos: $e');
     } finally {
