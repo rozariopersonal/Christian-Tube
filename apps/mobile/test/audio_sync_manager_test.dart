@@ -19,6 +19,12 @@ void main() {
       mockHttpClient = MockHttpClient();
       syncManager = AudioSyncManager(mockSqliteAdapter, client: mockHttpClient);
       
+      when(() => mockSqliteAdapter.getLegacyIncompleteSeriesIds()).thenAnswer((_) async => []);
+      when(() => mockSqliteAdapter.beginSync(any())).thenAnswer((_) async {});
+      when(() => mockSqliteAdapter.completeSync(any())).thenAnswer((_) async {});
+      registerFallbackValue(<String>{});
+      when(() => mockSqliteAdapter.deleteMissingSeries(any())).thenAnswer((_) async {});
+      when(() => mockSqliteAdapter.hasUnexpectedTrackCount(any(), any())).thenAnswer((_) async => false);
       registerFallbackValue(Uri.parse('http://localhost'));
       registerFallbackValue(const AudioSeries(
         id: 'dummy',
@@ -32,7 +38,7 @@ void main() {
       ));
       when(() => mockSqliteAdapter.upsertSeries(
             any(),
-            updatedAtMs: any(named: 'updatedAtMs'),
+            updatedAtMs: any(named: 'updatedAtMs'), replaceTracks: any(named: 'replaceTracks'),
           ))
           .thenAnswer((_) async {});
     });
@@ -45,7 +51,7 @@ void main() {
 
       verify(() => mockSqliteAdapter.getLastSyncTimestamp()).called(1);
       verify(() => mockHttpClient.get(any())).called(1);
-      verifyNever(() => mockSqliteAdapter.upsertSeries(any(), updatedAtMs: any(named: 'updatedAtMs')));
+      verifyNever(() => mockSqliteAdapter.upsertSeries(any(), updatedAtMs: any(named: 'updatedAtMs'), replaceTracks: any(named: 'replaceTracks')));
     });
 
 test('syncCatalog maps latestPublishedAt from the backend response', () async {
@@ -74,7 +80,7 @@ test('syncCatalog maps latestPublishedAt from the backend response', () async {
 
       final captured = verify(() => mockSqliteAdapter.upsertSeries(
         captureAny(),
-        updatedAtMs: any(named: 'updatedAtMs'),
+        updatedAtMs: any(named: 'updatedAtMs'), replaceTracks: any(named: 'replaceTracks'),
       )).captured.single as AudioSeries;
       expect(captured.latestPublishedAt, DateTime.utc(2026, 9, 11));
     });
@@ -105,7 +111,7 @@ test('syncCatalog maps latestPublishedAt from the backend response', () async {
 
       final storedCursor = verify(() => mockSqliteAdapter.upsertSeries(
         any(),
-        updatedAtMs: captureAny(named: 'updatedAtMs'),
+        updatedAtMs: captureAny(named: 'updatedAtMs'), replaceTracks: any(named: 'replaceTracks'),
       )).captured.single as int;
       expect(storedCursor, DateTime.utc(2026, 9, 11, 8, 30).millisecondsSinceEpoch);
     });

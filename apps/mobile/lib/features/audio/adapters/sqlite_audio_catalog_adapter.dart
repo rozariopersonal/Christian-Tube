@@ -9,11 +9,14 @@ import 'package:sqflite/sqflite.dart';
 import '../models/audio_series.dart';
 import '../models/audio_track.dart';
 import 'audio_catalog_adapter.dart';
+import 'sqlite_audio_catalog_writer.dart';
 
 class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
   static const String defaultFileName = 'audio_sync.sqlite';
   static const String syncedPrefKey = 'audio_sqlite_synced';
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
+  static const String syncCursorKey = 'audio_sync_cursor_v1';
+  static const String _repairDoneKey = 'audio_sync_repair_v1';
 
   final String? dbPathOverride;
   Database? _db;
@@ -112,6 +115,8 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
             FOREIGN KEY (seriesId) REFERENCES series (id) ON DELETE CASCADE
           )
         ''');
+
+        await db.execute('CREATE INDEX idx_tracks_series_id ON tracks(seriesId)');
 
         // Create FTS5 table for fast searching
         await db.execute('''
@@ -213,6 +218,12 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
             ''');
           } catch (_) {}
         }
+        if (oldVersion < 7) {
+          await db.execute('CREATE INDEX IF NOT EXISTS idx_tracks_series_id ON tracks(seriesId)');
+          // Older REPLACE writes can leave stale external-content FTS entries.
+          await db.execute("INSERT INTO series_fts(series_fts) VALUES('rebuild')");
+          await db.execute("INSERT INTO tracks_fts(tracks_fts) VALUES('rebuild')");
+        }
         if (oldVersion < 6) {
           for (final col in ['groupId', 'groupName', 'groupIconName', 'groupIconColor']) {
             try {
@@ -233,83 +244,63 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
     }
   }
 
-  Future<void> upsertSeries(AudioSeries series, {int? updatedAtMs}) async {
-    final db = await _getDb();
-    
-    await db.insert('series', {
-      'id': series.id,
-      'title': series.title,
-      'description': series.description,
-      'speaker': series.speaker,
-      'category': series.category,
-      'language': series.language,
-      'coverUrl': series.coverUrl,
-      'trackCount': series.trackCount,
-      'latestPublishedAt': series.latestPublishedAt?.millisecondsSinceEpoch,
-      'channelId': series.channelId,
-      'channelName': series.channelName,
-      'channelThumbnail': series.channelThumbnail,
-      'groupId': series.groupId,
-      'groupName': series.groupName,
-      'groupIconName': series.groupIconName,
-      'groupIconColor': series.groupIconColor,
-      'updatedAt': updatedAtMs ?? DateTime.now().millisecondsSinceEpoch,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
-
-    if (series.tracks.isNotEmpty) {
-      final batch = db.batch();
-      for (final track in series.tracks) {
-        batch.insert('tracks', {
-          'id': track.id,
-          'seriesId': track.seriesId,
-          'seriesTitle': track.seriesTitle,
-          'title': track.title,
-          'speaker': track.speaker,
-          'durationSeconds': track.durationSeconds,
-          'audioUrl': track.audioUrl,
-          'streamUrl': track.streamUrl,
-          'fallbackUrl': track.fallbackUrl,
-          'coverUrl': track.coverUrl,
-          'thumbnailUrl': track.thumbnailUrl,
-          'youtubeVideoId': track.youtubeVideoId,
-          'channelName': track.channelName ?? series.channelName,
-          'publishedAt': track.publishedAt != null
-              ? DateTime.tryParse(track.publishedAt!)?.millisecondsSinceEpoch
-              : null,
-          'scriptureBook': track.scriptureBook,
-          'scriptureChapter': track.scriptureChapter,
-          'scriptureVerse': track.scriptureVerse,
-          'updatedAt': updatedAtMs ?? DateTime.now().millisecondsSinceEpoch,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      }
-      await batch.commit(noResult: true);
-      final keepIds = series.tracks.map((t) => t.id).toList();
-      final placeholders = List.filled(keepIds.length, '?').join(',');
-      await db.delete(
-        'tracks',
-        where: 'seriesId = ? AND id NOT IN ($placeholders)',
-        whereArgs: [series.id, ...keepIds],
-      );
-    } else {
-      await db.delete('tracks', where: 'seriesId = ?', whereArgs: [series.id]);
-    }
+  Future<void> upsertSeries(AudioSeries series, {
+    int? updatedAtMs, bool replaceTracks = true, bool updateMetadata = true,
+  }) async {
+    await SqliteAudioCatalogWriter.upsertSeries(await _getDb(), series,
+        updatedAtMs: updatedAtMs ?? 0, replaceTracks: replaceTracks, updateMetadata: updateMetadata);
   }
 
   Future<int> getLastSyncTimestamp() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(syncedPrefKey) != true) return 0;
-      final path = await _resolveDbPath();
-      if (!await File(path).exists()) return 0;
-      final db = await _getDb();
-      final result = await db.rawQuery('SELECT MAX(updatedAt) as max_time FROM series');
-      if (result.isNotEmpty && result.first['max_time'] != null) {
-        return result.first['max_time'] as int;
-      }
-    } catch (_) {}
-    return 0;
+    final prefs = await SharedPreferences.getInstance();
+    final path = await _resolveDbPath();
+    if (!await File(path).exists()) return 0;
+    final saved = prefs.getInt(syncCursorKey);
+    if (saved != null) return saved;
+    if (prefs.getBool(syncedPrefKey) != true) return 0;
+    final result = await (await _getDb()).rawQuery(
+      'SELECT MAX(updatedAt) AS max_time FROM series',
+    );
+    return (result.first['max_time'] as int?) ?? 0;
   }
 
+  /// Check old mirrors once. Large repairs use a single full snapshot.
+  Future<List<String>> getLegacyIncompleteSeriesIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_repairDoneKey) == true ||
+        prefs.getBool(syncedPrefKey) != true ||
+        !await File(await _resolveDbPath()).exists()) return [];
+    final rows = await (await _getDb()).rawQuery(
+      'SELECT s.id FROM series s LEFT JOIN tracks t ON t.seriesId = s.id '
+      'GROUP BY s.id HAVING COUNT(t.id) <> COALESCE(s.trackCount, 0) LIMIT 11',
+    );
+    return rows.map((row) => row['id'] as String).toList();
+  }
+
+  Future<bool> hasUnexpectedTrackCount(String seriesId, int expectedCount) async {
+    final rows = await (await _getDb()).rawQuery(
+      'SELECT COUNT(*) AS n FROM tracks WHERE seriesId = ?', [seriesId],
+    );
+    return (rows.first['n'] as int) != expectedCount;
+  }
+
+  /// Freeze the retry cursor before modifying the mirror.
+  Future<void> beginSync(int retryCursor) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getInt(syncCursorKey) == retryCursor) return;
+    if (!await prefs.setInt(syncCursorKey, retryCursor)) {
+      throw StateError('Could not save audio retry cursor');
+    }
+  }
+
+  Future<void> completeSync(int cursor) async {
+    final prefs = await SharedPreferences.getInstance();
+    if ((prefs.getBool(syncedPrefKey) != true && !await prefs.setBool(syncedPrefKey, true)) ||
+        (prefs.getBool(_repairDoneKey) != true && !await prefs.setBool(_repairDoneKey, true)) ||
+        (prefs.getInt(syncCursorKey) != cursor && !await prefs.setInt(syncCursorKey, cursor))) {
+      throw StateError('Could not save audio sync state');
+    }
+  }
   @override
   Future<List<AudioSeries>> fetchCatalog({bool forceRefresh = false}) async {
     final db = await _getDb();
@@ -319,26 +310,8 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
   }
 
   Future<void> deleteMissingSeries(Set<String> keepSeriesIds) async {
-    final db = await _getDb();
-    if (keepSeriesIds.isEmpty) {
-      await db.delete('tracks');
-      await db.delete('series');
-      return;
-    }
-    final keepList = keepSeriesIds.toList();
-    final placeholders = List.filled(keepList.length, '?').join(',');
-    await db.delete(
-      'tracks',
-      where: 'seriesId NOT IN ($placeholders)',
-      whereArgs: keepList,
-    );
-    await db.delete(
-      'series',
-      where: 'id NOT IN ($placeholders)',
-      whereArgs: keepList,
-    );
+    await SqliteAudioCatalogWriter.deleteMissingSeries(await _getDb(), keepSeriesIds);
   }
-
   AudioSeries _seriesFromRow(Map<String, Object?> row) {
     final rawEpoch = row['latestPublishedAt'] as int?;
     return AudioSeries(
