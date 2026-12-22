@@ -157,7 +157,7 @@ export async function fetchEligibleVideos(
       AND COALESCE(s.transcription->>'status', 'pending') IN ('pending', 'failed')
       AND (NULLIF(s.transcription->>'retryCount', '')::integer IS NULL
            OR NULLIF(s.transcription->>'retryCount', '')::integer < $3)
-      AND NOT EXISTS (SELECT 1 FROM "Transcription" t WHERE t."videoId"=v.id AND length(t.content)>0)
+      AND NOT EXISTS (SELECT 1 FROM "Transcription" t WHERE t."videoId"=v.id AND t.content <> '')
     ORDER BY array_position($4::text[], v."channelId"), v."publishedAt" ASC
     LIMIT $5;
   `;
@@ -207,7 +207,7 @@ export async function fetchOneVideo(
        AND v."audioUrl" IS NOT NULL
        AND COALESCE(s.transcription->>'status','pending') IN ('pending','failed')
        AND (NULLIF(s.transcription->>'retryCount', '')::integer IS NULL OR NULLIF(s.transcription->>'retryCount', '')::integer < $4)
-       AND NOT EXISTS (SELECT 1 FROM "Transcription" t WHERE t."videoId"=v.id AND length(t.content)>0)
+       AND NOT EXISTS (SELECT 1 FROM "Transcription" t WHERE t."videoId"=v.id AND t.content <> '')
      LIMIT 1`,
     [videoId, cfg.channelIds, cfg.minimumDurationSeconds, cfg.maxRetries]
   );
@@ -300,7 +300,7 @@ export async function hasTranscription(
      FROM "Transcription"
      WHERE "videoId" = $1
        AND "contentVersion" >= $2
-       AND length("content") > 0
+       AND "content" <> ''
      LIMIT 1`,
     [videoId, contentVersion]
   );
@@ -582,6 +582,22 @@ export async function saveCompletedLocally(
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function saveProductionBatch(pool: pg.Pool, items: BatchCompletedItem[]): Promise<void> {
+  if (!items.length) return;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await batchSaveSentences(client, items);
+    await batchMarkCompleted(client, items);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
   } finally {
     client.release();
   }

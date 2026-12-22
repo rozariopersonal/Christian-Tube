@@ -8,7 +8,6 @@ import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
 import { GroupAvatarComponent } from '../../../shared/ui/group-avatar.component';
-import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
 import {
   canonicalLanguageCode,
   languageMetaFromCode,
@@ -67,7 +66,6 @@ const CATEGORY_PREVIEW_LIMIT = 6;
     PlaybackQueueModalComponent,
     SearchInputComponent,
     RouterLink,
-    LanguageDropdownComponent,
     CaIconButtonComponent,
   ],
   template: `
@@ -103,36 +101,6 @@ const CATEGORY_PREVIEW_LIMIT = 6;
               (valueChange)="search.set($event)"
             />
           }
-          <div class="lang-strip" role="group" aria-label="Language filters">
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="isAllQuickSelected()"
-              [attr.aria-pressed]="isAllQuickSelected()"
-              (click)="selectAllQuickLanguages()"
-            >
-              All
-            </button>
-            @for (code of quickLanguages(); track code) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="selectedLanguages().includes(code)"
-                [attr.aria-pressed]="selectedLanguages().includes(code)"
-                (click)="selectLanguageChip(code)"
-              >
-                {{ langLabel(code) }}
-              </button>
-            }
-          </div>
-          <app-language-dropdown
-            [selectedLanguages]="selectedLanguages()"
-            [availableLanguages]="languages()"
-            [itemCounts]="languageCounts()"
-            itemNoun="series"
-            headerTitle="Audio Languages"
-            (languagesChange)="selectedLanguages.set($event)"
-          />
         </div>
       </header>
 
@@ -488,7 +456,6 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         max-width: 100%;
       }
 
-      .lang-strip,
       .mode-strip,
       .sub-filter-strip {
         display: flex;
@@ -499,7 +466,6 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         max-width: 100%;
       }
 
-      .lang-strip::-webkit-scrollbar,
       .mode-strip::-webkit-scrollbar,
       .sub-filter-strip::-webkit-scrollbar {
         display: none;
@@ -865,7 +831,6 @@ export class AudioLibraryComponent implements OnInit {
   readonly skeletonItems = [1, 2, 3, 4, 5, 6];
 
   readonly search = signal<string>('');
-  readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
   readonly format = signal<AudioFormat>('youtube');
   readonly sortBy = signal<AudioSortOption>('for_you');
   readonly selectedCategory = signal<string>('All');
@@ -880,10 +845,6 @@ export class AudioLibraryComponent implements OnInit {
 
   constructor() {
     effect(() => {
-      this.selectedLanguages.set(this.prefs.preferredLanguages());
-    });
-
-    effect(() => {
       const q = this.search().trim();
       this.scheduleBackendSearch(q);
     });
@@ -897,21 +858,6 @@ export class AudioLibraryComponent implements OnInit {
   }
 
   readonly roundedProgress = computed(() => Math.round(this.player.progressPercent()));
-
-  readonly quickLanguages = computed(() => {
-    const counts = this.languageCounts();
-    const pref = this.prefs.preferredLanguages().filter((l) => l.toLowerCase() !== 'all');
-    const sel = this.selectedLanguages().filter((l) => l.toLowerCase() !== 'all');
-    return Array.from(new Set([...pref, ...sel])).filter(
-      (code) => (counts[code] ?? 0) > 0,
-    );
-  });
-
-  readonly isAllQuickSelected = computed(() => {
-    const quick = this.quickLanguages();
-    const sel = new Set(this.selectedLanguages());
-    return quick.length > 0 && quick.every((c) => sel.has(c));
-  });
 
   langLabel(code: string): string {
     return languageMetaFromCode(code).englishName;
@@ -939,39 +885,6 @@ export class AudioLibraryComponent implements OnInit {
   isSeriesActive(seriesId: string): boolean {
     return this.player.currentTrack()?.seriesId === seriesId;
   }
-
-  selectAllQuickLanguages(): void {
-    const quick = this.quickLanguages();
-    this.selectedLanguages.set(quick.length > 0 ? quick : ['All']);
-  }
-
-  selectLanguageChip(code: string): void {
-    const cur = this.selectedLanguages().filter((l) => l.toLowerCase() !== 'all');
-    const next = cur.includes(code)
-      ? cur.filter((c) => c !== code)
-      : [...cur, code];
-    if (next.length === 0) {
-      this.selectAllQuickLanguages();
-    } else {
-      this.selectedLanguages.set(next);
-    }
-  }
-
-  readonly languageCounts = computed(() => {
-    const counts: Record<string, number> = { All: this.library.seriesList().length };
-    for (const s of this.library.seriesList()) {
-      const code = canonicalLanguageCode(s.language);
-      counts[code] = (counts[code] ?? 0) + 1;
-    }
-    return counts;
-  });
-
-  readonly languages = computed(() => {
-    const counts = this.languageCounts();
-    return Object.keys(counts)
-      .filter((k) => k !== 'All')
-      .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
-  });
 
   private readonly subscribedChannelMatchers = computed(() => {
     const ids = this.channelService.subscribedIds();
@@ -1003,9 +916,9 @@ export class AudioLibraryComponent implements OnInit {
   readonly displayedSeries = computed(() => {
     const q = this.search().trim().toLowerCase();
     const remoteMatches = this.backendSearchResults();
-    const selLangs = this.selectedLanguages();
-    const allLangs = selLangs.length === 0 || selLangs.includes('All');
-    const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
+    const selLangs = this.prefs.preferredLanguages();
+    const allLangs = selLangs.length === 0 || selLangs.some((l) => l.toLowerCase() === 'all');
+    const langSet = new Set(selLangs.map((l) => canonicalLanguageCode(l).toLowerCase()));
     const fmt = this.format();
     const selCategory = this.selectedCategory();
     const statusFilter = this.archiveStatus();
@@ -1055,12 +968,18 @@ export class AudioLibraryComponent implements OnInit {
         }
       }
 
-      if (
-        !allLangs &&
-        s.language &&
-        !langSet.has(canonicalLanguageCode(s.language).toLowerCase())
-      ) {
-        return false;
+      const isCuratedSeries =
+        Boolean(s.groupId && s.groupId.trim().length > 0) || s.id.startsWith('grp-');
+      const trimmedLang = s.language.trim();
+      if (!allLangs) {
+        if (!trimmedLang) {
+          if (!isCuratedSeries) return false;
+        } else {
+          const code = canonicalLanguageCode(trimmedLang).toLowerCase();
+          if (!code || !langSet.has(code)) {
+            return false;
+          }
+        }
       }
 
       if (q) {

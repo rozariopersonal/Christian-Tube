@@ -6,7 +6,6 @@ import {
   DestroyRef,
   OnInit,
   computed,
-  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -15,12 +14,10 @@ import { Router, RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
+import { LibraryPageLanguages } from '../../../core/services/library-page-languages';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
-import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
-import {
-  canonicalLanguageCode,
-  languageMetaFromCode,
-} from '../../../shared/ui/language-meta';
+import { LibraryLanguageChipsComponent } from '../../../shared/ui/library-language-chips.component';
+import { languageMetaFromCode } from '../../../shared/ui/language-meta';
 import { ArticlesService } from '../services/articles.service';
 import { ArticleIndexEntry, formatArticleDate } from '../models/article.model';
 import { ArticleCollectionsService } from '../services/article-collections.service';
@@ -42,7 +39,7 @@ export interface ArticleYearGroup {
     ArticleControlsComponent, ArticleProgressComponent, CaChipComponent,
     FormsModule,
     RouterLink,
-    LanguageDropdownComponent,
+    LibraryLanguageChipsComponent,
     InfiniteScrollTriggerDirective,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -84,35 +81,23 @@ export interface ArticleYearGroup {
               />
             </div>
           }
-
-          <div class="lang-strip" role="group" aria-label="Filter by language">
-            <button type="button" class="pill-chip" [class.active]="favourites()"
-              [attr.aria-pressed]="favourites()" (click)="favourites.set(!favourites())">
-              <span class="material-symbols-rounded" aria-hidden="true">favorite</span> Favourites
-            </button>
-            @for (code of quickLanguages(); track code) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="selectedLanguages().includes(code)"
-                [attr.aria-pressed]="selectedLanguages().includes(code)"
-                (click)="selectLanguageChip(code)"
-              >
-                {{ langLabel(code) }}
-              </button>
-            }
-          </div>
-
-          <app-language-dropdown
-            [selectedLanguages]="selectedLanguages()"
-            [availableLanguages]="languages()"
-            [itemCounts]="languageCounts()"
-            itemNoun="articles"
-            headerTitle="Article Languages"
-            (languagesChange)="selectedLanguages.set($event)"
-          />
         </div>
       </header>
+      <div class="lang-chips-wrap">
+        <app-library-language-chips [languages]="pageLanguages" [hasLeading]="true">
+          <button
+            chip-leading
+            type="button"
+            class="pill-chip fav-chip"
+            [class.active]="favourites()"
+            [attr.aria-pressed]="favourites()"
+            (click)="favourites.set(!favourites())"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">favorite</span>
+            <span>Favourites</span>
+          </button>
+        </app-library-language-chips>
+      </div>
       @if (collections.guestAvailable()) {
         <div class="collection-filters">
           <span>Merge guest article collections?</span>
@@ -225,7 +210,10 @@ export interface ArticleYearGroup {
       }
       .collection-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; }
       .status-filters { display:flex; justify-content:flex-start; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
-      .lang-strip .material-symbols-rounded { font-size:16px; vertical-align:middle; }
+      .lang-chips-wrap { margin: 0 -16px 12px; }
+      .fav-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0; }
+      .fav-chip .material-symbols-rounded { font-size: 16px; }
+      .fav-chip.active { background-color: var(--favourite-soft); border-color: var(--favourite); color: var(--favourite); }
 
       .page-head {
         display: flex;
@@ -397,16 +385,6 @@ export interface ArticleYearGroup {
         background: transparent;
       }
 
-      .lang-strip {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        min-width: 0;
-        max-width: 100%;
-      }
-
       .year-strip {
         display: flex;
         gap: 8px;
@@ -414,10 +392,6 @@ export interface ArticleYearGroup {
         padding-bottom: 10px;
         margin-bottom: 10px;
         scrollbar-width: none;
-      }
-
-      .lang-strip::-webkit-scrollbar {
-        display: none;
       }
 
       .year-strip::-webkit-scrollbar {
@@ -578,71 +552,14 @@ export class ArticlesBrowserComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly search = signal<string>('');
-  readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
+  readonly pageLanguages = new LibraryPageLanguages(
+    this.prefs.preferredLanguages,
+    computed(() => this.articlesService.entries().map((a) => a.lang ?? 'en')),
+  );
   readonly selectedYear = signal<string>('All');
   readonly visibleLimit = signal<number>(60);
   readonly skeletons = Array.from({ length: 8 });
   readonly formatDate = formatArticleDate;
-
-  constructor() {
-    effect(() => {
-      this.selectedLanguages.set(this.prefs.preferredLanguages());
-    });
-  }
-
-  readonly quickLanguages = computed(() => {
-    const counts = this.languageCounts();
-    const pref = this.prefs.preferredLanguages().filter((l) => l.toLowerCase() !== 'all');
-    const sel = this.selectedLanguages().filter((l) => l.toLowerCase() !== 'all');
-    return Array.from(new Set([...pref, ...sel])).filter(
-      (code) => (counts[code] ?? 0) > 0,
-    );
-  });
-
-  readonly isAllQuickSelected = computed(() => {
-    const quick = this.quickLanguages();
-    const sel = new Set(this.selectedLanguages());
-    return quick.length > 0 && quick.every((c) => sel.has(c));
-  });
-
-  langLabel(code: string): string {
-    return languageMetaFromCode(code).englishName;
-  }
-
-  selectAllQuickLanguages(): void {
-    const quick = this.quickLanguages();
-    this.selectedLanguages.set(quick.length > 0 ? quick : ['All']);
-  }
-
-  selectLanguageChip(code: string): void {
-    const cur = this.selectedLanguages().filter((l) => l.toLowerCase() !== 'all');
-    const next = cur.includes(code)
-      ? cur.filter((c) => c !== code)
-      : [...cur, code];
-    if (next.length === 0) {
-      this.selectAllQuickLanguages();
-    } else {
-      this.selectedLanguages.set(next);
-    }
-  }
-
-  readonly languageCounts = computed(() => {
-    const counts: Record<string, number> = {
-      All: this.articlesService.entries().length,
-    };
-    for (const a of this.articlesService.entries()) {
-      const code = canonicalLanguageCode(a.lang);
-      counts[code] = (counts[code] ?? 0) + 1;
-    }
-    return counts;
-  });
-
-  readonly languages = computed(() => {
-    const counts = this.languageCounts();
-    return Object.keys(counts)
-      .filter((k) => k !== 'All')
-      .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
-  });
 
   readonly years = computed(() => {
     const set = new Set<string>();
@@ -658,24 +575,23 @@ export class ArticlesBrowserComponent implements OnInit {
   readonly summaryLabel = computed(() => {
     const count = this.filteredArticles().length;
     const noun = count === 1 ? 'article' : 'articles';
-    const selLangs = this.selectedLanguages();
-    const isAll = selLangs.length === 0 || selLangs.some((l) => l.toLowerCase() === 'all');
-    const langText = isAll
+    const eff = this.pageLanguages.effective();
+    const langText = this.pageLanguages.isAll()
       ? 'All'
-      : selLangs.map((c) => this.langLabel(c)).join(', ');
+      : eff.length === 1
+        ? languageMetaFromCode(eff[0]).englishName
+        : `${eff.length} languages`;
     return `${count} ${noun} \u2022 ${langText}`;
   });
 
   readonly hasActiveSearch = computed(() => this.search().trim().length > 0);
 
   readonly hasNonSearchFilters = computed(() => {
-    const selLangs = this.selectedLanguages();
-    const langFiltered = selLangs.length > 0 && !selLangs.some((l) => l.toLowerCase() === 'all');
     return (
       this.selectedYear() !== 'All' ||
       this.filter() !== '' ||
       this.favourites() ||
-      langFiltered
+      this.pageLanguages.hasLocalSelection()
     );
   });
 
@@ -691,7 +607,7 @@ export class ArticlesBrowserComponent implements OnInit {
     this.selectedYear.set('All');
     this.filter.set('');
     this.favourites.set(false);
-    this.selectedLanguages.set(['All']);
+    this.pageLanguages.clear();
     this.visibleLimit.set(60);
   }
 
@@ -702,9 +618,6 @@ export class ArticlesBrowserComponent implements OnInit {
 
   readonly filteredArticles = computed(() => {
     const q = this.search().trim().toLowerCase();
-    const selLangs = this.selectedLanguages();
-    const allLangs = selLangs.length === 0 || selLangs.includes('All');
-    const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
     const yr = this.selectedYear();
 
     return this.articlesService.entries().filter((a) => {
@@ -713,11 +626,7 @@ export class ArticlesBrowserComponent implements OnInit {
       if (this.favourites() && !s.favourite) return false;
       if (f === 'Read later' && !s.later || f === 'Completed' && !s.completed ||
           f === 'In progress' && (!s.progress || s.progress.percent >= 100)) return false;
-      if (
-        !f && !this.favourites() &&
-        !allLangs &&
-        !langSet.has(canonicalLanguageCode(a.lang).toLowerCase())
-      ) {
+      if (!f && !this.favourites() && !this.pageLanguages.matches(a.lang)) {
         return false;
       }
       if (yr !== 'All') {

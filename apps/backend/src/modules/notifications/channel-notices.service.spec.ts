@@ -27,6 +27,14 @@ describe('ChannelNoticesService', () => {
     return { prisma, messaging, config, service: new ChannelNoticesService(prisma as any, firebase as any, config as any, cache) };
   }
 
+  it('cleans expired notices at most once per day across idle ticks', async () => {
+    const { prisma, service } = setup();
+    await service.tick();
+    await service.tick();
+    expect(prisma.contentNotice.deleteMany).toHaveBeenCalledTimes(1);
+    expect(prisma.channel.findMany).toHaveBeenCalledTimes(2);
+  });
+
   it('publishes only active lifecycles with recorded completed sync and usable persisted content', async () => {
     const { prisma, service } = setup();
     const ready = { id: 'UC-1', name: 'One', createdAt: publishedAt };

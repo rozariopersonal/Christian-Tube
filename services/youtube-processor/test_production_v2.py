@@ -23,8 +23,10 @@ class ProductionV2Tests(unittest.TestCase):
         client._requests = MagicMock()
         client._requests.post.return_value = created
         client._requests.put.return_value = MagicMock(status_code=200)
-        with tempfile.NamedTemporaryFile(suffix=".mp3") as audio:
-            result = client.upload_audio(Path(audio.name), {"title": "Sermon"}, reuse_existing=False)
+        with tempfile.TemporaryDirectory() as directory:
+            audio = Path(directory) / "sermon.mp3"
+            audio.write_bytes(b"")
+            result = client.upload_audio(audio, {"title": "Sermon"}, reuse_existing=False)
         self.assertEqual(result, ("https://audio.com/new", None))
         client.find_existing_title_ids.assert_not_called()
 

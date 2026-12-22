@@ -16,11 +16,12 @@ function audit(env) {
     LEGACY_USER_LOGIN_REFRESH_ENABLED: 'true',
   };
   for (const [key, value] of Object.entries(expected)) if (env[key] !== value) issues.push(key);
-  for (const key of ['DATABASE_URL', 'DIRECT_URL']) {
-    try {
-      if (!/^ep-misty-queen-boz3phuo(?:-pooler)?\./.test(new URL(env[key]).hostname)) issues.push(key);
-    } catch { issues.push(key); }
-  }
+  try {
+    require('../deployment/prod-v2/validate-migration-url.cjs')
+      .validateMigrationUrls(env.DATABASE_URL, env.DIRECT_URL, env.PROD_V2_DATABASE_USER);
+    const host = new URL(env.DIRECT_URL).hostname;
+    if (host !== 'db.prisma.io' && !/^ep-misty-queen-boz3phuo\./.test(host)) issues.push('DIRECT_URL');
+  } catch { issues.push('DATABASE_URL', 'DIRECT_URL'); }
   for (const key of ['AUTH_JWT_KEYS', 'INTERNAL_JOB_SECRET', 'LEGACY_USER_READ_DATABASE_URL', 'WEB_SUB_V2_SECRET',
     'YOUTUBE_API_KEY', 'FIREBASE_SERVICE_ACCOUNT_JSON', 'UPSTASH_REDIS_REST_URL',
     'UPSTASH_REDIS_REST_TOKEN', 'UPSTASH_VECTOR_REST_URL', 'UPSTASH_VECTOR_REST_TOKEN',

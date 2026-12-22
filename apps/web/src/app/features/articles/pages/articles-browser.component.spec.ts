@@ -251,13 +251,20 @@ describe('ArticlesBrowserComponent', () => {
   });
 
   it('filters by language and updates the count/language subtitle', () => {
-    component.selectedLanguages.set(['en']);
+    component.pageLanguages.toggle('en');
     fixture.detectChanges();
 
     expect(component.filteredArticles().length).toBe(3);
     expect(
       fixture.nativeElement.querySelector('.page-subtitle')?.textContent?.trim(),
     ).toBe('3 articles \u2022 English');
+
+    component.pageLanguages.toggle('ta');
+    fixture.detectChanges();
+    expect(component.filteredArticles().length).toBe(4);
+    expect(
+      fixture.nativeElement.querySelector('.page-subtitle')?.textContent?.trim(),
+    ).toBe('4 articles \u2022 2 languages');
   });
 
   it('filters by collection status and favourites', () => {
@@ -335,13 +342,16 @@ describe('ArticlesBrowserComponent', () => {
     expect(component.favourites()).toBe(false);
     expect(component.filter()).toBe('');
     expect(component.search()).toBe('');
-    expect(component.selectedLanguages()).toEqual(['All']);
+    expect(component.pageLanguages.hasLocalSelection()).toBe(false);
     expect(component.filteredArticles().length).toBe(4);
   });
 
   it('exposes ARIA group labels, aria-pressed on year chips, favourite tint, and aria-hidden icons on progress', () => {
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('.lang-strip')?.getAttribute('role')).toBe('group');
+    expect(el.querySelector('app-language-dropdown')).toBeNull();
+    expect(el.querySelector('.header-filters .lang-strip')).toBeNull();
+    expect(el.querySelector('app-library-language-chips .lang-chips-row')?.getAttribute('role')).toBe('group');
+    expect(el.querySelector('app-library-language-chips .fav-chip')?.textContent).toContain('Favourites');
     expect(el.querySelector('.status-filters')?.getAttribute('role')).toBe('group');
     expect(el.querySelector('.year-strip')?.getAttribute('role')).toBe('group');
 

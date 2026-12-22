@@ -77,12 +77,20 @@ describe('ContentFilterSheetComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('renders watch-status pills, non-empty group chips with avatars, and subscribed channels', () => {
+  it('renders search first, watch-status pills without heading, Groups (N), and subscribed channels', () => {
     const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.sheet-title')).toBeNull();
+    expect(root.textContent).not.toContain('Watch Status');
+
+    const searchInput = root.querySelector<HTMLInputElement>('.channel-search-input');
+    expect(searchInput?.placeholder).toBe('Search channels');
+
     const statusLabels = Array.from(root.querySelectorAll('.status-pill')).map((el) =>
       el.textContent?.trim(),
     );
     expect(statusLabels).toEqual(['All', 'Unwatched', 'In Progress', 'Watched']);
+
+    expect(root.querySelector('.section-label')?.textContent?.trim()).toBe('Groups (2)');
 
     const groupLabels = Array.from(root.querySelectorAll('.group-chip')).map((el) =>
       el.textContent?.trim(),
@@ -96,6 +104,37 @@ describe('ContentFilterSheetComponent', () => {
       el.textContent?.trim(),
     );
     expect(channelLabels).toEqual(['Grace Church', 'Living Hope Ministry']);
+
+    // Default CTA shows "Show all Videos" and Reset is hidden when nothing staged
+    const footerButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('.sheet-actions button'));
+    expect(footerButtons.map((b) => b.textContent?.trim())).toEqual(['Show all Videos']);
+  });
+
+  it('uses channelOptions override and itemNoun for eligible Shorts channels', () => {
+    fixture.componentRef.setInput('itemNoun', 'Shorts');
+    fixture.componentRef.setInput('channelOptions', [
+      {
+        id: 'ch-2',
+        title: 'Living Hope Ministry',
+        description: '',
+        avatarUrl: '',
+        bannerUrl: '',
+        subscriberCount: 200,
+        videoCount: 20,
+        isSubscribed: true,
+        hasShorts: true,
+        isActive: true,
+      },
+    ]);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const channelLabels = Array.from(root.querySelectorAll('.channel-row .channel-title')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(channelLabels).toEqual(['Living Hope Ministry']);
+    const applyBtn = root.querySelector<HTMLButtonElement>('.sheet-actions button')!;
+    expect(applyBtn.textContent?.trim()).toBe('Show all Shorts');
   });
 
   it('filters the channel list using the search input', () => {
@@ -113,8 +152,13 @@ describe('ContentFilterSheetComponent', () => {
     searchInput.value = 'no-match-channel';
     searchInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    const emptyState = root.querySelector('.empty-channels[role="status"]');
-    expect(emptyState?.textContent).toContain('No channels match "no-match-channel"');
+    const emptyState = root.querySelector('.empty-channels-wrap[role="status"]');
+    expect(emptyState?.textContent).toContain('No channels matching "no-match-channel"');
+    const clearBtn = emptyState?.querySelector<HTMLButtonElement>('.clear-search-link');
+    expect(clearBtn).not.toBeNull();
+    clearBtn!.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.channel-row').length).toBe(2);
   });
 
   it('supports multi-select groups and channels, watch status, and emits selection on Apply', () => {
@@ -141,11 +185,11 @@ describe('ContentFilterSheetComponent', () => {
     channelBtns[0].click();
     fixture.detectChanges();
 
-    // Click Apply
+    // Click Apply (no count suffix)
     const applyBtn = Array.from(
       root.querySelectorAll<HTMLButtonElement>('.sheet-actions button'),
     ).find((b) => b.textContent?.includes('Apply'))!;
-    expect(applyBtn.textContent?.trim()).toBe('Apply (4)');
+    expect(applyBtn.textContent?.trim()).toBe('Apply');
     applyBtn.click();
 
     expect(appliedSelections).toEqual([
@@ -158,7 +202,7 @@ describe('ContentFilterSheetComponent', () => {
     expect(closedCount).toBe(1);
   });
 
-  it('resets draft selections when clicking Reset', () => {
+  it('shows Reset button only when staged filters exist and resets draft selections', () => {
     fixture.componentRef.setInput('open', false);
     fixture.detectChanges();
     fixture.componentRef.setInput('watchStatus', 'watched');
@@ -171,12 +215,16 @@ describe('ContentFilterSheetComponent', () => {
     const resetBtn = Array.from(
       root.querySelectorAll<HTMLButtonElement>('.sheet-actions button'),
     ).find((b) => b.textContent?.trim() === 'Reset')!;
-    expect(resetBtn.disabled).toBe(false);
+    expect(resetBtn).toBeDefined();
     resetBtn.click();
     fixture.detectChanges();
 
     expect(fixture.componentInstance.draftWatchStatus()).toBe('all');
     expect(fixture.componentInstance.draftChannelIds()).toEqual([]);
     expect(fixture.componentInstance.draftGroupIds()).toEqual([]);
+    const resetBtnAfter = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('.sheet-actions button'),
+    ).find((b) => b.textContent?.trim() === 'Reset');
+    expect(resetBtnAfter).toBeUndefined();
   });
 });

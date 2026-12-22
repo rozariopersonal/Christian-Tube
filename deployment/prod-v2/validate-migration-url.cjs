@@ -1,4 +1,4 @@
-function validateMigrationUrls(databaseUrl, directUrl) {
+function validateMigrationUrls(databaseUrl, directUrl, expectedPrismaUser = process.env.PROD_V2_DATABASE_USER) {
   let pooled;
   let direct;
   try {
@@ -10,6 +10,17 @@ function validateMigrationUrls(databaseUrl, directUrl) {
   const isPostgres = (url) => ['postgres:', 'postgresql:'].includes(url.protocol);
   if (!isPostgres(pooled) || !isPostgres(direct)) {
     throw new Error('Both database URLs must be valid PostgreSQL URLs');
+  }
+  if (pooled.hostname === 'pooled.db.prisma.io' || direct.hostname === 'db.prisma.io') {
+    if (pooled.hostname !== 'pooled.db.prisma.io' || direct.hostname !== 'db.prisma.io' ||
+        !expectedPrismaUser || decodeURIComponent(pooled.username) !== expectedPrismaUser ||
+        decodeURIComponent(direct.username) !== expectedPrismaUser ||
+        pooled.pathname !== '/postgres' || direct.pathname !== '/postgres' ||
+        (pooled.port || '5432') !== '5432' || (direct.port || '5432') !== '5432' ||
+        (pooled.searchParams.get('schema') || 'public') !== (direct.searchParams.get('schema') || 'public')) {
+      throw new Error('Prisma URLs must identify the approved production database');
+    }
+    return;
   }
   if (/-pooler\./i.test(direct.hostname)) {
     throw new Error('DIRECT_URL must bypass the Neon pooler');

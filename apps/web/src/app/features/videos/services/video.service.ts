@@ -146,27 +146,59 @@ export class VideoService {
     }
   }
 
-  async searchVideos(
+  searchVideos(
     query: string,
     opts?: {
       type?: 'VIDEO' | 'SHORT' | 'ALL';
       sort?: 'relevance' | 'latest' | 'popular';
       limit?: number;
       offset?: number;
+      signal?: AbortSignal;
     },
   ): Promise<Video[]> {
     const q = query.trim();
-    if (!q) return [];
-    const res = await firstValueFrom(
-      this.api.get<unknown>('/api/videos', {
-        search: q,
-        type: opts?.type ?? 'ALL',
-        sort: opts?.sort ?? 'relevance',
-        limit: opts?.limit ?? 24,
-        offset: opts?.offset ?? 0,
-      }),
-    );
-    return this.extractList(res).map((item) => normalizeVideo(item));
+    if (!q) return Promise.resolve([]);
+    const signal = opts?.signal;
+    if (signal?.aborted) {
+      return Promise.reject(
+        signal.reason instanceof Error
+          ? signal.reason
+          : new DOMException('Aborted', 'AbortError'),
+      );
+    }
+    const obs$ = this.api.get<unknown>('/api/search', {
+      q,
+      type: opts?.type ?? 'ALL',
+      sort: opts?.sort ?? 'relevance',
+      limit: opts?.limit ?? 24,
+      offset: opts?.offset ?? 0,
+    });
+    if (!signal) {
+      return firstValueFrom(obs$).then((res) =>
+        this.extractList(res).map((item) => normalizeVideo(item)),
+      );
+    }
+    return new Promise<Video[]>((resolve, reject) => {
+      const onAbort = () => {
+        sub.unsubscribe();
+        reject(
+          signal.reason instanceof Error
+            ? signal.reason
+            : new DOMException('Aborted', 'AbortError'),
+        );
+      };
+      const sub = obs$.subscribe({
+        next: (res) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(this.extractList(res).map((item) => normalizeVideo(item)));
+        },
+        error: (err) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(err);
+        },
+      });
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
   async fetchChannelPosition(id: string): Promise<{ newer: number; older: number }> {
@@ -260,8 +292,9 @@ export class VideoService {
       } else if (channelIdsOverride && channelIdsOverride.length > 0) {
         params['channelIds'] = channelIdsOverride.join(',');
       } else {
-        params['channelIds'] =
-          followedIds.length > 0 ? followedIds.join(',') : '__none__';
+        if (followedIds.length > 0) {
+          params['channelIds'] = followedIds.join(',');
+        }
         params['includeGroups'] = 'true';
       }
       const res = await firstValueFrom(

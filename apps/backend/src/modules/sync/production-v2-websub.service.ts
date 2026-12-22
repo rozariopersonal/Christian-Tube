@@ -69,12 +69,16 @@ export class ProductionV2WebSubService {
         );
       }
     });
+    // Wake the worker on delivery. The interval also recovers retries and
+    // deliveries left behind after a restart.
+    void this.drain();
   }
 
-  @Interval(10_000)
+  @Interval(300_000)
   async drain(): Promise<void> {
     if (!this.isV2() || !this.sync.isSyncEnabled() || this.draining) return;
     this.draining = true;
+    let processed = 0;
     try {
       for (let i = 0; i < 5; i++) {
         const token = randomUUID();
@@ -88,6 +92,7 @@ export class ProductionV2WebSubService {
            ) RETURNING *`, token,
         );
         if (!claimed.length) break;
+        processed++;
         const row = claimed[0];
         const entry: WebSubEntry = { ...row, publishedAt: new Date(row.publishedAt) };
         try {
@@ -114,6 +119,8 @@ export class ProductionV2WebSubService {
       this.logger.warn('WebSub delivery polling failed');
     } finally {
       this.draining = false;
+      // Continue a busy queue promptly; the interval covers idle recovery.
+      if (processed === 5) setTimeout(() => void this.drain(), 1000).unref();
     }
   }
 }

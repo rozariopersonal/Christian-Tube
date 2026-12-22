@@ -182,9 +182,8 @@ describe('AiSearchLauncherService', () => {
         userQuery: 'Faith ~ * + & தமிழ்',
         moments: [{ videoId: 'moment1', startSeconds: 42 }],
       });
-      expect(service.pendingContext()).toBe('moments');
-      expect(open).toHaveBeenCalledTimes(2);
-      service.confirmFirstLanguage('Tamil');
+      // Saved language skips the dialog and launches directly (mobile parity).
+      expect(service.pendingContext()).toBeNull();
       expect(open).toHaveBeenCalledTimes(3);
       const expectedContext = ['https://youtu.be/video1', 'John 3:16', 'https://youtu.be/moment1?t=42'];
       for (const [[url, target, features], context] of open.mock.calls.map((call, index) =>
@@ -257,7 +256,7 @@ describe('AiSearchLauncherService', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     try {
       restored.launchMomentsSummary({ userQuery: 'Faith', moments: [{ videoId: 'video1', startSeconds: 12 }] });
-      restored.confirmFirstLanguage('source');
+      expect(restored.pendingContext()).toBeNull();
       const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q') ?? '';
       expect(prompt).toContain('Respond in the language of the question or source material.\n');
       expect(prompt).toContain('https://youtu.be/video1?t=12');
@@ -286,6 +285,24 @@ describe('AiSearchLauncherService', () => {
       service.confirmFirstLanguage('en');
       expect(open).not.toHaveBeenCalled();
       expect(service.preferences().language).toBeNull();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it('opens the dialog when forceDialog is true even with a saved language', () => {
+    service.setLanguage('en');
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      service.launchBibleSearch({
+        userQuery: 'peace',
+        references: ['John 14:27'],
+        forceDialog: true,
+      });
+      expect(service.pendingContext()).toBe('verse');
+      expect(open).not.toHaveBeenCalled();
+      service.confirmFirstLanguage('en');
+      expect(open).toHaveBeenCalledTimes(1);
     } finally {
       open.mockRestore();
     }

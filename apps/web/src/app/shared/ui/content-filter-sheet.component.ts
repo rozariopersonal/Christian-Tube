@@ -9,6 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { Channel } from '../../features/channels/models/channel.model';
 import { ChannelService } from '../../features/channels/services/channel.service';
 import { CaModalSheetComponent } from './feedback/ca-modal-sheet.component';
 import { GroupAvatarComponent } from './group-avatar.component';
@@ -48,13 +49,36 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
   template: `
     <ca-modal-sheet
       [open]="open()"
-      title="Filters"
+      accessibleLabel="Filters"
       [maxWidth]="560"
       (closed)="closed.emit()"
     >
       <div class="filter-sheet-content">
+        @if (sourceChannels().length > 0 || channelOptions() !== null) {
+          <div class="channel-search">
+            <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
+            <input
+              type="search"
+              class="channel-search-input"
+              placeholder="Search channels"
+              aria-label="Search channels"
+              [value]="channelQuery()"
+              (input)="onChannelQueryInput($event)"
+            />
+            @if (channelQuery()) {
+              <button
+                type="button"
+                class="clear-query-btn"
+                aria-label="Clear channel search"
+                (click)="channelQuery.set('')"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
+              </button>
+            }
+          </div>
+        }
+
         <section class="filter-section">
-          <h3 class="section-label">Watch Status</h3>
           <div class="chip-wrap" role="group" aria-label="Watch status">
             @for (opt of watchStatusOptions; track opt.value) {
               <button
@@ -73,10 +97,13 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         @if (availableGroups().length > 0) {
           <section class="filter-section">
             <div class="section-head">
-              <h3 class="section-label">Groups</h3>
-              @if (draftGroupIds().length > 0) {
-                <span class="section-count">{{ draftGroupIds().length }} selected</span>
-              }
+              <h3 class="section-label">
+                @if (draftGroupIds().length === 0) {
+                  Groups ({{ availableGroups().length }})
+                } @else {
+                  Groups ({{ draftGroupIds().length }} selected)
+                }
+              </h3>
             </div>
             <div class="chip-wrap" role="group" aria-label="Groups">
               @for (group of availableGroups(); track group.id) {
@@ -100,43 +127,25 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         }
 
         <section class="filter-section">
-          <div class="section-head">
-            <h3 class="section-label">Channels</h3>
-            @if (draftChannelIds().length > 0) {
-              <span class="section-count">{{ draftChannelIds().length }} selected</span>
-            }
-          </div>
-
-          <div class="channel-search">
-            <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
-            <input
-              type="search"
-              class="channel-search-input"
-              placeholder="Search subscribed channels..."
-              aria-label="Search subscribed channels"
-              [value]="channelQuery()"
-              (input)="onChannelQueryInput($event)"
-            />
-            @if (channelQuery()) {
-              <button
-                type="button"
-                class="clear-query-btn"
-                aria-label="Clear channel search"
-                (click)="channelQuery.set('')"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">close</span>
-              </button>
-            }
-          </div>
-
           @if (filteredChannels().length === 0) {
-            <p class="empty-channels" role="status">
-              @if (channels.subscribedChannels().length === 0) {
-                No subscribed channels yet.
-              } @else {
-                No channels match "{{ channelQuery() }}".
+            <div class="empty-channels-wrap" role="status">
+              <p class="empty-channels">
+                @if (sourceChannels().length === 0) {
+                  No followed channels yet.
+                } @else {
+                  No channels matching "{{ channelQuery() }}"
+                }
+              </p>
+              @if (sourceChannels().length > 0 && channelQuery()) {
+                <button
+                  type="button"
+                  class="clear-search-link"
+                  (click)="channelQuery.set('')"
+                >
+                  Clear
+                </button>
               }
-            </p>
+            </div>
           } @else {
             <div class="channel-list" role="group" aria-label="Subscribed channels">
               @for (ch of filteredChannels(); track ch.id) {
@@ -170,13 +179,14 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
       </div>
 
       <div sheetFooter class="sheet-actions">
-        <ca-button
-          variant="ghost"
-          size="md"
-          label="Reset"
-          [disabled]="draftActiveCount() === 0"
-          (clicked)="resetDraft()"
-        />
+        @if (draftActiveCount() > 0) {
+          <ca-button
+            variant="ghost"
+            size="md"
+            label="Reset"
+            (clicked)="resetDraft()"
+          />
+        }
         <ca-button
           variant="filled"
           size="md"
@@ -419,12 +429,29 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         opacity: 1;
       }
 
+      .empty-channels-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-4) 0;
+      }
+
       .empty-channels {
         margin: 0;
-        padding: var(--space-4) 0;
         text-align: center;
         font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
+      }
+
+      .clear-search-link {
+        border: none;
+        background: transparent;
+        color: var(--accent-text);
+        font-size: var(--text-body-sm);
+        font-weight: 600;
+        cursor: pointer;
+        padding: var(--space-1) var(--space-2);
       }
 
       .sheet-actions {
@@ -441,10 +468,12 @@ export class ContentFilterSheetComponent {
   readonly channels = inject(ChannelService);
 
   readonly open = input(false);
+  readonly itemNoun = input('Videos');
   readonly watchStatus = input<ContentFilterWatchStatus>('all');
   readonly selectedChannelIds = input<readonly string[]>([]);
   readonly selectedGroupIds = input<readonly string[]>([]);
   readonly groups = input<readonly ContentFilterGroupOption[]>([]);
+  readonly channelOptions = input<readonly Channel[] | null>(null);
 
   readonly applied = output<ContentFilterSelection>();
   readonly closed = output<void>();
@@ -459,9 +488,14 @@ export class ContentFilterSheetComponent {
     this.groups().filter((g) => g.videoCount === undefined || g.videoCount > 0),
   );
 
+  readonly sourceChannels = computed<readonly Channel[]>(() => {
+    const override = this.channelOptions();
+    return override !== null ? override : this.channels.subscribedChannels();
+  });
+
   readonly filteredChannels = computed(() => {
     const query = this.channelQuery().trim().toLowerCase();
-    const list = this.channels.subscribedChannels();
+    const list = this.sourceChannels();
     if (!query) return list;
     return list.filter((ch) => ch.title.toLowerCase().includes(query));
   });
@@ -473,10 +507,9 @@ export class ContentFilterSheetComponent {
       this.draftGroupIds().length,
   );
 
-  readonly applyLabel = computed(() => {
-    const count = this.draftActiveCount();
-    return count > 0 ? `Apply (${count})` : 'Apply';
-  });
+  readonly applyLabel = computed(() =>
+    this.draftActiveCount() === 0 ? `Show all ${this.itemNoun()}` : 'Apply',
+  );
 
   constructor() {
     effect(() => {

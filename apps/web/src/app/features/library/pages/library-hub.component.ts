@@ -3,14 +3,11 @@ import {
   Component,
   OnInit,
   computed,
-  effect,
   inject,
-  signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
-import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
-import { SUPPORTED_LANGUAGES, languageMetaFromCode } from '../../../shared/ui/language-meta';
+import { SUPPORTED_LANGUAGES, canonicalLanguageCode } from '../../../shared/ui/language-meta';
 import { ArticlesService } from '../../articles/services/articles.service';
 import { BookCardComponent } from '../../books/components/book-card.component';
 import { BooksService } from '../../books/services/books.service';
@@ -19,7 +16,7 @@ import { SongsService } from '../../songs/services/songs.service';
 @Component({
   selector: 'app-library-hub',
   standalone: true,
-  imports: [RouterLink, LanguageDropdownComponent, BookCardComponent],
+  imports: [RouterLink, BookCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-width-box library-page max-width-box--standard">
@@ -29,16 +26,6 @@ import { SongsService } from '../../songs/services/songs.service';
           <p class="subtitle">Books • Articles • Songbook</p>
         </div>
         <div class="header-actions">
-          @if (availableLanguages().length > 0) {
-            <app-language-dropdown
-              [selectedLanguages]="selectedLanguages()"
-              [availableLanguages]="availableLanguages()"
-              [itemCounts]="languageCounts()"
-              itemNoun="items"
-              headerTitle="Library Languages"
-              (languagesChange)="onLanguagesChange($event)"
-            />
-          }
           <button
             type="button"
             class="icon-btn"
@@ -50,31 +37,6 @@ import { SongsService } from '../../songs/services/songs.service';
           </button>
         </div>
       </header>
-
-      @if (availableLanguages().length > 1) {
-        <div class="lang-strip" role="group" aria-label="Library languages">
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="isAllSelected()"
-            [attr.aria-pressed]="isAllSelected()"
-            (click)="selectAllLanguages()"
-          >
-            All
-          </button>
-          @for (code of availableLanguages(); track code) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="!isAllSelected() && isLanguageSelected(code)"
-              [attr.aria-pressed]="!isAllSelected() && isLanguageSelected(code)"
-              (click)="selectLanguageChip(code)"
-            >
-              {{ langName(code) }}
-            </button>
-          }
-        </div>
-      }
 
       @if (continueReading(); as hero) {
         <section class="continue-hero" aria-label="Continue reading">
@@ -347,12 +309,6 @@ import { SongsService } from '../../songs/services/songs.service';
         color: var(--on-surface-muted);
       }
 
-      .lang-strip {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-
       .continue-hero {
         display: flex;
         align-items: center;
@@ -417,7 +373,6 @@ import { SongsService } from '../../songs/services/songs.service';
         font-size: 10px;
         font-weight: 600;
         color: var(--on-surface-muted);
-        text-transform: uppercase;
       }
 
       .continue-title {
@@ -890,26 +845,13 @@ export class LibraryHubComponent implements OnInit {
   readonly articlesService = inject(ArticlesService);
   private readonly prefs = inject(ContentPreferencesService);
 
-  readonly selectedLanguages = signal<string[]>(
+  private readonly preferredLanguages = computed(() =>
     this.normalizeLanguages(this.prefs.preferredLanguages()),
   );
 
-  constructor() {
-    effect(() => {
-      this.selectedLanguages.set(
-        this.normalizeLanguages(this.prefs.preferredLanguages()),
-      );
-    });
-  }
-
-  readonly isAllSelected = computed(() => {
-    const sel = this.selectedLanguages();
+  private readonly isAllSelected = computed(() => {
+    const sel = this.preferredLanguages();
     return sel.length === 0 || sel.some((l) => l.toLowerCase() === 'all');
-  });
-
-  readonly selectedLang = computed(() => {
-    if (this.isAllSelected()) return 'all';
-    return this.selectedLanguages()[0]?.toLowerCase() ?? 'all';
   });
 
   readonly isLoading = computed(
@@ -919,54 +861,12 @@ export class LibraryHubComponent implements OnInit {
       this.articlesService.loading(),
   );
 
-  readonly availableLanguages = computed(() => {
-    const set = new Set<string>();
-    for (const b of this.booksService.catalog()) {
-      const code = this.booksService.inferBookLanguage(b.id, b.lang);
-      if (code) set.add(code);
-    }
-    for (const s of this.songsService.songs()) {
-      if (s.language) set.add(s.language.toLowerCase());
-    }
-    for (const a of this.articlesService.entries()) {
-      if (a.lang) set.add(a.lang.toLowerCase());
-    }
-    return Array.from(set).sort();
-  });
-
-  readonly languageCounts = computed<Record<string, number>>(() => {
-    const counts: Record<string, number> = {};
-    let total = 0;
-    for (const b of this.booksService.catalog()) {
-      const code = this.booksService.inferBookLanguage(b.id, b.lang);
-      if (code) {
-        counts[code] = (counts[code] ?? 0) + 1;
-        total += 1;
-      }
-    }
-    for (const s of this.songsService.songs()) {
-      const code = s.language?.toLowerCase();
-      if (code) {
-        counts[code] = (counts[code] ?? 0) + 1;
-        total += 1;
-      }
-    }
-    for (const a of this.articlesService.entries()) {
-      const code = a.lang?.toLowerCase();
-      if (code) {
-        counts[code] = (counts[code] ?? 0) + 1;
-        total += 1;
-      }
-    }
-    counts['All'] = total;
-    return counts;
-  });
-
   readonly continueReading = computed(() => {
     const recent = this.booksService.recentBooks()[0];
     if (!recent) return null;
     const book = this.booksService.catalog().find((b) => b.id === recent.bookId);
     const lang = this.booksService.inferBookLanguage(recent.bookId, book?.lang);
+    const differsFromFilter = Boolean(lang) && !this.matchesLanguage(lang);
     const coverFile = recent.coverFile || book?.coverFile;
     const coverUrls = coverFile ? this.booksService.coverUrls(coverFile) : [];
     const totalChapters = Math.max(1, recent.totalChapters || 1);
@@ -984,7 +884,9 @@ export class LibraryHubComponent implements OnInit {
       totalChapters,
       progressPercent,
       lang,
-      langLabel: lang ? (SUPPORTED_LANGUAGES[lang]?.englishName ?? lang.toUpperCase()) : '',
+      langLabel: differsFromFilter
+        ? (SUPPORTED_LANGUAGES[lang.toLowerCase()]?.englishName ?? lang.toUpperCase())
+        : '',
       resumeRoute: ['/books', recent.bookId, 'chapter', chapterIndex],
     };
   });
@@ -1051,23 +953,6 @@ export class LibraryHubComponent implements OnInit {
     void this.articlesService.loadIndex();
   }
 
-  onLanguagesChange(next: string[]): void {
-    this.selectedLanguages.set(this.normalizeLanguages(next));
-  }
-
-  selectAllLanguages(): void {
-    this.selectedLanguages.set(['All']);
-  }
-
-  selectLanguageChip(code: string): void {
-    this.selectedLanguages.set([code.toLowerCase()]);
-  }
-
-  isLanguageSelected(code: string): boolean {
-    const clean = code.toLowerCase();
-    return this.selectedLanguages().some((l) => l.toLowerCase() === clean);
-  }
-
   onHeroCoverError(event: Event, coverUrls: string[]): void {
     const img = event.target as HTMLImageElement | null;
     if (!img) return;
@@ -1080,23 +965,18 @@ export class LibraryHubComponent implements OnInit {
     img.style.display = 'none';
   }
 
-  langName(code: string): string {
-    return (
-      SUPPORTED_LANGUAGES[code.toLowerCase()]?.englishName ??
-      languageMetaFromCode(code).englishName
-    );
-  }
-
   private matchesLanguage(code: string | undefined): boolean {
     if (this.isAllSelected()) return true;
-    const clean = (code ?? '').trim().toLowerCase();
+    const clean = canonicalLanguageCode((code ?? '').trim()).toLowerCase();
     if (!clean) return false;
-    return this.selectedLanguages().some((l) => l.toLowerCase() === clean);
+    return this.preferredLanguages().some((l) => l.toLowerCase() === clean);
   }
 
   private normalizeLanguages(codes: string[]): string[] {
     if (!Array.isArray(codes) || codes.length === 0) return ['All'];
     if (codes.some((c) => c.toLowerCase() === 'all')) return ['All'];
-    return Array.from(new Set(codes.map((c) => c.toLowerCase())));
+    return Array.from(
+      new Set(codes.map((c) => canonicalLanguageCode(c).toLowerCase())),
+    );
   }
 }

@@ -4,7 +4,6 @@ import {
   DestroyRef,
   OnInit,
   computed,
-  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -13,14 +12,11 @@ import { RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
+import { LibraryPageLanguages } from '../../../core/services/library-page-languages';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
-import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
-import {
-  canonicalLanguageCode,
-  languageMetaFromCode,
-} from '../../../shared/ui/language-meta';
+import { LibraryLanguageChipsComponent } from '../../../shared/ui/library-language-chips.component';
 import { BookCardComponent } from '../components/book-card.component';
 import { BookCatalogItem, BookReadingProgress } from '../models/book.model';
 import { BooksService } from '../services/books.service';
@@ -38,7 +34,7 @@ interface SubjectShelf {
   imports: [
     FormsModule,
     RouterLink,
-    LanguageDropdownComponent,
+    LibraryLanguageChipsComponent,
     BookCardComponent,
     CaSkeletonComponent,
     CaErrorStateComponent,
@@ -97,38 +93,12 @@ interface SubjectShelf {
             </span>
             <span>Refresh</span>
           </button>
-
-          <div class="lang-strip">
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="isAllQuickSelected()"
-              (click)="selectAllQuickLanguages()"
-            >
-              All
-            </button>
-            @for (code of quickLanguages(); track code) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="selectedLanguages().includes(code)"
-                (click)="selectLanguageChip(code)"
-              >
-                {{ langLabel(code) }}
-              </button>
-            }
-          </div>
-
-          <app-language-dropdown
-            [selectedLanguages]="selectedLanguages()"
-            [availableLanguages]="languages()"
-            [itemCounts]="languageCounts()"
-            itemNoun="books"
-            headerTitle="Book Languages"
-            (languagesChange)="selectedLanguages.set($event)"
-          />
         </div>
       </header>
+
+      <div class="lang-chips-wrap">
+        <app-library-language-chips [languages]="pageLanguages" />
+      </div>
 
       <div class="subject-strip">
         @for (subj of subjects(); track subj) {
@@ -353,14 +323,8 @@ interface SubjectShelf {
         background: transparent;
       }
 
-      .lang-strip {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        min-width: 0;
-        max-width: 100%;
+      .lang-chips-wrap {
+        margin: 0 -16px 10px;
       }
 
       .subject-strip {
@@ -372,7 +336,6 @@ interface SubjectShelf {
         scrollbar-width: none;
       }
 
-      .lang-strip::-webkit-scrollbar,
       .subject-strip::-webkit-scrollbar {
         display: none;
       }
@@ -516,17 +479,14 @@ export class BooksCatalogComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly search = signal<string>('');
-  readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
+  readonly pageLanguages = new LibraryPageLanguages(
+    this.prefs.preferredLanguages,
+    computed(() => this.booksService.catalog().map((b) => b.lang ?? 'en')),
+  );
   readonly selectedSubject = signal<string>('All');
   readonly viewBySubjects = signal<boolean>(this.readViewBySubjects());
   readonly failedRecentCovers = signal<ReadonlySet<string>>(new Set());
   readonly skeletonSlots = [1, 2, 3, 4, 5, 6];
-
-  constructor() {
-    effect(() => {
-      this.selectedLanguages.set(this.prefs.preferredLanguages());
-    });
-  }
 
   toggleViewBySubjects(): void {
     const next = !this.viewBySubjects();
@@ -545,7 +505,7 @@ export class BooksCatalogComponent implements OnInit {
   clearFilters(): void {
     this.search.set('');
     this.selectedSubject.set('All');
-    this.selectedLanguages.set(['All']);
+    this.pageLanguages.clear();
   }
 
   recentProgressPercent(progress: BookReadingProgress): number | null {
@@ -561,25 +521,6 @@ export class BooksCatalogComponent implements OnInit {
     } catch {
       return false;
     }
-  }
-
-  readonly quickLanguages = computed(() => {
-    const counts = this.languageCounts();
-    const pref = this.prefs.preferredLanguages().filter((l) => l.toLowerCase() !== 'all');
-    const sel = this.selectedLanguages().filter((l) => l.toLowerCase() !== 'all');
-    return Array.from(new Set([...pref, ...sel])).filter(
-      (code) => (counts[code] ?? 0) > 0,
-    );
-  });
-
-  readonly isAllQuickSelected = computed(() => {
-    const quick = this.quickLanguages();
-    const sel = new Set(this.selectedLanguages());
-    return quick.length > 0 && quick.every((c) => sel.has(c));
-  });
-
-  langLabel(code: string): string {
-    return languageMetaFromCode(code).englishName;
   }
 
   hasRecentCoverFailed(bookId: string): boolean {
@@ -601,41 +542,6 @@ export class BooksCatalogComponent implements OnInit {
     this.failedRecentCovers.set(next);
   }
 
-  selectAllQuickLanguages(): void {
-    const quick = this.quickLanguages();
-    this.selectedLanguages.set(quick.length > 0 ? quick : ['All']);
-  }
-
-  selectLanguageChip(code: string): void {
-    const cur = this.selectedLanguages().filter((l) => l.toLowerCase() !== 'all');
-    const next = cur.includes(code)
-      ? cur.filter((c) => c !== code)
-      : [...cur, code];
-    if (next.length === 0) {
-      this.selectAllQuickLanguages();
-    } else {
-      this.selectedLanguages.set(next);
-    }
-  }
-
-  readonly languageCounts = computed(() => {
-    const counts: Record<string, number> = {
-      All: this.booksService.catalog().length,
-    };
-    for (const b of this.booksService.catalog()) {
-      const code = canonicalLanguageCode(b.lang);
-      counts[code] = (counts[code] ?? 0) + 1;
-    }
-    return counts;
-  });
-
-  readonly languages = computed(() => {
-    const counts = this.languageCounts();
-    return Object.keys(counts)
-      .filter((k) => k !== 'All')
-      .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
-  });
-
   readonly subjects = computed(() => {
     const set = new Set<string>(['All']);
     for (const b of this.booksService.catalog()) {
@@ -647,19 +553,14 @@ export class BooksCatalogComponent implements OnInit {
   readonly hasActiveFilters = computed(() => {
     const hasSearch = this.search().trim().length > 0;
     const hasSubject = this.selectedSubject() !== 'All';
-    const langs = this.selectedLanguages();
-    const hasLangFilter = langs.length > 0 && !langs.includes('All');
-    return hasSearch || hasSubject || hasLangFilter;
+    return hasSearch || hasSubject || this.pageLanguages.hasLocalSelection();
   });
 
   readonly filteredBooks = computed(() => {
     const q = this.search().trim().toLowerCase();
-    const selLangs = this.selectedLanguages();
-    const allLangs = selLangs.length === 0 || selLangs.includes('All');
-    const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
     const subj = this.selectedSubject();
     return this.booksService.catalog().filter((b) => {
-      if (!allLangs && !langSet.has(canonicalLanguageCode(b.lang).toLowerCase())) {
+      if (!this.pageLanguages.matches(b.lang)) {
         return false;
       }
       if (subj !== 'All' && b.subject !== subj) return false;

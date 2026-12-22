@@ -30,9 +30,10 @@ async function main() {
   const legacy = new URL(s.DIRECT_URL || s.DATABASE_URL);
   const legacyPooled = new URL(s.DATABASE_URL);
   const targetUrl = new URL(t.DATABASE_URL);
+  require('../deployment/prod-v2/validate-migration-url.cjs')
+    .validateMigrationUrls(t.DATABASE_URL, t.DIRECT_URL, t.PROD_V2_DATABASE_USER);
   if (!['postgres:', 'postgresql:'].includes(legacy.protocol) ||
       legacy.hostname.replace('-pooler.', '.') !== legacyPooled.hostname.replace('-pooler.', '.') ||
-      !/^ep-misty-queen-boz3phuo(?:-pooler)?\./.test(targetUrl.hostname) ||
       legacy.hostname.replace('-pooler.', '.') === targetUrl.hostname.replace('-pooler.', '.')) {
     throw new Error('Unexpected database endpoints');
   }

@@ -57,7 +57,6 @@ import { BibleCompareSheetComponent } from '../components/bible-compare-sheet.co
 import { BibleCopyrightFooterComponent } from '../components/bible-copyright-footer.component';
 import { BibleCrossRefsSheetComponent } from '../components/bible-cross-refs-sheet.component';
 import { BibleNoteSheetComponent } from '../components/bible-note-sheet.component';
-import { BibleSearchSheetComponent } from '../components/bible-search-sheet.component';
 import { BibleSidebarComponent } from '../components/bible-sidebar.component';
 import { BibleStudySheetComponent } from '../components/bible-study-sheet.component';
 import {
@@ -100,7 +99,6 @@ interface AppendedBibleChapter {
     BibleCrossRefsSheetComponent,
     BibleStudySheetComponent,
     BibleNoteSheetComponent,
-    BibleSearchSheetComponent,
     BibleCompareSheetComponent,
     DictionarySheetComponent,
   ],
@@ -920,15 +918,6 @@ interface AppendedBibleChapter {
           [initialTab]="bookPickerTab()"
           (selectionApplied)="applySelection($event)"
           (closed)="showBookPicker.set(false)"
-        />
-      }
-
-      @if (showSearch()) {
-        <app-bible-search-sheet
-          [version]="bible.version()"
-          [currentBook]="bible.currentBook()"
-          (jumpTo)="jumpFromSearch($event)"
-          (closed)="showSearch.set(false)"
         />
       }
 
@@ -2427,9 +2416,12 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
 
   submitTopbarSearch(raw?: string): void {
     const q = (raw ?? this.topbarSearchQuery()).trim();
-    void this.router.navigate(['/bible/search'], {
-      queryParams: q ? { q } : undefined,
-    });
+    const queryParams: Record<string, string> = {
+      version: this.bible.version(),
+      book: String(this.displayBookNumber()),
+    };
+    if (q) queryParams['q'] = q;
+    void this.router.navigate(['/bible/search'], { queryParams });
   }
 
   versionLabel(id: string): string {

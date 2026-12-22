@@ -12,9 +12,11 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { Location } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AppConfig } from '../../../core/config/app-config';
 import {
   ContentFilterGroupOption,
   ContentFilterSelection,
@@ -483,91 +485,76 @@ import { normalizeVideo } from '../models/video.model';
           </div>
         </header>
 
-        <div class="shorts-filter-strip" role="group" aria-label="Filter shorts by channel or group">
+        <div class="shorts-filter-bar">
           <button
             type="button"
-            class="pill-chip filters-trigger"
+            class="filters-trigger"
             [class.active]="activeSheetFilterCount() > 0"
-            aria-label="Open filters"
+            aria-label="Filters"
+            title="Filters"
             (click)="filterSheetOpen.set(true)"
           >
             <span class="material-symbols-rounded" aria-hidden="true">tune</span>
-            Filters
             @if (activeSheetFilterCount() > 0) {
               <span class="filter-count-badge">{{ activeSheetFilterCount() }}</span>
             }
           </button>
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="selectedChannelId() === null && selectedGroupId() === null && statusFilter() === 'all'"
-            [attr.aria-pressed]="selectedChannelId() === null && selectedGroupId() === null && statusFilter() === 'all'"
-            (click)="selectShortStatus('all')"
-          >
-            All
-          </button>
-          <button
-            type="button"
-            class="pill-chip chip-favourite"
-            [class.active]="statusFilter() === 'favourite'"
-            [attr.aria-pressed]="statusFilter() === 'favourite'"
-            (click)="selectShortStatus('favourite')"
-          >
-            <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'" aria-hidden="true">favorite</span> Favourites
-          </button>
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="statusFilter() === 'watch_later'"
-            [attr.aria-pressed]="statusFilter() === 'watch_later'"
-            (click)="selectShortStatus('watch_later')"
-          >
-            <span class="material-symbols-rounded" aria-hidden="true">watch_later</span> Watch Later
-          </button>
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="statusFilter() === 'in_progress'"
-            [attr.aria-pressed]="statusFilter() === 'in_progress'"
-            (click)="selectShortStatus('in_progress')"
-          >
-            In Progress
-          </button>
-          @for (g of shortGroups(); track g.id) {
+          <span class="filter-divider" aria-hidden="true"></span>
+          <div class="shorts-filter-strip" role="group" aria-label="Filter shorts by channel or group">
             <button
               type="button"
               class="pill-chip"
-              [class.active]="selectedGroupId() === g.id"
-              [attr.aria-pressed]="selectedGroupId() === g.id"
-              (click)="selectShortGroup(g.id)"
+              [class.active]="selectedChannelIds().size === 0 && selectedGroupIds().size === 0 && statusFilter() === 'all'"
+              [attr.aria-pressed]="selectedChannelIds().size === 0 && selectedGroupIds().size === 0 && statusFilter() === 'all'"
+              (click)="selectShortStatus('all')"
             >
-              <app-group-avatar
-                [iconName]="g.iconName"
-                [iconColor]="g.iconColor"
-                [label]="g.name"
-                [size]="16"
-              />
-              {{ g.name }}
+              All
             </button>
-          }
-          @for (ch of topShortChannels(); track ch.id) {
             <button
               type="button"
-              class="pill-chip"
-              [class.active]="selectedChannelId() === ch.id"
-              [attr.aria-pressed]="selectedChannelId() === ch.id"
-              (click)="selectShortChannel(ch.id)"
+              class="pill-chip chip-favourite"
+              [class.active]="statusFilter() === 'favourite'"
+              [attr.aria-pressed]="statusFilter() === 'favourite'"
+              (click)="selectShortStatus('favourite')"
             >
-              @if (ch.avatarUrl) {
-                <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
-              } @else {
-                <span class="chip-avatar fallback">
-                  {{ ch.title.slice(0, 1).toUpperCase() }}
-                </span>
-              }
-              {{ ch.title }}
+              <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'" aria-hidden="true">favorite</span> Favourite
             </button>
-          }
+            @for (g of shortGroups(); track g.id) {
+              <button
+                type="button"
+                class="pill-chip"
+                [class.active]="selectedGroupIds().has(g.id)"
+                [attr.aria-pressed]="selectedGroupIds().has(g.id)"
+                (click)="selectShortGroup(g.id)"
+              >
+                <app-group-avatar
+                  [iconName]="g.iconName"
+                  [iconColor]="g.iconColor"
+                  [label]="g.name"
+                  [size]="16"
+                />
+                {{ g.name }}
+              </button>
+            }
+            @for (ch of topShortChannels(); track ch.id) {
+              <button
+                type="button"
+                class="pill-chip"
+                [class.active]="selectedChannelIds().has(ch.id)"
+                [attr.aria-pressed]="selectedChannelIds().has(ch.id)"
+                (click)="selectShortChannel(ch.id)"
+              >
+                @if (ch.avatarUrl) {
+                  <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                } @else {
+                  <span class="chip-avatar fallback">
+                    {{ ch.title.slice(0, 1).toUpperCase() }}
+                  </span>
+                }
+                {{ ch.title }}
+              </button>
+            }
+          </div>
         </div>
 
         @if (videos.shortsLoading() && videos.shorts().length === 0 && statusFilter() !== 'favourite') {
@@ -584,18 +571,17 @@ import { normalizeVideo } from '../models/video.model';
             [retrying]="videos.shortsLoading()"
             (retry)="refreshShorts()"
           />
-        } @else if (channelService.subscribedIds().length === 0 && visibleShorts().length === 0 && !hasActiveFilter()) {
-          <div class="empty-state">
-            <span class="material-symbols-rounded empty-icon" aria-hidden="true">subscriptions</span>
-            <h2>Follow channels to watch Shorts</h2>
-            <p class="muted">Shorts from channels you follow will appear here.</p>
-            <a class="pill-chip active" routerLink="/channels">Browse Channels</a>
-          </div>
+        } @else if (visibleShorts().length === 0 && !hasActiveFilter()) {
+          <ca-empty-state
+            icon="movie"
+            [title]="'No ' + appName + ' Shorts available'"
+            actionLabel="Refresh"
+            (actionClick)="refreshShorts()"
+          />
         } @else if (visibleShorts().length === 0) {
           <ca-empty-state
-            [icon]="statusFilter() === 'favourite' ? 'favorite' : 'smart_display'"
-            [title]="emptyStateTitle()"
-            [description]="emptyStateDescription()"
+            icon="smart_display"
+            title="No Shorts match the selected filters."
             actionLabel="Reset filters"
             (actionClick)="resetFilters()"
           />
@@ -639,12 +625,7 @@ import { normalizeVideo } from '../models/video.model';
                         {{ (s.channelTitle || 'C').slice(0, 1).toUpperCase() }}
                       </span>
                     }
-                    <span class="short-meta">
-                      {{ s.channelTitle }}
-                      @if (s.viewCount > 0) {
-                        · {{ formatViews(s.viewCount) }}
-                      }
-                    </span>
+                    <span class="short-meta">{{ s.channelTitle }}</span>
                   </div>
                 </div>
               </button>
@@ -682,10 +663,12 @@ import { normalizeVideo } from '../models/video.model';
       </div>
       <app-content-filter-sheet
         [open]="filterSheetOpen()"
+        itemNoun="Shorts"
+        [channelOptions]="shortChannels()"
         [groups]="filterGroupOptions()"
         [watchStatus]="sheetWatchStatus()"
-        [selectedChannelIds]="selectedChannelId() ? [selectedChannelId()!] : []"
-        [selectedGroupIds]="selectedGroupId() ? [selectedGroupId()!] : []"
+        [selectedChannelIds]="selectedChannelIdList()"
+        [selectedGroupIds]="selectedGroupIdList()"
         (closed)="filterSheetOpen.set(false)"
         (applied)="onFilterSheetApplied($event)"
       />
@@ -698,7 +681,53 @@ import { normalizeVideo } from '../models/video.model';
         padding-bottom: 32px;
       }
 
+      .shorts-filter-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 0 12px;
+      }
+
+      .filters-trigger {
+        position: relative;
+        flex: 0 0 auto;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        display: grid;
+        place-items: center;
+        border-radius: 8px;
+        border: none;
+        background-color: var(--surface-variant);
+        color: var(--on-surface-muted);
+        cursor: pointer;
+        overflow: visible;
+      }
+
+      .filters-trigger .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .filters-trigger.active {
+        background-color: var(--on-surface);
+        color: var(--surface);
+      }
+
+      .filters-trigger:focus-visible {
+        outline: var(--border-focus, 2px) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .filter-divider {
+        flex: 0 0 auto;
+        width: 1px;
+        height: 20px;
+        background-color: var(--surface-border);
+      }
+
       .shorts-filter-strip {
+        flex: 1;
+        min-width: 0;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -706,7 +735,7 @@ import { normalizeVideo } from '../models/video.model';
         scroll-padding-inline: 8px;
         scrollbar-width: none;
         -ms-overflow-style: none;
-        padding: 4px 2px 12px;
+        padding: 2px 2px;
       }
 
       .shorts-filter-strip::-webkit-scrollbar {
@@ -738,15 +767,19 @@ import { normalizeVideo } from '../models/video.model';
       }
 
       .filter-count-badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
         display: inline-grid;
         place-items: center;
-        min-width: 18px;
-        height: 18px;
-        padding-inline: 5px;
+        min-width: 16px;
+        height: 16px;
+        padding-inline: 4px;
         border-radius: var(--radius-pill);
         background-color: var(--accent);
         color: var(--on-accent);
-        font-size: 11px;
+        border: 1.5px solid var(--bg);
+        font-size: 10px;
         font-weight: 700;
         line-height: 1;
       }
@@ -1791,6 +1824,9 @@ import { normalizeVideo } from '../models/video.model';
 export class ShortsComponent implements OnInit, OnDestroy {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  readonly appName = AppConfig.appName;
   readonly videos = inject(VideoService);
   readonly library = inject(VideoLibraryService);
   readonly notes = inject(VideoNotesService);
@@ -1935,22 +1971,23 @@ export class ShortsComponent implements OnInit, OnDestroy {
   readonly loadMoreSkeletonItems = [1, 2, 3, 4];
 
   readonly activeIndex = signal<number | null>(null);
-  readonly selectedChannelId = signal<string | null>(null);
-  readonly selectedGroupId = signal<string | null>(null);
-  readonly statusFilter = signal<'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'watch_later'>('all');
+  readonly selectedChannelIds = signal<Set<string>>(new Set());
+  readonly selectedGroupIds = signal<Set<string>>(new Set());
+  readonly selectedChannelIdList = computed(() => [...this.selectedChannelIds()]);
+  readonly selectedGroupIdList = computed(() => [...this.selectedGroupIds()]);
+  readonly statusFilter = signal<'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'>('all');
   private readonly playerShorts = signal<Video[] | null>(null);
+  private openedFromSearch = false;
   readonly hasActiveFilter = computed(
     () =>
       this.statusFilter() !== 'all' ||
-      this.selectedChannelId() !== null ||
-      this.selectedGroupId() !== null,
+      this.selectedChannelIds().size > 0 ||
+      this.selectedGroupIds().size > 0,
   );
   readonly activeSheetFilterCount = computed(() => {
-    let count = 0;
+    let count = this.selectedChannelIds().size + this.selectedGroupIds().size;
     const status = this.statusFilter();
     if (status === 'watched' || status === 'unwatched' || status === 'in_progress') count++;
-    if (this.selectedChannelId()) count++;
-    if (this.selectedGroupId()) count++;
     return count;
   });
   readonly sheetWatchStatus = computed<ContentFilterWatchStatus>(() => {
@@ -1986,28 +2023,8 @@ export class ShortsComponent implements OnInit, OnDestroy {
     );
   });
   readonly topShortChannels = computed(() => this.shortChannels().slice(0, 3));
-  readonly emptyStateTitle = computed(() => {
-    if (this.statusFilter() === 'favourite') return 'No favourite Shorts yet';
-    if (this.statusFilter() === 'watch_later') return 'No Watch Later Shorts yet';
-    if (this.selectedGroupId()) return 'No Shorts in this group';
-    if (this.selectedChannelId()) return 'No Shorts from this channel';
-    if (this.statusFilter() !== 'all') return 'No matching Shorts';
-    return 'No Shorts available';
-  });
-  readonly emptyStateDescription = computed(() => {
-    if (this.statusFilter() === 'favourite') {
-      return 'Shorts you favourite will appear here.';
-    }
-    if (this.statusFilter() === 'watch_later') {
-      return 'Shorts you save to Watch Later will appear here.';
-    }
-    if (this.hasActiveFilter()) {
-      return 'Try adjusting or resetting your filters to see more Shorts.';
-    }
-    return 'No shorts available from your followed channels right now.';
-  });
   readonly visibleShorts = computed(() => {
-    const channelId = this.selectedChannelId();
+    const channelIds = this.selectedChannelIds();
     const status = this.statusFilter();
     this.userSync.remoteState();
     this.userSync.pendingOps();
@@ -2024,8 +2041,8 @@ export class ShortsComponent implements OnInit, OnDestroy {
       shorts = [...byId.values()];
     }
     shorts ??= this.videos.shorts();
-    if (channelId) {
-      shorts = shorts.filter((short) => short.channelId === channelId);
+    if (channelIds.size > 0) {
+      shorts = shorts.filter((short) => channelIds.has(short.channelId));
     }
     if (status === 'watched') {
       shorts = shorts.filter((short) => this.library.isWatched(short.id));
@@ -2033,8 +2050,6 @@ export class ShortsComponent implements OnInit, OnDestroy {
       shorts = shorts.filter((short) => !this.library.isWatched(short.id));
     } else if (status === 'in_progress') {
       shorts = shorts.filter((short) => this.library.isInProgress(short.id));
-    } else if (status === 'watch_later') {
-      shorts = shorts.filter((short) => this.library.isWatchLater(short.id));
     }
     return shorts;
   });
@@ -2050,6 +2065,8 @@ export class ShortsComponent implements OnInit, OnDestroy {
   private lastLoadedSubKey = [...this.channelService.subscribedIds()].sort().join(',');
 
   constructor() {
+    this.applyNavigationState();
+
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const id = this.extractRequestedShortId(params);
       if (id) {
@@ -2067,6 +2084,10 @@ export class ShortsComponent implements OnInit, OnDestroy {
     effect(() => {
       const shortId = this.requestedShortId();
       if (!shortId) return;
+      if (this.openedFromSearch && this.playerShorts() !== null) {
+        this.requestedShortId.set(null);
+        return;
+      }
 
       const currentVisible = this.visibleShorts();
       const visibleIndex = currentVisible.findIndex((short) => short.id === shortId);
@@ -2081,8 +2102,8 @@ export class ShortsComponent implements OnInit, OnDestroy {
         this.audioPlayer.pause();
         this.playerService.closeMiniPlayer();
         if (visibleIndex < 0) {
-          this.selectedChannelId.set(null);
-          this.selectedGroupId.set(null);
+          this.selectedChannelIds.set(new Set());
+          this.selectedGroupIds.set(new Set());
           this.statusFilter.set('all');
         }
         this.playerShorts.set([...targetList]);
@@ -2096,7 +2117,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
       const isStageActive = this.activeIndex() !== null;
       if (!isStageActive) return;
       untracked(() => {
-        if (this.statusFilter() === 'favourite') return;
+        if (this.openedFromSearch || this.statusFilter() === 'favourite') return;
         const current = this.playerShorts();
         if (!current) return;
         const seen = new Set(current.map((s) => s.id));
@@ -2111,13 +2132,47 @@ export class ShortsComponent implements OnInit, OnDestroy {
       const subKey = [...this.channelService.subscribedIds()].sort().join(',');
       if (subKey !== this.lastLoadedSubKey && this.activeIndex() === null) {
         this.lastLoadedSubKey = subKey;
-        if (this.selectedChannelId() === null && this.selectedGroupId() === null) {
+        if (this.selectedChannelIds().size === 0 && this.selectedGroupIds().size === 0) {
           untracked(() => {
             void this.videos.fetchShorts(true);
           });
         }
       }
     });
+  }
+
+  private applyNavigationState(): void {
+    const navState =
+      this.router.getCurrentNavigation()?.extras?.state ??
+      (typeof history !== 'undefined' ? (history.state as Record<string, unknown> | null) : null);
+    if (!navState || typeof navState !== 'object') return;
+
+    const rawList = navState['initialShorts'];
+    if (!Array.isArray(rawList) || rawList.length === 0) return;
+
+    const shorts = rawList
+      .map((item) => normalizeVideo(item as Record<string, unknown>))
+      .filter((v) => Boolean(v.id));
+    if (shorts.length === 0) return;
+
+    const rawIndex = navState['initialIndex'];
+    const rawShortId = typeof navState['shortId'] === 'string' ? navState['shortId'].trim() : '';
+    let idx = 0;
+    if (typeof rawIndex === 'number' && Number.isFinite(rawIndex)) {
+      idx = Math.max(0, Math.min(shorts.length - 1, Math.trunc(rawIndex)));
+    } else if (rawShortId) {
+      const match = shorts.findIndex(
+        (s) => s.id === rawShortId || s.sourceVideoId === rawShortId,
+      );
+      if (match >= 0) idx = match;
+    }
+
+    this.openedFromSearch = true;
+    this.audioPlayer.pause();
+    this.playerService.closeMiniPlayer();
+    this.playerShorts.set(shorts);
+    this.activeIndex.set(idx);
+    this.requestedShortId.set(null);
   }
 
   readonly activeShort = computed<Video | null>(() => {
@@ -2174,15 +2229,15 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
   onFilterSheetApplied(selection: ContentFilterSelection): void {
     this.filterSheetOpen.set(false);
-    const nextGroup = selection.groupIds[0] ?? null;
-    const nextChannel = selection.channelIds[0] ?? null;
-    this.selectedGroupId.set(nextGroup);
-    this.selectedChannelId.set(nextChannel);
+    const nextGroups = new Set(selection.groupIds);
+    const nextChannels = new Set(selection.channelIds);
+    this.selectedGroupIds.set(nextGroups);
+    this.selectedChannelIds.set(nextChannels);
     this.statusFilter.set(selection.watchStatus);
     void this.videos.fetchShorts(
       true,
-      nextGroup ? [nextGroup] : [],
-      nextChannel ? [nextChannel] : undefined,
+      [...nextGroups],
+      nextChannels.size > 0 ? [...nextChannels] : undefined,
     );
   }
 
@@ -2392,31 +2447,31 @@ export class ShortsComponent implements OnInit, OnDestroy {
   }
 
   refreshShorts(): void {
-    const groupId = this.selectedGroupId();
-    const channelId = this.selectedChannelId();
+    const groupIds = [...this.selectedGroupIds()];
+    const channelIds = [...this.selectedChannelIds()];
     void this.videos.fetchShorts(
       true,
-      groupId ? [groupId] : [],
-      channelId ? [channelId] : undefined,
+      groupIds,
+      channelIds.length > 0 ? channelIds : undefined,
     );
   }
 
   loadMoreShorts(): void {
-    const groupId = this.selectedGroupId();
-    const channelId = this.selectedChannelId();
+    const groupIds = [...this.selectedGroupIds()];
+    const channelIds = [...this.selectedChannelIds()];
     void this.videos.fetchShorts(
       false,
-      groupId ? [groupId] : [],
-      channelId ? [channelId] : undefined,
+      groupIds,
+      channelIds.length > 0 ? channelIds : undefined,
     );
   }
 
   resetFilters(): void {
     const hadServerFilter =
-      this.selectedChannelId() !== null || this.selectedGroupId() !== null;
+      this.selectedChannelIds().size > 0 || this.selectedGroupIds().size > 0;
     this.statusFilter.set('all');
-    this.selectedChannelId.set(null);
-    this.selectedGroupId.set(null);
+    this.selectedChannelIds.set(new Set());
+    this.selectedGroupIds.set(new Set());
     this.resetStageGestures();
     if (hadServerFilter || this.videos.shorts().length === 0) {
       void this.videos.fetchShorts(true);
@@ -2437,6 +2492,17 @@ export class ShortsComponent implements OnInit, OnDestroy {
     this.noteOpen.set(false);
     this.detailsOpen.set(false);
     this.resetPlaybackState();
+    if (this.openedFromSearch) {
+      this.openedFromSearch = false;
+      this.activeIndex.set(null);
+      this.playerShorts.set(null);
+      if (typeof window !== 'undefined' && window.history.length > 1) {
+        this.location.back();
+      } else {
+        void this.router.navigateByUrl('/search');
+      }
+      return;
+    }
     this.activeIndex.set(null);
     this.playerShorts.set(null);
     const subKey = [...this.channelService.subscribedIds()].sort().join(',');
@@ -2450,15 +2516,15 @@ export class ShortsComponent implements OnInit, OnDestroy {
     return this.channelService.subscribedIds().includes(channelId);
   }
 
-  selectShortStatus(status: 'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'watch_later'): void {
+  selectShortStatus(status: 'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'): void {
     const next =
       status !== 'all' && this.statusFilter() === status ? 'all' : status;
     this.statusFilter.set(next);
     if (next === 'all') {
       const hadServerFilter =
-        this.selectedChannelId() !== null || this.selectedGroupId() !== null;
-      this.selectedChannelId.set(null);
-      this.selectedGroupId.set(null);
+        this.selectedChannelIds().size > 0 || this.selectedGroupIds().size > 0;
+      this.selectedChannelIds.set(new Set());
+      this.selectedGroupIds.set(new Set());
       if (hadServerFilter) {
         void this.videos.fetchShorts(true);
       }
@@ -2466,36 +2532,45 @@ export class ShortsComponent implements OnInit, OnDestroy {
   }
 
   selectShortGroup(groupId: string): void {
-    const next = this.selectedGroupId() === groupId ? null : groupId;
+    const next = new Set(this.selectedGroupIds());
+    if (!next.delete(groupId)) {
+      next.add(groupId);
+    }
     if (this.activeIndex() !== null) {
       this.playerShorts.set(null);
       this.transitionPhase.set('idle');
     }
-    this.selectedGroupId.set(next);
-    this.selectedChannelId.set(null);
+    this.selectedGroupIds.set(next);
     if (this.statusFilter() === 'favourite') {
       this.statusFilter.set('all');
     }
     this.resetStageGestures();
-    void this.videos.fetchShorts(true, next ? [next] : []);
+    const channelIds = [...this.selectedChannelIds()];
+    void this.videos.fetchShorts(
+      true,
+      [...next],
+      channelIds.length > 0 ? channelIds : undefined,
+    );
   }
 
   selectShortChannel(channelId: string | null): void {
-    const next =
-      channelId !== null && this.selectedChannelId() === channelId
-        ? null
-        : channelId;
+    const next = new Set(this.selectedChannelIds());
+    if (channelId === null) {
+      next.clear();
+    } else if (!next.delete(channelId)) {
+      next.add(channelId);
+    }
     const currentShortId = this.activeShort()?.id;
     if (this.activeIndex() !== null) this.playerShorts.set(null);
-    this.selectedChannelId.set(next);
-    this.selectedGroupId.set(null);
-    if (next && this.statusFilter() === 'favourite') {
+    this.selectedChannelIds.set(next);
+    if (next.size > 0 && this.statusFilter() === 'favourite') {
       this.statusFilter.set('all');
     }
 
-    const filteredShorts = next
-      ? this.videos.shorts().filter((short) => short.channelId === next)
-      : this.videos.shorts();
+    const filteredShorts =
+      next.size > 0
+        ? this.videos.shorts().filter((short) => next.has(short.channelId))
+        : this.videos.shorts();
 
     if (this.activeIndex() !== null) {
       const currentIndex = filteredShorts.findIndex(
@@ -2508,7 +2583,11 @@ export class ShortsComponent implements OnInit, OnDestroy {
     }
 
     this.resetStageGestures();
-    void this.videos.fetchShorts(true, [], next ? [next] : undefined);
+    void this.videos.fetchShorts(
+      true,
+      [...this.selectedGroupIds()],
+      next.size > 0 ? [...next] : undefined,
+    );
   }
 
   private extractRequestedShortId(params: { get(name: string): string | null }): string | null {

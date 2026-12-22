@@ -1,8 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ApiService } from '../../../core/api/api.service';
 
 import { MomentMatchTier, MomentRanker, RankableMoment } from './moment-ranker';
+import { QueryExpanderService } from './query-expander.service';
 
 export type { MomentMatchTier } from './moment-ranker';
 
@@ -25,6 +27,26 @@ interface SermonRagConfigResponse {
     readOnlyToken?: string;
     namespace?: string;
   };
+  geminiApiKey?: string;
+  model?: string;
+  proxySearch?: boolean;
+}
+
+export interface SearchMomentsOptions {
+  isReformulation?: boolean;
+}
+
+export interface SearchMomentsWithExpansionResult {
+  moments: SermonMoment[];
+  expandedQuery: string;
+  isReformulation: boolean;
+}
+
+export interface RecordMomentClickParams {
+  rank: number;
+  score: number;
+  videoId: string;
+  latencySinceSearchMs?: number;
 }
 
 interface RawVectorHit {
@@ -44,33 +66,138 @@ export function rankMomentPromptSources(results: SermonMoment[]): SermonMoment[]
   return ranked.filter(({ score }) => score >= cutoff);
 }
 
+const MAX_PROXY_TOP_K = 50;
+const REFORMULATION_WINDOW_MS = 30_000;
+
 @Injectable({ providedIn: 'root' })
 export class SermonRagService {
   private readonly api = inject(ApiService);
+  private readonly queryExpander = inject(QueryExpanderService);
+  private readonly analytics = inject(WebAnalyticsService, { optional: true });
   private readonly ranker = new MomentRanker();
 
   private vectorUrl: string | null = null;
   private vectorToken: string | null = null;
   private namespace = 'video-chunks';
+  private geminiApiKey: string | null = null;
+  private geminiModel = 'gemini-2.5-flash';
   private configFetchedAt = 0;
 
-  async searchMoments(query: string, topK = 20): Promise<SermonMoment[]> {
-    const trimmed = query.trim();
-    if (!trimmed) return [];
+  private lastSearchCompletedAt: number | null = null;
+  private clickedSinceLastSearch = false;
+  private lastIsReformulation = false;
 
+  get isLastSearchReformulation(): boolean {
+    return this.lastIsReformulation;
+  }
+
+  async searchMoments(
+    query: string,
+    topK = MAX_PROXY_TOP_K,
+    opts?: SearchMomentsOptions,
+  ): Promise<SermonMoment[]> {
+    const result = await this.searchMomentsWithExpansion(query, topK, opts);
+    return result.moments;
+  }
+
+  /**
+   * Searches using the raw query and (when a Gemini key is configured) an
+   * LLM-expanded semantic query in parallel, merging hits by chunk ID and
+   * ranking with `expandedQuery`.
+   */
+  async searchMomentsWithExpansion(
+    query: string,
+    topK = MAX_PROXY_TOP_K,
+    opts?: SearchMomentsOptions,
+  ): Promise<SearchMomentsWithExpansionResult> {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      return { moments: [], expandedQuery: '', isReformulation: false };
+    }
+
+    const now = Date.now();
+    const isReformulation =
+      opts?.isReformulation ??
+      (this.lastSearchCompletedAt !== null &&
+        !this.clickedSinceLastSearch &&
+        now >= this.lastSearchCompletedAt &&
+        now - this.lastSearchCompletedAt <= REFORMULATION_WINDOW_MS);
+    this.lastIsReformulation = isReformulation;
+
+    const rawPromise = this.queryVector(trimmed, topK);
+    const expandPromise = this.geminiApiKey
+      ? this.queryExpander.expand(trimmed, {
+          apiKey: this.geminiApiKey,
+          model: this.geminiModel,
+        })
+      : Promise.resolve(trimmed);
+
+    const [rawHits, expanded] = await Promise.all([rawPromise, expandPromise]);
+
+    let finalHits = rawHits;
+    let effectiveExpandedQuery = trimmed;
+
+    if (expanded.length > 0 && expanded.toLowerCase() !== trimmed.toLowerCase()) {
+      try {
+        const expandedHits = await this.queryVector(expanded, topK);
+        finalHits = this.mergeHits(rawHits, expandedHits);
+        effectiveExpandedQuery = expanded;
+      } catch {
+        // Keep raw hits if the secondary expanded query fails.
+      }
+    }
+
+    const ranked = this.ranker
+      .rank(finalHits, {
+        query: trimmed,
+        expandedQuery: effectiveExpandedQuery,
+      })
+      .map((r) => r.moment);
+
+    this.lastSearchCompletedAt = Date.now();
+    this.clickedSinceLastSearch = false;
+
+    return {
+      moments: ranked,
+      expandedQuery: effectiveExpandedQuery,
+      isReformulation,
+    };
+  }
+
+  /** Tracks a click on a ranked moment result and resets reformulation tracking. */
+  recordResultClick(params: RecordMomentClickParams): void {
+    this.clickedSinceLastSearch = true;
+    const latencySinceSearchMs =
+      params.latencySinceSearchMs ??
+      (this.lastSearchCompletedAt !== null
+        ? Math.max(0, Date.now() - this.lastSearchCompletedAt)
+        : 0);
+    try {
+      this.analytics?.trackFeatureAction('sermon_rag', 'vector_result_clicked', {
+        source: 'sermon_moments',
+        rank: params.rank,
+        score: params.score,
+        videoId: params.videoId,
+        latencySinceSearchMs,
+      });
+    } catch {
+      // Telemetry failures must never disrupt playback navigation.
+    }
+  }
+
+  private async queryVector(trimmed: string, topK: number): Promise<SermonMoment[]> {
     // Prefer the backend /api/sermon-rag/search proxy so browser CORS/CSP and
     // missing client readOnlyToken config never break web moment search.
     try {
       const res = await firstValueFrom(
         this.api.post<{ results?: RawVectorHit[] }>('/api/sermon-rag/search', {
           query: trimmed,
-          topK: Math.max(1, Math.min(20, Math.floor(topK))),
+          topK: Math.max(1, Math.min(MAX_PROXY_TOP_K, Math.floor(topK))),
         }),
       );
-      const mapped = (res.results ?? [])
+      return (res.results ?? [])
         .map((item) => this.mapHit(item))
         .filter((m) => m.videoId.length > 0);
-      return this.ranker.rank(mapped, { query: trimmed }).map((r) => r.moment);
     } catch {
       // Fallback to direct Upstash Vector query if backend proxy is unavailable.
       return this.searchDirect(trimmed, topK);
@@ -89,7 +216,7 @@ export class SermonRagService {
       },
       body: JSON.stringify({
         data: trimmed,
-        topK,
+        topK: Math.max(1, Math.min(MAX_PROXY_TOP_K, Math.floor(topK))),
         includeMetadata: true,
         includeData: true,
         queryMode: 'HYBRID',
@@ -105,15 +232,28 @@ export class SermonRagService {
     };
 
     const hits = payload.result ?? [];
-    const mapped = hits
+    return hits
       .map((item) => this.mapHit(item))
       .filter((m) => m.videoId.length > 0);
-    return this.ranker.rank(mapped, { query: trimmed }).map((r) => r.moment);
   }
 
-  private async ensureConfigured(): Promise<void> {
+  private mergeHits(rawHits: SermonMoment[], expandedHits: SermonMoment[]): SermonMoment[] {
+    const merged = new Map<string, SermonMoment>();
+    for (const hit of [...rawHits, ...expandedHits]) {
+      const key =
+        hit.id.trim().length > 0 ? hit.id : `${hit.videoId}:${hit.startSeconds}`;
+      const existing = merged.get(key);
+      if (!existing || hit.score > existing.score) {
+        merged.set(key, hit);
+      }
+    }
+    return Array.from(merged.values());
+  }
+
+  async loadConfiguration(forceRefresh = false): Promise<void> {
     const now = Date.now();
     if (
+      !forceRefresh &&
       this.vectorUrl &&
       this.vectorToken &&
       now - this.configFetchedAt < 12 * 60 * 60 * 1000
@@ -124,17 +264,31 @@ export class SermonRagService {
     const data = await firstValueFrom(
       this.api.get<SermonRagConfigResponse>('/api/sermon-rag/config'),
     );
+    const rawGeminiKey = (data.geminiApiKey ?? '').trim();
+    this.geminiApiKey = rawGeminiKey.length > 0 ? rawGeminiKey : null;
+    const rawGeminiModel = (data.model ?? '').trim();
+    if (rawGeminiModel.length > 0) {
+      this.geminiModel = rawGeminiModel;
+    }
+
     const vector = data.upstashVector;
     const restUrl = (vector?.restUrl ?? '').trim().replace(/\/+$/, '');
     const token = (vector?.readOnlyToken ?? '').trim();
-    if (!restUrl || !token) {
+    if (!data.proxySearch && (!restUrl || !token)) {
       throw new Error('Moment search is not configured.');
     }
 
-    this.vectorUrl = restUrl;
-    this.vectorToken = token;
+    this.vectorUrl = restUrl || null;
+    this.vectorToken = token || null;
     this.namespace = (vector?.namespace ?? 'video-chunks').trim() || 'video-chunks';
     this.configFetchedAt = now;
+  }
+
+  private async ensureConfigured(): Promise<void> {
+    await this.loadConfiguration();
+    if (!this.vectorUrl || !this.vectorToken) {
+      throw new Error('Moment search is not configured.');
+    }
   }
 
   private mapHit(item: RawVectorHit): SermonMoment {

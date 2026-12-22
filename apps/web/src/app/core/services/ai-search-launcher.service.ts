@@ -83,8 +83,12 @@ function loadPreferences(): AskAiPreferences {
 
 @Injectable({ providedIn: 'root' })
 export class AiSearchLauncherService {
-  launchArticles(query: string, articleUrls: string[], explain = false): void {
-    this.launch('moments', (language, mode) => this.buildArticlesUrl({ query, articleUrls, explain, language, mode }));
+  launchArticles(query: string, articleUrls: string[], explain = false, forceDialog = false): void {
+    this.launch(
+      'moments',
+      (language, mode) => this.buildArticlesUrl({ query, articleUrls, explain, language, mode }),
+      forceDialog,
+    );
   }
 
   buildArticlesUrl(options: {
@@ -195,11 +199,16 @@ export class AiSearchLauncherService {
   private launch(
     context: AskAiContext,
     build: (language: string | null, mode: AskAiMode) => string,
+    forceDialog = false,
   ): void {
     const perform = (language: AskAiLanguage) => {
       this.openUrl(build(languageName(language), this.preferences().modes[context]));
     };
-    // The saved language preselects the dialog; it must not bypass it.
+    const savedLanguage = this.preferences().language;
+    if (!forceDialog && savedLanguage !== null) {
+      perform(savedLanguage);
+      return;
+    }
     this.pendingLaunch = perform;
     this.pendingState.set(context);
   }
@@ -319,9 +328,13 @@ export class AiSearchLauncherService {
   launchBibleStudy(options: {
     reference: string;
     responseLanguage?: string | null;
+    forceDialog?: boolean;
   }): void {
-    this.launch('verse', (responseLanguage, mode) =>
-      this.buildBibleStudyUrl({ ...options, responseLanguage, mode }));
+    this.launch(
+      'verse',
+      (responseLanguage, mode) => this.buildBibleStudyUrl({ ...options, responseLanguage, mode }),
+      options.forceDialog ?? false,
+    );
   }
 
   buildBibleSearchUrl(options: {
@@ -351,9 +364,12 @@ export class AiSearchLauncherService {
     return this.buildGoogleAiUrl(prompt);
   }
 
-  launchBibleSearch(options: { userQuery: string; references: string[] }): void {
-    this.launch('verse', (responseLanguage, mode) =>
-      this.buildBibleSearchUrl({ ...options, responseLanguage, mode }));
+  launchBibleSearch(options: { userQuery: string; references: string[]; forceDialog?: boolean }): void {
+    this.launch(
+      'verse',
+      (responseLanguage, mode) => this.buildBibleSearchUrl({ ...options, responseLanguage, mode }),
+      options.forceDialog ?? false,
+    );
   }
 
   buildMomentsSummaryUrl(options: {
@@ -424,9 +440,13 @@ export class AiSearchLauncherService {
     moments: Array<{ videoId: string; startSeconds: number }>;
     responseLanguage?: string | null;
     matchedExcerptsOnly?: boolean;
+    forceDialog?: boolean;
   }): void {
-    this.launch('moments', (responseLanguage, mode) =>
-      this.buildMomentsSummaryUrl({ ...options, responseLanguage, mode }));
+    this.launch(
+      'moments',
+      (responseLanguage, mode) => this.buildMomentsSummaryUrl({ ...options, responseLanguage, mode }),
+      options.forceDialog ?? false,
+    );
   }
 
   private responseLanguagePrefix(responseLanguage?: string | null): string {

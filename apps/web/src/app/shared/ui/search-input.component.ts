@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, input, output, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 @Component({
@@ -8,14 +8,14 @@ import { FormsModule } from '@angular/forms';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="search-input-box" [class.is-disabled]="disabled()">
-      @if (!submitButton()) {
+      @if (!submitButton() && !inlineSubmitIcon()) {
         <span class="material-symbols-rounded search-ico" aria-hidden="true">search</span>
       }
       <input
         #searchField
         type="search"
         [disabled]="disabled()"
-        [attr.enterkeyhint]="submitButton() ? 'search' : null"
+        [attr.enterkeyhint]="submitButton() || inlineSubmitIcon() ? 'search' : null"
         [attr.aria-label]="label() || placeholder()"
         [placeholder]="placeholder()"
         [ngModel]="value()"
@@ -33,7 +33,16 @@ import { FormsModule } from '@angular/forms';
           <span class="material-symbols-rounded" aria-hidden="true">close</span>
         </button>
       }
-      @if (submitButton()) {
+      @if (inlineSubmitIcon()) {
+        <button
+          type="submit"
+          class="inline-submit inline-submit-icon"
+          aria-label="Search"
+          [disabled]="disabled()"
+        >
+          <span class="material-symbols-rounded" aria-hidden="true">search</span>
+        </button>
+      } @else if (submitButton()) {
         <button type="submit" class="inline-submit" [disabled]="disabled()">Search</button>
       }
     </div>
@@ -90,6 +99,33 @@ import { FormsModule } from '@angular/forms';
 
       .inline-submit:disabled {
         cursor: not-allowed;
+      }
+
+      .inline-submit-icon {
+        display: grid;
+        place-items: center;
+        min-inline-size: 44px;
+        min-block-size: 44px;
+        padding-inline: 0;
+        color: var(--on-surface-muted);
+      }
+
+      @media (hover: hover) {
+        .inline-submit-icon:hover:not(:disabled) {
+          background-color: var(--surface);
+          color: var(--on-surface);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .inline-submit-icon {
+          min-inline-size: var(--touch-min, 48px);
+          min-block-size: var(--touch-min, 48px);
+        }
+      }
+
+      .inline-submit-icon .material-symbols-rounded {
+        font-size: 20px;
       }
 
       .inline-submit:focus-visible {
@@ -172,9 +208,15 @@ export class SearchInputComponent {
   readonly placeholder = input<string>('Search...');
   readonly label = input<string>('');
   readonly submitButton = input(false);
+  readonly inlineSubmitIcon = input(false);
   readonly disabled = input(false);
   readonly valueChange = output<string>();
   readonly cleared = output<void>();
+  private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchField');
+
+  focus(): void {
+    this.searchField()?.nativeElement.focus({ preventScroll: true });
+  }
 
   onEscape(field: HTMLInputElement): void {
     if (this.disabled() || !this.value()) return;

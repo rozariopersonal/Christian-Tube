@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import adopt_prod_v2_moments as adoption
 
@@ -16,16 +16,18 @@ class AdoptionTests(unittest.TestCase):
 
     @patch.object(adoption, "request", return_value="Success")
     def test_writes_only_to_requested_namespace_in_bounded_batches(self, request):
-        adoption.write(adoption.TARGET, list(range(101)), ["new"])
+        state = MagicMock()
+        adoption.write(adoption.TARGET, list(range(101)), ["new"], state)
+        self.assertEqual([c.args[0] for c in state.reserve.call_args_list], [100, 1, 1])
         self.assertEqual([call.args[0] for call in request.call_args_list],
                          ["/upsert/" + adoption.TARGET, "/upsert/" + adoption.TARGET,
                           "/upsert-data/" + adoption.TARGET])
         self.assertEqual([len(call.args[1]) for call in request.call_args_list], [100, 1, 1])
 
     @patch.object(adoption, "request", return_value="Failure")
-    def test_write_failure_prevents_ledger_completion(self, _request):
+    def test_write_failure_is_reported(self, _request):
         with self.assertRaises(RuntimeError):
-            adoption.write(adoption.TARGET, ["record"], [])
+            adoption.write(adoption.TARGET, ["record"], [], MagicMock())
 
 
 if __name__ == "__main__":
