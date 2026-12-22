@@ -55,4 +55,31 @@ describe('SearchInputComponent', () => {
     expect(fixture.componentInstance.query()).toBe('');
     expect(document.activeElement).toBe(field);
   });
+
+  it('supports icon-only inline submit mode without a leading icon and exposes focus()', async () => {
+    const fixture = TestBed.createComponent(SearchInputComponent);
+    fixture.componentRef.setInput('label', 'Search moments');
+    fixture.componentRef.setInput('inlineSubmitIcon', true);
+    fixture.componentRef.setInput('value', '');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.search-ico')).toBeNull();
+    expect(root.querySelector('.clear-btn')).toBeNull();
+    const submit = root.querySelector<HTMLButtonElement>('button[type="submit"]');
+    expect(submit?.classList.contains('inline-submit-icon')).toBe(true);
+    expect(submit?.getAttribute('aria-label')).toBe('Search');
+    expect(submit?.textContent?.trim()).toBe('search');
+
+    fixture.componentRef.setInput('value', 'faith');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelector('.clear-btn')).not.toBeNull();
+
+    const input = root.querySelector('input')!;
+    input.blur();
+    fixture.componentInstance.focus();
+    expect(document.activeElement).toBe(input);
+  });
 });
