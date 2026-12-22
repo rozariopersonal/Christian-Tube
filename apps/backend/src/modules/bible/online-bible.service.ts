@@ -164,17 +164,22 @@ export class OnlineBibleService {
     }
 
     const cacheKey = `${versionId}:${bookNumber}:${chapter}`;
-    if (this.cacheService?.isEnabled()) {
+    const pending = this.inflight.get(cacheKey);
+    if (pending) return pending;
+
+    const load = async () => {
+      const loader = () => this.loadFromDbOrUpstream(
+        config, bookMeta.usfm, bookMeta.englishName, bookNumber, chapter,
+      );
+      if (!this.cacheService?.isEnabled()) return loader();
       return this.cacheService.getOrSet<OnlineBibleChapterResponse>(
-        'online_bible',
-        cacheKey,
-        ONLINE_CHAPTER_CACHE_TTL_SEC,
-        () => this.loadFromDbOrUpstream(config, bookMeta.usfm, bookMeta.englishName, bookNumber, chapter),
+        'online_bible', cacheKey, ONLINE_CHAPTER_CACHE_TTL_SEC, loader,
         { shouldCache: (res) => Array.isArray(res.verses) && res.verses.length > 0 },
       );
-    }
-
-    return this.loadFromDbOrUpstream(config, bookMeta.usfm, bookMeta.englishName, bookNumber, chapter);
+    };
+    const request = load().finally(() => this.inflight.delete(cacheKey));
+    this.inflight.set(cacheKey, request);
+    return request;
   }
 
   async getOnlineStatus() {
@@ -229,19 +234,7 @@ export class OnlineBibleService {
       };
     }
 
-    const inflightKey = `${config.versionId}:${bookNumber}:${chapter}`;
-    const pending = this.inflight.get(inflightKey);
-    if (pending) {
-      return pending;
-    }
-
-    const promise = this.fetchAndPersist(config, bookUsfm, bookName, bookNumber, chapter).finally(
-      () => {
-        this.inflight.delete(inflightKey);
-      },
-    );
-    this.inflight.set(inflightKey, promise);
-    return promise;
+    return this.fetchAndPersist(config, bookUsfm, bookName, bookNumber, chapter);
   }
 
   private async fetchAndPersist(

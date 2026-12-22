@@ -27,6 +27,24 @@ describe('ChannelNoticesService', () => {
     return { prisma, messaging, config, service: new ChannelNoticesService(prisma as any, firebase as any, config as any, cache) };
   }
 
+  it('backs off scheduled idle notice polls without affecting direct processing', async () => {
+    jest.useFakeTimers();
+    try {
+      const { prisma, service } = setup();
+      await service.pollChannelNotices();
+      jest.advanceTimersByTime(300_000);
+      await service.pollChannelNotices();
+      jest.advanceTimersByTime(300_000);
+      await service.pollChannelNotices();
+      expect(prisma.channel.findMany).toHaveBeenCalledTimes(2);
+      await service.tick();
+      expect(prisma.channel.findMany).toHaveBeenCalledTimes(3);
+      await service.pollArticleNotices();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('cleans expired notices at most once per day across idle ticks', async () => {
     const { prisma, service } = setup();
     await service.tick();

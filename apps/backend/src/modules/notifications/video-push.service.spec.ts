@@ -1,7 +1,7 @@
 import { VideoPushService } from './video-push.service';
 
 function makeVideoPushService(overrides: {
-  tokens?: Array<{ token: string }>;
+  tokens?: Array<{ token: string; supportsNativeVideoTray?: boolean }>;
   channelActive?: boolean;
   setNxEx?: boolean;
   sendResponses?: Array<{ success: boolean; error?: { code: string } }>;
@@ -40,7 +40,7 @@ function makeVideoPushService(overrides: {
       upsert: jest.fn().mockResolvedValue({}),
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       findMany: jest.fn().mockResolvedValue(
-        overrides.tokens ?? [{ token: 'fcm-tok-1' }],
+        overrides.tokens ?? [{ token: 'fcm-tok-1', supportsNativeVideoTray: true }],
       ),
     },
   } as any;
@@ -78,14 +78,20 @@ describe('VideoPushService', () => {
     mediaKind: 'VIDEO',
   };
 
-  it('sends data-only high-priority payload with rich metadata to subscribed Android tokens', async () => {
+  it('sends a native Android tray notification with rich routing metadata', async () => {
     const { service, sendEachForMulticast } = makeVideoPushService();
     await service.notifyNewVideoIfEligible(baseVideo);
 
     expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
     const msg = sendEachForMulticast.mock.calls[0][0];
     expect(msg.tokens).toEqual(['fcm-tok-1']);
-    expect(msg.notification).toBeUndefined();
+    expect(msg.notification).toEqual({ title: 'Grace Church', body: 'Sunday Sermon' });
+    expect(msg.android.notification).toEqual({
+      title: 'Grace Church', body: 'Sunday Sermon',
+      channelId: 'christian_tube_new_videos_channel', icon: 'ic_stat_christianapp',
+      tag: 'video:vid123',
+    });
+    expect(msg.data.trayRenderer).toBe('android');
     expect(msg.data.type).toBe('new_video');
     expect(msg.data.channelName).toBe('Grace Church');
     expect(msg.data.title).toBe('Sunday Sermon');
@@ -94,6 +100,20 @@ describe('VideoPushService', () => {
     expect(msg.data.route).toBe('/watch/vid123');
     expect(msg.data.thumbnail).toBe('https://img.youtube.com/vi/vid123/hqdefault.jpg');
     expect(msg.android.priority).toBe('high');
+  });
+
+  it('keeps older clients data-only and sends native notifications only to opted-in devices', async () => {
+    const { service, sendEachForMulticast } = makeVideoPushService({
+      tokens: [{ token: 'old' }, { token: 'new', supportsNativeVideoTray: true }],
+    });
+    await service.notifyNewVideoIfEligible(baseVideo);
+    const [legacy, native] = sendEachForMulticast.mock.calls.map(([message]) => message);
+    expect(legacy.tokens).toEqual(['old']);
+    expect(legacy.notification).toBeUndefined();
+    expect(legacy.data.trayRenderer).toBeUndefined();
+    expect(native.tokens).toEqual(['new']);
+    expect(native.notification).toEqual({ title: 'Grace Church', body: 'Sunday Sermon' });
+    expect(native.data.trayRenderer).toBe('android');
   });
 
   it('requires the Redis queue for a relayed push instead of falling back to direct Firebase', async () => {
@@ -181,9 +201,12 @@ describe('VideoPushService', () => {
     const { service, prisma } = makeVideoPushService();
     await service.registerDeviceToken(
       { userId: 'u1', email: 'u1@test.com' },
-      { token: 'fcm-abc', platform: 'android', instanceId: 'christian_tube' },
+      { token: 'fcm-abc', platform: 'android', instanceId: 'christian_tube', supportsNativeVideoTray: true },
     );
-    expect(prisma.userDeviceToken.upsert).toHaveBeenCalled();
+    expect(prisma.userDeviceToken.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: expect.objectContaining({ supportsNativeVideoTray: true }),
+      create: expect.objectContaining({ supportsNativeVideoTray: true }),
+    }));
 
     await service.unregisterDeviceToken('u1', 'fcm-abc');
     expect(prisma.userDeviceToken.deleteMany).toHaveBeenCalledWith({
@@ -338,6 +361,8 @@ describe('VideoPushService', () => {
       await service.drainVideoPushQueue();
 
       expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
+      expect(sendEachForMulticast.mock.calls[0][0].notification).toBeUndefined();
+      expect(sendEachForMulticast.mock.calls[0][0].data.trayRenderer).toBeUndefined();
       expect(sendEachForMulticast.mock.calls[0][0].tokens).toEqual([
         'accepted-token', 'temporary-token', 'dead-token',
       ]);
@@ -350,6 +375,22 @@ describe('VideoPushService', () => {
       expect(prisma.userDeviceToken.deleteMany).toHaveBeenCalledWith({
         where: { OR: [rows[2]] },
       });
+    });
+
+    it('preserves native tray capability when delivering an older queued job', async () => {
+      const { service, cache, prisma, sendEachForMulticast } = makeVideoPushService();
+      cache.isEnabled.mockReturnValue(true);
+      cache.evalQueueScript.mockResolvedValueOnce(['vid123:0'])
+        .mockResolvedValueOnce(JSON.stringify({ ...job(), recipients: [rows[0], rows[1]] }))
+        .mockResolvedValueOnce(1);
+      prisma.userDeviceToken.findMany.mockResolvedValue([
+        rows[0], { ...rows[1], supportsNativeVideoTray: true },
+      ]);
+      await service.drainVideoPushQueue();
+      const [legacy, native] = sendEachForMulticast.mock.calls.map(([message]) => message);
+      expect(legacy.notification).toBeUndefined();
+      expect(native.data.trayRenderer).toBe('android');
+      expect(native.notification).toBeDefined();
     });
 
     it('settles a fully accepted batch without keeping a retry payload', async () => {

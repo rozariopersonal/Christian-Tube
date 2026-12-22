@@ -103,7 +103,7 @@ export class VideoPushService {
 
   async registerDeviceToken(
     user: { userId: string; email?: string | null },
-    params: { token: string; platform?: string; instanceId?: string },
+    params: { token: string; platform?: string; instanceId?: string; supportsNativeVideoTray?: boolean },
   ): Promise<{ status: string }> {
     const cleanToken = (params?.token || '').trim();
     if (!cleanToken) {
@@ -128,12 +128,14 @@ export class VideoPushService {
         userId: user.userId,
         platform,
         instanceId,
+        supportsNativeVideoTray: params?.supportsNativeVideoTray === true,
       },
       create: {
         userId: user.userId,
         token: cleanToken,
         platform,
         instanceId,
+        supportsNativeVideoTray: params?.supportsNativeVideoTray === true,
       },
     });
 
@@ -296,6 +298,24 @@ export class VideoPushService {
     };
   }
 
+  private videoMessage(data: Record<string, string>, ttl: number, native: boolean) {
+    if (!native) return { data, android: { priority: 'high' as const, ttl } };
+    const instanceId = this.getInstanceId();
+    const notification = { title: data.channelName || 'New Video', body: data.title || 'Watch now' };
+    return {
+      data: { ...data, trayRenderer: 'android' },
+      notification,
+      android: {
+        priority: 'high' as const, ttl,
+        notification: {
+          ...notification, channelId: `${instanceId}_new_videos_channel`,
+          ...(instanceId === 'christian_tube' ? { icon: 'ic_stat_christianapp' } : {}),
+          tag: `video:${data.videoId}`,
+        },
+      },
+    };
+  }
+
   private eligibleRecipients(channelId: string, ids?: string[]) {
     return this.prisma.userDeviceToken.findMany({
       where: {
@@ -307,7 +327,7 @@ export class VideoPushService {
           subscriptions: { some: { channelId, isActive: true } },
         },
       },
-      select: { id: true, token: true, userId: true },
+      select: { id: true, token: true, userId: true, supportsNativeVideoTray: true },
     });
   }
 
@@ -377,29 +397,32 @@ export class VideoPushService {
     const dead: { id: string; token: string; userId: string }[] = [];
     let accepted = 0;
     let failed = 0;
-    try {
-      const response = await messaging.sendEachForMulticast({
-        tokens: recipients.map((row) => row.token),
-        data: job.payload,
-        android: { priority: 'high', ttl: Math.max(0, job.expiresAt - Date.now()) },
-      });
-      for (const [i, row] of recipients.entries()) {
-        const result = response.responses[i];
-        const code = getFcmErrorCode(result?.error);
-        if (result?.success) accepted++;
-        else if (QUEUE_RETRYABLE_CODES.has(code)) retry.push({ id: row.id, userId: row.userId });
-        else {
-          failed++;
-          if (FCM_INVALID_TOKEN_CODES.has(code)) dead.push(row);
+    for (const native of [false, true]) {
+      const group = recipients.filter(row => Boolean(row.supportsNativeVideoTray) === native);
+      if (!group.length) continue;
+      try {
+        const response = await messaging.sendEachForMulticast({
+          tokens: group.map((row) => row.token),
+          ...this.videoMessage(job.payload, Math.max(0, job.expiresAt - Date.now()), native),
+        });
+        for (const [i, row] of group.entries()) {
+          const result = response.responses[i];
+          const code = getFcmErrorCode(result?.error);
+          if (result?.success) accepted++;
+          else if (QUEUE_RETRYABLE_CODES.has(code)) retry.push({ id: row.id, userId: row.userId });
+          else {
+            failed++;
+            if (FCM_INVALID_TOKEN_CODES.has(code)) dead.push(row);
+          }
         }
-      }
-    } catch (error: unknown) {
-      const code = getFcmErrorCode(error);
-      if (QUEUE_RETRYABLE_CODES.has(code)) {
-        retry.push(...recipients.map(({ id, userId }) => ({ id, userId })));
-      } else {
-        failed = recipients.length;
-        this.logger.warn(`Non-retryable FCM send error for ${job.videoId}: ${code || 'unclassified'}`);
+      } catch (error: unknown) {
+        const code = getFcmErrorCode(error);
+        if (QUEUE_RETRYABLE_CODES.has(code)) {
+          retry.push(...group.map(({ id, userId }) => ({ id, userId })));
+        } else {
+          failed += group.length;
+          this.logger.warn(`Non-retryable FCM send error for ${job.videoId}: ${code || 'unclassified'}`);
+        }
       }
     }
 
@@ -530,9 +553,10 @@ export class VideoPushService {
           },
         },
       },
-      select: { token: true },
+      select: { token: true, supportsNativeVideoTray: true },
     });
 
+    const nativeTokens = new Set(tokenRows.filter(row => row.supportsNativeVideoTray).map(row => row.token));
     const tokens = Array.from(new Set(tokenRows.map((r) => r.token).filter(Boolean)));
     if (tokens.length === 0) {
       this.logger.log(
@@ -545,16 +569,13 @@ export class VideoPushService {
     const deadTokens: string[] = [];
     let sentCount = 0;
     let failedCount = 0;
-    const message = {
-      data: this.pushData(video, video.channelId, pubDate),
-      android: { priority: 'high' as const, ttl: QUEUE_LIFETIME_MS },
-    };
+    const data = this.pushData(video, video.channelId, pubDate);
     const retryTokens: string[] = [];
 
     const sendBatch = async (batch: string[], canRetry: boolean) => {
       try {
         const response = await messaging.sendEachForMulticast({
-          ...message,
+          ...this.videoMessage(data, QUEUE_LIFETIME_MS, nativeTokens.has(batch[0])),
           tokens: batch,
         });
 
@@ -583,9 +604,15 @@ export class VideoPushService {
       }
     };
 
-    for (let offset = 0; offset < tokens.length; offset += FCM_BATCH_SIZE) {
-      await sendBatch(tokens.slice(offset, offset + FCM_BATCH_SIZE), true);
-    }
+    const sendGroups = async (items: string[], canRetry: boolean) => {
+      for (const native of [false, true]) {
+        const group = items.filter(token => nativeTokens.has(token) === native);
+        for (let offset = 0; offset < group.length; offset += FCM_BATCH_SIZE) {
+          await sendBatch(group.slice(offset, offset + FCM_BATCH_SIZE), canRetry);
+        }
+      }
+    };
+    await sendGroups(tokens, true);
 
     if (retryTokens.length > 0) {
       this.logger.log(
@@ -593,9 +620,7 @@ export class VideoPushService {
       );
       const delay = FCM_RETRY_MIN_MS + Math.floor(Math.random() * FCM_RETRY_JITTER_MS);
       await new Promise<void>((resolve) => setTimeout(resolve, delay));
-      for (let offset = 0; offset < retryTokens.length; offset += FCM_BATCH_SIZE) {
-        await sendBatch(retryTokens.slice(offset, offset + FCM_BATCH_SIZE), false);
-      }
+      await sendGroups(retryTokens, false);
     }
 
     this.logger.log(

@@ -4,6 +4,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { SyncService } from './sync.service';
 import { parseRelayedWebSubEntries, WebSubEntry } from './websub-relay';
+import { IdlePollGate } from '../../services/idle-poll-gate';
 
 type Delivery = {
   videoId: string;
@@ -28,6 +29,7 @@ export function verifyWebSubSignature(body: string, signature: string | undefine
 export class ProductionV2WebSubService {
   private readonly logger = new Logger(ProductionV2WebSubService.name);
   private draining = false;
+  private readonly recoveryPoll = new IdlePollGate();
 
   constructor(private readonly prisma: PrismaService, private readonly sync: SyncService) {}
 
@@ -75,10 +77,18 @@ export class ProductionV2WebSubService {
   }
 
   @Interval(300_000)
-  async drain(): Promise<void> {
-    if (!this.isV2() || !this.sync.isSyncEnabled() || this.draining) return;
+  async pollRecovery(): Promise<void> {
+    if (!this.recoveryPoll.shouldPoll()) return;
+    const startedAt = Date.now();
+    const processed = await this.drain();
+    this.recoveryPoll.record(processed === null ? null : processed > 0, startedAt);
+  }
+
+  async drain(): Promise<number | null> {
+    if (!this.isV2() || !this.sync.isSyncEnabled() || this.draining) return null;
     this.draining = true;
     let processed = 0;
+    let failed = false;
     try {
       for (let i = 0; i < 5; i++) {
         const token = randomUUID();
@@ -116,11 +126,13 @@ export class ProductionV2WebSubService {
         }
       }
     } catch {
+      failed = true;
       this.logger.warn('WebSub delivery polling failed');
     } finally {
       this.draining = false;
       // Continue a busy queue promptly; the interval covers idle recovery.
       if (processed === 5) setTimeout(() => void this.drain(), 1000).unref();
     }
+    return failed ? null : processed;
   }
 }

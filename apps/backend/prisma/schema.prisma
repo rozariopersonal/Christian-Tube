@@ -336,6 +336,7 @@ model UserDeviceToken {
   token      String   @unique
   platform   String   @default("android")
   instanceId String   @default("default")
+  supportsNativeVideoTray Boolean @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

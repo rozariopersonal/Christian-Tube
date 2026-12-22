@@ -287,6 +287,13 @@ class UserPushService with WidgetsBindingObserver {
       );
       return;
     }
+    // Android displays notification payloads in the background. Avoid posting a
+    // second local card. Foreground messages still use the rich local layout.
+    if (isBackground &&
+        message.notification != null &&
+        message.data['trayRenderer'] == 'android') {
+      return;
+    }
     final route = extractRouteFromMessage(message);
     if (route == null) return;
 
@@ -443,6 +450,7 @@ class UserPushService with WidgetsBindingObserver {
           'token': token,
           'platform': 'android',
           'instanceId': AppConfig.instanceId,
+          'supportsNativeVideoTray': true,
         },
       );
       _syncedForToken = token;
