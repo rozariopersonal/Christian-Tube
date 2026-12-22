@@ -62,6 +62,19 @@ describe('VideoGroupsService', () => {
     });
   });
 
+  it('invalidates the audio catalogue for visibility changes but not description edits', async () => {
+    const { service, prisma, cache } = makeService();
+    const group = { id: 'g1', name: 'Group', iconName: 'folder', iconColor: 'accent', isActive: true };
+    prisma.videoGroup.findUnique.mockResolvedValue(group);
+    prisma.videoGroup.update.mockResolvedValue(group);
+    await service.updateGroup('g1', { description: 'New description' });
+    expect(cache.invalidate).not.toHaveBeenCalledWith('audio-catalog');
+    cache.invalidate.mockClear();
+    prisma.videoGroup.update.mockResolvedValue({ ...group, isActive: false });
+    await service.updateGroup('g1', { isActive: false });
+    expect(cache.invalidate).toHaveBeenCalledWith('audio-catalog');
+  });
+
   it('creates, updates, and deletes a group while re-homing audio tracks', async () => {
     const { service, prisma, cache } = makeService();
     prisma.videoGroup.findFirst.mockResolvedValue(null);

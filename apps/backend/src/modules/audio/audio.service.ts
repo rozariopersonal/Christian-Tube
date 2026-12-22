@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../cache/cache.service';
 import { FullSyncPayloadCache } from './full-sync-payload-cache';
+import { AudioCatalogCache } from './audio-catalog-cache';
+import { isDeepStrictEqual } from 'node:util';
 
 /** A series plus its (possibly matched) tracks, shaped for the mobile client. */
 export interface SeriesSearchResult {
@@ -70,6 +72,7 @@ export class AudioService implements OnModuleInit {
   private readonly githubBaseUrl = 'https://cdn.jsdelivr.net/gh/rozariopersonal/Christian-Tube-Releases@main';
   private isSyncing = false;
   private readonly fullSyncPayload = new FullSyncPayloadCache();
+  private readonly catalogMemory = new AudioCatalogCache<Awaited<ReturnType<AudioService['getCatalogUncached']>>>();
 
   /** pg_trgm similarity floor for fuzzy matches (typo tolerance). */
   private readonly fuzzyThreshold = 0.35;
@@ -111,6 +114,7 @@ export class AudioService implements OnModuleInit {
       throw new Error('Sync already in progress');
     }
     this.isSyncing = true;
+    let catalogChanged = false;
     this.logger.log('Starting sync of Audio Catalog from GitHub...');
     
     try {
@@ -173,6 +177,15 @@ export class AudioService implements OnModuleInit {
         const latestPublished = seriesData.latestPublishedAt
           ? new Date(seriesData.latestPublishedAt)
           : null;
+        const catalogFields = {
+          title: seriesData.title, description: seriesData.description,
+          speaker: seriesData.speaker, category: seriesData.category,
+          language: seriesData.language, coverUrl: seriesData.coverUrl,
+          channelId, trackCount: catalogCount,
+          latestPublishedAt: seriesData.latestPublishedAt ? latestPublished : undefined,
+        };
+        catalogChanged ||= !existingSeries || Object.entries(catalogFields).some(([key, value]) =>
+          value !== undefined && !isDeepStrictEqual((existingSeries as any)[key], value));
         await this.prisma.audioSeries.upsert({
           where: { id: seriesData.id },
           create: {
@@ -209,6 +222,7 @@ export class AudioService implements OnModuleInit {
         //    published trackCount differs from the stored one (grew OR shrank),
         //    or the series is new. Never skip because a count decreased.
         if (force || !existingSeries || existingSeries.trackCount !== catalogCount) {
+          catalogChanged = true;
           this.logger.log(
             `Syncing tracks for series: ${seriesData.id} (${existingSeries?.trackCount ?? 'new'} -> ${catalogCount}${force ? ', forced' : ''})`,
           );
@@ -217,7 +231,7 @@ export class AudioService implements OnModuleInit {
       }
 
       this.logger.log('Audio catalog sync completed successfully.');
-      await this.backfillSeriesRecency(revision);
+      catalogChanged = (await this.backfillSeriesRecency(revision)) || catalogChanged;
       this.fullSyncPayload.clear();
       await this.cache?.invalidate('audio');
       return { success: true, count: catalog.length };
@@ -225,6 +239,7 @@ export class AudioService implements OnModuleInit {
       this.logger.error(`Error syncing audio catalog: ${error.message}`);
       throw error;
     } finally {
+      if (catalogChanged) await this.cache?.invalidate('audio-catalog');
       this.isSyncing = false;
     }
   }
@@ -279,7 +294,7 @@ export class AudioService implements OnModuleInit {
       },
       select: { id: true },
     })) ?? [];
-    if (stale.length === 0) return;
+    if (stale.length === 0) return false;
 
     this.logger.log(`Backfilling recency for ${stale.length} series...`);
     for (const { id } of stale) {
@@ -303,6 +318,7 @@ export class AudioService implements OnModuleInit {
         this.logger.warn(`Recency backfill failed for series ${id}: ${error.message}`);
       }
     }
+    return true;
   }
 
   private async syncSeriesTracks(seriesId: string, revision: string = 'latest') {
@@ -378,9 +394,10 @@ export class AudioService implements OnModuleInit {
    * Retrieves the catalog for the mobile app to sync locally.
    * If `since` is provided, only returns tracks modified after that timestamp.
    */
-  async getSyncData(sinceTimestamp?: number) {
+  async getSyncData(sinceTimestamp?: number, compact = false) {
     if (sinceTimestamp) {
       const date = new Date(sinceTimestamp);
+      if (compact) return this.getCompactSyncData(date);
       // Include series whose row changed (title/count/metadata) even when no
       // individual track row changed, so mobile never keeps a stale trackCount.
       const changedSeries = await this.prisma.audioSeries.findMany({
@@ -440,6 +457,41 @@ export class AudioService implements OnModuleInit {
     } else {
       return this.getFullSyncDataUncached();
     }
+  }
+
+  // Fetch each series once and keep tracks flat for clients that opt in.
+  private async getCompactSyncData(date: Date) {
+    const tracks = await this.prisma.audioTrack.findMany({
+      where: {
+        updatedAt: { gt: date },
+        series: { OR: [{ groupId: null }, { group: { isActive: true } }] },
+      },
+    });
+    const seriesIds = [...new Set(tracks.map((track) => track.seriesId))];
+    const seriesRows = await this.prisma.audioSeries.findMany({
+      where: {
+        AND: [
+          { OR: [{ groupId: null }, { group: { isActive: true } }] },
+          { OR: [{ updatedAt: { gt: date } }, { id: { in: seriesIds } }] },
+        ],
+      },
+      include: {
+        channel: { select: { name: true, thumbnail: true } },
+        group: { select: { name: true, iconName: true, iconColor: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const seriesMap = new Map(seriesRows.map(({ channel, group, ...series }) => [series.id, {
+      ...series,
+      channelName: channel?.name ?? null,
+      channelThumbnail: channel?.thumbnail ?? null,
+      groupName: group?.name ?? null,
+      groupIconName: group?.iconName ?? null,
+      groupIconColor: group?.iconColor ?? null,
+      tracks: [] as typeof tracks,
+    }]));
+    for (const track of tracks) seriesMap.get(track.seriesId)?.tracks.push(track);
+    return [...seriesMap.values()];
   }
 
   async getFullSyncPayload(gzip: boolean): Promise<Buffer> {
@@ -736,12 +788,14 @@ export class AudioService implements OnModuleInit {
    * fetched from the releases CDN now consume the database instead.
    */
   async getCatalog() {
-    if (this.cache) {
-      return this.cache.getOrSet('audio', 'catalog', 86400, () =>
+    if (!this.cache) return this.getCatalogUncached();
+
+    const version = await this.cache.getLocalCacheVersion('audio-catalog');
+    return this.catalogMemory.get(version, () =>
+      this.cache.getOrSet('audio-catalog', 'catalog', 7 * 86400, () =>
         this.getCatalogUncached(),
-      );
-    }
-    return this.getCatalogUncached();
+      ),
+    );
   }
 
   private async getCatalogUncached() {

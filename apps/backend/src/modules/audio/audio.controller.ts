@@ -2,6 +2,10 @@ import { Controller, Get, Param, Res, HttpException, HttpStatus, Query, Post, He
 import { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { AudioService } from './audio.service';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
+
+const gzipAsync = promisify(gzip);
 
 @Controller(['audio', 'api/audio'])
 export class AudioController {
@@ -86,9 +90,30 @@ export class AudioController {
     }
   }
   @Get('sync')
-  async getSyncData(@Query('since') since: string | undefined, @Req() req: Request, @Res() res: Response) {
+  async getSyncData(
+    @Query('since') since: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+    @Query('compact') compact?: string,
+  ) {
     const timestamp = since ? parseInt(since, 10) : undefined;
-    if (timestamp) return res.json({ data: await this.audioService.getSyncData(timestamp) });
+    if (timestamp) {
+      const encoding = req.headers['accept-encoding'] ? req.acceptsEncodings('gzip', 'identity') : 'identity';
+      if (!encoding) throw new NotAcceptableException();
+      const data = compact === '1'
+        ? await this.audioService.getSyncData(timestamp, true)
+        : await this.audioService.getSyncData(timestamp);
+      res.vary('Accept-Encoding');
+      if (encoding === 'gzip') {
+        const body = Buffer.from(JSON.stringify({ data }));
+        if (body.length >= 1024 || !req.acceptsEncodings('identity')) {
+          res.type('application/json');
+          res.set('Content-Encoding', 'gzip');
+          return res.send(await gzipAsync(body));
+        }
+      }
+      return res.json({ data });
+    }
     const encoding = req.headers['accept-encoding'] ? req.acceptsEncodings('gzip', 'identity') : 'identity';
     if (!encoding) throw new NotAcceptableException();
     const gzip = encoding === 'gzip';

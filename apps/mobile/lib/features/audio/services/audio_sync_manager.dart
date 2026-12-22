@@ -58,7 +58,7 @@ class AudioSyncManager {
 
       final url = Uri.parse(AppConfig.apiBaseUrl +
           '/api/audio/sync' +
-          (snapshot ? '' : '?since=$previous'));
+          (snapshot ? '' : '?since=$previous&compact=1'));
       final records = await _fetchRecords(url);
       if (snapshot && records.isEmpty) {
         // An empty response must not erase an existing offline catalog.

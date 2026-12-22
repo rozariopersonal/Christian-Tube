@@ -420,7 +420,7 @@ describe('channel notice lifecycle wiring', () => {
     expect(tx.channelSubscription.findMany.mock.invocationCallOrder[0])
       .toBeLessThan(tx.channel.delete.mock.invocationCallOrder[0]);
     expect(notices.recordRemoval).toHaveBeenCalledWith(tx, channel, ['follower']);
-    expect(cache.invalidate).toHaveBeenCalledWith('channels', 'videos', 'video-search', 'audio', 'groups');
+    expect(cache.invalidate).toHaveBeenCalledWith('channels', 'videos', 'video-search', 'audio', 'groups', 'audio-catalog');
   });
 });
 

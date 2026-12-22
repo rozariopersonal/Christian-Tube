@@ -72,15 +72,21 @@ class ProductionVideoBatch:
             with self.store:
                 self.store.executemany("DELETE FROM videos WHERE video_id=?", [(v,) for v, _ in items])
                 self.store.execute("INSERT OR IGNORE INTO cache_pending VALUES (1)")
+                if any("track" in payload for _, payload in items):
+                    self.store.execute("INSERT OR IGNORE INTO cache_pending VALUES (2)")
             self.retry_invalidation()
             if not force:
                 return len(items)
 
     def retry_invalidation(self):
-        if self.store.execute("SELECT 1 FROM cache_pending WHERE id=1").fetchone():
-            if self.invalidate("videos", "channels", "audio"):
+        pending = {row[0] for row in self.store.execute("SELECT id FROM cache_pending")}
+        if pending:
+            namespaces = ["videos", "channels", "audio"] if 1 in pending else []
+            if 2 in pending:
+                namespaces.append("audio-catalog")
+            if self.invalidate(*namespaces):
                 with self.store:
-                    self.store.execute("DELETE FROM cache_pending WHERE id=1")
+                    self.store.execute("DELETE FROM cache_pending")
 
     def close(self):
         self.store.close()

@@ -46,6 +46,48 @@ describe('AudioService', () => {
     jest.clearAllMocks();
   });
 
+  it('reuses the local catalogue until its namespace changes or becomes unavailable', async () => {
+    const { prisma } = makeService();
+    const cache = {
+      getLocalCacheVersion: jest.fn().mockResolvedValue('1'),
+      getOrSet: jest.fn(async (_ns, _key, _ttl, load) => load()),
+    };
+    prisma.audioSeries.findMany.mockResolvedValue([{ id: 's1', channel: null, group: null }]);
+    const service = new AudioService(prisma as any, cache as any);
+    const first = await service.getCatalog();
+    await expect(service.getCatalog()).resolves.toBe(first);
+    expect(cache.getOrSet).toHaveBeenCalledTimes(1);
+    cache.getLocalCacheVersion.mockResolvedValueOnce('2');
+    await service.getCatalog();
+    expect(cache.getOrSet).toHaveBeenCalledTimes(2);
+    cache.getLocalCacheVersion.mockResolvedValueOnce(undefined);
+    await service.getCatalog();
+    await service.getCatalog();
+    expect(cache.getOrSet).toHaveBeenCalledTimes(4);
+    expect(prisma.audioSeries.findMany).toHaveBeenCalledTimes(4);
+  });
+  it('caches the catalogue for a week in its own namespace', async () => {
+    const { prisma } = makeService();
+    const cache = { getLocalCacheVersion: jest.fn().mockResolvedValue('1'), getOrSet: jest.fn(async (_ns, _key, _ttl, load) => load()) };
+    prisma.audioSeries.findMany.mockResolvedValue([]);
+    await expect(new AudioService(prisma as any, cache as any).getCatalog()).resolves.toEqual([]);
+    expect(cache.getOrSet).toHaveBeenCalledWith('audio-catalog', 'catalog', 604800, expect.any(Function));
+  });
+
+  it.each([['Same', false], ['Edited', true]])(
+    'invalidates the catalogue only when synced metadata changes (%s)', async (title, changed) => {
+      const { prisma } = makeService();
+      const cache = { invalidate: jest.fn().mockResolvedValue(undefined) };
+      prisma.audioSeries.findUnique.mockResolvedValue({ id: 's1', title: 'Same', trackCount: 1, channelId: null });
+      prisma.audioSeries.findMany.mockResolvedValue([]);
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce(jsonResponse({ revision: 'rev' }))
+        .mockResolvedValueOnce(jsonResponse([{ id: 's1', title, trackCount: 1 }]));
+      await new AudioService(prisma as any, cache as any).syncCatalogFromGitHub();
+      expect(cache.invalidate.mock.calls.some(([ns]) => ns === 'audio-catalog')).toBe(changed);
+    },
+  );
+
   describe('syncCatalogFromGitHub', () => {
     it('re-syncs a series when the published trackCount DECREASED (removed tracks)', async () => {
       const { service, prisma } = makeService();
@@ -325,6 +367,32 @@ describe('AudioService', () => {
   });
 
   describe('getSyncData', () => {
+    it('returns compact deltas with flat tracks and metadata-only series', async () => {
+      const { service, prisma } = makeService();
+      const since = new Date('2026-01-01T00:00:00Z');
+      prisma.audioTrack.findMany.mockResolvedValue([
+        { id: 't1', seriesId: 's1', title: 'Track', updatedAt: since },
+        { id: 't2', seriesId: 's1', title: 'Second', updatedAt: since },
+      ]);
+      prisma.audioSeries.findMany.mockResolvedValue([
+        { id: 's1', title: 'Series', channel: { name: 'Channel', thumbnail: 'image' }, group: null },
+        { id: 's2', title: 'Metadata only', channel: null, group: { name: 'Group', iconName: 'book', iconColor: null } },
+      ]);
+      const out = await service.getSyncData(since.getTime(), true);
+      expect(out[0]).toMatchObject({ id: 's1', channelName: 'Channel', channelThumbnail: 'image',
+        tracks: [{ id: 't1', seriesId: 's1' }, { id: 't2', seriesId: 's1' }] });
+      expect(out[1]).toMatchObject({ id: 's2', groupName: 'Group', groupIconName: 'book', tracks: [] });
+      expect(prisma.audioTrack.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ updatedAt: { gt: since } }),
+      }));
+      expect(prisma.audioSeries.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { AND: [
+          { OR: [{ groupId: null }, { group: { isActive: true } }] },
+          { OR: [{ updatedAt: { gt: since } }, { id: { in: ['s1'] } }] },
+        ] },
+      }));
+    });
+
     it('includes series changed by metadata/count even without new track rows', async () => {
       const { service, prisma } = makeService();
       const since = new Date('2026-01-01T00:00:00Z').getTime();

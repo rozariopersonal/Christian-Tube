@@ -245,7 +245,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
   });
 
   describe('submitVideoRequest', () => {
-    it('submits a new video request, notifies admin push, and invalidates search cache', async () => {
+    it('submits a new video request without invalidating published search results', async () => {
       const { service, prisma, cache, push } = makeHarness();
       prisma.videoRequest.create.mockResolvedValue({
         id: 'req-1',
@@ -269,7 +269,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
 
       expect(res.status).toBe('submitted');
       expect(res.request.id).toBe('req-1');
-      expect(cache.invalidate).toHaveBeenCalledWith('video-search');
+      expect(cache.invalidate).not.toHaveBeenCalled();
       expect(push.notifyAdminRequest).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: 'video',
@@ -307,7 +307,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
 
   describe('listVideoRequests, approveVideoRequest, rejectVideoRequest', () => {
     it('lists requests and rejects with optional reason', async () => {
-      const { service, prisma } = makeHarness();
+      const { service, prisma, cache } = makeHarness();
       prisma.videoRequest.findMany.mockResolvedValue([{ id: 'r1', status: 'PENDING' }]);
       expect(await service.listVideoRequests()).toHaveLength(1);
       expect(await service.listVideoRequests('PENDING')).toHaveLength(1);
@@ -319,6 +319,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
       prisma.videoRequest.update.mockResolvedValueOnce({ id: 'r1', status: 'REJECTED' });
       const rej = await service.rejectVideoRequest('r1', 'off topic');
       expect(rej.status).toBe('rejected');
+      expect(cache.invalidate).not.toHaveBeenCalled();
     });
 
     it('approves a pending request and handles already-approved idempotently', async () => {
@@ -403,7 +404,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
     });
 
     it('moves existing audio track into group audioSeries when video has audioUrl', async () => {
-      const { service, prisma } = makeHarness();
+      const { service, prisma, cache } = makeHarness();
       prisma.audioTrack.findMany.mockResolvedValueOnce([{ seriesId: 'grp-old' }]);
       prisma.videoGroup.create.mockResolvedValueOnce({
         id: 'grp-songs',
@@ -431,6 +432,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
       expect(res.status).toBe('added');
       expect(prisma.audioSeries.upsert).toHaveBeenCalled();
       expect(prisma.audioTrack.updateMany).toHaveBeenCalled();
+      expect(cache.invalidate).toHaveBeenCalledWith('audio-catalog');
     });
 
     it('updates curated video mediaKind and group', async () => {

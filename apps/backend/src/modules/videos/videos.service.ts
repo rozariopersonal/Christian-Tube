@@ -14,6 +14,8 @@ import { EmbeddingService } from "../embedding/embedding.service";
 import { CacheService } from "../cache/cache.service";
 import { parseYoutubeVideoInput, YoutubeService } from "../youtube/youtube.service";
 import { VideoCaptionStatusLookup } from "../youtube/video-caption-status";
+import { VideoSearchCandidateCache } from "./video-search-candidate-cache";
+import { HydratedVideo, videoSearchHydrationSql } from "./video-search-hydration";
 import { VideoVectorService } from "../video-vector/video-vector.service";
 import { AdminPushService } from "../notifications/admin-push.service";
 import { slugifyGroupName } from "../video-groups/video-groups.service";
@@ -95,6 +97,7 @@ export class VideosService implements OnModuleInit {
   }
   private inactiveChannelCache: { ids: string[]; expiresAt: number } | null = null;
   private inactiveGroupCache: { ids: string[]; expiresAt: number } | null = null;
+  private readonly searchCandidates = new VideoSearchCandidateCache();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -346,15 +349,20 @@ export class VideosService implements OnModuleInit {
 
     // Cache top-100 fused candidate IDs across pages so infinite scroll = 1 Upstash op total.
     const loadCandidates = () => this.computeRelevanceCandidates(query, search);
-    const entry: CandidateListCacheEntry = this.cache
-      ? await this.cache.getOrSet(
-          "video-search",
-          this.buildSearchCandidateKey(query),
-          6 * 3600,
-          loadCandidates,
-          { shouldCache: (val) => !val.degraded },
-        )
-      : await loadCandidates();
+    let entry: CandidateListCacheEntry;
+    if (this.cache) {
+      const key = this.buildSearchCandidateKey(query);
+      const loadCached = () => this.cache!.getOrSet(
+        "video-search", key, 6 * 3600, loadCandidates,
+        { shouldCache: (val) => !val.degraded },
+      );
+      const version = await this.cache.getLocalCacheVersion("video-search");
+      entry = version === undefined
+        ? await loadCached()
+        : await this.searchCandidates.getOrLoad(version, key, loadCached);
+    } else {
+      entry = await loadCandidates();
+    }
 
     if (offset < entry.ids.length) {
       const pageIds = entry.ids.slice(offset, offset + limit);
@@ -759,25 +767,27 @@ export class VideosService implements OnModuleInit {
       this.applyChannelOrGroupFilter(where, query);
       this.applyCategoryFilter(where, query.category);
     }
-    const videos = await this.prisma.video.findMany({
+    let videos: HydratedVideo[] | undefined;
+    if (typeof this.prisma.$queryRaw === "function") {
+      try {
+        videos = await this.prisma.$queryRaw<HydratedVideo[]>(videoSearchHydrationSql(ids, {
+          type: query?.type ?? "ALL",
+          category: query?.category,
+          channelId: query?.channelId,
+          channelIds: this.parseChannelIds(query?.channelIds),
+          groupId: query?.groupId,
+          groupIds: this.parseChannelIds(query?.groupIds),
+          includeGroups: this.isTruthyFlag(query?.includeGroups),
+        }));
+      } catch {
+        this.logger.warn("Video search hydration failed; using Prisma relation reads.");
+      }
+    }
+    videos ??= await this.prisma.video.findMany({
       where,
       include: {
-        channel: {
-          select: {
-            id: true,
-            name: true,
-            thumbnail: true,
-            subscriberCount: true,
-          },
-        },
-        group: {
-          select: {
-            id: true,
-            name: true,
-            iconName: true,
-            iconColor: true,
-          },
-        },
+        channel: { select: { id: true, name: true, thumbnail: true, subscriberCount: true } },
+        group: { select: { id: true, name: true, iconName: true, iconColor: true } },
       },
     });
     const byId = new Map(videos.map((v) => [v.id, v]));
@@ -1486,6 +1496,7 @@ export class VideosService implements OnModuleInit {
             });
           }
         }
+        await this.cache?.invalidate('audio-catalog');
       }
       await this.prisma.$executeRawUnsafe(
         `INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
@@ -1573,6 +1584,7 @@ export class VideosService implements OnModuleInit {
           });
         }
       }
+      await this.cache?.invalidate('audio-catalog');
     }
   }
 
@@ -1773,7 +1785,6 @@ export class VideosService implements OnModuleInit {
       },
     });
 
-    await this.cache?.invalidate("video-search");
     if (this.push) {
       void this.push
         .notifyAdminRequest({
@@ -1919,7 +1930,6 @@ export class VideosService implements OnModuleInit {
         notes: reason?.trim() ? reason.trim() : req.notes,
       },
     });
-    await this.cache?.invalidate("video-search");
     return { status: "rejected", request: updated };
   }
 
@@ -2119,6 +2129,7 @@ export class VideosService implements OnModuleInit {
 
     await this.prisma.video.delete({ where: { id } });
     this.videoVector?.deleteIds([id]).catch(() => {});
+    if (tracks.length) await this.cache?.invalidate('audio-catalog');
     await this.invalidateCurationCaches();
     return { status: "deleted", id };
   }

@@ -954,6 +954,7 @@ class Database:
             )
         if deleted and getattr(self, "single_database", False):
             self.cur.execute('UPDATE "AudioSeries" SET "trackCount"=(SELECT COUNT(*) FROM "AudioTrack" WHERE "seriesId"=%s), "latestPublishedAt"=(SELECT MAX("publishedAt") FROM "AudioTrack" WHERE "seriesId"=%s), "updatedAt"=NOW() WHERE id=%s', (series_id, series_id, series_id))
+            invalidate_upstash_cache("audio-catalog")
         return deleted
 
     def fetch_audio_tracks_for_audit(self, limit: int = 50) -> list[tuple[str, str, str]]:
@@ -1158,6 +1159,8 @@ class Database:
                 'DELETE FROM "local_deleted_audio_tracks" WHERE "video_id" = %s',
                 (track.get("youtubeVideoId") or track["id"],),
             )
+        else:
+            invalidate_upstash_cache("audio-catalog")
         log.info("  registered track %s with Neon audio catalog (series: %s)", track["id"], series_id)
 
     def mark_short(self, video_id: str) -> None:
@@ -2727,6 +2730,7 @@ def sync_with_neon(
         dirty_ids = []
     staged_dirty_set = set(staged_dirty_ids)
     pushed_count = 0
+    catalog_changed = False
     pulled_count = 0
 
     log.info(
@@ -2811,6 +2815,7 @@ def sync_with_neon(
                 (dirty_ids,),
             )
             track_rows = local_db.cur.fetchall()
+            catalog_changed = bool(series_rows or track_rows or deleted_track_rows)
             if track_rows:
                 execute_values(
                     neon_db.cur,
@@ -3153,7 +3158,10 @@ def sync_with_neon(
             log.info("  pulled %d channel(s), %d video(s), %d track(s) from Neon", len(ch_rows), pulled_count, len(t_rows))
 
         if pushed_count > 0:
-            invalidate_upstash_cache("videos", "channels", "audio")
+            namespaces = ["videos", "channels", "audio"]
+            if catalog_changed:
+                namespaces.append("audio-catalog")
+            invalidate_upstash_cache(*namespaces)
         if not is_rescue_only:
             write_desktop_sync_telemetry(pushed_count, pulled_count)
 

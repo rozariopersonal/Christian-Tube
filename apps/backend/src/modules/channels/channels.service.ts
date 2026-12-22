@@ -471,6 +471,8 @@ export class ChannelsService {
       },
     });
 
+    await this.cache?.invalidate('audio-catalog');
+
     // Trigger instant video sync (API with RSS fallback)
     this.syncService.syncChannel(channel.id, channel.category).catch((e) => {
       this.logger.warn(`Initial sync error for added channel ${channel.id}: ${e.message}`);
@@ -593,7 +595,7 @@ export class ChannelsService {
         return { deleted, videoIds };
       });
 
-      await this.cache?.invalidate('channels', 'videos', 'video-search', 'audio', 'groups');
+      await this.cache?.invalidate('channels', 'videos', 'video-search', 'audio', 'groups', 'audio-catalog');
 
       if (videoIds.length > 0) {
         this.videoVector?.deleteIds(videoIds).catch((err: any) => {
