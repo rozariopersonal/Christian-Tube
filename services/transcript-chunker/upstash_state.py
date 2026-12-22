@@ -91,4 +91,3 @@ class UpstashState:
     def release(self, owner):
         script = "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0"
         self.command("EVAL", script, 1, self.prefix + "lock", owner)
-
