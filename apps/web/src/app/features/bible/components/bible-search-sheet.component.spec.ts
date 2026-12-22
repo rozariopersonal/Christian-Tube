@@ -70,15 +70,14 @@ describe('BibleSearchSheetComponent', () => {
     launchBibleSearch.mockReset();
   });
 
-  it('shows hint when submitting fewer than 2 characters', async () => {
+  it('allows 1-character queries instead of showing a 2-character hint', async () => {
+    searchSemantic.mockResolvedValue({ results: [] });
     const fixture = setup();
     fixture.componentInstance.query.set('a');
     await fixture.componentInstance.runSearch(new Event('submit', { cancelable: true }));
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('.hint-msg')?.textContent).toContain(
-      'at least 2 characters',
-    );
-    expect(searchSemantic).not.toHaveBeenCalled();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.hint-msg')).toBeNull();
+    expect(searchSemantic).toHaveBeenCalledWith('a', 25);
   });
 
   it('jumps directly when query parses as a scripture reference', async () => {
@@ -92,7 +91,7 @@ describe('BibleSearchSheetComponent', () => {
     expect(searchSemantic).not.toHaveBeenCalled();
   });
 
-  it('falls back to current book scan with offline notice when backend search fails', async () => {
+  it('falls back to current book scan without offline banner when backend search fails', async () => {
     searchSemantic.mockRejectedValue(new Error('offline'));
     getJson.mockResolvedValue([{ verse: 16, text: 'For God so loved the world.' }]);
     const fixture = setup();
@@ -102,7 +101,7 @@ describe('BibleSearchSheetComponent', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.fallback-notice')?.textContent).toContain('Offline mode');
+    expect(root.querySelector('.fallback-notice')).toBeNull();
     expect(root.querySelector('.result-row')?.textContent).toContain('For God so loved');
   });
 
