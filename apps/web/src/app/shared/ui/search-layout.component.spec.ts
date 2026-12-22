@@ -8,6 +8,7 @@ import { SearchLayoutComponent } from './search-layout.component';
   template: `
     <app-search-layout
       label="Search test" [docked]="docked()" [value]="draft()"
+      [inlineSubmitIcon]="inlineSubmitIcon()" [autofocus]="autofocus()"
       (valueChange)="draft.set($event)" (submitted)="docked.set(!!draft().trim())"
       (cleared)="docked.set(false)"
     >
@@ -19,6 +20,8 @@ import { SearchLayoutComponent } from './search-layout.component';
 class SearchLayoutHost {
   readonly docked = signal(false);
   readonly draft = signal('');
+  readonly inlineSubmitIcon = signal(false);
+  readonly autofocus = signal<boolean | undefined>(undefined);
 }
 
 describe('SearchLayoutComponent', () => {
@@ -97,5 +100,21 @@ describe('SearchLayoutComponent', () => {
       if (previous) Object.defineProperty(window, 'visualViewport', previous);
       else Reflect.deleteProperty(window, 'visualViewport');
     }
+  });
+
+  it('passes inlineSubmitIcon through to app-search-input and honors explicit autofocus when docked', async () => {
+    const fixture = TestBed.createComponent(SearchLayoutHost);
+    fixture.componentInstance.docked.set(true);
+    fixture.componentInstance.inlineSubmitIcon.set(true);
+    fixture.componentInstance.autofocus.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const submitBtn = root.querySelector<HTMLButtonElement>('form app-search-input button[type="submit"]');
+    expect(submitBtn?.classList.contains('inline-submit-icon')).toBe(true);
+    expect(submitBtn?.getAttribute('aria-label')).toBe('Search');
+    expect(root.querySelector('form .search-ico')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('input'));
   });
 });

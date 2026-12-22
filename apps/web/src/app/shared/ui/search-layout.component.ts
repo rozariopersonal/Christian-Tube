@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SearchInputComponent } from './search-input.component';
 
@@ -18,6 +18,7 @@ import { SearchInputComponent } from './search-input.component';
           [label]="label()"
           [placeholder]="placeholder()"
           [submitButton]="true"
+          [inlineSubmitIcon]="inlineSubmitIcon()"
           [value]="value()"
           (valueChange)="valueChange.emit($event)"
           (cleared)="cleared.emit()"
@@ -33,7 +34,7 @@ import { SearchInputComponent } from './search-input.component';
       min-inline-size: 0;
       --search-control-height: var(--control-lg);
       --search-input-clear-target: var(--touch-desktop);
-      --search-content-width: 48rem;
+      --search-content-width: 1080px;
     }
 
     @media (pointer: coarse) {
@@ -85,19 +86,28 @@ export class SearchLayoutComponent {
   readonly label = input.required<string>();
   readonly placeholder = input('Search...');
   readonly docked = input(false);
+  readonly inlineSubmitIcon = input(false);
+  readonly autofocus = input<boolean | undefined>(undefined);
   readonly valueChange = output<string>();
   readonly submitted = output<void>();
   readonly cleared = output<void>();
   protected readonly keyboardOpen = signal(false);
+  private readonly searchInput = viewChild(SearchInputComponent);
+
+  focus(): void {
+    this.searchInput()?.focus();
+  }
 
   constructor() {
     const destroyRef = inject(DestroyRef);
     const host = inject<ElementRef<HTMLElement>>(ElementRef);
     afterNextRender(() => {
-      if (!this.docked() && window.matchMedia?.('(max-width: 599px)').matches &&
-          !host.nativeElement.contains(document.activeElement)) {
-        host.nativeElement.querySelector<HTMLInputElement>('input[type="search"]')
-          ?.focus({ preventScroll: true });
+      const explicitAutofocus = this.autofocus();
+      const shouldAutofocus = explicitAutofocus === true
+        ? true
+        : explicitAutofocus === undefined && !this.docked() && !this.value().trim();
+      if (shouldAutofocus && !host.nativeElement.contains(document.activeElement)) {
+        this.focus();
       }
       const viewport = window.visualViewport;
       if (!viewport) return;

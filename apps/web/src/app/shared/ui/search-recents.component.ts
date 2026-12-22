@@ -8,7 +8,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       <section aria-label="Recent searches">
         <div class="recents-head">
           <h2>Recent searches</h2>
-          @if (showClearAll()) {
+          @if (showClearAll() && !typing()) {
             <button class="recent-clear-all" type="button" (click)="clearedAll.emit()">
               Clear all
             </button>
@@ -32,10 +32,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
                   <span class="material-symbols-rounded" aria-hidden="true">north_west</span>
                 </button>
               }
-              <button class="recent-remove" type="button" [attr.aria-label]="'Remove search: ' + term"
-                (click)="removed.emit(term)">
-                <span class="material-symbols-rounded" aria-hidden="true">close</span>
-              </button>
+              @if (!typing()) {
+                <button class="recent-remove" type="button" [attr.aria-label]="'Remove search: ' + term"
+                  (click)="removed.emit(term)">
+                  <span class="material-symbols-rounded" aria-hidden="true">close</span>
+                </button>
+              }
             </li>
           }
         </ul>
@@ -87,7 +89,6 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       display: flex;
       align-items: center;
       min-inline-size: 0;
-      border-bottom: var(--border-hairline) solid var(--surface-border);
     }
     li button {
       min-block-size: var(--touch-desktop);
@@ -170,6 +171,7 @@ export class SearchRecentsComponent {
   readonly highlight = input<string>('');
   readonly showClearAll = input<boolean>(false);
   readonly showFill = input<boolean>(false);
+  readonly typing = input<boolean>(false);
   readonly emptyHint = input<string>('');
   readonly picked = output<string>();
   readonly filled = output<string>();
@@ -177,6 +179,7 @@ export class SearchRecentsComponent {
   readonly clearedAll = output<void>();
 
   splitTerm(term: string): { prefix: string; rest: string } {
+    if (!this.typing()) return { prefix: '', rest: term };
     const q = this.highlight().trim();
     if (!q) return { prefix: '', rest: term };
     if (term.toLowerCase().startsWith(q.toLowerCase())) {
