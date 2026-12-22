@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeFeatureKey } from './analytics.catalog';
 import { formatUtcDate } from './analytics.service';
+import { DailyUsageWrite, writeDailyUsage } from './daily-usage-batch';
 
 const RETENTION_DAYS = 90;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -157,7 +158,7 @@ export class AnalyticsRollupService {
       recordSeriesEvent('all', date, featureKey, ev.actorId, durationMs);
     }
 
-    let rowsUpserted = 0;
+    const rows: DailyUsageWrite[] = [];
 
     for (const bucket of dailyBuckets.values()) {
       const dayStart = targetDayStarts.get(bucket.date)!;
@@ -187,35 +188,13 @@ export class AnalyticsRollupService {
       const avgDurationMs =
         totalEvents > 0 ? Math.round(Number(totalDurationMs) / totalEvents) : 0;
 
-      await this.prisma.featureUsageDaily.upsert({
-        where: {
-          date_platform_featureKey: {
-            date: bucket.date,
-            platform: bucket.platform,
-            featureKey: bucket.featureKey,
-          },
-        },
-        create: {
-          date: bucket.date,
-          platform: bucket.platform,
-          featureKey: bucket.featureKey,
-          uniqueActors,
-          totalEvents,
-          totalDurationMs,
-          avgDurationMs,
-          repeat7dActors,
-        },
-        update: {
-          uniqueActors,
-          totalEvents,
-          totalDurationMs,
-          avgDurationMs,
-          repeat7dActors,
-        },
+      rows.push({
+        date: bucket.date, platform: bucket.platform, featureKey: bucket.featureKey,
+        uniqueActors, totalEvents, totalDurationMs, avgDurationMs, repeat7dActors,
       });
-      rowsUpserted += 1;
     }
 
-    return { daysProcessed: safeDays, rowsUpserted };
+    await writeDailyUsage(this.prisma, rows);
+    return { daysProcessed: safeDays, rowsUpserted: rows.length };
   }
 }

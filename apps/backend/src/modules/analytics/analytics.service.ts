@@ -10,6 +10,7 @@ import {
 import { IngestAnalyticsBatchDto, IngestEventItemDto } from './dto/ingest-analytics.dto';
 
 import { OCCURRENCE_SOURCE, readClientOccurrence } from './analytics-event-time';
+import { featureSummaryBatch } from './analytics-summary-batch';
 
 const REAL_USAGE_EVENT_TYPES = new Set(['screen_view', 'feature_action']);
 
@@ -150,45 +151,25 @@ export class AnalyticsService {
 
     await this.prisma.analyticsEvent.createMany({ data: rows });
 
-    for (const [featureKey, stats] of usageByFeature.entries()) {
-      await this.upsertFeatureSummary({
-        actorId,
-        userId,
-        deviceId: dto.deviceId,
-        platform: dto.platform,
-        featureKey,
-        count: stats.count,
-        durationMs: stats.durationMs,
-        todayUtc,
-        now,
-      });
-
-      await this.prisma.discoveryNudgeEvent.updateMany({
-        where: {
-          actorId,
-          featureKey,
-          status: { in: ['shown', 'clicked'] },
-          convertedAt: null,
-        },
-        data: {
-          status: 'converted',
-          convertedAt: now,
-        },
-      });
+    if (usageByFeature.size) {
+      const usage = Array.from(usageByFeature, ([featureKey, stats]) => ({ featureKey, ...stats }));
+      await this.prisma.$executeRaw(featureSummaryBatch(
+        { actorId, userId, deviceId: dto.deviceId, platform: dto.platform }, usage, todayUtc, now,
+      ));
     }
 
-    for (const settingKey of adoptedSettingKeys) {
+    const convertedKeys = [...new Set([
+      ...usageByFeature.keys(), ...Array.from(adoptedSettingKeys, key => 'setting:' + key),
+    ])];
+    if (convertedKeys.length) {
       await this.prisma.discoveryNudgeEvent.updateMany({
         where: {
           actorId,
-          featureKey: `setting:${settingKey}`,
+          featureKey: { in: convertedKeys },
           status: { in: ['shown', 'clicked'] },
           convertedAt: null,
         },
-        data: {
-          status: 'converted',
-          convertedAt: now,
-        },
+        data: { status: 'converted', convertedAt: now },
       });
     }
 
@@ -210,103 +191,4 @@ export class AnalyticsService {
     return null;
   }
 
-  private async upsertFeatureSummary(params: {
-    actorId: string;
-    userId: string | null;
-    deviceId: string;
-    platform: string;
-    featureKey: string;
-    count: number;
-    durationMs: number;
-    todayUtc: string;
-    now: Date;
-  }): Promise<void> {
-    const {
-      actorId,
-      userId,
-      deviceId,
-      platform,
-      featureKey,
-      count,
-      durationMs,
-      todayUtc,
-      now,
-    } = params;
-
-    const existing = await this.prisma.userFeatureSummary.findUnique({
-      where: { actorId_featureKey: { actorId, featureKey } },
-    });
-
-    if (!existing) {
-      try {
-        await this.prisma.userFeatureSummary.create({
-          data: {
-            actorId,
-            userId,
-            deviceId,
-            featureKey,
-            platform,
-            totalEvents: count,
-            totalDurationMs: BigInt(durationMs),
-            activeDaysCount: 1,
-            lastActiveDay: todayUtc,
-            firstUsedAt: now,
-            lastUsedAt: now,
-          },
-        });
-        return;
-      } catch (err: unknown) {
-        const code = (err as { code?: string })?.code;
-        if (code !== 'P2002') {
-          throw err;
-        }
-        const concurrent = await this.prisma.userFeatureSummary.findUnique({
-          where: { actorId_featureKey: { actorId, featureKey } },
-        });
-        if (!concurrent) {
-          throw err;
-        }
-        await this.applySummaryUpdate(concurrent, params);
-        return;
-      }
-    }
-
-    await this.applySummaryUpdate(existing, params);
-  }
-
-  private async applySummaryUpdate(
-    existing: { userId: string | null; lastActiveDay: string },
-    params: {
-      actorId: string;
-      userId: string | null;
-      deviceId: string;
-      platform: string;
-      featureKey: string;
-      count: number;
-      durationMs: number;
-      todayUtc: string;
-      now: Date;
-    },
-  ): Promise<void> {
-    const isNewDay = existing.lastActiveDay !== params.todayUtc;
-    await this.prisma.userFeatureSummary.update({
-      where: {
-        actorId_featureKey: {
-          actorId: params.actorId,
-          featureKey: params.featureKey,
-        },
-      },
-      data: {
-        userId: params.userId ?? existing.userId,
-        deviceId: params.deviceId,
-        platform: params.platform,
-        totalEvents: { increment: params.count },
-        totalDurationMs: { increment: BigInt(params.durationMs) },
-        lastUsedAt: params.now,
-        ...(isNewDay
-          ? { activeDaysCount: { increment: 1 }, lastActiveDay: params.todayUtc }
-          : {}),
-      },
-    });
-  }
 }
