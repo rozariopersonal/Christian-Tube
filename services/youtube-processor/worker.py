@@ -244,7 +244,7 @@ class Config:
         auto_update_ytdlp: bool = False,
         stream_url_batch_size: int = 50,
         stream_url_interval_seconds: int = 300,
-        stream_url_retry_after_seconds: int = 900,
+        stream_url_retry_after_seconds: int = 3600,
         daily_devotion_priority_start_hour: int = 6,
         daily_devotion_priority_start_minute: int = 0,
         daily_devotion_priority_duration_minutes: int = 30,
@@ -386,7 +386,7 @@ def load_config(args: argparse.Namespace) -> Config:
         auto_update_ytdlp=_env("AUTO_UPDATE_YTDLP", "false").lower() in ("1", "true", "yes"),
         stream_url_batch_size=int(_env("STREAM_URL_BATCH_SIZE", "50")),
         stream_url_interval_seconds=int(_env("STREAM_URL_INTERVAL_SECONDS", "300")),
-        stream_url_retry_after_seconds=int(_env("STREAM_URL_RETRY_AFTER_SECONDS", "900")),
+        stream_url_retry_after_seconds=int(_env("STREAM_URL_RETRY_AFTER_SECONDS", "3600")),
         daily_devotion_priority_start_hour=int(_env("DAILY_DEVOTION_PRIORITY_START_HOUR", "6")),
         daily_devotion_priority_start_minute=int(_env("DAILY_DEVOTION_PRIORITY_START_MINUTE", "0")),
         daily_devotion_priority_duration_minutes=int(_env("DAILY_DEVOTION_PRIORITY_DURATION_MINUTES", "30")),
@@ -998,30 +998,30 @@ class Database:
         )
         return list(self.cur.fetchall())
 
-    def record_stream_url_attempt(
-        self, track_id: str, video_id: str, stream_url: str | None
-    ) -> bool:
-        """Backfills a stream if still missing, or advances retry time when absent."""
-        if stream_url:
-            self.cur.execute(
-                '''UPDATE "AudioTrack"
-                   SET "streamUrl" = %s, "updatedAt" = NOW()
-                   WHERE "id" = %s
-                     AND ("streamUrl" IS NULL OR BTRIM("streamUrl") = '')''',
-                (stream_url, track_id),
-            )
-            updated = self.cur.rowcount > 0
-            if updated:
+    def record_stream_url_attempts(
+        self, attempts: list[tuple[str, str, str | None]]
+    ) -> set[str]:
+        """Advance retry timestamps and save resolved streams in bounded batches."""
+        if not attempts:
+            return set()
+        from psycopg2.extras import execute_values
+
+        updated = execute_values(
+            self.cur,
+            '''UPDATE "AudioTrack" AS t
+               SET "streamUrl" = COALESCE(data.stream_url, t."streamUrl"), "updatedAt" = NOW()
+               FROM (VALUES %s) AS data(track_id, stream_url)
+               WHERE t.id = data.track_id
+                 AND (t."streamUrl" IS NULL OR BTRIM(t."streamUrl") = '')
+               RETURNING t.id''',
+            [(track_id, stream_url) for track_id, _, stream_url in attempts],
+            template='(%s::text, %s::text)', page_size=100, fetch=True,
+        )
+        updated_ids = {row[0] for row in updated}
+        for track_id, video_id, stream_url in attempts:
+            if stream_url and track_id in updated_ids:
                 self.mark_dirty(video_id)
-        else:
-            self.cur.execute(
-                '''UPDATE "AudioTrack" SET "updatedAt" = NOW()
-                   WHERE "id" = %s
-                     AND ("streamUrl" IS NULL OR BTRIM("streamUrl") = '')''',
-                (track_id,),
-            )
-            updated = self.cur.rowcount > 0
-        return updated
+        return updated_ids
 
     def requeue_dead_audio_track(
         self, series_id: str, youtube_video_id: str, status_code: int | None = None
@@ -2526,16 +2526,17 @@ def resolve_missing_stream_urls(
         requeued = 0
         pushed = 0
         with NEON_SYNC_LOCK:
+            attempts = []
             for track_id, series_id, video_id, stream_url, status in results:
                 if status in (404, 410):
                     if local_db.requeue_dead_audio_track(series_id, video_id, status):
                         requeued += 1
                     continue
-                updated = local_db.record_stream_url_attempt(track_id, video_id, stream_url)
-                if stream_url and updated:
-                    resolved += 1
-                elif not stream_url:
+                attempts.append((track_id, video_id, stream_url))
+                if not stream_url:
                     unresolved += 1
+            updated_ids = local_db.record_stream_url_attempts(attempts)
+            resolved = sum(1 for track_id, _, url in attempts if url and track_id in updated_ids)
             if getattr(cfg, "single_database", False) and (resolved or requeued):
                 invalidate_upstash_cache("videos", "audio")
             dirty_ids = local_db.get_dirty_video_ids()

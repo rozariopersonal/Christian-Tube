@@ -687,15 +687,26 @@ class TestStreamUrlBackfill(unittest.TestCase):
         self.assertIn("INTERVAL '1 second'", sql)
         self.assertEqual(params, (900, 25))
 
-    def test_recorded_stream_url_is_guarded_and_marks_video_dirty(self):
+    def test_recorded_stream_urls_are_batched_guarded_and_mark_only_resolved_videos(self):
         db, cur = _make_db()
-        cur.rowcount = 1
-        with patch.object(db, "mark_dirty") as mark_dirty:
-            self.assertTrue(db.record_stream_url_attempt("track1", "video1", "https://cdn/1.mp3"))
-        sql, params = cur.execute.call_args.args
-        self.assertIn('("streamUrl" IS NULL OR BTRIM("streamUrl")', sql)
-        self.assertEqual(params, ("https://cdn/1.mp3", "track1"))
+        with patch("psycopg2.extras.execute_values", return_value=[("track1",), ("track2",)]) as execute, patch.object(db, "mark_dirty") as mark_dirty:
+            updated = db.record_stream_url_attempts([
+                ("track1", "video1", "https://cdn/1.mp3"),
+                ("track2", "video2", None),
+                ("track3", "video3", "https://cdn/3.mp3"),
+            ])
+        self.assertEqual(updated, {"track1", "track2"})
+        sql, values = execute.call_args.args[1:3]
+        self.assertIn('"streamUrl" IS NULL OR BTRIM', sql)
+        self.assertEqual(len(values), 3)
+        self.assertEqual(execute.call_args.kwargs["page_size"], 100)
         mark_dirty.assert_called_once_with("video1")
+
+    def test_empty_stream_attempts_do_not_write(self):
+        db, _ = _make_db()
+        with patch("psycopg2.extras.execute_values") as execute:
+            self.assertEqual(db.record_stream_url_attempts([]), set())
+        execute.assert_not_called()
 
 
 class TestDualDbAndSync(unittest.TestCase):
@@ -987,7 +998,7 @@ class TestDeadTrackPreventionAndAudit(unittest.TestCase):
             ("track2", "series2", "video2", "https://audio.com/222"),
             ("track3", "series3", "video3", "https://audio.com/333"),
         ]
-        db.record_stream_url_attempt.return_value = True
+        db.record_stream_url_attempts.return_value = {"track1", "track2"}
         db.requeue_dead_audio_track.return_value = True
         db.get_dirty_video_ids.return_value = []
         audiocom = MagicMock()
@@ -1004,10 +1015,10 @@ class TestDeadTrackPreventionAndAudit(unittest.TestCase):
             )
 
         self.assertEqual(stats, {"checked": 3, "resolved": 1, "unresolved": 1, "requeued": 1, "pushed": 0})
-        db.record_stream_url_attempt.assert_any_call(
-            "track1", "video1", "https://cdn/111.mp3"
-        )
-        db.record_stream_url_attempt.assert_any_call("track2", "video2", None)
+        db.record_stream_url_attempts.assert_called_once_with([
+            ("track1", "video1", "https://cdn/111.mp3"),
+            ("track2", "video2", None),
+        ])
         db.requeue_dead_audio_track.assert_called_once_with("series3", "video3", 404)
         self.assertCountEqual(
             audiocom._fetch_stream_url_once.call_args_list,

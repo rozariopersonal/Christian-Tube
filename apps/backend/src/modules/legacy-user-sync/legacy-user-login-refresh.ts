@@ -3,6 +3,7 @@ import { Interval } from '@nestjs/schedule';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { asReadOnlyPostgresUrl } from '../prisma/read-only-postgres-url';
+import { IdlePollGate } from '../../services/idle-poll-gate';
 
 const specs = [
   { table: 'ChannelSubscription', keys: ['userId', 'channelId'], stamp: 'clientUpdatedAt' },
@@ -77,6 +78,7 @@ const optionalLegacyTables = new Set(['UserPlaylist', 'UserPlaylistItem', 'UserN
 
 @Injectable()
 export class LegacyUserLoginRefresh implements OnModuleDestroy {
+  private readonly retryPoll = new IdlePollGate();
   private readonly logger = new Logger(LegacyUserLoginRefresh.name);
   private readonly source?: PrismaClient;
   private fields?: Map<string, string[]>;
@@ -124,8 +126,14 @@ export class LegacyUserLoginRefresh implements OnModuleDestroy {
 
   // Only verified Google sign-ins create requests. Retries are limited to those accounts.
   @Interval(300_000)
-  async retryVerifiedRequests(): Promise<void> {
-    if (!this.source) return;
+  async pollVerifiedRequests(): Promise<void> {
+    if (!this.retryPoll.shouldPoll()) return;
+    const startedAt = Date.now();
+    this.retryPoll.record(await this.retryVerifiedRequests(), startedAt);
+  }
+
+  async retryVerifiedRequests(): Promise<boolean | null> {
+    if (!this.source) return null;
     try {
       const pending = await this.target.legacyUserMigrationRequest.findMany({
         where: { nextAttemptAt: { lte: new Date() } }, take: 10,
@@ -133,8 +141,10 @@ export class LegacyUserLoginRefresh implements OnModuleDestroy {
         orderBy: { nextAttemptAt: 'asc' },
       });
       for (const request of pending) await this.refresh(request.userId, request.user.email);
+      return pending.length > 0;
     } catch {
       this.logger.warn('Verified legacy migration retry unavailable');
+      return null;
     }
   }
 

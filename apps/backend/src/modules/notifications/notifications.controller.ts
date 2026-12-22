@@ -51,7 +51,7 @@ export class NotificationsController {
   @Post('device-token')
   async registerDeviceToken(
     @CurrentUser() user: CurrentUserType,
-    @Body() body: { token: string; platform?: string; instanceId?: string },
+    @Body() body: { token: string; platform?: string; instanceId?: string; supportsNativeVideoTray?: boolean },
   ) {
     return this.videoPushService.registerDeviceToken(user, body);
   }
