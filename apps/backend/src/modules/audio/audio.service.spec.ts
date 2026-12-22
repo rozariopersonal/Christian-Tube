@@ -325,6 +325,32 @@ describe('AudioService', () => {
   });
 
   describe('getSyncData', () => {
+    it('returns compact deltas with flat tracks and metadata-only series', async () => {
+      const { service, prisma } = makeService();
+      const since = new Date('2026-01-01T00:00:00Z');
+      prisma.audioTrack.findMany.mockResolvedValue([
+        { id: 't1', seriesId: 's1', title: 'Track', updatedAt: since },
+        { id: 't2', seriesId: 's1', title: 'Second', updatedAt: since },
+      ]);
+      prisma.audioSeries.findMany.mockResolvedValue([
+        { id: 's1', title: 'Series', channel: { name: 'Channel', thumbnail: 'image' }, group: null },
+        { id: 's2', title: 'Metadata only', channel: null, group: { name: 'Group', iconName: 'book', iconColor: null } },
+      ]);
+      const out = await service.getSyncData(since.getTime(), true);
+      expect(out[0]).toMatchObject({ id: 's1', channelName: 'Channel', channelThumbnail: 'image',
+        tracks: [{ id: 't1', seriesId: 's1' }, { id: 't2', seriesId: 's1' }] });
+      expect(out[1]).toMatchObject({ id: 's2', groupName: 'Group', groupIconName: 'book', tracks: [] });
+      expect(prisma.audioTrack.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ updatedAt: { gt: since } }),
+      }));
+      expect(prisma.audioSeries.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { AND: [
+          { OR: [{ groupId: null }, { group: { isActive: true } }] },
+          { OR: [{ updatedAt: { gt: since } }, { id: { in: ['s1'] } }] },
+        ] },
+      }));
+    });
+
     it('includes series changed by metadata/count even without new track rows', async () => {
       const { service, prisma } = makeService();
       const since = new Date('2026-01-01T00:00:00Z').getTime();
