@@ -21,6 +21,30 @@ describe('PrismaService.ensureOnlineBibleSchema', () => {
 });
 
 describe('PrismaService.onModuleInit', () => {
+  it('skips legacy schema commands when V2 migrations are ready', async () => {
+    const previousGeneration = process.env.PRODUCTION_GENERATION;
+    const previousReady = process.env.PROD_V2_MIGRATIONS_READY;
+    const previousReadOnly = process.env.PIPELINE_DASHBOARD_READ_ONLY;
+    process.env.PRODUCTION_GENERATION = 'v2';
+    process.env.PROD_V2_MIGRATIONS_READY = 'true';
+    delete process.env.PIPELINE_DASHBOARD_READ_ONLY;
+    try {
+      const service = new PrismaService();
+      const connect = jest.spyOn(service, '$connect').mockResolvedValue(undefined as never);
+      const execute = jest.spyOn(service, '$executeRawUnsafe');
+      await service.onModuleInit();
+      expect(connect).toHaveBeenCalledTimes(1);
+      expect(execute).not.toHaveBeenCalled();
+    } finally {
+      if (previousGeneration === undefined) delete process.env.PRODUCTION_GENERATION;
+      else process.env.PRODUCTION_GENERATION = previousGeneration;
+      if (previousReady === undefined) delete process.env.PROD_V2_MIGRATIONS_READY;
+      else process.env.PROD_V2_MIGRATIONS_READY = previousReady;
+      if (previousReadOnly === undefined) delete process.env.PIPELINE_DASHBOARD_READ_ONLY;
+      else process.env.PIPELINE_DASHBOARD_READ_ONLY = previousReadOnly;
+    }
+  });
+
   it('skips schema initialization in dashboard read-only mode', async () => {
     const previous = process.env.PIPELINE_DASHBOARD_READ_ONLY;
     process.env.PIPELINE_DASHBOARD_READ_ONLY = 'true';
