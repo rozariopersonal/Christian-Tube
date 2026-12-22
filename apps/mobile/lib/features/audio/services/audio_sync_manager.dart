@@ -1,118 +1,157 @@
 import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/app_config.dart';
-import '../models/audio_series.dart';
-import '../models/audio_track.dart';
 import '../adapters/sqlite_audio_catalog_adapter.dart';
+import 'audio_sync_record.dart';
 
 class AudioSyncManager {
   final SqliteAudioCatalogAdapter _sqliteAdapter;
   final http.Client _client;
 
+  static Future<void>? _active;
+  static bool _activeFullRefresh = false;
+
   AudioSyncManager(this._sqliteAdapter, {http.Client? client})
       : _client = client ?? http.Client();
 
-  Future<void> syncCatalog({bool fullRefresh = false}) async {
-    if (kIsWeb) return; // Web doesn't use local SQLite sync
-    
+  Future<void> syncCatalog({bool fullRefresh = false}) {
+    if (kIsWeb) return Future.value();
+    final active = _active;
+    if (active != null) {
+      if (!fullRefresh || _activeFullRefresh) return active;
+      return active.then((_) => syncCatalog(fullRefresh: true));
+    }
+    final operation = _syncCatalog(fullRefresh: fullRefresh);
+    _active = operation;
+    _activeFullRefresh = fullRefresh;
+    return operation.whenComplete(() {
+      if (identical(_active, operation)) {
+        _active = null;
+        _activeFullRefresh = false;
+      }
+    });
+  }
+
+  Future<void> _syncCatalog({required bool fullRefresh}) async {
     try {
-      final String url;
-      if (fullRefresh) {
-        // No `since`: the backend responds with the entire catalog, which
-        // rebuilds the mirror and rescues installs whose cursor drifted past
-        // every server `updatedAt` (old clients stamped "now" into the mirror).
-        url = '${AppConfig.apiBaseUrl}/api/audio/sync';
-      } else {
-        final lastSyncMs = await _sqliteAdapter.getLastSyncTimestamp();
-        url = '${AppConfig.apiBaseUrl}/api/audio/sync?since=$lastSyncMs';
+      final previous =
+          fullRefresh ? 0 : await _sqliteAdapter.getLastSyncTimestamp();
+      final legacyIds = !fullRefresh && previous > 0
+          ? await _sqliteAdapter.getLegacyIncompleteSeriesIds()
+          : <String>[];
+      var snapshot = fullRefresh || previous == 0 || legacyIds.length > 10;
+      final repairs = <AudioSyncRecord>[];
+      if (!snapshot) {
+        for (final id in legacyIds) {
+          final repair = await _fetchSeries(id);
+          if (repair == null) {
+            snapshot = true;
+            break;
+          }
+          repairs.add(repair);
+        }
       }
 
-      final response = await _client.get(Uri.parse(url));
-      
-      if (response.statusCode != 200) {
-        throw Exception('Failed to sync audio catalog: ${response.statusCode}');
-      }
-      
-      final data = jsonDecode(response.body);
-      final List<dynamic> seriesList = data['data'] ?? [];
-      
-      if (seriesList.isEmpty) {
+      final url = Uri.parse(AppConfig.apiBaseUrl +
+          '/api/audio/sync' +
+          (snapshot ? '' : '?since=$previous'));
+      final records = await _fetchRecords(url);
+      if (snapshot && records.isEmpty) {
+        // An empty response must not erase an existing offline catalog.
         debugPrint('AudioSyncManager: No new updates found.');
         return;
       }
-      
-      debugPrint('AudioSyncManager: Syncing ${seriesList.length} updated series.');
-      final currentMs = DateTime.now().millisecondsSinceEpoch;
-      
-      for (final s in seriesList) {
-        final seriesId = s['id'] as String? ?? '';
-        final seriesTitle = s['title'] as String? ?? '';
-        final seriesSpeaker = s['speaker'] as String? ??
-            s['channelName'] as String? ??
-            s['groupName'] as String? ??
-            '';
 
-        // Persist the server's own `updatedAt` as the sync cursor. Stamping
-        // client "now" here made MAX(updatedAt) drift ahead of every server
-        // timestamp, so subsequent `?since=` delta syncs returned nothing and
-        // the mirror froze on the very first snapshot.
-        int? updatedAtMs;
-        final rawUpdatedAt = s['updatedAt'];
-        if (rawUpdatedAt is String) {
-          updatedAtMs = DateTime.tryParse(rawUpdatedAt)?.millisecondsSinceEpoch;
-        } else if (rawUpdatedAt is num) {
-          updatedAtMs = rawUpdatedAt.toInt();
+      await _sqliteAdapter.beginSync(snapshot ? 0 : previous);
+      if (!snapshot) {
+        for (final repair in repairs) {
+          await _sqliteAdapter.upsertSeries(repair.series,
+              updatedAtMs: previous,
+              replaceTracks: true,
+              updateMetadata: false);
         }
-        updatedAtMs ??= currentMs;
-
-        final series = AudioSeries(
-          id: seriesId,
-          title: seriesTitle,
-          description: s['description'] ?? '',
-          speaker: seriesSpeaker,
-          category: s['category'] ?? '',
-          language: s['language'] ?? '',
-          coverUrl: s['coverUrl'],
-          trackCount: s['trackCount'] ?? 0,
-          latestPublishedAt: s['latestPublishedAt'] != null
-              ? DateTime.tryParse(s['latestPublishedAt'] as String)?.toUtc()
-              : null,
-          channelId: s['channelId'] as String?,
-          channelName: s['channelName'] as String?,
-          channelThumbnail: s['channelThumbnail'] as String?,
-          groupId: s['groupId'] as String?,
-          groupName: s['groupName'] as String?,
-          groupIconName: s['groupIconName'] as String?,
-          groupIconColor: s['groupIconColor'] as String?,
-          tracks: (s['tracks'] as List<dynamic>? ?? []).map((trackJson) {
-            final map = Map<String, dynamic>.from(trackJson as Map);
-            map['seriesId'] ??= seriesId;
-            map['seriesTitle'] ??= seriesTitle;
-            map['speaker'] ??= seriesSpeaker;
-            map['coverUrl'] ??= map['ifCoverUrl'];
-            return AudioTrack.fromJson(map);
-          }).toList(),
-        );
-        
-        await _sqliteAdapter.upsertSeries(series, updatedAtMs: updatedAtMs);
       }
 
-      if (fullRefresh) {
-        final serverIds = seriesList
-            .map((s) => s['id'] as String? ?? '')
-            .where((id) => id.isNotEmpty)
-            .toSet();
-        await _sqliteAdapter.deleteMissingSeries(serverIds);
+      var cursor = snapshot ? 0 : previous;
+      var timestampsComplete = true;
+      for (final record in records) {
+        timestampsComplete = timestampsComplete && record.hasAllTimestamps;
+        if (record.latestTimestamp != null) {
+          cursor = max(cursor, record.latestTimestamp!);
+        }
+        await _sqliteAdapter.upsertSeries(record.series,
+            updatedAtMs: record.latestTimestamp ?? previous,
+            replaceTracks: snapshot);
+
+        // A delta may imply a removal. Fetch only that series before pruning.
+        if (!snapshot &&
+            await _sqliteAdapter.hasUnexpectedTrackCount(
+                record.series.id, record.series.trackCount)) {
+          final complete = await _fetchSeries(record.series.id);
+          if (complete == null) {
+            await _syncCatalog(fullRefresh: true);
+            return;
+          }
+          await _sqliteAdapter.upsertSeries(complete.series,
+              updatedAtMs: record.latestTimestamp ?? previous,
+              replaceTracks: true,
+              updateMetadata: false);
+        }
       }
-      
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(SqliteAudioCatalogAdapter.syncedPrefKey, true);
+      if (snapshot) {
+        await _sqliteAdapter.deleteMissingSeries(
+            records.map((record) => record.series.id).toSet());
+      }
+      await _sqliteAdapter.completeSync(
+          timestampsComplete ? cursor : (snapshot ? 0 : previous));
       debugPrint('AudioSyncManager: Sync complete.');
     } catch (e) {
       debugPrint('AudioSyncManager Error: $e');
     }
+  }
+
+  Future<List<AudioSyncRecord>> _fetchRecords(Uri url) async {
+    final response =
+        await _client.get(url).timeout(const Duration(seconds: 90));
+    if (response.statusCode != 200) {
+      throw Exception('Audio sync failed: $response.statusCode');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (data is! Map || data['data'] is! List) {
+      throw const FormatException('Invalid audio sync response');
+    }
+    final records = (data['data'] as List)
+        .map((row) =>
+            AudioSyncRecord.fromJson(Map<String, dynamic>.from(row as Map)))
+        .toList();
+    if (records.map((r) => r.series.id).toSet().length != records.length) {
+      throw const FormatException('Duplicate audio series');
+    }
+    return records;
+  }
+
+  Future<AudioSyncRecord?> _fetchSeries(String id) async {
+    final url = Uri.parse(
+        AppConfig.apiBaseUrl + '/api/audio/series/' + Uri.encodeComponent(id));
+    final response =
+        await _client.get(url).timeout(const Duration(seconds: 30));
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw Exception('Audio series sync failed: $response.statusCode');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (data is! Map || data['data'] is! Map) {
+      throw const FormatException('Invalid audio series response');
+    }
+    final record = AudioSyncRecord.fromJson(
+        Map<String, dynamic>.from(data['data'] as Map));
+    if (record.series.id != id) {
+      throw const FormatException('Unexpected audio series');
+    }
+    return record;
   }
 }
