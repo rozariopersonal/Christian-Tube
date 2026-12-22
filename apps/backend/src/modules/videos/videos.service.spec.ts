@@ -73,7 +73,7 @@ function makeService(
     prisma as any,
     configService as any,
     embeddingService as any,
-    cache as any,
+    cache && { ...cache, getLocalCacheVersion: jest.fn().mockResolvedValue(undefined) } as any,
     youtubeService as any,
     videoVector as any,
   );
