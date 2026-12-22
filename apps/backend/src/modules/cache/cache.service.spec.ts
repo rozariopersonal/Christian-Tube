@@ -42,6 +42,22 @@ describe('CacheService', () => {
     await expect(svc.invalidate('videos')).resolves.toBeUndefined();
   });
 
+  it('only exposes local cache versions while the distributed cache is healthy', async () => {
+    const disabled = new CacheService(makeConfig());
+    await expect(disabled.getLocalCacheVersion('audio')).resolves.toBeUndefined();
+    const fetchMock = jest.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ result: '7' }) })
+      .mockRejectedValueOnce(new Error('unavailable'));
+    global.fetch = fetchMock as any;
+    const svc = new CacheService(makeConfig({
+      'redis.upstashRestUrl': 'https://example-upstash.upstash.io',
+      'redis.upstashRestToken': 'test-token',
+    }));
+    await expect(svc.getLocalCacheVersion('audio')).resolves.toBe('7');
+    await expect(svc.getLocalCacheVersion('videos')).resolves.toBeUndefined();
+    await expect(svc.getLocalCacheVersion('audio')).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
   it('keeps Redis queue failures distinguishable from an empty queue', async () => {
     const disabled = new CacheService(makeConfig());
     await expect(disabled.evalQueueScript('return nil', [], []))

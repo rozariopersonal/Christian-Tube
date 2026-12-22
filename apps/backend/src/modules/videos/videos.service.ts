@@ -108,6 +108,8 @@ export class VideosService implements OnModuleInit {
 
   async onModuleInit() {
     if (process.env.NODE_ENV === "test") return;
+    // V2 installs search indexes and the trigger through Prisma migrations.
+    if (process.env.PRODUCTION_GENERATION === "v2" && process.env.PROD_V2_MIGRATIONS_READY === "true") return;
     // Install searchVector trigger idempotently and backfill NULL rows in 1k batches without blocking boot.
     setTimeout(() => {
       this.ensureSearchVectorTriggerAndBackfill().catch((err: any) => {
@@ -561,13 +563,23 @@ export class VideosService implements OnModuleInit {
             ${innerOrderClause}
             LIMIT $${innerLimIdx}
           ),
+          trgm_matches AS (
+            SELECT v.id FROM "Video" v WHERE $${qIdx} <% v.title
+            UNION
+            SELECT v.id FROM "Video" v WHERE $${qIdx} <% v."channelName"
+            UNION
+            SELECT v.id FROM "VideoGroup" g
+            JOIN "Video" v ON v."groupId" = g.id
+            WHERE g.name IS NOT NULL AND $${qIdx} <% g.name
+          ),
           trgm AS (
             SELECT
               v.id,
               GREATEST(word_similarity($${qIdx}, v.title), word_similarity($${qIdx}, v."channelName")) AS score,
               v."viewCount",
               v."publishedAt"
-            FROM "Video" v
+            FROM trgm_matches m
+            JOIN "Video" v ON v.id = m.id
             LEFT JOIN "Channel" c ON c.id = v."channelId"
             LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
             WHERE (
@@ -575,11 +587,6 @@ export class VideosService implements OnModuleInit {
                 OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
               )
               ${filters.clause}
-              AND (
-                $${qIdx} <% v.title
-                OR $${qIdx} <% v."channelName"
-                OR (g.name IS NOT NULL AND $${qIdx} <% g.name)
-              )
             ${innerOrderClause}
             LIMIT $${innerLimIdx}
           ),

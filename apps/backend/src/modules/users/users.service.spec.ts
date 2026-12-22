@@ -108,6 +108,11 @@ describe('UsersService', () => {
     });
   });
 
+  it('avoids loading preferences when ensuring a user for watch writes', async () => {
+    prisma.user.upsert.mockResolvedValue({ id: 'u1' });
+    await service.upsertWatchItemsBatch('u1', 'u1@example.com', []);
+    expect(prisma.user.upsert.mock.calls[0][0]).not.toHaveProperty('include');
+  });
   describe('syncUser', () => {
     it('upserts user and returns preference inclusion', async () => {
       const mockUser = {
@@ -273,7 +278,6 @@ describe('UsersService', () => {
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: 'u1' },
-        include: { preference: true },
       });
       expect(prisma.user.upsert).not.toHaveBeenCalled();
       expect(res).toEqual({ userId: 'u1', themeMode: 'dark' });

@@ -13,7 +13,8 @@ function makeService() {
       createMany: jest.fn(),
       findMany: jest.fn(),
     },
-    $transaction: jest.fn((ops: any[]) => Promise.all(ops)),
+    $transaction: jest.fn((ops: any) => typeof ops === "function" ? ops(prisma) : Promise.all(ops)),
+    $executeRawUnsafe: jest.fn().mockResolvedValue(0),
     $queryRaw: jest.fn(),
     channel: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -348,6 +349,26 @@ describe('AudioService', () => {
     });
   });
 
+  describe('full sync payload', () => {
+    it('uses the audio cache version and returns both JSON and gzip representations', async () => {
+      const { service, prisma } = makeService();
+      const cache = { isEnabled: () => true, getLocalCacheVersion: jest.fn().mockResolvedValue('1') };
+      (service as any).cache = cache;
+      prisma.audioSeries.findMany.mockResolvedValue([{ id: 's1', tracks: [], channel: null, group: null }]);
+      const gzip = await service.getFullSyncPayload(true);
+      const json = await service.getFullSyncPayload(false);
+      expect(require('node:zlib').gunzipSync(gzip)).toEqual(json);
+      expect(JSON.parse(json.toString()).data[0].id).toBe('s1');
+      expect(cache.getLocalCacheVersion).toHaveBeenCalledWith('audio');
+      expect(prisma.audioSeries.findMany).toHaveBeenCalledTimes(1);
+      cache.getLocalCacheVersion.mockResolvedValue('2');
+      await service.getFullSyncPayload(true);
+      expect(prisma.audioSeries.findMany).toHaveBeenCalledTimes(2);
+      (service as any).cache = undefined;
+      await service.getFullSyncPayload(false);
+      expect(prisma.audioSeries.findMany).toHaveBeenCalledTimes(3);
+    });
+  });
   describe('getCatalog (DB-first read)', () => {
     it('returns series projections ordered by title ascending without tracks', async () => {
       const { service, prisma } = makeService();
@@ -687,12 +708,7 @@ describe('AudioService', () => {
 
       prisma.audioSeries.findMany.mockResolvedValue([]);
       await service.getSyncData();
-      expect(cache.getOrSet).toHaveBeenCalledWith(
-        'audio',
-        'sync:full',
-        3600,
-        expect.any(Function),
-      );
+      expect(cache.getOrSet).not.toHaveBeenCalledWith('audio', 'sync:full', expect.anything(), expect.any(Function));
     });
   });
 });
