@@ -12,10 +12,12 @@ function reusableVector(record, document) {
 }
 
 async function run(env) {
-  const dbHost = new URL(env.DATABASE_URL).hostname;
+  const db = new URL(env.DATABASE_URL);
+  const prismaApproved = db.hostname === 'pooled.db.prisma.io' && env.PROD_V2_DATABASE_USER &&
+    decodeURIComponent(db.username) === env.PROD_V2_DATABASE_USER && db.pathname === '/postgres';
   const url = (env.UPSTASH_VECTOR_REST_URL || '').replace(/\/+$/, '');
   const token = env.UPSTASH_VECTOR_REST_TOKEN;
-  if (!/^ep-misty-queen-boz3phuo(?:-pooler)?\./.test(dbHost) ||
+  if ((!prismaApproved && !/^ep-misty-queen-boz3phuo(?:-pooler)?\./.test(db.hostname)) ||
       !url.startsWith('https://') || !token) throw new Error('Approved V2 database and vector credentials required');
   const apply = env.PROD_V2_VIDEO_VECTOR_APPLY === 'true';
   const sample = !apply && env.PROD_V2_VIDEO_VECTOR_SAMPLE === 'true';

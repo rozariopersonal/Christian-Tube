@@ -69,6 +69,7 @@ export class ChannelNoticesService {
   private readonly logger = new Logger(ChannelNoticesService.name);
   private running = false;
   private articlesRunning = false;
+  private lastCleanupAt = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -187,16 +188,19 @@ export class ChannelNoticesService {
     }
   }
 
-  @Interval(60_000)
+  @Interval(300_000)
   async tick() {
     if (this.running || process.env.CHANNEL_NOTICES_ENABLED === 'false') return;
     this.running = true;
     try {
       await this.publishReady();
       const now = new Date();
-      await this.prisma.contentNotice.deleteMany({
-        where: { publishedAt: { lt: new Date(now.getTime() - BELL_WINDOW) } },
-      });
+      if (now.getTime() - this.lastCleanupAt >= DAY) {
+        await this.prisma.contentNotice.deleteMany({
+          where: { publishedAt: { lt: new Date(now.getTime() - BELL_WINDOW) } },
+        });
+        this.lastCleanupAt = now.getTime();
+      }
       const messaging: Messaging | undefined = this.firebase.getApp()?.messaging();
       if (!messaging) return;
       const due = await this.prisma.contentNotice.findMany({
@@ -213,7 +217,7 @@ export class ChannelNoticesService {
 
   // Redis schedules attempts; the durable DB outbox is the source of truth.
   // Reconcile due ids on every tick, including after eviction or outage.
-  @Interval(30_000)
+  @Interval(300_000)
   async dispatchArticles() {
     const scope = articleNoticeScope();
     const audioScope = audioNoticeScope();

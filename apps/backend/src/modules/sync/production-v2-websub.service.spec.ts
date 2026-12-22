@@ -43,6 +43,18 @@ describe('production V2 WebSub', () => {
     else process.env.WEB_SUB_V2_SECRET = oldSecret;
   });
 
+  it('starts draining immediately after an authenticated delivery is committed', async () => {
+    const drain = jest.spyOn(service, 'drain').mockResolvedValue();
+    try {
+      await service.enqueue(xml);
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(drain).toHaveBeenCalledTimes(1);
+      expect(execute).toHaveBeenCalled();
+    } finally {
+      drain.mockRestore();
+    }
+  });
+
   it('checks complete SHA signatures and rejects altered bodies', () => {
     expect(verifyWebSubSignature(xml, sign('sha1'), 'secret')).toBe(true);
     expect(verifyWebSubSignature(xml, sign('sha256'), 'secret')).toBe(true);

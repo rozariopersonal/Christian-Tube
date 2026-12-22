@@ -1,13 +1,11 @@
 """Adopt existing matching vectors into the V2 namespace using V2 transcripts."""
 import argparse
-import hashlib
 import math
 import os
 import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import urlsplit
 
 import psycopg2
 from psycopg2.pool import ThreadedConnectionPool
@@ -15,6 +13,7 @@ import requests
 
 import worker
 from chunker import build_chunks, chunk_id, parse_transcript
+from upstash_state import UpstashState
 
 SOURCE = "video-chunks"
 TARGET = "christian_tube_prod_v2"
@@ -63,16 +62,19 @@ def fetch(namespace, ids):
     return found
 
 
-def write(namespace, copies, embeddings):
+def write(namespace, copies, embeddings, state):
     for endpoint, rows in (("/upsert/", copies), ("/upsert-data/", embeddings)):
-        for offset in range(0, len(rows), 100):
-            if request(endpoint + namespace, rows[offset:offset + 100]) != "Success":
+        for offset in range(0, len(rows), min(100, worker.Config.daily_budget)):
+            batch = rows[offset:offset + min(100, worker.Config.daily_budget)]
+            state.reserve(len(batch), worker.Config.daily_budget)
+            if request(endpoint + namespace, batch) != "Success":
                 raise RuntimeError("Vector write failed")
 
 
-def process(pool, video_id):
+def process(pool, video_id, state):
     conn = pool.getconn()
     try:
+        conn.set_session(readonly=True, autocommit=False)
         with conn.cursor() as cur:
             cur.execute('''SELECT t.content, t."contentVersion", v.title, v."channelId",
                    COALESCE(at.speaker, c.name, v."channelName", '')
@@ -109,11 +111,7 @@ def process(pool, video_id):
                 copies.append(vector)
             else:
                 embeddings.append({"id": id, "data": chunk.embedding_text, "metadata": metadata})
-        write(TARGET, copies, embeddings)
-        worker.save_chunk_rows(conn, video_id, chunks, channel_id, title, speaker)
-        worker.mark_chunks_complete(conn, ids)
-        digest = hashlib.md5((content + ":" + str(version)).encode()).hexdigest()
-        worker.set_video_status(conn, video_id, digest, "completed", len(chunks))
+        write(TARGET, copies, embeddings, state)
         return len(chunks), len(copies), len(embeddings)
     except Exception:
         conn.rollback()
@@ -127,23 +125,21 @@ def main():
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     db = os.environ.get("PRODUCTION_V2_DATABASE_URL", "")
-    host = urlsplit(db).hostname or ""
-    if not re.fullmatch(r"ep-misty-queen-boz3phuo(?:-pooler)?\..+", host):
+    if not worker.approved_v2_url(db):
         raise SystemExit("Approved V2 database required")
     if not os.getenv("UPSTASH_VECTOR_REST_URL", "").startswith("https://") or not os.getenv("UPSTASH_VECTOR_REST_TOKEN"):
         raise SystemExit("V2 vector credentials required")
     if args.apply and os.getenv("PROD_V2_MOMENT_TARGET") != TARGET:
         raise SystemExit("Explicit V2 target approval required")
-    with psycopg2.connect(db, connect_timeout=20) as conn, conn.cursor() as cur:
-        cur.execute('SELECT "videoId" FROM "Transcription" ORDER BY "videoId"')
-        ids = [r[0] for r in cur.fetchall()]
-        if args.apply:
-            worker.ensure_schema(conn)
-            cur.execute('''SELECT t."videoId" FROM "Transcription" t
-              JOIN "TranscriptChunkerVideo" v ON v."videoId"=t."videoId"
-              WHERE v.status='completed' AND v."transcriptHash"=md5(t.content || ':' || t."contentVersion"::text)''')
-            completed = {r[0] for r in cur.fetchall()}
-            ids = [id for id in ids if id not in completed]
+    state = UpstashState(worker.Config.redis_url, worker.Config.redis_token, TARGET) if args.apply else None
+    conn = worker.connect_read_only(db)
+    try:
+        with conn.cursor() as cur:
+            cur.execute('SELECT "videoId" FROM "Transcription" ORDER BY "videoId"')
+            ids = [r[0] for r in cur.fetchall()]
+        conn.commit()
+    finally:
+        conn.close()
     print("V2 transcripts to inspect:", len(ids), flush=True)
     if not args.apply:
         return
@@ -151,7 +147,7 @@ def main():
     totals, failures = [0, 0, 0], 0
     try:
         with ThreadPoolExecutor(max_workers=6) as executor:
-            futures = [executor.submit(process, pool, id) for id in ids]
+            futures = [executor.submit(process, pool, id, state) for id in ids]
             for i, future in enumerate(as_completed(futures), 1):
                 try:
                     result = future.result()

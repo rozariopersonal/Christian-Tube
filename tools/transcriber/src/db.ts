@@ -587,6 +587,22 @@ export async function saveCompletedLocally(
   }
 }
 
+export async function saveProductionBatch(pool: pg.Pool, items: BatchCompletedItem[]): Promise<void> {
+  if (!items.length) return;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await batchSaveSentences(client, items);
+    await batchMarkCompleted(client, items);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function countPendingNeonTranscripts(pool: pg.Pool): Promise<number> {
   const result = await pool.query(
     `SELECT count(*)::integer AS count FROM "TranscriptionNeonOutbox" WHERE "syncedAt" IS NULL`

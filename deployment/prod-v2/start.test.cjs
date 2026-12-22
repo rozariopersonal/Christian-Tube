@@ -25,6 +25,15 @@ test('rejects invalid, pooled and mismatched migration connections', () => {
   }
 });
 
+test('accepts only the explicitly approved Prisma database identity', () => {
+  const pooled = 'postgres://project:secret@pooled.db.prisma.io:5432/postgres?sslmode=require';
+  const direct = 'postgres://project:secret@db.prisma.io:5432/postgres?sslmode=require';
+  assert.doesNotThrow(() => validateMigrationUrls(pooled, direct, 'project'));
+  assert.throws(() => validateMigrationUrls(pooled, direct, 'other'));
+  assert.throws(() => validateMigrationUrls(direct, direct, 'project'));
+  assert.throws(() => validateMigrationUrls(pooled, direct.replace('project:', 'other:'), 'project'));
+});
+
 test('runs migrations on the direct connection and the app on the pooled connection',
   { skip: process.platform === 'win32' }, () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prod-v2-start-'));

@@ -605,7 +605,9 @@ class TestFetchEligiblePriority(unittest.TestCase):
         self.assertIn("s.ingest->>'retryCount'", sql)
 
     def test_eligible_sql_env_override(self):
-        custom = Path(__file__).parent / "custom_eligible.sql"
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        custom = Path(directory.name) / "custom_eligible.sql"
         custom.write_text(
             'SELECT 1 FROM "Video" WHERE y = %s AND z = %s LIMIT %s',
             encoding="utf-8",
@@ -626,7 +628,9 @@ class TestFetchEligiblePriority(unittest.TestCase):
             custom.unlink(missing_ok=True)
 
     def test_marker_guard_catches_bad_sql(self):
-        custom = Path(__file__).parent / "custom_eligible.sql"
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        custom = Path(directory.name) / "custom_eligible.sql"
         custom.write_text(
             "SELECT 1 FROM \"Video\" WHERE x = %s AND y = %s AND z = %s LIMIT %s",
             encoding="utf-8",

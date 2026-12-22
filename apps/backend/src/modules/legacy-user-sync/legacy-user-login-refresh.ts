@@ -113,7 +113,7 @@ export class LegacyUserLoginRefresh implements OnModuleDestroy {
   }
 
   // Only verified Google sign-ins create requests. Retries are limited to those accounts.
-  @Interval(60_000)
+  @Interval(300_000)
   async retryVerifiedRequests(): Promise<void> {
     if (!this.source) return;
     try {
