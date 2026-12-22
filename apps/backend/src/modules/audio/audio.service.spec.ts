@@ -46,9 +46,29 @@ describe('AudioService', () => {
     jest.clearAllMocks();
   });
 
+  it('reuses the local catalogue until its namespace changes or becomes unavailable', async () => {
+    const { prisma } = makeService();
+    const cache = {
+      getLocalCacheVersion: jest.fn().mockResolvedValue('1'),
+      getOrSet: jest.fn(async (_ns, _key, _ttl, load) => load()),
+    };
+    prisma.audioSeries.findMany.mockResolvedValue([{ id: 's1', channel: null, group: null }]);
+    const service = new AudioService(prisma as any, cache as any);
+    const first = await service.getCatalog();
+    await expect(service.getCatalog()).resolves.toBe(first);
+    expect(cache.getOrSet).toHaveBeenCalledTimes(1);
+    cache.getLocalCacheVersion.mockResolvedValueOnce('2');
+    await service.getCatalog();
+    expect(cache.getOrSet).toHaveBeenCalledTimes(2);
+    cache.getLocalCacheVersion.mockResolvedValueOnce(undefined);
+    await service.getCatalog();
+    await service.getCatalog();
+    expect(cache.getOrSet).toHaveBeenCalledTimes(4);
+    expect(prisma.audioSeries.findMany).toHaveBeenCalledTimes(4);
+  });
   it('caches the catalogue for a week in its own namespace', async () => {
     const { prisma } = makeService();
-    const cache = { getOrSet: jest.fn(async (_ns, _key, _ttl, load) => load()) };
+    const cache = { getLocalCacheVersion: jest.fn().mockResolvedValue('1'), getOrSet: jest.fn(async (_ns, _key, _ttl, load) => load()) };
     prisma.audioSeries.findMany.mockResolvedValue([]);
     await expect(new AudioService(prisma as any, cache as any).getCatalog()).resolves.toEqual([]);
     expect(cache.getOrSet).toHaveBeenCalledWith('audio-catalog', 'catalog', 604800, expect.any(Function));

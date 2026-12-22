@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../cache/cache.service';
 import { FullSyncPayloadCache } from './full-sync-payload-cache';
+import { AudioCatalogCache } from './audio-catalog-cache';
 import { isDeepStrictEqual } from 'node:util';
 
 /** A series plus its (possibly matched) tracks, shaped for the mobile client. */
@@ -71,6 +72,7 @@ export class AudioService implements OnModuleInit {
   private readonly githubBaseUrl = 'https://cdn.jsdelivr.net/gh/rozariopersonal/Christian-Tube-Releases@main';
   private isSyncing = false;
   private readonly fullSyncPayload = new FullSyncPayloadCache();
+  private readonly catalogMemory = new AudioCatalogCache<Awaited<ReturnType<AudioService['getCatalogUncached']>>>();
 
   /** pg_trgm similarity floor for fuzzy matches (typo tolerance). */
   private readonly fuzzyThreshold = 0.35;
@@ -786,12 +788,14 @@ export class AudioService implements OnModuleInit {
    * fetched from the releases CDN now consume the database instead.
    */
   async getCatalog() {
-    if (this.cache) {
-      return this.cache.getOrSet('audio-catalog', 'catalog', 7 * 86400, () =>
+    if (!this.cache) return this.getCatalogUncached();
+
+    const version = await this.cache.getLocalCacheVersion('audio-catalog');
+    return this.catalogMemory.get(version, () =>
+      this.cache.getOrSet('audio-catalog', 'catalog', 7 * 86400, () =>
         this.getCatalogUncached(),
-      );
-    }
-    return this.getCatalogUncached();
+      ),
+    );
   }
 
   private async getCatalogUncached() {
