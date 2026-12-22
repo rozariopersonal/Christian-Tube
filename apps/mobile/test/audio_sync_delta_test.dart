@@ -67,8 +67,8 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  AudioSyncManager manager() =>
-      AudioSyncManager(adapter, client: MockClient((req) async {
+  AudioSyncManager manager({Duration cooldown = Duration.zero}) =>
+      AudioSyncManager(adapter, syncCooldown: cooldown, client: MockClient((req) async {
         requests.add(req.url);
         if (req.url.path.contains('/series/')) {
           final id = req.url.pathSegments.last;
@@ -81,6 +81,17 @@ void main() {
             : response;
         return http.Response(jsonEncode({'data': data}), 200);
       }));
+
+  test('recent successful sync skips checks until forced', () async {
+    response = [series([track('a', '2026-01-01T00:00:00.000Z')])];
+    const cooldown = Duration(minutes: 15);
+    await manager(cooldown: cooldown).syncCatalog();
+    expect(requests, hasLength(1));
+    await manager(cooldown: cooldown).syncCatalog();
+    expect(requests, hasLength(1));
+    await manager(cooldown: cooldown).syncCatalog(fullRefresh: true);
+    expect(requests, hasLength(2));
+  });
 
   test('partial and metadata-only deltas preserve other tracks', () async {
     const first = '2026-01-01T00:00:00.000Z';

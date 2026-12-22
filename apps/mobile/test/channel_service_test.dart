@@ -68,6 +68,33 @@ void main() {
     await pumpEventQueue(times: 20);
   }
 
+  test('public channels share requests, cache successes and support forced refresh', () async {
+    final adapter = StubAdapter(onFetch: (_) => ResponseBody.fromString('[]', 200,
+        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]}));
+    final service = ChannelService.forTesting(dio: testDio(adapter));
+    addTearDown(service.dispose);
+
+    await Future.wait([service.fetchChannels(), service.fetchChannels()]);
+    await service.fetchChannels();
+    expect(adapter.requests.map((r) => r.path), ['/api/channels']);
+    await service.refreshChannels();
+    expect(adapter.requests.map((r) => r.path), ['/api/channels', '/api/channels']);
+  });
+
+  test('channel fallback only runs for a missing route', () async {
+    final adapter = StubAdapter(onFetch: (_) => ResponseBody.fromString('{}', 500));
+    final service = ChannelService.forTesting(dio: testDio(adapter));
+    addTearDown(service.dispose);
+    await service.fetchChannels();
+    expect(adapter.requests.map((r) => r.path), ['/api/channels']);
+
+    adapter.requests.clear();
+    adapter.onFetch = (r) => ResponseBody.fromString('[]', r.path.startsWith('/api/') ? 404 : 200,
+        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
+    await service.fetchChannels();
+    expect(adapter.requests.map((r) => r.path), ['/api/channels', '/channels']);
+  });
+
   test('admin status changes only fall back for a missing endpoint', () async {
     const channel = Channel(id: 'c1', title: 'Community', avatarUrl: '');
     final adapter = StubAdapter(onFetch: (request) =>

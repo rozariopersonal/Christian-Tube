@@ -28,6 +28,59 @@ describe('VideoService search & shorts parity', () => {
     TestBed.resetTestingModule();
   });
 
+  it('loads once for unchanged server filters and reloads when source filters change', async () => {
+    service.setFilter({ onlySubscribed: false });
+    const initial = httpMock.expectOne((r) => r.url.endsWith('/api/videos'));
+    service.setFilter({ onlySubscribed: false });
+    httpMock.expectNone((r) => r.url.endsWith('/api/videos'));
+    initial.flush({ videos: [{ id: 'v1', title: 'Video', type: 'VIDEO' }] });
+    await Promise.resolve();
+
+    service.setFilter({ onlySubscribed: false });
+    httpMock.expectNone((r) => r.url.endsWith('/api/videos'));
+    service.setFilter({ channelIds: ['a', 'b'], onlySubscribed: false });
+    const changed = httpMock.expectOne((r) => r.url.endsWith('/api/videos'));
+    changed.flush([]);
+    await Promise.resolve();
+    service.setFilter({ channelIds: ['b', 'a'], onlySubscribed: false });
+    httpMock.expectNone((r) => r.url.endsWith('/api/videos'));
+  });
+
+  it('retries an unchanged filter after the initial request fails', async () => {
+    service.setFilter({});
+    httpMock.expectOne((r) => r.url.endsWith('/api/videos')).flush({}, { status: 500, statusText: 'Error' });
+    await Promise.resolve();
+    service.setFilter({});
+    httpMock.expectOne((r) => r.url.endsWith('/api/videos')).flush([]);
+    await Promise.resolve();
+  });
+
+  it('loads in-progress videos in bounded batches and reuses the result', async () => {
+    const ids = Array.from({ length: 101 }, (_, i) => `v${i}`);
+    const loading = service.loadInProgressVideos([...ids, 'v0']);
+    const requests = httpMock.match((r) => r.url.endsWith('/api/videos/lookup'));
+    expect(requests).toHaveLength(2);
+    expect(requests.map((r) => r.request.body.videoIds.length)).toEqual([100, 1]);
+    requests[0].flush([{ id: 'v0', title: 'First' }]);
+    requests[1].flush([{ id: 'v100', title: 'Last' }]);
+    await loading;
+    expect(service.inProgressVideos().map((v) => v.id)).toEqual(['v0', 'v100']);
+    await service.loadInProgressVideos(ids);
+    httpMock.expectNone((r) => r.url.endsWith('/api/videos/lookup'));
+  });
+
+  it('allows the feed fallback when lookup fails and supports retry', async () => {
+    const loading = service.loadInProgressVideos(['v1']);
+    httpMock.expectOne((r) => r.url.endsWith('/api/videos/lookup'))
+      .flush({}, { status: 404, statusText: 'Not Found' });
+    await loading;
+    expect(service.inProgressLookupFailed()).toBe(true);
+    const retry = service.loadInProgressVideos(['v1'], true);
+    httpMock.expectOne((r) => r.url.endsWith('/api/videos/lookup')).flush([]);
+    await retry;
+    expect(service.inProgressLookupFailed()).toBe(false);
+  });
+
   it('returns empty array without HTTP call when search query is blank', async () => {
     const result = await service.searchVideos('   ');
     expect(result).toEqual([]);

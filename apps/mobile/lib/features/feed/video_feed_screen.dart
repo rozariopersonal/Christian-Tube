@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../shared/ui/app_feedback_state.dart';
@@ -76,6 +78,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   void initState() {
     super.initState();
     _channelService.addListener(_onChannelsChanged);
+    _videoService.addListener(_syncInProgressVideos);
+    UserService().addListener(_syncInProgressVideos);
+    _syncInProgressVideos();
     _loadInitialFeed();
     _discoveryController.load('feed');
     _scrollController.addListener(_onScroll);
@@ -86,6 +91,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       _channelService.subscribedChannelIds,
       triggerRefresh: true,
     );
+  }
+
+  void _syncInProgressVideos() {
+    if (_videoService.watchStatus != 'in_progress' || _showingSavedVideos) return;
+    unawaited(_videoService.loadInProgressVideos(UserService().inProgressVideoIds));
   }
 
   Future<void> _loadInitialFeed() async {
@@ -104,7 +114,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     if (_scrollController.hasClients) {
       _savedScrollOffset = _scrollController.offset;
     }
-    if (_showingSavedVideos) return;
+    if (_showingSavedVideos ||
+        (_videoService.watchStatus == 'in_progress' && !_videoService.inProgressLookupFailed)) return;
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 400) {
       _videoService.fetchVideos();
@@ -121,6 +132,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   @override
   void dispose() {
     _channelService.removeListener(_onChannelsChanged);
+    _videoService.removeListener(_syncInProgressVideos);
+    UserService().removeListener(_syncInProgressVideos);
     if (_ownsDiscoveryController) {
       _discoveryController.dispose();
     }
@@ -223,7 +236,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         final Iterable<Video> candidates = switch ((favouriteOnly, watchLaterOnly, watchStatus)) {
           (true, _, _) => favouriteById.values,
           (_, true, _) => _watchLater.videos,
-          (_, _, 'in_progress') => <String, Video>{
+            (_, _, 'in_progress') when !_videoService.inProgressLookupFailed =>
+              _videoService.inProgressVideos,
+            (_, _, 'in_progress') => <String, Video>{
               for (final video in userService.history) video.id: video,
               for (final video in videos) video.id: video,
             }.values,
@@ -471,7 +486,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         _videoService.selectedChannelIds.isEmpty &&
         _videoService.selectedGroupIds.isEmpty;
 
-    if (_videoService.isLoading && videos.isEmpty && !_showingSavedVideos) {
+    if ((_videoService.isLoading ||
+            (watchStatus == 'in_progress' && _videoService.inProgressLoading)) &&
+        videos.isEmpty && !_showingSavedVideos) {
       return Center(
         child: CircularProgressIndicator(
           color: context.primary,
@@ -506,7 +523,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
 
     if (videos.isEmpty) {
       final canLoadMoreFiltered =
-          !_showingSavedVideos && watchStatus != 'all' && _videoService.hasMore;
+          !_showingSavedVideos && watchStatus != 'all' && _videoService.hasMore &&
+          (watchStatus != 'in_progress' || _videoService.inProgressLookupFailed);
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -570,7 +588,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         _videoService
             .updateSubscribedChannelIds(_channelService.subscribedChannelIds);
         await Future.wait([
-          _videoService.refreshVideos(),
+          if (_videoService.watchStatus == 'in_progress' && !_showingSavedVideos)
+            _videoService.loadInProgressVideos(UserService().inProgressVideoIds, force: true)
+          else
+            _videoService.refreshVideos(),
           _notifications.refresh(),
         ]);
       },

@@ -18,10 +18,18 @@ export class VideoService {
   readonly shortsLoading = signal<boolean>(false);
   readonly shortsHasMore = signal<boolean>(true);
   readonly shortsError = signal<string | null>(null);
+  readonly inProgressVideos = signal<Video[]>([]);
+  readonly inProgressLoading = signal(false);
+  readonly inProgressLookupFailed = signal(false);
+  private inProgressKey: string | null = null;
+  private inProgressGeneration = 0;
+  private inProgressFetchedAt = 0;
 
   private offset = 0;
   private shortsOffset = 0;
   private videosGen = 0;
+  private hasRequestedVideos = false;
+  private lastVideosFetchedAt = 0;
   private shortsGen = 0;
   private lastShortsChannelKey: string | null = null;
   private readonly limit = 24;
@@ -41,6 +49,7 @@ export class VideoService {
     subscribedIds?: string[];
     onlySubscribed?: boolean;
   }): void {
+    const previousFilter = this.videoFilterKey();
     if (opts.channelIds !== undefined) {
       this.activeChannelIds = opts.channelIds.filter(Boolean);
       this.activeChannelId = null;
@@ -57,7 +66,53 @@ export class VideoService {
       this.subscribedIds = opts.subscribedIds;
     }
     this.onlySubscribed = Boolean(opts.onlySubscribed);
-    void this.fetchVideos(true);
+    if (!this.hasRequestedVideos || previousFilter !== this.videoFilterKey()) {
+      void this.fetchVideos(true);
+    }
+  }
+
+  // Watch status is applied locally and does not change the server query.
+  private videoFilterKey(): string {
+    const channels = [...this.activeChannelIds].sort();
+    const groups = [...this.activeGroupIds].sort();
+    const subscribed = this.onlySubscribed && !channels.length && !groups.length
+      ? [...this.subscribedIds].sort()
+      : null;
+    return JSON.stringify([channels, groups, this.activeCategory, subscribed]);
+  }
+
+  async loadInProgressVideos(ids: string[], force = false): Promise<void> {
+    const unique = [...new Set(ids.filter(Boolean))];
+    const key = JSON.stringify(unique);
+    if (!force && key === this.inProgressKey &&
+        (this.inProgressLoading() || Date.now() - this.inProgressFetchedAt < 60_000 ||
+          this.inProgressLookupFailed())) return;
+    const generation = ++this.inProgressGeneration;
+    this.inProgressKey = key;
+    this.inProgressLookupFailed.set(false);
+    this.inProgressLoading.set(unique.length > 0);
+    this.inProgressVideos.set([]);
+    try {
+      const batches: string[][] = [];
+      for (let i = 0; i < unique.length; i += 100) batches.push(unique.slice(i, i + 100));
+      const results = await Promise.all(batches.map((videoIds) =>
+        firstValueFrom(this.api.post<unknown>('/api/videos/lookup', { videoIds }))));
+      if (generation !== this.inProgressGeneration) return;
+      this.inProgressVideos.set(results.flatMap((result) =>
+        this.extractList(result).map((item) => normalizeVideo(item))));
+      this.inProgressFetchedAt = Date.now();
+    } catch {
+      if (generation === this.inProgressGeneration) this.inProgressLookupFailed.set(true);
+    } finally {
+      if (generation === this.inProgressGeneration) this.inProgressLoading.set(false);
+    }
+  }
+
+  ensureVideosFresh(): void {
+    if (!this.isLoading() && this.hasRequestedVideos &&
+        Date.now() - this.lastVideosFetchedAt >= 60_000) {
+      void this.fetchVideos(true);
+    }
   }
 
   async fetchVideos(refresh = false): Promise<void> {
@@ -69,6 +124,7 @@ export class VideoService {
     if (!this.hasMore()) return;
 
     const reqGen = ++this.videosGen;
+    this.hasRequestedVideos = true;
     this.isLoading.set(true);
     this.error.set(null);
 
@@ -122,8 +178,10 @@ export class VideoService {
       }
       this.offset += list.length;
       this.hasMore.set(list.length >= this.limit);
+      if (refresh || !this.lastVideosFetchedAt) this.lastVideosFetchedAt = Date.now();
     } catch (err) {
       if (reqGen !== this.videosGen) return;
+      if (refresh) this.hasRequestedVideos = false;
       this.error.set(
         err instanceof Error ? err.message : 'Unable to load videos',
       );

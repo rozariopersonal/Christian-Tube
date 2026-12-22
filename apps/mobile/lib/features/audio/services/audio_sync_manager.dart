@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/app_config.dart';
 import '../adapters/sqlite_audio_catalog_adapter.dart';
@@ -11,11 +12,15 @@ import 'audio_sync_record.dart';
 class AudioSyncManager {
   final SqliteAudioCatalogAdapter _sqliteAdapter;
   final http.Client _client;
+  final Duration syncCooldown;
 
   static Future<void>? _active;
   static bool _activeFullRefresh = false;
 
-  AudioSyncManager(this._sqliteAdapter, {http.Client? client})
+  AudioSyncManager(this._sqliteAdapter, {
+    http.Client? client,
+    this.syncCooldown = const Duration(minutes: 15),
+  })
       : _client = client ?? http.Client();
 
   Future<void> syncCatalog({bool fullRefresh = false}) {
@@ -43,6 +48,17 @@ class AudioSyncManager {
       final legacyIds = !fullRefresh && previous > 0
           ? await _sqliteAdapter.getLegacyIncompleteSeriesIds()
           : <String>[];
+      final checkKey = 'audio_sync_checked_at_v1:${AppConfig.apiBaseUrl}';
+      if (!fullRefresh && previous > 0 && legacyIds.isEmpty && syncCooldown > Duration.zero) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final checkedAt = prefs.getInt(checkKey);
+          final elapsed = checkedAt == null ? null : DateTime.now().millisecondsSinceEpoch - checkedAt;
+          if (elapsed != null && elapsed >= 0 && elapsed < syncCooldown.inMilliseconds) return;
+        } catch (_) {
+          // A preferences failure should never prevent a sync.
+        }
+      }
       var snapshot = fullRefresh || previous == 0 || legacyIds.length > 10;
       final repairs = <AudioSyncRecord>[];
       if (!snapshot) {
@@ -108,6 +124,12 @@ class AudioSyncManager {
       }
       await _sqliteAdapter.completeSync(
           timestampsComplete ? cursor : (snapshot ? 0 : previous));
+      if (timestampsComplete && cursor > 0) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setInt(checkKey, DateTime.now().millisecondsSinceEpoch);
+        } catch (_) {}
+      }
       debugPrint('AudioSyncManager: Sync complete.');
     } catch (e) {
       debugPrint('AudioSyncManager Error: $e');

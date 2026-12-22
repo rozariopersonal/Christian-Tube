@@ -41,6 +41,9 @@ export class ChannelService {
   private syncedUserId: string | null | undefined = undefined;
   private syncedFavKey: string | undefined = undefined;
   private inFlightSubscriptionsSync: Promise<void> | null = null;
+  private inFlightChannels: Promise<void> | null = null;
+  private channelsFetchedAt = 0;
+  private readonly channelsCacheMs = 60_000;
   private subscriptionMutationVersion = 0;
 
   private readonly library = inject(VideoLibraryService);
@@ -111,7 +114,24 @@ export class ChannelService {
     });
   }
 
-  async fetchChannels(): Promise<void> {
+  async fetchChannels(force = false): Promise<void> {
+    const pending = this.inFlightChannels;
+    if (pending) {
+      await pending;
+      if (!force) return;
+    }
+    if (!force && this.channelsFetchedAt > 0 &&
+        Date.now() - this.channelsFetchedAt < this.channelsCacheMs) return;
+    const request = this.loadPublicChannels();
+    this.inFlightChannels = request;
+    try {
+      await request;
+    } finally {
+      if (this.inFlightChannels === request) this.inFlightChannels = null;
+    }
+  }
+
+  private async loadPublicChannels(): Promise<void> {
     this.isLoading.set(true);
     try {
       const res = await firstValueFrom(
@@ -130,6 +150,7 @@ export class ChannelService {
           return { ...ch, isSubscribed: subSet.has(ch.id) || ch.isSubscribed };
         }),
       );
+      this.channelsFetchedAt = Date.now();
     } catch {
       // keep existing channels if request fails
     } finally {
@@ -138,6 +159,7 @@ export class ChannelService {
   }
 
   async fetchAdminChannels(): Promise<void> {
+    this.channelsFetchedAt = 0;
     this.isLoading.set(true);
     try {
       const res = await firstValueFrom(
@@ -152,7 +174,7 @@ export class ChannelService {
         }),
       );
     } catch {
-      await this.fetchChannels();
+      await this.fetchChannels(true);
     } finally {
       this.isLoading.set(false);
     }

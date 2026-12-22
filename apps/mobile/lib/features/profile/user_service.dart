@@ -442,37 +442,6 @@ class UserService extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchUserData() async {
-    try {
-      final resPlaylists = await _apiClient.dio.get('/user/playlists');
-      if (resPlaylists.statusCode == 200 && resPlaylists.data != null) {
-        final dynamic raw = resPlaylists.data;
-        final List<dynamic> list = raw is List ? raw : raw['playlists'] ?? [];
-        _playlists = list.map((p) => Playlist.fromJson(p)).toList();
-      }
-    } catch (_) {}
-
-    try {
-      final resHistory = await _apiClient.dio.get('/user/history');
-      if (resHistory.statusCode == 200 && resHistory.data != null) {
-        final dynamic raw = resHistory.data;
-        final List<dynamic> list = raw is List ? raw : raw['history'] ?? [];
-        if (list.isNotEmpty) {
-          final remoteHistory = list.map((v) => Video.fromJson(v)).toList();
-          // Merge remote history without duplicating
-          final ids = _history.map((v) => v.id).toSet();
-          for (final v in remoteHistory) {
-            if (!ids.contains(v.id)) {
-              _history.add(v);
-            }
-          }
-        }
-      }
-    } catch (_) {}
-
-    notifyListeners();
-  }
-
   Future<void> fetchRegisteredUsers([String? search]) async {
     _isLoadingUsers = true;
     notifyListeners();
@@ -774,6 +743,14 @@ class UserService extends ChangeNotifier {
           position,
           _effectiveVideoDuration(videoId, duration, durationSeconds),
         );
+  }
+
+  List<String> get inProgressVideoIds {
+    final entries = _playheads.entries.toList()
+      ..sort((a, b) => ((b.value['updatedAt'] as num?) ?? 0)
+          .compareTo((a.value['updatedAt'] as num?) ?? 0));
+    return [for (final entry in entries)
+      if (isVideoInProgress(entry.key)) entry.key];
   }
 
   Future<void> _persistVideoCompletion(String videoId) async {

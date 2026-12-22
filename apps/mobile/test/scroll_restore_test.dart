@@ -23,12 +23,26 @@ import 'package:mobile/features/shorts/widgets/fullscreen_shorts_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _ScrollTestAdapter implements HttpClientAdapter {
+  final requests = <RequestOptions>[];
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    requests.add(options);
+    if (options.path == '/api/videos/lookup') {
+      final ids = (options.data['videoIds'] as List).cast<String>();
+      return ResponseBody.fromString(jsonEncode([
+        for (final id in ids)
+          {
+            'id': id, 'title': 'Progress $id', 'type': 'VIDEO',
+            'channelId': 'ch1', 'channelTitle': 'Channel 1', 'thumbnailUrl': '',
+            'duration': '5:00', 'publishedAt': '2026-01-01T00:00:00Z',
+          },
+      ]), 200, headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
+    }
     if (options.path == '/api/notifications') {
       return ResponseBody.fromString(
         jsonEncode({'items': [{'videoId': 'new-notification'}]}),
@@ -210,6 +224,42 @@ void main() {
     final scrolledAfter =
         tester.state<ScrollableState>(restoredScrollable).position.pixels;
     expect(scrolledAfter, closeTo(scrolledBefore, 1.0));
+  });
+
+  testWidgets('in-progress feed looks up saved videos without refetching pages',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final adapter = _ScrollTestAdapter();
+    ApiClient().dio.httpClientAdapter = adapter;
+    final videos = VideoService.forTesting(dio: Dio()..httpClientAdapter = adapter);
+    final channels = ChannelService.forTesting(dio: Dio()..httpClientAdapter = adapter);
+    final auth = AuthService(registerAsShared: false, skipInitialLoad: true);
+    addTearDown(auth.dispose);
+    addTearDown(channels.dispose);
+    await tester.runAsync(() async {
+      await UserService().clearPlaybackDataForSignOut();
+      await UserService().saveVideoPosition('older', 90, durationSeconds: 300);
+    });
+    await tester.pumpWidget(MaterialApp(
+      theme: _testTheme(),
+      home: VideoFeedScreen(authService: auth, videoService: videos, channelService: channels),
+    ));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final initialFeedCalls = adapter.requests.where((r) => r.path == '/api/videos').length;
+    expect(UserService().inProgressVideoIds, contains('older'));
+    await tester.tap(find.text('In Progress').first);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(adapter.requests.where((r) => r.path == '/api/videos/lookup'), hasLength(1));
+    expect(adapter.requests.where((r) => r.path == '/api/videos'), hasLength(initialFeedCalls));
+    expect(videos.inProgressLookupFailed, isFalse);
+    expect(videos.inProgressVideos.map((v) => v.id), contains('older'));
+    expect(find.text('Progress older'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() => UserService().clearPlaybackDataForSignOut());
   });
 
   testWidgets('video feed quick chips combine Watch Later and In Progress',
