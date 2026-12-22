@@ -261,7 +261,7 @@ export class SyncService implements OnModuleInit {
       }
       if (removed) {
         this.logger.log(`Removed confirmed private video record: ${videoId}`);
-        await this.cache?.invalidate('videos', 'channels', 'audio', 'groups');
+        await this.cache?.invalidate('videos', 'channels', 'video-search', 'audio', 'groups');
       }
     } catch (err: any) {
       this.logger.warn(`Failed to remove confirmed private video ${videoId}: ${err.message}`);
@@ -1420,7 +1420,7 @@ export class SyncService implements OnModuleInit {
     }
 
     this.logger.log(`✅ Single video synced successfully: ${saved.id} ("${saved.title}")`);
-    await this.cache?.invalidate('videos', 'channels');
+    await this.cache?.invalidate('videos', 'channels', 'video-search');
     return saved;
   }
 }

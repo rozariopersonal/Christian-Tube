@@ -622,7 +622,7 @@ describe('SyncService fault-tolerant pagination & status', () => {
   });
 
   it('calls videoPushService only for newly inserted videos across sync paths', async () => {
-    const { service, prisma, youtubeService, videoPushService } = makeSyncService();
+    const { service, prisma, youtubeService, videoPushService, cache } = makeSyncService();
     youtubeService.verifyVideosVisibility.mockResolvedValue(
       new Map([
         [
@@ -668,5 +668,6 @@ describe('SyncService fault-tolerant pagination & status', () => {
     prisma.video.findUnique.mockResolvedValueOnce(null);
     await service.syncSingleVideo('ws_new');
     expect(videoPushService.notifyNewVideoIfEligible).toHaveBeenCalledTimes(2);
+    expect(cache.invalidate).toHaveBeenCalledWith('videos', 'channels', 'video-search');
   });
 });
