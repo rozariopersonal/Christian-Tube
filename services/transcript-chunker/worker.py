@@ -1,307 +1,339 @@
-"""Index timestamped transcript chunks from local Postgres into Upstash Vector."""
-
+"""Read transcripts from PostgreSQL and write only to Upstash Vector and Redis."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
 import os
 import signal
 import time
-import re
-from datetime import date
+import uuid
+from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 
 import psycopg2
-from psycopg2.extras import Json, execute_values
 import requests
 
 from chunker import build_chunks, chunk_id, parse_transcript
+from upstash_state import BudgetExhausted, UpstashState
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("transcript-chunker")
 STOP = False
 
 
-def stop(_signum: int, _frame: Any) -> None:
+class Config:
+    db_url = os.getenv("LOCAL_DATABASE_URL", "")
+    vector_url = (os.getenv("UPSTASH_RAG_VECTOR_REST_URL") or os.getenv("UPSTASH_VIDEO_VECTOR_REST_URL", "")).rstrip("/")
+    vector_token = os.getenv("UPSTASH_RAG_VECTOR_REST_TOKEN") or os.getenv("UPSTASH_VIDEO_VECTOR_REST_TOKEN", "")
+    redis_url = os.getenv("UPSTASH_REDIS_REST_URL", "")
+    redis_token = os.getenv("UPSTASH_REDIS_REST_TOKEN", "")
+    namespace = os.getenv("UPSTASH_RAG_NAMESPACE", "video-chunks")
+    daily_budget = max(1, int(os.getenv("UPSTASH_DAILY_VECTOR_BUDGET", "5000")))
+    poll_seconds = max(1, int(os.getenv("CHUNKER_POLL_SECONDS", "300")))
+    batch_size = min(100, max(1, int(os.getenv("CHUNKER_VIDEO_BATCH_SIZE", "100"))))
+    schema_version = int(os.getenv("CHUNK_SCHEMA_VERSION", "1"))
+    full_scan_seconds = max(3600, int(os.getenv("CHUNKER_FULL_SCAN_SECONDS", "86400")))
+    max_batch_wait_seconds = max(0, int(os.getenv("CHUNKER_MAX_BATCH_WAIT_SECONDS", "3600")))
+
+
+def approved_v2_url(url):
+    p = urlsplit(url)
+    if p.scheme not in ("postgres", "postgresql"):
+        return False
+    if p.hostname in ("db.prisma.io", "pooled.db.prisma.io"):
+        expected = os.getenv("PROD_V2_DATABASE_USER", "")
+        return bool(expected and unquote(p.username or "") == expected and
+                    p.path == "/postgres" and p.port in (None, 5432))
+    import re
+    return bool(re.fullmatch(r"ep-misty-queen-boz3phuo(?:-pooler)?\..+", p.hostname or ""))
+
+
+def connect_read_only(url):
+    conn = psycopg2.connect(url, connect_timeout=20)
+    conn.set_session(readonly=True, autocommit=False)
+    return conn
+
+
+def stop(_signum, _frame):
     global STOP
     STOP = True
 
 
-class Config:
-    db_url = os.getenv("LOCAL_DATABASE_URL", "")
-    # Keep transcript vectors on the video/RAG index, never on the Bible index.
-    vector_url = (os.getenv("UPSTASH_RAG_VECTOR_REST_URL") or os.getenv("UPSTASH_VIDEO_VECTOR_REST_URL", "")).rstrip("/")
-    vector_token = os.getenv("UPSTASH_RAG_VECTOR_REST_TOKEN") or os.getenv("UPSTASH_VIDEO_VECTOR_REST_TOKEN", "")
-    namespace = os.getenv("UPSTASH_RAG_NAMESPACE", "video-chunks")
-    daily_budget = max(1, int(os.getenv("UPSTASH_DAILY_VECTOR_BUDGET", "5000")))
-    poll_seconds = max(1, int(os.getenv("CHUNKER_POLL_SECONDS", "20")))
-    batch_size = min(100, max(1, int(os.getenv("CHUNKER_VIDEO_BATCH_SIZE", "10"))))
-    schema_version = int(os.getenv("CHUNK_SCHEMA_VERSION", "1"))
-    embedding_dimensions = max(1, int(os.getenv("CHUNKER_EMBEDDING_DIMENSIONS", "1024")))
-    estimated_stored_bytes_per_chunk = max(0, int(os.getenv("CHUNKER_ESTIMATED_STORED_BYTES_PER_CHUNK", "10983")))
+# Only metadata is read while scanning. The transcript is fetched once when needed.
+CANDIDATES = """
+    SELECT t."videoId", t."contentVersion", t."updatedAt", v.title, v."channelId",
+           COALESCE(at.speaker, c.name, v."channelName", '')
+    FROM "Transcription" t
+    JOIN "Video" v ON v.id = t."videoId"
+    LEFT JOIN "VideoPipelineStatus" ps ON ps."videoId" = t."videoId"
+    LEFT JOIN "Channel" c ON c.id = v."channelId"
+    LEFT JOIN LATERAL (
+        SELECT speaker FROM "AudioTrack" WHERE "youtubeVideoId" = v.id
+        ORDER BY "updatedAt" DESC LIMIT 1
+    ) at ON TRUE
+    WHERE COALESCE(ps."transcription"->>'status', 'completed') = 'completed'
+"""
 
 
-def size_estimates(transcript: str, chunks: list[dict[str, Any]]) -> dict[str, int]:
-    """Return local input/request sizes and planning estimates, not provider billing bytes."""
-    payload_json_bytes = len(json.dumps(chunks, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-    return {
-        "transcript_bytes": len(transcript.encode("utf-8")),
-        "payload_json_bytes": payload_json_bytes,
-        "vector_bytes_estimate": len(chunks) * Config.embedding_dimensions * 4,
-        "stored_bytes_estimate": len(chunks) * Config.estimated_stored_bytes_per_chunk,
-    }
-
-
-def ensure_schema(conn) -> None:
+def candidates(conn, cursor=None, video_id=None):
+    sql, args = CANDIDATES, []
+    if video_id is not None:
+        sql += ' AND t."videoId" = %s'
+        args.append(video_id)
+    elif cursor and "updated_at" in cursor:
+        sql += ' AND (t."updatedAt", t."videoId") > (%s, %s)'
+        args.extend((datetime.fromisoformat(cursor["updated_at"]), cursor["video_id"]))
+    sql += ' ORDER BY t."updatedAt", t."videoId" LIMIT %s'
+    args.append(1 if video_id is not None else Config.batch_size)
     with conn.cursor() as cur:
-        cur.execute(
-            '''CREATE TABLE IF NOT EXISTS "TranscriptChunkerVideo" (
-                 "videoId" TEXT PRIMARY KEY REFERENCES "Video"("id") ON DELETE CASCADE,
-                 "transcriptHash" TEXT NOT NULL DEFAULT '', "status" TEXT NOT NULL DEFAULT 'pending',
-                 "chunkCount" INTEGER NOT NULL DEFAULT 0, "error" TEXT,
-                 "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-               );
-               CREATE TABLE IF NOT EXISTS "TranscriptChunk" (
-                 "chunkId" TEXT PRIMARY KEY, "videoId" TEXT NOT NULL REFERENCES "Video"("id") ON DELETE CASCADE,
-                 "seq" INTEGER NOT NULL, "textHash" TEXT NOT NULL, "status" TEXT NOT NULL DEFAULT 'pending',
-                 "metadata" JSONB NOT NULL DEFAULT '{}'::jsonb, "error" TEXT,
-                 "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE ("videoId", "seq")
-               );
-               CREATE INDEX IF NOT EXISTS "TranscriptChunk_status_idx" ON "TranscriptChunk" ("status", "updatedAt");
-               CREATE TABLE IF NOT EXISTS "TranscriptChunkerDailyUsage" (
-                 "usageDate" DATE PRIMARY KEY, "operations" INTEGER NOT NULL DEFAULT 0,
-                 "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-               );'''
-        )
-    conn.commit()
-
-
-def current_usage(conn) -> int:
-    with conn.cursor() as cur:
-        cur.execute('SELECT "operations" FROM "TranscriptChunkerDailyUsage" WHERE "usageDate" = CURRENT_DATE')
-        row = cur.fetchone()
-    conn.commit()
-    return int(row[0]) if row else 0
-
-
-def record_usage(conn, operations: int) -> None:
-    if operations <= 0:
-        return
-    with conn.cursor() as cur:
-        cur.execute(
-            '''INSERT INTO "TranscriptChunkerDailyUsage" ("usageDate", "operations")
-               VALUES (CURRENT_DATE, %s)
-               ON CONFLICT ("usageDate") DO UPDATE SET "operations" = "TranscriptChunkerDailyUsage"."operations" + EXCLUDED."operations",
-                 "updatedAt" = NOW()''', (operations,)
-        )
-    conn.commit()
-
-
-def fetch_batch(conn, limit: int) -> list[dict[str, Any]]:
-    with conn.cursor() as cur:
-        cur.execute(
-            '''SELECT t."videoId", t."content", t."contentVersion", v."title", v."channelId",
-                      COALESCE(at."speaker", c."name", v."channelName", '') AS speaker
-               FROM "Transcription" t
-               JOIN "Video" v ON v.id = t."videoId"
-               LEFT JOIN "VideoPipelineStatus" ps ON ps."videoId" = t."videoId"
-               LEFT JOIN "Channel" c ON c.id = v."channelId"
-               LEFT JOIN LATERAL (
-                 SELECT speaker FROM "AudioTrack" WHERE "youtubeVideoId" = v.id
-                 ORDER BY "updatedAt" DESC LIMIT 1
-               ) at ON TRUE
-               LEFT JOIN "TranscriptChunkerVideo" cv ON cv."videoId" = t."videoId"
-               WHERE COALESCE(cv."status", 'pending') IN ('pending', 'failed', 'processing', 'completed')
-                 AND COALESCE(ps."transcription"->>'status', 'completed') = 'completed'
-                 AND (cv."status" IS NULL OR cv."status" != 'completed'
-                      OR cv."transcriptHash" != md5(t."content" || ':' || t."contentVersion"::text))
-               ORDER BY t."updatedAt" ASC LIMIT %s''', (limit,)
-        )
-        rows = cur.fetchall()
-    # Release read locks before processing external requests or sleeping. In
-    # particular, the channel join must not block schema checks in other workers.
-    conn.commit()
-    return [dict(video_id=r[0], transcript=r[1], content_version=r[2], title=r[3] or '', channel_id=r[4] or '', speaker=r[5] or '') for r in rows]
-
-
-def set_video_status(conn, video_id: str, transcript_hash: str, status: str, count: int = 0, error: str | None = None) -> None:
-    with conn.cursor() as cur:
-        cur.execute(
-            '''INSERT INTO "TranscriptChunkerVideo" ("videoId", "transcriptHash", "status", "chunkCount", "error", "updatedAt")
-               VALUES (%s,%s,%s,%s,%s,NOW()) ON CONFLICT ("videoId") DO UPDATE SET
-               "transcriptHash"=EXCLUDED."transcriptHash", "status"=EXCLUDED."status", "chunkCount"=EXCLUDED."chunkCount",
-               "error"=EXCLUDED."error", "updatedAt"=NOW()''', (video_id, transcript_hash, status, count, error)
-        )
-        cur.execute(
-            '''INSERT INTO "VideoPipelineStatus" ("videoId", "chunk", "updatedAt")
-               VALUES (%s, %s::jsonb, NOW()) ON CONFLICT ("videoId") DO UPDATE SET
-               "chunk"=COALESCE("VideoPipelineStatus"."chunk", '{}'::jsonb) || EXCLUDED."chunk", "updatedAt"=NOW()''',
-            (video_id, json.dumps({"status": status, "chunkCount": count, "schemaVersion": Config.schema_version, "updatedAt": date.today().isoformat(), **({"lastError": error} if error else {})}))
-        )
-    conn.commit()
-
-
-def save_chunk_rows(conn, video_id: str, chunks, channel_id: str, title: str, speaker: str) -> None:
-    values = []
-    for chunk in chunks:
-        metadata = {
-            "videoId": video_id, "channelId": channel_id, "videoTitle": title, "speakerName": speaker,
-            "startSeconds": math.floor(chunk.start), "endSeconds": math.ceil(chunk.end),
-            "chunkSeq": chunk.seq, "wordCount": chunk.word_count,
-            "scriptureRefs": list(chunk.scripture_refs), "schemaVersion": Config.schema_version,
-        }
-        values.append((chunk_id(video_id, chunk.seq), video_id, chunk.seq, chunk.text_hash, "pending", Json(metadata)))
-    with conn.cursor() as cur:
-        execute_values(cur,
-            '''INSERT INTO "TranscriptChunk" ("chunkId","videoId","seq","textHash","status","metadata") VALUES %s
-               ON CONFLICT ("chunkId") DO UPDATE SET "textHash"=EXCLUDED."textHash", "status"='pending',
-                 "metadata"=EXCLUDED."metadata", "error"=NULL, "updatedAt"=NOW()
-               WHERE "TranscriptChunk"."textHash" != EXCLUDED."textHash" OR "TranscriptChunk"."status" != 'completed' ''', values)
-    conn.commit()
-
-
-def pending_chunks(conn, video_id: str) -> list[dict[str, Any]]:
-    with conn.cursor() as cur:
-        cur.execute('''SELECT c."chunkId", c."textHash", c."metadata", t."content"
-                       FROM "TranscriptChunk" c JOIN "Transcription" t ON t."videoId"=c."videoId"
-                       WHERE c."videoId"=%s AND c."status" != 'completed' ORDER BY c."seq"''', (video_id,))
+        cur.execute(sql, args)
         rows = cur.fetchall()
     conn.commit()
-    sentences = parse_transcript(rows[0][3]) if rows else []
-    first_metadata = rows[0][2] if rows and isinstance(rows[0][2], dict) else (json.loads(rows[0][2]) if rows else {})
-    chunks = build_chunks(
-        sentences,
-        first_metadata.get("videoTitle", ""),
-        first_metadata.get("speakerName"),
-    ) if rows else []
-    by_id = {chunk_id(video_id, chunk.seq): chunk for chunk in chunks}
-    output = []
-    for row in rows:
-        chunk = by_id.get(row[0])
-        if chunk and chunk.text_hash == row[1]:
-            meta = row[2] if isinstance(row[2], dict) else json.loads(row[2])
-            output.append({"id": row[0], "data": chunk.embedding_text, "metadata": {**meta, "displayText": chunk.display_text}})
-    return output
+    return [{"video_id": r[0], "version": r[1], "updated_at": r[2].isoformat(),
+             "title": r[3] or "", "channel_id": r[4] or "", "speaker": r[5] or ""} for r in rows]
 
 
-def mark_chunks_complete(conn, ids: list[str]) -> None:
+def transcripts(conn, videos):
+    if not videos:
+        return {}
     with conn.cursor() as cur:
-        cur.execute('UPDATE "TranscriptChunk" SET "status"=\'completed\', "error"=NULL, "updatedAt"=NOW() WHERE "chunkId"=ANY(%s::text[])', (ids,))
+        cur.execute('SELECT "videoId", "contentVersion", "updatedAt", content FROM "Transcription" '
+                    'WHERE "videoId" = ANY(%s::text[])', ([v["video_id"] for v in videos],))
+        rows = cur.fetchall()
     conn.commit()
+    return {(r[0], r[1], r[2].isoformat()): r[3] for r in rows}
 
 
-def mark_chunk_error(conn, ids: list[str], error: str) -> None:
-    with conn.cursor() as cur:
-        cur.execute('UPDATE "TranscriptChunk" SET "status"=\'failed\', "error"=%s, "updatedAt"=NOW() WHERE "chunkId"=ANY(%s::text[])', (error[:1000], ids))
-    conn.commit()
+def digest(value):
+    raw = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def upsert_chunks(conn, chunks: list[dict[str, Any]], session: requests.Session) -> bool:
-    if not chunks:
-        return True
-    endpoint = f"{Config.vector_url}/upsert-data/{quote(Config.namespace, safe='')}"
-    existing_ops = current_usage(conn)
-    for offset in range(0, len(chunks), 100):
-        batch = chunks[offset:offset + 100]
-        if existing_ops + len(batch) > Config.daily_budget:
-            log.warning("Daily Upstash worker budget reached (%d/%d vector updates); pausing", existing_ops, Config.daily_budget)
-            return False
-        try:
-            response = session.post(endpoint, json=batch, timeout=60)
-            if response.status_code == 429:
-                log.warning("Upstash returned 429; pausing until the next poll/day")
-                return False
-            response.raise_for_status()
-            record_usage(conn, len(batch))
-            mark_chunks_complete(conn, [item["id"] for item in batch])
-            existing_ops += len(batch)
-        except requests.RequestException as exc:
-            mark_chunk_error(conn, [item["id"] for item in batch], str(exc))
-            log.exception("Upstash upsert failed")
-            return False
-    return True
+def signature(video):
+    return digest({**video, "schema_version": Config.schema_version})
 
 
-def process_video(conn, video: dict[str, Any], session: requests.Session) -> None:
-    transcript_hash = __import__("hashlib").md5((video["transcript"] + ":" + str(video["content_version"])).encode()).hexdigest()
-    set_video_status(conn, video["video_id"], transcript_hash, "processing")
-    sentences = parse_transcript(video["transcript"])
-    chunks = build_chunks(sentences, video["title"], video["speaker"])
-    if not chunks:
-        set_video_status(conn, video["video_id"], transcript_hash, "failed", error="No timestamped sentences parsed from transcript")
-        return
-    save_chunk_rows(conn, video["video_id"], chunks, video["channel_id"], video["title"], video["speaker"])
-    pending = pending_chunks(conn, video["video_id"])
-    if not upsert_chunks(conn, pending, session):
-        set_video_status(conn, video["video_id"], transcript_hash, "pending", len(chunks), "Upstash quota or request limit; will retry")
-        return
-    # Remove stale tail chunks only after the current complete set has landed.
-    with conn.cursor() as cur:
-        cur.execute('''SELECT "chunkId" FROM "TranscriptChunk" WHERE "videoId"=%s AND "seq">=%s''', (video["video_id"], len(chunks)))
-        stale = [row[0] for row in cur.fetchall()]
-    conn.commit()
-    if stale:
-        delete_url = f"{Config.vector_url}/delete/{quote(Config.namespace, safe='')}"
-        if current_usage(conn) + len(stale) > Config.daily_budget:
-            set_video_status(conn, video["video_id"], transcript_hash, "pending", len(chunks), "Waiting for Upstash delete budget")
-            return
-        response = session.delete(delete_url, json={"ids": stale}, timeout=60)
+def payloads(video, content):
+    chunks = build_chunks(parse_transcript(content), video["title"], video["speaker"])
+    return [{
+        "id": chunk_id(video["video_id"], c.seq), "data": c.embedding_text,
+        "metadata": {"videoId": video["video_id"], "channelId": video["channel_id"],
+                     "videoTitle": video["title"], "speakerName": video["speaker"],
+                     "startSeconds": math.floor(c.start), "endSeconds": math.ceil(c.end),
+                     "chunkSeq": c.seq, "wordCount": c.word_count,
+                     "scriptureRefs": list(c.scripture_refs), "schemaVersion": Config.schema_version,
+                     "displayText": c.display_text}
+    } for c in chunks]
+
+
+def payload_hash(p):
+    return digest({"data": p["data"], "metadata": p["metadata"]})
+
+
+class Vector:
+    def __init__(self, session):
+        self.session = session
+        self.session.headers.update({"Authorization": "Bearer " + Config.vector_token})
+
+    def request(self, method, endpoint, body):
+        url = Config.vector_url + "/" + endpoint + "/" + quote(Config.namespace, safe="")
+        response = self.session.request(method, url, json=body, timeout=60)
         if response.status_code == 429:
-            set_video_status(conn, video["video_id"], transcript_hash, "pending", len(chunks), "Upstash delete quota reached")
-            return
+            raise BudgetExhausted()
         response.raise_for_status()
-        record_usage(conn, len(stale))
-        with conn.cursor() as cur:
-            cur.execute('DELETE FROM "TranscriptChunk" WHERE "chunkId"=ANY(%s::text[])', (stale,))
-        conn.commit()
-    set_video_status(conn, video["video_id"], transcript_hash, "completed", len(chunks))
-    sizes = size_estimates(video["transcript"], pending)
-    log.info(
-        "Indexed transcript video title=%r id=%s chunks=%d transcript_bytes=%d "
-        "request_payload_bytes=%d vector_bytes_estimate=%d stored_bytes_estimate=%d",
-        video["title"], video["video_id"], len(chunks), sizes["transcript_bytes"],
-        sizes["payload_json_bytes"], sizes["vector_bytes_estimate"], sizes["stored_bytes_estimate"],
-    )
+        result = response.json()
+        if "error" in result or "result" not in result:
+            raise RuntimeError("Invalid Upstash Vector response")
+        return result["result"]
+
+    def fetch(self, ids):
+        result = self.request("POST", "fetch", {"ids": ids, "includeData": True, "includeMetadata": True})
+        if not isinstance(result, list):
+            raise RuntimeError("Invalid Upstash Vector fetch response")
+        return {r["id"]: r for r in result if r}
+
+    def upsert(self, batch):
+        if self.request("POST", "upsert-data", batch) != "Success":
+            raise RuntimeError("Upstash Vector upsert failed")
+
+    def delete(self, ids):
+        result = self.request("DELETE", "delete", {"ids": ids})
+        if not isinstance(result, dict) or not isinstance(result.get("deleted"), int):
+            raise RuntimeError("Upstash Vector delete failed")
 
 
-def main() -> None:
+def adopt_existing(vector, items):
+    if not items or not vector.fetch([items[0]["id"]]):
+        return []
+    hashes = [""] * len(items)
+    for offset in range(0, len(items), 100):
+        batch = items[offset:offset + 100]
+        found = vector.fetch([p["id"] for p in batch])
+        for index, item in enumerate(batch, offset):
+            old = found.get(item["id"])
+            if old and old.get("data") == item["data"] and old.get("metadata") == item["metadata"]:
+                hashes[index] = payload_hash(item)
+    # Earlier versions used consecutive sequence numbers.
+    for offset in range(len(items), len(items) + 10000, 100):
+        ids = [chunk_id(items[0]["metadata"]["videoId"], i) for i in range(offset, offset + 100)]
+        if not vector.fetch(ids):
+            break
+        hashes.extend("" for _ in ids)
+    else:
+        raise RuntimeError("Too many existing chunks to adopt safely")
+    return hashes
+
+
+def index_batch(conn, state, vector, videos, checkpoint=None, renew=lambda: None):
+    """Checkpoint up to 100 videos together. Split vector requests at the provider limit."""
+    keys = ["video:" + v["video_id"] for v in videos]
+    current = state.get_many(keys)
+    pending = [v for v, key in zip(videos, keys)
+               if not current[key] or current[key].get("signature") != signature(v)]
+    available = state.remaining(Config.daily_budget) if pending else 0
+    if pending and not available:
+        raise BudgetExhausted()
+    contents = transcripts(conn, pending)
+    plans = []
+    completed = {}
+    success = False
+    try:
+        for video in pending:
+            key = "video:" + video["video_id"]
+            content = contents.get((video["video_id"], video["version"], video["updated_at"]))
+            if content is None:
+                continue  # A newer revision will appear in the next scan.
+            try:
+                items = payloads(video, content)
+            except ValueError:
+                log.warning("Invalid timestamped transcript for video %s", video["video_id"])
+                items = []
+            sig = signature(video)
+            if not items:
+                log.warning("No timestamped chunks for video %s", video["video_id"])
+                completed[key] = {"signature": sig, "hashes": (current[key] or {}).get("hashes", [])}
+                continue
+            hashes = list(current[key]["hashes"]) if current[key] else adopt_existing(vector, items)
+            desired = [payload_hash(p) for p in items]
+            hashes.extend([""] * max(0, len(items) - len(hashes)))
+            plans.append({"key": key, "video_id": video["video_id"], "signature": sig,
+                          "hashes": hashes, "desired": desired, "items": items})
+
+        limit = min(1000, available) if pending else 1000
+        changes = [(p, i) for p in plans for i, h in enumerate(p["desired"]) if p["hashes"][i] != h]
+        offset = 0
+        while offset < len(changes):
+            if not available:
+                raise BudgetExhausted()
+            batch = changes[offset:offset + min(limit, available)]
+            renew()
+            state.reserve(len(batch), Config.daily_budget)
+            vector.upsert([p["items"][i] for p, i in batch])
+            for p, i in batch:
+                p["hashes"][i] = p["desired"][i]
+            offset += len(batch)
+            available -= len(batch)
+
+        stale = [(p, i) for p in plans for i in range(len(p["hashes"]) - 1, len(p["desired"]) - 1, -1)]
+        offset = 0
+        while offset < len(stale):
+            if not available:
+                raise BudgetExhausted()
+            batch = stale[offset:offset + min(limit, available)]
+            renew()
+            state.reserve(len(batch), Config.daily_budget)
+            vector.delete([chunk_id(p["video_id"], i) for p, i in batch])
+            for p, i in batch:
+                p["hashes"][i] = None
+            for p in plans:
+                while p["hashes"] and p["hashes"][-1] is None:
+                    p["hashes"].pop()
+            offset += len(batch)
+            available -= len(batch)
+        success = True
+    finally:
+        # Keep successful vector writes recoverable even if a later request fails.
+        for p in plans:
+            completed[p["key"]] = {"signature": p["signature"] if p["hashes"] == p["desired"] else None,
+                                    "hashes": p["hashes"]}
+        if success and checkpoint is not None:
+            completed["cursor"] = checkpoint
+        if completed:
+            renew()
+            state.put_many(completed)
+    log.info("Checked %d videos; %d needed indexing", len(videos), len(pending))
+
+
+def scan_once(conn, state, vector, renew=lambda: None):
+    cursor = state.get("cursor") or {"scan_started": time.time()}
+    while not STOP:
+        renew()
+        rows = candidates(conn, cursor)
+        if not rows:
+            if time.time() - cursor["scan_started"] >= Config.full_scan_seconds:
+                state.put_many({"cursor": {"scan_started": time.time()}})
+            return
+        if len(rows) < Config.batch_size and Config.max_batch_wait_seconds:
+            oldest = datetime.fromisoformat(rows[0]["updated_at"])
+            if oldest.tzinfo is None:
+                oldest = oldest.replace(tzinfo=timezone.utc)
+            if (datetime.now(timezone.utc) - oldest).total_seconds() < Config.max_batch_wait_seconds:
+                return
+        last = rows[-1]
+        next_cursor = {"scan_started": cursor["scan_started"], "updated_at": last["updated_at"],
+                       "video_id": last["video_id"]}
+        index_batch(conn, state, vector, rows, next_cursor, renew)
+        cursor = next_cursor
+
+
+def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     if not Config.db_url or not Config.vector_url or not Config.vector_token:
-        raise SystemExit("LOCAL_DATABASE_URL and the RAG/video Upstash vector URL and token are required")
+        raise SystemExit("Database and Upstash Vector credentials are required")
     if os.getenv("CHUNKER_DATABASE_MODE") == "production-v2":
-        from urllib.parse import urlsplit
-        host = urlsplit(Config.db_url).hostname or ""
-        if not re.fullmatch(r"ep-misty-queen-boz3phuo(?:-pooler)?\..+", host) or Config.namespace != "christian_tube_prod_v2":
-            raise SystemExit("Production V2 requires its approved database and Moment namespace")
+        if not approved_v2_url(Config.db_url) or Config.namespace != "christian_tube_prod_v2":
+            raise SystemExit("Production V2 database and Moment namespace are required")
+    state = UpstashState(Config.redis_url, Config.redis_token, Config.namespace)
     session = requests.Session()
-    session.headers.update({"Authorization": f"Bearer {Config.vector_token}", "Content-Type": "application/json"})
-    conn = psycopg2.connect(Config.db_url, connect_timeout=20)
-    conn.autocommit = False
-    ensure_schema(conn)
-    log.info("Chunker ready: local Postgres -> Upstash namespace %s, vector write budget %d/day", Config.namespace, Config.daily_budget)
-    while not STOP:
-        try:
-            batch = fetch_batch(conn, Config.batch_size)
-            for video in batch:
+    vector = Vector(session)
+    owner = str(uuid.uuid4())
+    conn = None
+    try:
+        while not STOP:
+            acquired = False
+            delay = Config.poll_seconds
+            try:
+                acquired = state.acquire(owner)
+                if acquired:
+                    if conn is None or conn.closed:
+                        conn = connect_read_only(Config.db_url)
+                    scan_once(conn, state, vector, lambda: state.renew(owner))
+            except BudgetExhausted:
+                log.warning("Upstash write budget or rate limit reached")
+                delay = max(delay, 900)
+            except Exception:
+                if conn is not None:
+                    conn.close()
+                    conn = None
+                log.exception("Chunker scan failed")
+            finally:
+                if acquired:
+                    try:
+                        state.release(owner)
+                    except Exception:
+                        log.exception("Could not release chunker lease")
+            for _ in range(delay):
                 if STOP:
                     break
-                try:
-                    process_video(conn, video, session)
-                except Exception as exc:
-                    conn.rollback()
-                    log.exception("Chunk indexing failed for %s", video["video_id"])
-                    set_video_status(conn, video["video_id"], "", "failed", error=str(exc))
-            if not batch:
-                time.sleep(Config.poll_seconds)
-        except Exception:
-            conn.rollback()
-            log.exception("Chunker polling error")
-            time.sleep(Config.poll_seconds)
-    conn.close()
-    session.close()
+                time.sleep(1)
+    finally:
+        if conn is not None:
+            conn.close()
+        session.close()
 
 
 if __name__ == "__main__":

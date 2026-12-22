@@ -41,6 +41,18 @@ log = logging.getLogger("youtube-processor")
 NEON_SYNC_LOCK = threading.RLock()
 
 
+def approved_v2_url(url: str) -> bool:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in ("postgres", "postgresql"):
+        return False
+    host = parsed.hostname or ""
+    if host == "pooled.db.prisma.io":
+        expected = os.environ.get("PROD_V2_DATABASE_USER", "")
+        return bool(expected and urllib.parse.unquote(parsed.username or "") == expected and
+                    parsed.path == "/postgres" and parsed.port in (None, 5432))
+    return bool(re.fullmatch(r"ep-misty-queen-boz3phuo(?:-pooler)?\..+", host))
+
+
 # --------------------------------------------------------------------------- #
 # Permanent-failure classification
 # --------------------------------------------------------------------------- #
@@ -309,8 +321,7 @@ def load_config(args: argparse.Namespace) -> Config:
     audio_token = _env("AUDIO_COM_TOKEN")
     if single_database:
         local_db_url = _env("PRODUCTION_V2_DATABASE_URL")
-        parsed = urllib.parse.urlsplit(local_db_url)
-        if parsed.scheme not in ("postgres", "postgresql") or not (parsed.hostname or "").startswith("ep-misty-queen-boz3phuo"):
+        if not approved_v2_url(local_db_url):
             log.error("Production V2 requires its approved database endpoint.")
             sys.exit(1)
         remote_db_url = None
@@ -696,6 +707,9 @@ class Database:
         )
 
     def mark_completed(self, video_id: str, audio_url: str) -> None:
+        if getattr(self, "video_batch", None):
+            self.video_batch.complete(video_id, audio_url)
+            return
         now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
         self.cur.execute(
               """UPDATE "Video" SET "audioUrl"=%s, "updatedAt"=NOW() WHERE "id"=%s""",
@@ -789,6 +803,11 @@ class Database:
     def mark_dirty(self, video_id: str, is_rescue: bool = False) -> None:
         """Records a video as modified locally so the next Neon sync pushes it."""
         if getattr(self, "single_database", False):
+            if getattr(self, "video_batch", None):
+                self.video_batch.flush(self.conn)
+                return
+            if getattr(self, "defer_cache_invalidation", False):
+                return
             invalidate_upstash_cache("videos", "channels", "audio")
             return
         self.cur.execute(
@@ -1045,6 +1064,15 @@ class Database:
         track: dict[str, Any],
     ) -> None:
         """Registers (or refreshes) an uploaded track and its series in Neon."""
+        if getattr(self, "video_batch", None):
+            self.video_batch.stage_track(track.get("youtubeVideoId") or track["id"], {
+                "series_id": series_id, "series_title": series_title,
+                "series_description": series_description, "series_speaker": series_speaker,
+                "series_category": series_category, "series_language": series_language,
+                "cover_url": cover_url, "channel_id": channel_id, "group_id": group_id,
+                "published_at": published_at, "track": track,
+            })
+            return
         self.cur.execute(
             """SELECT "seriesId" FROM "AudioTrack" WHERE "id"=%s LIMIT 1""",
             (track["id"],),
@@ -1134,6 +1162,9 @@ class Database:
 
     def mark_short(self, video_id: str) -> None:
         """Marks a video as a short and ignores it from future audio processing."""
+        if getattr(self, "video_batch", None):
+            self.video_batch.short(video_id)
+            return
         self.cur.execute(
               """UPDATE "Video" SET "type"='SHORT', "updatedAt"=NOW() WHERE "id"=%s""",
             (video_id,),
@@ -2287,7 +2318,9 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
             #    if an upload with this title already exists and is not wired to
             #    another track, register it directly from DB metadata and skip
             #    the download+upload entirely.
-            referenced_ids = db.referenced_audio_ids()
+            # V2 never reuses another upload. Loading the entire audio catalog
+            # for every video otherwise transfers the same rows repeatedly.
+            referenced_ids = set() if cfg.single_database else db.referenced_audio_ids()
             matched_id = None
             candidates = audiocom.find_existing_title_ids(title or "") if not cfg.single_database else []
             for candidate_id in candidates:
@@ -2456,6 +2489,7 @@ def resolve_missing_stream_urls(
     local_db = None
     try:
         local_db = Database(local_database_url, single_database=getattr(cfg, "single_database", False))
+        local_db.defer_cache_invalidation = True
         rows = local_db.fetch_missing_stream_url_tracks(limit, retry_after_seconds)
         if not rows:
             return {"checked": 0, "resolved": 0, "unresolved": 0, "requeued": 0, "pushed": 0}
@@ -2593,6 +2627,9 @@ def _upstash_command(cmd: list[Any], timeout: int = 3) -> Any:
 
 
 def _redis_prefix() -> str:
+    configured = os.environ.get("CACHE_PREFIX", "").strip()
+    if configured:
+        return configured
     instance_id = os.environ.get("INSTANCE_ID", "christian_tube").strip() or "christian_tube"
     return f"ct:{instance_id}"
 
@@ -2630,13 +2667,13 @@ def write_desktop_sync_telemetry(pushed_count: int, pulled_count: int) -> None:
     _upstash_command(["SET", f"{_redis_prefix()}:audio_proc:desktop_sync", payload])
 
 
-def invalidate_upstash_cache(*namespaces: str) -> None:
+def invalidate_upstash_cache(*namespaces: str) -> bool:
     """Bumps Upstash Redis namespace version counters after Neon DB updates."""
     if not namespaces:
-        return
+        return True
     prefix = _redis_prefix()
-    for ns in namespaces:
-        _upstash_command(["INCR", f"{prefix}:ver:{ns}"])
+    return all(_upstash_command(["INCR", f"{prefix}:ver:{ns}"]) is not None
+               for ns in dict.fromkeys(namespaces))
 
 
 def _interruptible_sleep(seconds: int) -> None:
@@ -3172,6 +3209,11 @@ def main():
         return
 
     db = Database(cfg.database_url, single_database=cfg.single_database)
+    if cfg.single_database:
+        from production_batch import ProductionVideoBatch
+        db.video_batch = ProductionVideoBatch(cfg.work_dir, invalidate_upstash_cache)
+        db.video_batch.recover()
+        db.video_batch.flush(db.conn, force=True)
 
     # Manual --audit-audio mode
     if getattr(args, "audit_audio", False):
@@ -3212,6 +3254,10 @@ def main():
             db.mark_completed(res[0], res[1])
             db.mark_dirty(res[0])
             sync_with_neon(db, cfg.neon_database_url, cfg, rescue_video_ids=[res[0]])
+        if cfg.single_database:
+            db.video_batch.flush(db.conn, force=True)
+            db.video_batch.close()
+        db.close()
         return
 
     # ----------------------------------------------------------------------- #
@@ -3262,6 +3308,8 @@ def main():
                 cfg.batch_limit = orig_limit
 
             if not videos:
+                if cfg.single_database:
+                    db.video_batch.flush(db.conn, force=True)
                 if cfg.once:
                     log.info("No eligible videos found in local DB, exiting (--once).")
                     break
@@ -3298,6 +3346,13 @@ def main():
         stream_stop.set()
         if stream_thread is not None:
             stream_thread.join(timeout=5)
+        if cfg.single_database:
+            try:
+                db.video_batch.flush(db.conn, force=True)
+            except Exception:
+                log.exception("Video batch remains in the local outbox for retry")
+            finally:
+                db.video_batch.close()
         db.close()
         log.info("YouTube Video Processor stopped.")
 

@@ -20,12 +20,15 @@ import {
   recordNeonTranscriptBatchFailure,
   releaseStaleProcessing,
   saveCompletedLocally,
+  saveProductionBatch,
   updateProgress,
   verifyLocalSchema,
 } from './db.js';
 import { AsrClient } from './asr_client.js';
 import { processVideo, LanguageDecisionError } from './transcriber.js';
 import { checkTitleLanguageHint } from './language_filter.js';
+import { ProductionTranscriptBatch, progressReporter, invalidateVideoCache } from './production_batch.js';
+import { approvedV2Url } from './database_identity.js';
 
 dotenv.config();
 
@@ -84,7 +87,8 @@ async function runOneVideo(
   cfg: TranscriberConfig,
   localPool: ReturnType<typeof createDbPool>,
   neonPool: ReturnType<typeof createDbPool> | null,
-  asr: AsrClient
+  asr: AsrClient,
+  batch?: ProductionTranscriptBatch
 ): Promise<void> {
   const titleHint = checkTitleLanguageHint(video.title);
   if (titleHint) {
@@ -102,7 +106,8 @@ async function runOneVideo(
   await markProcessing(localPool, video.id);
   try {
     console.log(`[Transcriber] Checking language and transcribing ${video.id}: ${(video.title || '').slice(0, 70)}`);
-    const result = await processVideo(video, cfg, asr, (pct) => updateProgress(localPool, video.id, pct));
+    const reportProgress = progressReporter(pct => updateProgress(localPool, video.id, pct));
+    const result = await processVideo(video, cfg, asr, reportProgress);
     const item = {
       videoId: video.id,
       transcript: result.transcript,
@@ -119,8 +124,13 @@ async function runOneVideo(
       segments: result.segments,
     };
 
-    await saveCompletedLocally(localPool, item, process.env.TRANSCRIBER_DATABASE_MODE === 'production-v2');
-    console.log(`[Transcriber] Saved ${video.id} to the configured database.`);
+    if (batch) {
+      await batch.stage(item);
+      console.log(`[Transcriber] Staged ${video.id} for the production batch.`);
+    } else {
+      await saveCompletedLocally(localPool, item);
+      console.log(`[Transcriber] Saved ${video.id} to the configured database.`);
+    }
     if (cfg.neonSyncEnabled && neonPool) {
       await syncFullNeonBatches(localPool, neonPool, cfg.neonBatchSize);
     }
@@ -187,8 +197,7 @@ async function main() {
   const options = program.opts();
   const cfg = loadConfig();
   if (process.env.TRANSCRIBER_DATABASE_MODE === 'production-v2') {
-    const host = new URL(cfg.dbUrl).hostname;
-    if (!/^ep-misty-queen-boz3phuo(?:-pooler)?\./.test(host) || cfg.neonSyncEnabled) {
+    if (!approvedV2Url(cfg.dbUrl) || cfg.neonSyncEnabled) {
       throw new Error('Production V2 transcription requires its approved database with Neon sync disabled.');
     }
   }
@@ -207,8 +216,18 @@ async function main() {
 
   const localPool = createDbPool(cfg.dbUrl);
   const neonPool = cfg.neonSyncEnabled ? createDbPool(cfg.neonDbUrl) : null;
-  await ensureSchema(localPool);
+  const batch = process.env.TRANSCRIBER_DATABASE_MODE === 'production-v2'
+    ? new ProductionTranscriptBatch(path.join(cfg.workDir, 'production-transcript-outbox'), async items => {
+        await saveProductionBatch(localPool, items);
+        if (!(await invalidateVideoCache())) {
+          console.warn('[Transcriber] Video cache invalidation unavailable; entries will expire normally.');
+        }
+      })
+    : undefined;
+  // Production schema is managed by Prisma migrations.
+  if (process.env.TRANSCRIBER_DATABASE_MODE !== 'production-v2') await ensureSchema(localPool);
   await verifyLocalSchema(localPool);
+  if (batch) await batch.flush(true);
   await releaseStaleProcessing(localPool);
   const asr = new AsrClient(cfg.pythonBin, path.join(__dirname, 'asr_runner.py'));
   let stopping = false;
@@ -221,13 +240,15 @@ async function main() {
     if (options.video) {
       const video = await fetchOneVideo(localPool, options.video, cfg);
       if (!video) throw new Error(`Video ${options.video} is not eligible (must be one of the three channels, ≥30 minutes, audio-ingested, and pending).`);
-      await runOneVideo(video, cfg, localPool, neonPool, asr);
+      await runOneVideo(video, cfg, localPool, neonPool, asr, batch);
+      if (batch) await batch.flush(true);
       return;
     }
 
     do {
       const rows = await fetchEligibleVideos(localPool, cfg);
       if (rows.length === 0) {
+        if (batch) await batch.flush(true);
         if (options.once) break;
         if (neonPool) await syncFullNeonBatches(localPool, neonPool, cfg.neonBatchSize);
         console.log(`[Transcriber] No eligible videos. Polling again in ${cfg.pollIntervalSec}s.`);
@@ -237,12 +258,18 @@ async function main() {
       console.log(`[Transcriber] Found ${rows.length} eligible video(s).`);
       for (const video of rows) {
         if (stopping) break;
-        await runOneVideo(video, cfg, localPool, neonPool, asr);
+        await runOneVideo(video, cfg, localPool, neonPool, asr, batch);
+        if (batch) await batch.flush();
       }
       if (neonPool) await syncFullNeonBatches(localPool, neonPool, cfg.neonBatchSize);
       if (options.once) break;
     } while (!stopping);
   } finally {
+    if (batch) {
+      try { await batch.flush(true); } catch (error) {
+        console.error('[Transcriber] Pending batch retained for retry.', error instanceof Error ? error.message : '');
+      }
+    }
     asr.close();
     await Promise.all([localPool.end(), neonPool?.end()]);
   }
