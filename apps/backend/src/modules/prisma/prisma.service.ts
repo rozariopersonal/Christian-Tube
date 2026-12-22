@@ -24,6 +24,12 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         return;
       }
 
+      // V2 runs Prisma migrations before starting the application.
+      if (process.env.PRODUCTION_GENERATION === 'v2' && process.env.PROD_V2_MIGRATIONS_READY === 'true') {
+        this.logger.log('Prisma migrations manage the production V2 schema.');
+        return;
+      }
+
       await this.ensureOnlineBibleSchema();
       await this.ensureCoreSchema();
       await this.ensureEmbeddingSchema();
