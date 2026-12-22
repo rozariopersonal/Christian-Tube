@@ -276,6 +276,7 @@ export class SyncService implements OnModuleInit {
             });
           }
         }
+        await this.cache?.invalidate('audio-catalog');
       }
       const deletedVideos = await this.prisma.video.deleteMany({
         where: { id: videoId },
@@ -958,6 +959,7 @@ export class SyncService implements OnModuleInit {
     const changes = current ? changedSyncFields(current, desired) : desired;
     if (!Object.keys(changes).length) return false;
     await this.prisma.channel.update({ where: { id: channelId }, data: changes as Prisma.ChannelUpdateInput });
+    if ('name' in changes || 'thumbnail' in changes) await this.cache?.invalidate('audio-catalog');
     return true;
   }
 

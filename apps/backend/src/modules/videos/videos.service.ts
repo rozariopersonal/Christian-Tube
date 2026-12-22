@@ -1496,6 +1496,7 @@ export class VideosService implements OnModuleInit {
             });
           }
         }
+        await this.cache?.invalidate('audio-catalog');
       }
       await this.prisma.$executeRawUnsafe(
         `INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
@@ -1583,6 +1584,7 @@ export class VideosService implements OnModuleInit {
           });
         }
       }
+      await this.cache?.invalidate('audio-catalog');
     }
   }
 
@@ -2127,6 +2129,7 @@ export class VideosService implements OnModuleInit {
 
     await this.prisma.video.delete({ where: { id } });
     this.videoVector?.deleteIds([id]).catch(() => {});
+    if (tracks.length) await this.cache?.invalidate('audio-catalog');
     await this.invalidateCurationCaches();
     return { status: "deleted", id };
   }

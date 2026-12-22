@@ -404,7 +404,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
     });
 
     it('moves existing audio track into group audioSeries when video has audioUrl', async () => {
-      const { service, prisma } = makeHarness();
+      const { service, prisma, cache } = makeHarness();
       prisma.audioTrack.findMany.mockResolvedValueOnce([{ seriesId: 'grp-old' }]);
       prisma.videoGroup.create.mockResolvedValueOnce({
         id: 'grp-songs',
@@ -432,6 +432,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
       expect(res.status).toBe('added');
       expect(prisma.audioSeries.upsert).toHaveBeenCalled();
       expect(prisma.audioTrack.updateMany).toHaveBeenCalled();
+      expect(cache.invalidate).toHaveBeenCalledWith('audio-catalog');
     });
 
     it('updates curated video mediaKind and group', async () => {

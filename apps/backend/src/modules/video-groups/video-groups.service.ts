@@ -173,6 +173,11 @@ export class VideoGroupsService {
       });
     }
 
+    if (nextName !== existing.name || updated.iconName !== existing.iconName ||
+        updated.iconColor !== existing.iconColor || updated.isActive !== existing.isActive) {
+      await this.cache?.invalidate('audio-catalog');
+    }
+
     await this.invalidateCaches();
     const [enriched] = await this.attachCounts([updated]);
     return enriched;
@@ -194,7 +199,7 @@ export class VideoGroupsService {
       .filter((v) => v.mediaKind === 'SONG' && v.audioUrl)
       .map((v) => v.id);
 
-    await this.prisma.$transaction(async (tx) => {
+    const removedAudioCount = await this.prisma.$transaction(async (tx) => {
       await tx.video.updateMany({
         where: { groupId: id },
         data: { groupId: null, updatedAt: new Date() },
@@ -240,7 +245,7 @@ export class VideoGroupsService {
         });
       }
 
-      await tx.audioSeries.deleteMany({ where: { groupId: id } });
+      const removedAudio = await tx.audioSeries.deleteMany({ where: { groupId: id } });
       await tx.videoGroup.delete({ where: { id } });
 
       for (const sid of ['grp-yt-curated', 'grp-song-curated']) {
@@ -260,8 +265,10 @@ export class VideoGroupsService {
           });
         }
       }
+      return removedAudio.count;
     });
 
+    if (removedAudioCount) await this.cache?.invalidate('audio-catalog');
     await this.invalidateCaches();
     return { status: 'deleted', id, rehomedVideos: groupVideos.length };
   }

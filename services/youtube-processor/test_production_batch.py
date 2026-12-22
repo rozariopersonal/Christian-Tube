@@ -39,7 +39,7 @@ class ProductionBatchTests(unittest.TestCase):
             self.add_video(str(index))
         self.batch.flush(None)
         self.assertEqual(len(write.call_args.args[1]), 100)
-        self.invalidate.assert_called_once_with("videos", "channels", "audio")
+        self.invalidate.assert_called_once_with("videos", "channels", "audio", "audio-catalog")
         self.batch.flush(None, force=True)
         self.assertEqual(len(write.call_args.args[1]), 1)
         self.assertEqual(write.call_count, 2)
@@ -73,6 +73,24 @@ class ProductionBatchTests(unittest.TestCase):
     def test_short_is_ready_without_an_audio_url(self):
         self.batch.short("short")
         self.assertEqual(self.batch.store.execute("SELECT ready FROM videos").fetchone()[0], 1)
+
+    @patch.object(production_batch, "_write_batch")
+    def test_video_only_batch_does_not_invalidate_catalog(self, write):
+        self.batch.short("short")
+        self.batch.complete("video", "https://audio.com/123")
+        self.batch.flush(None, force=True)
+        self.invalidate.assert_called_once_with("videos", "channels", "audio")
+
+    @patch.object(production_batch, "_write_batch")
+    def test_catalog_invalidation_survives_retry(self, write):
+        self.add_video("one")
+        self.invalidate.return_value = False
+        self.batch.flush(None, force=True)
+        self.assertEqual({row[0] for row in self.batch.store.execute("SELECT id FROM cache_pending")}, {1, 2})
+        self.invalidate.return_value = True
+        self.batch.retry_invalidation()
+        self.invalidate.assert_called_with("videos", "channels", "audio", "audio-catalog")
+        self.assertEqual(list(self.batch.store.execute("SELECT id FROM cache_pending")), [])
 
     def test_v2_does_not_download_the_entire_audio_catalog(self):
         db = MagicMock()
