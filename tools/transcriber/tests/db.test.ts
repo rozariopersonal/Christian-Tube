@@ -155,6 +155,8 @@ describe('fetchEligibleVideos', () => {
     assert.match(sql, /s\.ingest->>'status', 'pending'\) = 'completed'/);
     assert.match(sql, /v\."audioUrl" IS NOT NULL/);
     assert.match(sql, /NOT EXISTS \(SELECT 1 FROM "Transcription"/);
+    assert.ok(sql.includes("t.content <> ''"));
+    assert.ok(!sql.includes('length(t.content)'));
     assert.deepEqual(params, [['cfc', 'rlcf', 'nccf'], 1800, 3, ['cfc', 'rlcf', 'nccf'], 5]);
   });
 });
@@ -220,7 +222,7 @@ describe('hasTranscription', () => {
     const result = await hasTranscription(pool, 'vid1', 3);
     assert.deepEqual(result, { transcript: 'existing transcript', source: 'parakeet' });
     assert.match(calls[0].sql, /FROM "Transcription"/);
-    assert.ok(calls[0].sql.includes('length("content") > 0'));
+    assert.ok(calls[0].sql.includes(`"content" <> ''`));
     assert.deepEqual(calls[0].params, ['vid1', 3]);
   });
 
