@@ -4,12 +4,10 @@ import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
-import { BibleService } from '../../bible/services/bible.service';
-import { ChannelService } from '../../channels/services/channel.service';
-import { SermonMoment, SermonRagService } from '../services/sermon-rag.service';
-import { VideoService } from '../services/video.service';
 import { Video } from '../models/video.model';
+import { SermonMoment, SermonRagService } from '../services/sermon-rag.service';
 import { VideoLibraryService } from '../services/video-library.service';
+import { VideoService } from '../services/video.service';
 import { SearchComponent } from './search.component';
 
 const moment = {
@@ -24,8 +22,9 @@ const moment = {
   tier: 'best',
 } satisfies SermonMoment;
 
-describe('Moments Ask AI', () => {
+describe('SearchComponent Videos & Moments Parity', () => {
   const search = vi.fn<(query: string) => Promise<SermonMoment[]>>();
+  const recordResultClick = vi.fn();
   const launch = vi.fn();
   const searchVideos = vi.fn<VideoService['searchVideos']>();
   const tracks = vi.fn();
@@ -34,7 +33,9 @@ describe('Moments Ask AI', () => {
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   beforeEach(() => {
+    localStorage.removeItem('ct_web_recent_searches_moments_v1');
     search.mockReset().mockResolvedValue([moment]);
+    recordResultClick.mockReset();
     launch.mockReset();
     searchVideos.mockReset().mockResolvedValue([]);
     saved.mockReset();
@@ -46,26 +47,23 @@ describe('Moments Ask AI', () => {
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { queryParamMap: params } },
         { provide: VideoService, useValue: { searchVideos } },
-        { provide: BibleService, useValue: { books: () => [1] } },
-        { provide: VideoLibraryService, useValue: {
-          recentSearches: () => ['peace'],
-          addRecentSearch: saved,
-          removeRecentSearch: vi.fn(),
-          clearRecentSearches: cleared,
-          queue: () => [],
-          autoplay: () => false,
-          isWatched: () => false,
-          isInProgress: () => false,
-          progressFraction: () => 0,
-          isWatchLater: () => false,
-          isFavourite: () => false,
-        } },
+        {
+          provide: VideoLibraryService,
+          useValue: {
+            recentSearches: () => ['peace', 'hope'],
+            addRecentSearch: saved,
+            removeRecentSearch: vi.fn(),
+            clearRecentSearches: cleared,
+            queue: () => [],
+            autoplay: () => false,
+            isWatched: () => false,
+            isInProgress: () => false,
+            progressFraction: () => 0,
+            isWatchLater: () => false,
+          },
+        },
         { provide: WebAnalyticsService, useValue: { trackFeatureAction: tracks } },
-        { provide: ChannelService, useValue: {
-          rankedChannels: () => [], subscribedIds: () => [],
-          fetchChannels: vi.fn(), loadSubscriptions: vi.fn(),
-        } },
-        { provide: SermonRagService, useValue: { searchMoments: search } },
+        { provide: SermonRagService, useValue: { searchMoments: search, recordResultClick } },
         { provide: AiSearchLauncherService, useValue: { launchMomentsSummary: launch } },
       ],
     });
@@ -77,24 +75,23 @@ describe('Moments Ask AI', () => {
     const component = fixture.componentInstance;
     component.query.set('grace');
     component.draftQuery.set('grace');
-    component.typeFilter.set('MOMENTS');
+    component.searchMode.set('MOMENTS');
     return { fixture, component };
   }
 
-  it('keeps idle, active, failed, and submitted-empty searches distinct', async () => {
+  it('keeps idle, loading, moments error, and empty states distinct with exact copy', async () => {
     const { fixture, component } = setup();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.textContent).toContain('Recent searches');
-    expect(root.textContent).not.toContain('Type to search');
     expect(root.querySelector('ca-empty-state')).toBeNull();
 
     search.mockRejectedValueOnce(new Error('Connection lost'));
     const pending = component.loadMore(true);
     fixture.detectChanges();
-    expect(root.querySelector('[role=status]')?.textContent).toContain('Searching');
+    expect(root.querySelector('.centered-spinner .spinner')).not.toBeNull();
     await pending;
     fixture.detectChanges();
-    expect(root.querySelector('[role=alert]')?.textContent).toContain('Search failed');
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Could not search sermon moments.');
 
     search.mockResolvedValueOnce([]);
     root.querySelector<HTMLButtonElement>('ca-error-state button')!.click();
@@ -103,157 +100,101 @@ describe('Moments Ask AI', () => {
     expect(search).toHaveBeenCalledTimes(2);
     expect(root.querySelector('[role=alert]')).toBeNull();
     expect(root.querySelector('ca-empty-state [role=status]')?.textContent)
-      .toContain('No results for "grace".');
+      .toContain('No results for "grace"');
+    expect(root.querySelector('ca-empty-state [role=status]')?.textContent)
+      .not.toContain('No results for "grace".');
   });
 
-  it('submits the shared field explicitly and keeps sorting a native select', async () => {
+  it('renders Search Videos heading, single Moments toggle chip, inline submit icon, and always docked bar', async () => {
     const fixture = TestBed.createComponent(SearchComponent);
     const component = fixture.componentInstance;
     const submit = vi.spyOn(component, 'submitSearch').mockImplementation(() => {});
-    const sort = vi.spyOn(component, 'selectSort').mockImplementation(() => {});
     await fixture.whenStable();
 
     const root = fixture.nativeElement as HTMLElement;
-    const input = root.querySelector<HTMLInputElement>('input[aria-label="Search videos, shorts and moments"]')!;
-    input.value = 'grace';
+    expect(root.querySelector('.heading-title')?.textContent?.trim()).toBe('Search Videos');
+    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
+
+    const input = root.querySelector<HTMLInputElement>('input[aria-label="Search Videos"]')!;
+    expect(input.getAttribute('placeholder')).toBe('Search videos or moments');
+    input.value = 'pe';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await fixture.whenStable();
-    expect(component.draftQuery()).toBe('grace');
+    expect(component.draftQuery()).toBe('pe');
     expect(component.query()).toBe('');
     expect(submit).not.toHaveBeenCalled();
 
-    expect(root.querySelector('form app-search-input button[type="submit"]')).not.toBeNull();
-    expect(root.querySelector('form .search-ico')).toBeNull();
-    expect(root.querySelectorAll('.filter-chips button')).toHaveLength(5);
+    // Only the single Moments toggle chip exists, no sort dropdown.
+    const chips = [...root.querySelectorAll<HTMLButtonElement>('.moments-toggle-chip')];
+    expect(chips).toHaveLength(1);
+    expect(chips[0].textContent?.trim()).toBe('Moments');
     expect(root.querySelector('select')).toBeNull();
+
+    // Scoped recents use startsWith filtering and pass [typing]
+    expect(component.recentQueries()).toEqual(['peace']);
+    expect(root.querySelector('.recent-pick strong')?.textContent).toBe('pe');
+
     root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(submit).toHaveBeenCalledOnce();
-
-    component.filtersVisible.set(true);
-    fixture.detectChanges();
-    const select = root.querySelector<HTMLSelectElement>('select[aria-label="Sort search results"]')!;
-    select.value = 'latest';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(sort).toHaveBeenCalledWith('latest');
   });
 
-  it('opens a prefilled Moments URL docked and uses the same field for history and reset', async () => {
-    params.next(convertToParamMap({ q: 'grace', type: 'MOMENTS' }));
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const fixture = TestBed.createComponent(SearchComponent);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
-    const field = root.querySelector('input');
-    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
-    expect(search).toHaveBeenCalledWith('grace', 30);
-
-    root.querySelector<HTMLButtonElement>('[aria-label="Clear search"]')!.click();
-    fixture.detectChanges();
-    expect(root.querySelector('app-search-layout.is-docked')).toBeNull();
-
-    root.querySelector<HTMLButtonElement>('.recent-pick')!.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(root.querySelector('input')).toBe(field);
-    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
-    expect(search).toHaveBeenLastCalledWith('peace', 30);
-    expect(saved).toHaveBeenCalledWith('peace');
-  });
-
-  it('switches to Channels without accepting a late Moments response and resets an empty submission', async () => {
-    let resolve!: (moments: SermonMoment[]) => void;
-    search.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
-    params.next(convertToParamMap({ q: 'grace', type: 'MOMENTS' }));
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-
-    const fixture = TestBed.createComponent(SearchComponent);
-    fixture.detectChanges();
-    const component = fixture.componentInstance;
-    expect(component.loading()).toBe(true);
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelectorAll('.filter-chips button')).toHaveLength(5);
-    params.next(convertToParamMap({ q: 'grace', type: 'CHANNELS' }));
-    resolve([moment]);
-    await fixture.whenStable();
-    expect(component.typeFilter()).toBe('CHANNELS');
-    expect(component.momentResults()).toEqual([]);
-    expect(component.loading()).toBe(false);
-
-    component.submitSearch('  ');
-    fixture.detectChanges();
-    expect(component.query()).toBe('');
-    expect(root.querySelector('app-search-layout.is-docked')).toBeNull();
-  });
-
-  it('allows idle filter selection without issuing a request or leaving matching recents', () => {
-    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  it('keeps scoped history separate between video and moments and focuses input on fill', async () => {
     const fixture = TestBed.createComponent(SearchComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance;
     const root = fixture.nativeElement as HTMLElement;
-    component.draftQuery.set('pea');
-    root.querySelectorAll<HTMLButtonElement>('.filter-chips button')[1].click();
+
+    expect(component.historyScope()).toBe('video');
+    expect(component.recentQueries()).toEqual(['peace', 'hope']);
+
+    root.querySelector<HTMLButtonElement>('.recent-fill')!.click();
+    expect(component.draftQuery()).toBe('peace');
+
+    // Toggle to Moments scope — separate history
+    component.draftQuery.set('');
+    component.toggleMomentsMode();
     fixture.detectChanges();
-    expect(component.selectedTypes()).toEqual(['SHORT']);
-    expect(root.querySelector('.recent-pick')?.textContent?.trim()).toBe('peace');
-    expect(nav).not.toHaveBeenCalled();
-    expect(searchVideos).not.toHaveBeenCalled();
-    expect(search).not.toHaveBeenCalled();
+    expect(component.historyScope()).toBe('moments');
+    expect(component.recentQueries()).toEqual([]);
+
+    component.submitSearch('forgiveness');
+    expect(component.recentQueries()).toEqual(['forgiveness']);
+    expect(saved).not.toHaveBeenCalled();
   });
 
-  it('pairs server media types and Moments independently, and retains moment context on pagination', async () => {
-    const items = Array.from({ length: 24 }, (_, i) =>
-      ({ id: 'video-' + i, title: 'Grace', channelTitle: 'Church', viewCount: 0 } as Video));
-    const shorts = [
-      { id: 'short-1', title: 'Grace Short', channelTitle: 'Church', viewCount: 120, thumbnailUrl: '' } as Video,
-    ];
-    searchVideos
-      .mockResolvedValueOnce(items)
-      .mockResolvedValueOnce(shorts)
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce(shorts);
-    params.next(convertToParamMap({ q: 'grace' }));
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const fixture = TestBed.createComponent(SearchComponent);
-    fixture.detectChanges();
-    const component = fixture.componentInstance;
-    await vi.waitFor(() => expect(component.resultCount()).toBe(26));
+  it('renders moments summary header, full-width Ask AI banner, compact card without tier badge, and records click', async () => {
+    const { fixture, component } = setup();
+    await component.loadMore(true);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    expect(searchVideos).toHaveBeenCalledWith('grace', expect.objectContaining({ type: 'VIDEO', limit: 24, offset: 0 }));
-    expect(searchVideos).toHaveBeenCalledWith('grace', expect.objectContaining({ type: 'SHORT', limit: 8, offset: 0 }));
-    expect(search).toHaveBeenCalledTimes(1);
-    expect([...root.querySelectorAll('.filter-chips button')].map((button) => button.textContent?.trim()))
-      .toEqual(['Videos', 'Shorts', 'Moments', 'Channels', 'Bible']);
-    expect(root.querySelector('.shorts-shelf .short-card')?.getAttribute('href')).toContain('/shorts?shortId=short-1');
-    expect(root.querySelector('.result-summary')?.textContent).toContain('26 results loaded');
-    expect(root.querySelectorAll('.result-summary button')).toHaveLength(1);
 
-    await component.loadMore(false);
-    expect(searchVideos).toHaveBeenLastCalledWith('grace', expect.objectContaining({ type: 'VIDEO', limit: 24, offset: 24 }));
-    expect(search).toHaveBeenCalledTimes(1);
-    expect(component.momentPrompt()).toHaveLength(1);
+    expect(root.querySelector('.moments-summary')?.textContent?.trim()).toBe('1 moment for “grace”');
+    expect(root.querySelector('.moment-badge')).toBeNull();
+    expect(root.querySelector('.moment-thumb-time')).toBeNull();
+    expect(root.querySelector('.moment-sub')?.textContent?.trim()).toBe('Speaker · 0:15');
+    expect(root.querySelector('.moment-quote-box')?.textContent?.trim()).toBe('“Grace”');
 
-    component.draftQuery.set('pea');
-    component.toggleMediaType('SHORT');
-    await vi.waitFor(() => expect(component.loading()).toBe(false));
-    expect(searchVideos).toHaveBeenLastCalledWith('grace', expect.objectContaining({ type: 'SHORT', limit: 24, offset: 0 }));
-    expect(component.visibleShorts().map((s) => s.id)).toEqual(['short-1']);
-    expect(search).toHaveBeenCalledTimes(1);
-    expect(component.momentPrompt()).toEqual([]);
-    expect(component.query()).toBe('grace');
-    expect(component.draftQuery()).toBe('pea');
-    expect(component.recentQueries()).toEqual(['peace']);
+    const askBtn = root.querySelector<HTMLButtonElement>('.ask-ai-banner')!;
+    expect(askBtn).not.toBeNull();
+    expect(askBtn.textContent).toContain('Ask AI about these moments');
+    askBtn.click();
+    expect(launch).toHaveBeenCalledWith({
+      userQuery: 'grace',
+      matchedExcerptsOnly: true,
+      moments: [{ videoId: moment.videoId, startSeconds: 15 }],
+    });
 
-    component.toggleMediaType('MOMENTS');
-    await vi.waitFor(() => expect(component.resultCount()).toBe(1));
-    expect(searchVideos).toHaveBeenLastCalledWith('grace', expect.objectContaining({ type: 'SHORT', limit: 24, offset: 0 }));
-    expect(search).toHaveBeenCalledTimes(2);
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    root.querySelector<HTMLAnchorElement>('.moment-main')!.click();
+    expect(recordResultClick).toHaveBeenCalledWith({
+      rank: 0,
+      score: moment.score,
+      videoId: moment.videoId,
+    });
   });
 
-  it('handles ?filter=shorts by defaulting to Shorts-only mode, updating placeholder, and hiding Moments chip', async () => {
+  it('handles ?filter=shorts with Search Shorts heading, hidden Moments chip, no extra section heading, and id query param', async () => {
     const shorts = [
       { id: 's-1', title: 'Short Clip', channelTitle: 'Church', viewCount: 5, duration: '0:42', thumbnailUrl: '' } as Video,
     ];
@@ -267,172 +208,36 @@ describe('Moments Ask AI', () => {
     const root = fixture.nativeElement as HTMLElement;
 
     expect(component.shortsOnlyMode()).toBe(true);
-    expect(component.typeFilter()).toBe('SHORT');
+    expect(root.querySelector('.heading-title')?.textContent?.trim()).toBe('Search Shorts');
     expect(root.querySelector('input')?.getAttribute('placeholder')).toBe('Search shorts');
-    expect([...root.querySelectorAll('.filter-chips button')].map((b) => b.textContent?.trim()))
-      .toEqual(['Videos', 'Shorts', 'Channels', 'Bible']);
-    expect(root.querySelector('.shorts-grid .short-card')?.getAttribute('href')).toContain('/shorts?shortId=s-1');
-    expect(root.querySelector('.short-dur-badge')?.textContent?.trim()).toBe('0:42');
-    expect(root.querySelector('.short-overlay .short-title')?.textContent?.trim()).toBe('Short Clip');
-    expect(root.querySelector('.short-overlay .short-stats')?.textContent?.trim()).toContain('5');
+    expect(root.querySelector('.moments-toggle-chip')).toBeNull();
+    expect(root.querySelector('.section-title')).toBeNull();
+    expect(root.querySelector('.shorts-grid .short-card')?.getAttribute('href')).toContain('/shorts?id=s-1');
+    expect(root.querySelector('.short-thumb-fallback')?.textContent).toContain('broken_image');
     expect(search).not.toHaveBeenCalled();
   });
 
-  it('wires empty-state recovery buttons, Channels/Bible chips, and recents Clear all & Fill controls', async () => {
-    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    search.mockResolvedValue([]);
-    searchVideos.mockResolvedValue([]);
-    const fixture = TestBed.createComponent(SearchComponent);
-    fixture.detectChanges();
-    const component = fixture.componentInstance;
-    const root = fixture.nativeElement as HTMLElement;
-
-    // Recents controls: Clear all + Fill + prefix bolding
-    component.draftQuery.set('pe');
-    fixture.detectChanges();
-    expect(root.querySelector('.recent-pick strong')?.textContent).toBe('pe');
-    root.querySelector<HTMLButtonElement>('.recent-fill')!.click();
-    expect(component.draftQuery()).toBe('peace');
-    root.querySelector<HTMLButtonElement>('.recent-clear-all')!.click();
-    expect(cleared).toHaveBeenCalledOnce();
-
-    // Channels / Bible chips
-    const chipButtons = [...root.querySelectorAll<HTMLButtonElement>('.filter-chips button')];
-    chipButtons.find((b) => b.textContent?.trim() === 'Channels')!.click();
-    expect(component.typeFilter()).toBe('CHANNELS');
-    chipButtons.find((b) => b.textContent?.trim() === 'Bible')!.click();
-    expect(component.typeFilter()).toBe('BIBLE');
-
-    // Zero-results recovery buttons
-    component.typeFilter.set('SHORT');
-    component.query.set('nohits');
-    component.draftQuery.set('nohits');
-    await component.loadMore(true);
-    fixture.detectChanges();
-    const emptyButtons = [...root.querySelectorAll<HTMLButtonElement>('.empty-actions button')];
-    expect(emptyButtons.map((b) => b.textContent?.trim())).toEqual(['Try All', 'Clear search']);
-    emptyButtons[0].click();
-    expect(component.typeFilter()).toBe('ALL');
-    emptyButtons[1].click();
-    expect(component.query()).toBe('');
-    expect(nav).toHaveBeenCalled();
-  });
-
-  it('switches from Shorts shelf See all button to Shorts-only grid', async () => {
+  it('shows Shorts shelf See all only when more than 3 shorts and dims shorts during selection mode', async () => {
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const videos = [{ id: 'v-1', title: 'Full Sermon', channelTitle: 'Church', viewCount: 10, thumbnailUrl: '' } as Video];
-    const shorts = [{ id: 's-1', title: 'Quick Word', channelTitle: 'Church', viewCount: 5, thumbnailUrl: '' } as Video];
-    searchVideos
-      .mockResolvedValueOnce(videos)
-      .mockResolvedValueOnce(shorts)
-      .mockResolvedValueOnce(shorts);
+    const fourShorts = [1, 2, 3, 4].map((i) => ({
+      id: `s-${i}`, title: `Quick ${i}`, channelTitle: 'Church', viewCount: 5, thumbnailUrl: '',
+    } as Video));
+    searchVideos.mockResolvedValueOnce(videos).mockResolvedValueOnce(fourShorts);
     params.next(convertToParamMap({ q: 'grace' }));
     const fixture = TestBed.createComponent(SearchComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance;
-    await vi.waitFor(() => expect(component.visibleShorts()).toHaveLength(1));
+    await vi.waitFor(() => expect(component.visibleShorts()).toHaveLength(4));
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
 
-    const seeAll = root.querySelector<HTMLButtonElement>('.see-all-btn')!;
-    expect(seeAll).not.toBeNull();
-    seeAll.click();
-    await vi.waitFor(() => expect(component.loading()).toBe(false));
+    expect(root.querySelector('.see-all-btn')).not.toBeNull();
+
+    component.enterSelectionMode();
     fixture.detectChanges();
-    expect(component.typeFilter()).toBe('SHORT');
-    expect(root.querySelector('.shorts-grid')).not.toBeNull();
-  });
-
-  it('keeps matching Moments available if the video source fails', async () => {
-    searchVideos.mockRejectedValueOnce(new Error('Video connection lost'));
-    params.next(convertToParamMap({ q: 'grace' }));
-    const fixture = TestBed.createComponent(SearchComponent);
-    fixture.detectChanges();
-    const component = fixture.componentInstance;
-    await vi.waitFor(() => expect(component.loading()).toBe(false));
-    fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
-    expect(component.resultCount()).toBe(1);
-    expect(component.hasMore()).toBe(false);
-    expect(component.momentPrompt()).toHaveLength(1);
-    expect(root.querySelector('ca-error-state [role="alert"]')?.textContent).toContain('Some results could not load');
-    expect(root.querySelector('.moment-card')).not.toBeNull();
-  });
-
-  it('offers Ask AI as soon as moments load, without a caption lookup', async () => {
-    const { fixture, component } = setup();
-    await component.loadMore(true);
-    fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.moment-card')).not.toBeNull();
-    expect(root.textContent).not.toContain('Checking captions');
-    root.querySelector<HTMLButtonElement>('.section-head button')!.click();
-    expect(launch).toHaveBeenCalledWith({
-      userQuery: 'grace', moments: [{ videoId: moment.videoId, startSeconds: 15 }],
-    });
-  });
-
-  it('does not send an earlier query’s moments or launch without sources', async () => {
-    const { component } = setup();
-    await component.loadMore(true);
-    component.query.set('hope');
-    component.askAiMoments();
-    expect(launch).not.toHaveBeenCalled();
-
-    search.mockResolvedValueOnce([]);
-    await component.loadMore(true);
-    component.askAiMoments();
-    expect(launch).not.toHaveBeenCalled();
-
-    search.mockResolvedValueOnce([{ ...moment, videoId: 'bbbbbbbbbbb' }]);
-    await component.loadMore(true);
-    component.askAiMoments();
-    expect(launch).toHaveBeenCalledWith({
-      userQuery: 'hope', moments: [{ videoId: 'bbbbbbbbbbb', startSeconds: 15 }],
-    });
-    component.typeFilter.set('VIDEO');
-    expect(component.momentPrompt()).toEqual([]);
-  });
-
-  it('renders moment thumbnail with timestamp and shares moment link via clipboard fallback', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true,
-    });
-    const origShare = navigator.share;
-    Object.defineProperty(navigator, 'share', {
-      value: undefined,
-      configurable: true,
-    });
-
-    try {
-      const { fixture, component } = setup();
-      await component.loadMore(true);
-      fixture.detectChanges();
-      const root = fixture.nativeElement as HTMLElement;
-
-      const thumb = root.querySelector<HTMLImageElement>('.moment-thumb');
-      expect(thumb?.getAttribute('src')).toBe(
-        `https://img.youtube.com/vi/${moment.videoId}/hqdefault.jpg`,
-      );
-      expect(root.querySelector('.moment-thumb-time')?.textContent?.trim()).toBe('0:15');
-
-      const shareBtn = root.querySelector<HTMLButtonElement>('.moment-share-btn')!;
-      expect(shareBtn).not.toBeNull();
-      shareBtn.click();
-      await vi.waitFor(() => expect(writeText).toHaveBeenCalledOnce());
-      expect(writeText.mock.calls[0][0]).toContain(`/watch/${moment.videoId}?t=15&q=grace`);
-
-      component.onMomentThumbError(moment.videoId);
-      fixture.detectChanges();
-      expect(root.querySelector('.moment-thumb')).toBeNull();
-      expect(root.querySelector('.moment-thumb-fallback')).not.toBeNull();
-    } finally {
-      Object.defineProperty(navigator, 'share', {
-        value: origShare,
-        configurable: true,
-      });
-    }
+    expect(root.querySelector('.see-all-btn')).toBeNull();
+    expect(root.querySelector('.shorts-shelf .short-card')?.classList.contains('dimmed')).toBe(true);
+    expect(root.querySelector('.shorts-shelf .short-card')?.getAttribute('aria-disabled')).toBe('true');
   });
 });

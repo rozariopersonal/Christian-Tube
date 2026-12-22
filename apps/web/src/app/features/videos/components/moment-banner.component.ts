@@ -26,15 +26,6 @@ import { SermonMoment } from '../services/sermon-rag.service';
             @if (queryText()) {
               <span class="query-label" [title]="queryText()">“{{ queryText() }}”</span>
             }
-            <button
-              type="button"
-              class="dismiss-btn"
-              aria-label="Dismiss moment banner"
-              title="Dismiss"
-              (click)="dismiss.emit()"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">close</span>
-            </button>
           </div>
 
           @if (moment.text) {
@@ -74,33 +65,6 @@ import { SermonMoment } from '../services/sermon-rag.service';
                 <span class="material-symbols-rounded" aria-hidden="true">skip_next</span>
               </button>
             }
-          </div>
-
-          <div class="moment-actions-row" role="group" aria-label="Moment actions">
-            <button
-              type="button"
-              class="moment-action-btn"
-              (click)="copyLink.emit(moment)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">link</span>
-              <span>Copy link</span>
-            </button>
-            <button
-              type="button"
-              class="moment-action-btn"
-              (click)="share.emit(moment)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">share</span>
-              <span>Share</span>
-            </button>
-            <button
-              type="button"
-              class="moment-action-btn"
-              (click)="saveNote.emit(moment)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">sticky_note_2</span>
-              <span>Save note</span>
-            </button>
           </div>
         </div>
       </section>
@@ -179,36 +143,6 @@ import { SermonMoment } from '../services/sermon-rag.service';
         text-overflow: ellipsis;
       }
 
-      .dismiss-btn {
-        width: 32px;
-        height: 32px;
-        flex-shrink: 0;
-        display: grid;
-        place-items: center;
-        border: none;
-        background: transparent;
-        border-radius: var(--radius-pill);
-        color: var(--on-surface-muted);
-        cursor: pointer;
-        transition:
-          background-color var(--dur-fast) var(--ease-standard),
-          color var(--dur-fast) var(--ease-standard);
-      }
-
-      .dismiss-btn:active {
-        background-color: var(--surface-variant);
-        color: var(--on-surface);
-      }
-
-      .dismiss-btn:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .dismiss-btn .material-symbols-rounded {
-        font-size: 18px;
-      }
-
       .moment-quote {
         margin: 0;
         font-size: var(--text-body-md);
@@ -272,72 +206,14 @@ import { SermonMoment } from '../services/sermon-rag.service';
         flex-shrink: 0;
       }
 
-      .moment-actions-row {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 6px;
-        padding-top: var(--space-1);
-        border-top: var(--border-hairline) solid var(--surface-border);
-      }
-
-      .moment-action-btn {
-        min-height: var(--control-sm);
-        padding: 0 10px;
-        border: none;
-        background: transparent;
-        border-radius: var(--radius-sm);
-        color: var(--on-surface-muted);
-        font-size: var(--text-label-md);
-        font-weight: 500;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: var(--space-1);
-        transition:
-          background-color var(--dur-fast) var(--ease-standard),
-          color var(--dur-fast) var(--ease-standard);
-      }
-
-      .moment-action-btn:active {
-        background-color: var(--surface-variant);
-        color: var(--on-surface);
-      }
-
-      .moment-action-btn:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .moment-action-btn .material-symbols-rounded {
-        font-size: var(--icon-sm);
-        flex-shrink: 0;
-      }
-
       @media (hover: hover) {
-        .dismiss-btn:hover {
-          background-color: var(--surface-variant);
-          color: var(--on-surface);
-        }
-
         .transport-btn:not(:disabled):hover {
           filter: brightness(0.96);
-        }
-
-        .moment-action-btn:hover {
-          background-color: var(--surface-variant);
-          color: var(--on-surface);
         }
       }
 
       @media (pointer: coarse) {
-        .dismiss-btn {
-          width: var(--touch-min);
-          height: var(--touch-min);
-        }
-
-        .transport-btn,
-        .moment-action-btn {
+        .transport-btn {
           min-height: var(--touch-min);
         }
       }
