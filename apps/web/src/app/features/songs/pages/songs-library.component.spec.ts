@@ -44,7 +44,7 @@ describe('SongsLibraryComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('resets visibleLimit back to 60 when query or selectedLanguages changes', () => {
+  it('resets visibleLimit back to 60 when query or pageLanguages changes', () => {
     const comp = fixture.componentInstance;
     comp.visibleLimit.set(120);
     expect(comp.visibleLimit()).toBe(120);
@@ -54,14 +54,22 @@ describe('SongsLibraryComponent', () => {
     expect(comp.visibleLimit()).toBe(60);
 
     comp.visibleLimit.set(120);
-    comp.selectLanguageChip('ta');
+    comp.pageLanguages.toggle('en');
     fixture.detectChanges();
     expect(comp.visibleLimit()).toBe(60);
 
     comp.visibleLimit.set(120);
-    comp.selectedLanguages.set(['en']);
+    comp.resetFilters();
     fixture.detectChanges();
+    expect(comp.pageLanguages.hasLocalSelection()).toBe(false);
     expect(comp.visibleLimit()).toBe(60);
+  });
+
+  it('uses LibraryLanguageChips with no dropdown or header lang-strip', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('app-language-dropdown')).toBeNull();
+    expect(root.querySelector('.header-filters .lang-strip')).toBeNull();
+    expect(root.querySelector('app-library-language-chips')).not.toBeNull();
   });
 
   it('shows a subtle loading hint while ensureFullCatalogForSearch is pending', async () => {

@@ -522,6 +522,29 @@ describe('AudioLibraryComponent', () => {
     fixture.detectChanges();
     expect(root.querySelector('ca-skeleton')).not.toBeNull();
   });
+
+  it('renders no language selector UI and only allows empty-language series when curated', () => {
+    preferredLanguages.set(['en']);
+    seriesList.set([
+      makeSeries({ id: 'arc-en', title: 'English Series', category: 'Foundations', language: 'en' }),
+      makeSeries({ id: 'grp-curated', title: 'Curated Group', category: 'Foundations', language: '' }),
+      makeSeries({ id: 'arc-group-id', title: 'Group ID Series', category: 'Foundations', language: '', groupId: 'g1' }),
+      makeSeries({ id: 'arc-empty-non-curated', title: 'Untagged Series', category: 'Foundations', language: '' }),
+    ]);
+    component.setFormat('archive');
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('app-language-dropdown')).toBeNull();
+    expect(root.querySelector('.lang-strip')).toBeNull();
+    expect(root.querySelector('app-library-language-chips')).toBeNull();
+
+    expect(component.displayedSeries().map((s) => s.id)).toEqual([
+      'arc-en',
+      'grp-curated',
+      'arc-group-id',
+    ]);
+  });
 });
 
 describe('AudioLibraryService.searchCatalog', () => {
