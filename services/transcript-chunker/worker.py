@@ -165,25 +165,47 @@ class Vector:
             raise RuntimeError("Upstash Vector delete failed")
 
 
-def adopt_existing(vector, items):
-    if not items or not vector.fetch([items[0]["id"]]):
-        return []
-    hashes = [""] * len(items)
-    for offset in range(0, len(items), 100):
-        batch = items[offset:offset + 100]
-        found = vector.fetch([p["id"] for p in batch])
-        for index, item in enumerate(batch, offset):
-            old = found.get(item["id"])
-            if old and old.get("data") == item["data"] and old.get("metadata") == item["metadata"]:
-                hashes[index] = payload_hash(item)
-    # Earlier versions used consecutive sequence numbers.
-    for offset in range(len(items), len(items) + 10000, 100):
-        ids = [chunk_id(items[0]["metadata"]["videoId"], i) for i in range(offset, offset + 100)]
-        if not vector.fetch(ids):
-            break
-        hashes.extend("" for _ in ids)
-    else:
-        raise RuntimeError("Too many existing chunks to adopt safely")
+def fetch_batches(vector, ids):
+    found = {}
+    for offset in range(0, len(ids), 100):
+        found.update(vector.fetch(ids[offset:offset + 100]))
+    return found
+
+
+def adopt_existing_batch(vector, plans):
+    """Reuse existing vectors across videos with bounded fetches."""
+    if not plans:
+        return {}
+    first = fetch_batches(vector, [p["items"][0]["id"] for p in plans])
+    existing = [p for p in plans if p["items"][0]["id"] in first]
+    ids = [item["id"] for p in existing for item in p["items"][1:]]
+    found = {**first, **fetch_batches(vector, ids)}
+    tails = [chunk_id(p["video_id"], len(p["items"])) for p in existing]
+    tail_found = fetch_batches(vector, tails)
+    hashes = {}
+    for p in plans:
+        items = p["items"]
+        if items[0]["id"] not in first:
+            hashes[p["key"]] = []
+            continue
+        values = [payload_hash(item) if (old := found.get(item["id"])) and
+                  old.get("data") == item["data"] and old.get("metadata") == item["metadata"] else ""
+                  for item in items]
+        # Earlier versions used consecutive sequence numbers. Only inspect the
+        # tail when the first extra sequence exists.
+        if chunk_id(p["video_id"], len(items)) in tail_found:
+            for offset in range(len(items), len(items) + 10000, 100):
+                ids = [chunk_id(p["video_id"], i) for i in range(offset, offset + 100)]
+                extra = vector.fetch(ids)
+                if not extra:
+                    break
+                last = max(i for i, id in enumerate(ids) if id in extra)
+                values.extend("" for _ in range(last + 1))
+                if last < 99:
+                    break
+            else:
+                raise RuntimeError("Too many existing chunks to adopt safely")
+        hashes[p["key"]] = values
     return hashes
 
 
@@ -216,11 +238,18 @@ def index_batch(conn, state, vector, videos, checkpoint=None, renew=lambda: None
                 log.warning("No timestamped chunks for video %s", video["video_id"])
                 completed[key] = {"signature": sig, "hashes": (current[key] or {}).get("hashes", [])}
                 continue
-            hashes = list(current[key]["hashes"]) if current[key] else adopt_existing(vector, items)
+            hashes = list(current[key]["hashes"]) if current[key] else []
             desired = [payload_hash(p) for p in items]
-            hashes.extend([""] * max(0, len(items) - len(hashes)))
             plans.append({"key": key, "video_id": video["video_id"], "signature": sig,
-                          "hashes": hashes, "desired": desired, "items": items})
+                          "hashes": hashes, "desired": desired, "items": items,
+                          "adopted": bool(current[key])})
+
+        adopted = adopt_existing_batch(vector, [p for p in plans if not p["adopted"]])
+        for p in plans:
+            if not p["adopted"]:
+                p["hashes"] = adopted[p["key"]]
+                p["adopted"] = True
+            p["hashes"].extend([""] * max(0, len(p["desired"]) - len(p["hashes"])))
 
         limit = min(1000, available) if pending else 1000
         changes = [(p, i) for p in plans for i, h in enumerate(p["desired"]) if p["hashes"][i] != h]
@@ -257,6 +286,8 @@ def index_batch(conn, state, vector, videos, checkpoint=None, renew=lambda: None
     finally:
         # Keep successful vector writes recoverable even if a later request fails.
         for p in plans:
+            if not p["adopted"]:
+                continue
             completed[p["key"]] = {"signature": p["signature"] if p["hashes"] == p["desired"] else None,
                                     "hashes": p["hashes"]}
         if success and checkpoint is not None:
