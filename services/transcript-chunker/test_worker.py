@@ -104,6 +104,34 @@ class ChunkBatchTests(unittest.TestCase):
         self.assertFalse(self.vector.upserts)
         self.assertEqual(self.state.writes, [{"cursor": {"done": True}}])
 
+    def test_adopts_existing_vectors_across_videos_without_rewriting(self):
+        videos = [video(i) for i in range(100)]
+        stored = {item["id"]: item for v in videos for item in chunks(v)}
+        with patch.object(self.vector, "fetch", side_effect=lambda ids: {
+            id: stored[id] for id in ids if id in stored
+        }) as fetch:
+            worker.index_batch(None, self.state, self.vector, videos, {"done": True})
+        self.assertEqual(fetch.call_count, 13)
+        self.assertFalse(self.vector.upserts)
+        self.assertFalse(self.vector.deletes)
+        self.assertEqual(self.state.used, 0)
+
+    def test_failed_adoption_does_not_checkpoint_unverified_vectors(self):
+        with patch.object(self.vector, "fetch", side_effect=RuntimeError("network")):
+            with self.assertRaises(RuntimeError):
+                worker.index_batch(None, self.state, self.vector, [video(1)], {"done": True})
+        self.assertFalse(self.state.writes)
+
+    def test_adoption_removes_only_existing_tail(self):
+        v = video(1)
+        stored = {item["id"]: item for item in chunks(v, 3)}
+        with (patch.object(worker, "payloads", return_value=chunks(v, 2)),
+              patch.object(self.vector, "fetch", side_effect=lambda ids: {
+                  id: stored[id] for id in ids if id in stored
+              })):
+            worker.index_batch(None, self.state, self.vector, [v])
+        self.assertEqual(self.vector.deletes, [[worker.chunk_id("1", 2)]])
+
     def test_exhausted_budget_does_not_read_transcripts(self):
         self.state.used = 5000
         with patch.object(worker, "transcripts") as read:
