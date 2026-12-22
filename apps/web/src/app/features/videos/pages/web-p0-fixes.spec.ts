@@ -358,7 +358,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     comp.toggleFavouriteFilter();
     fixture.detectChanges();
     expect(comp.statusFilter()).toBe('favourite');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No favourite Shorts yet');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No Shorts match the selected filters.');
 
     // Signed in: setFavourite returns true and favourite filter shows it immediately
     toastSpy.mockClear();

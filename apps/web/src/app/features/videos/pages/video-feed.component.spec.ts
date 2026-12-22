@@ -206,7 +206,9 @@ describe('VideoFeedComponent', () => {
     );
 
     // Capture initial unfiltered /api/videos request (gen 1)
-    const initialReq = httpMock.expectOne((r) => r.url.includes('/api/videos') && !r.params.has('channelIds'));
+    const initialReq = httpMock.expectOne(
+      (r) => r.url.includes('/api/videos') && r.params.get('type') === 'VIDEO' && !r.params.has('channelIds'),
+    );
 
     // Subscriptions resolve asynchronously while initial request is still in flight
     channels.subscribedIds.set(['ch-1']);
