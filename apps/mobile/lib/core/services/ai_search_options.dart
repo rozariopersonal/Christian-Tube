@@ -552,7 +552,7 @@ class _ResponseLanguageSheetState extends State<_ResponseLanguageSheet> {
                         if (matchIndex < _matches.length) {
                           return _row(_matches[matchIndex]);
                         }
-                        if (showCustom && custom != null) {
+                        if (showCustom) {
                           return _row(
                             LanguageMeta(
                               code: '',

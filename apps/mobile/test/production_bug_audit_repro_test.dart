@@ -979,7 +979,11 @@ void main() {
     final mockLocal = _MockSqliteAudioCatalogAdapter();
     AudioSeries? captured;
     when(() => mockLocal.getLastSyncTimestamp()).thenAnswer((_) async => 0);
-    when(() => mockLocal.upsertSeries(any(), updatedAtMs: any(named: 'updatedAtMs')))
+    when(() => mockLocal.beginSync(any())).thenAnswer((_) async {});
+    when(() => mockLocal.completeSync(any())).thenAnswer((_) async {});
+    registerFallbackValue(<String>{});
+    when(() => mockLocal.deleteMissingSeries(any())).thenAnswer((_) async {});
+    when(() => mockLocal.upsertSeries(any(), updatedAtMs: any(named: 'updatedAtMs'), replaceTracks: any(named: 'replaceTracks')))
         .thenAnswer((inv) async {
       captured = inv.positionalArguments[0] as AudioSeries;
     });

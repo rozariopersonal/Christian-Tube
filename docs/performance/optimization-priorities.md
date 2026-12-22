@@ -18,12 +18,11 @@ Use native enum comparisons and a non-null primary-key set of completed transcri
 
 The existing 100-video transcript write batches and polling interval are unchanged.
 
-## 4. Audio sync follow-up
+## 4. Audio sync
 
-Full audio sync already has a compressed in-process cache and supports delta requests. Keep the existing cache while measuring cold-start frequency, response bytes, memory and client sync duration before adding pagination.
+Mobile now merges incremental tracks and prunes only after an authoritative snapshot or a targeted series fetch. The sync cursor advances after the complete operation succeeds and includes track timestamps. Legacy mirrors with inconsistent counts are repaired selectively, with a full snapshot fallback for large repairs. The SQLite upgrade rebuilds the search indexes once to repair stale entries from older replacement writes.
 
-The current delta response can contain only changed tracks, while the mobile series upsert removes tracks absent from the response. Metadata-only changes can therefore remove local tracks. Add regression tests and define deletion semantics before changing the sync protocol. Mobile clients already installed must remain compatible.
-
+A local SQLite benchmark using 254 synthetic series and 18,629 tracks took 3.35 seconds before and 2.10 seconds after for a full import. This was one run on a Windows desktop. The production catalog had one series with a mismatched advertised track count. Targeted repair avoids a full-catalog download for a small number of inconsistent series. Actual mobile latency and billing savings remain unmeasured.
 ## Verification and cost
 
 The backend unit suite, PostgreSQL integration suite, typecheck and transcriber tests cover the changes. Track production query counts, latency, database transfer, worker polling and cache misses after rollout. Infrastructure billing cannot be inferred from the local benchmarks. No new service or paid dependency is required.\
