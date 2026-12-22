@@ -8,6 +8,7 @@ void seekPlatformMainVideoTo(double seconds) {}
 Widget buildPlatformVideoPlayer({
   required String videoId,
   double? startSeconds,
+  bool autoPlay = true,
   ValueChanged<Duration>? onPositionChanged,
   ValueChanged<bool>? onPlaybackStateChanged,
   VoidCallback? onEnded,
