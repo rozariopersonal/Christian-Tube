@@ -150,14 +150,15 @@ export async function fetchEligibleVideos(
                  + split_part(v.duration, ':', 2)::bigint
             ELSE 0
           END >= $2
-      AND COALESCE(v.type::text, 'VIDEO') = 'VIDEO'
-      AND COALESCE(v."mediaKind"::text, 'VIDEO') != 'SONG'
+      AND v.type = 'VIDEO'::"VideoType"
+      AND v."mediaKind" <> 'SONG'::"VideoKind"
       AND COALESCE(s.ingest->>'status', 'pending') = 'completed'
       AND v."audioUrl" IS NOT NULL
       AND COALESCE(s.transcription->>'status', 'pending') IN ('pending', 'failed')
       AND (NULLIF(s.transcription->>'retryCount', '')::integer IS NULL
            OR NULLIF(s.transcription->>'retryCount', '')::integer < $3)
-      AND NOT EXISTS (SELECT 1 FROM "Transcription" t WHERE t."videoId"=v.id AND t.content <> '')
+      -- videoId is a non-null primary key. Build the completed set once per poll.
+      AND v.id NOT IN (SELECT t."videoId" FROM "Transcription" t WHERE t.content <> '')
     ORDER BY array_position($4::text[], v."channelId"), v."publishedAt" ASC
     LIMIT $5;
   `;

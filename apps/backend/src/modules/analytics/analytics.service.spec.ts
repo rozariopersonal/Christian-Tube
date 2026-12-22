@@ -13,43 +13,29 @@ import { AnalyticsService, formatUtcDate } from './analytics.service';
 import { IngestAnalyticsBatchDto } from './dto/ingest-analytics.dto';
 
 interface MockPrisma {
+  $executeRaw: jest.Mock;
   analyticsEvent: {
     create: jest.Mock;
     createMany: jest.Mock;
     findMany: jest.Mock;
     deleteMany: jest.Mock;
   };
-  userFeatureSummary: {
-    findUnique: jest.Mock;
-    create: jest.Mock;
-    update: jest.Mock;
-  };
   discoveryNudgeEvent: {
     updateMany: jest.Mock;
-  };
-  featureUsageDaily: {
-    upsert: jest.Mock;
   };
 }
 
 function createMockPrisma(): MockPrisma {
   return {
+    $executeRaw: jest.fn().mockResolvedValue(1),
     analyticsEvent: {
       create: jest.fn().mockResolvedValue({}),
       createMany: jest.fn().mockResolvedValue({ count: 1 }),
       findMany: jest.fn().mockResolvedValue([]),
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
-    userFeatureSummary: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      create: jest.fn().mockResolvedValue({}),
-      update: jest.fn().mockResolvedValue({}),
-    },
     discoveryNudgeEvent: {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
-    },
-    featureUsageDaily: {
-      upsert: jest.fn().mockResolvedValue({}),
     },
   };
 }
@@ -265,12 +251,12 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
         featureKey: 'other',
         isDefaultValue: true,
       });
-      expect(mockPrisma.userFeatureSummary.findUnique).not.toHaveBeenCalled();
+      expect(mockPrisma.$executeRaw).not.toHaveBeenCalled();
       expect(mockPrisma.discoveryNudgeEvent.updateMany).toHaveBeenCalledTimes(1);
       expect(mockPrisma.discoveryNudgeEvent.updateMany).toHaveBeenCalledWith({
         where: {
           actorId: 'd:device-abc-123',
-          featureKey: 'setting:themeMode',
+          featureKey: { in: ['setting:themeMode'] },
           status: { in: ['shown', 'clicked'] },
           convertedAt: null,
         },
@@ -306,7 +292,7 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
       expect(mockPrisma.discoveryNudgeEvent.updateMany).toHaveBeenCalledWith({
         where: {
           actorId: 'd:device-amoled-1',
-          featureKey: 'setting:isAmoled',
+          featureKey: { in: ['setting:isAmoled'] },
           status: { in: ['shown', 'clicked'] },
           convertedAt: null,
         },
@@ -354,19 +340,10 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
       const result = await service.ingestBatch(dto, user);
 
       expect(result).toEqual({ accepted: 1, actorId: 'u:user-42' });
-      expect(mockPrisma.userFeatureSummary.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          actorId: 'u:user-42',
-          userId: 'user-42',
-          deviceId: 'device-xyz-999',
-          featureKey: 'bible_reader',
-          platform: 'web',
-          totalEvents: 1,
-          totalDurationMs: 12000n,
-          activeDaysCount: 1,
-          lastActiveDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-        }),
-      });
+      const sql = mockPrisma.$executeRaw.mock.calls[0][0];
+      expect(sql.values).toEqual(expect.arrayContaining(['u:user-42', 'user-42', 'device-xyz-999', 'web']));
+      const rows = JSON.parse(sql.values.find((v: unknown) => typeof v === 'string' && v.startsWith('[{')));
+      expect(rows).toEqual([expect.objectContaining({ featureKey: 'bible_reader', count: 1, durationMs: 12000 })]);
     });
 
     it('does NOT upsert UserFeatureSummary for nudge_shown, and converts open nudges on real usage', async () => {
@@ -381,9 +358,7 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
         ],
       });
 
-      expect(mockPrisma.userFeatureSummary.findUnique).not.toHaveBeenCalled();
-      expect(mockPrisma.userFeatureSummary.create).not.toHaveBeenCalled();
-      expect(mockPrisma.userFeatureSummary.update).not.toHaveBeenCalled();
+      expect(mockPrisma.$executeRaw).not.toHaveBeenCalled();
       expect(mockPrisma.discoveryNudgeEvent.updateMany).not.toHaveBeenCalled();
 
       await service.ingestBatch({
@@ -399,11 +374,11 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
         ],
       });
 
-      expect(mockPrisma.userFeatureSummary.create).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1);
       expect(mockPrisma.discoveryNudgeEvent.updateMany).toHaveBeenCalledWith({
         where: {
           actorId: 'd:device-nudge-1',
-          featureKey: 'sermon_rag',
+          featureKey: { in: ['sermon_rag'] },
           status: { in: ['shown', 'clicked'] },
           convertedAt: null,
         },
@@ -414,80 +389,29 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
       });
     });
 
-    it('increments activeDaysCount only when lastActiveDay differs from todayUtc', async () => {
-      jest.useFakeTimers().setSystemTime(new Date('2026-12-14T12:00:00.000Z'));
-
-      // Same UTC day: activeDaysCount must NOT increment
-      mockPrisma.userFeatureSummary.findUnique.mockResolvedValueOnce({
-        id: 'sum-1',
-        actorId: 'd:dev-day-1',
-        userId: null,
-        deviceId: 'dev-day-1',
-        featureKey: 'shorts',
-        platform: 'android',
-        totalEvents: 3,
-        totalDurationMs: 5000n,
-        activeDaysCount: 1,
-        lastActiveDay: '2026-12-14',
-      });
-
+    it('batches repeated features and nudge conversions in one operation each', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-14T12:00:00Z'));
       await service.ingestBatch({
-        deviceId: 'dev-day-1',
-        platform: 'android',
+        deviceId: 'dev-day-1', platform: 'android',
         events: [
           { eventType: 'screen_view', featureKey: 'shorts', durationMs: 2000 },
           { eventType: 'feature_action', featureKey: 'shorts', durationMs: 1000 },
+          { eventType: 'screen_view', featureKey: 'bible_reader', durationMs: 500 },
+          { eventType: 'setting_change', featureKey: 'settings', settingKey: 'themeMode', settingValue: 'dark' },
         ],
       });
-
-      expect(mockPrisma.userFeatureSummary.update).toHaveBeenCalledWith({
-        where: {
-          actorId_featureKey: { actorId: 'd:dev-day-1', featureKey: 'shorts' },
-        },
-        data: {
-          userId: null,
-          deviceId: 'dev-day-1',
-          platform: 'android',
-          totalEvents: { increment: 2 },
-          totalDurationMs: { increment: 3000n },
-          lastUsedAt: expect.any(Date),
-        },
-      });
-
-      // New UTC day: activeDaysCount MUST increment
-      mockPrisma.userFeatureSummary.findUnique.mockResolvedValueOnce({
-        id: 'sum-1',
-        actorId: 'd:dev-day-1',
-        userId: null,
-        deviceId: 'dev-day-1',
-        featureKey: 'shorts',
-        platform: 'android',
-        totalEvents: 5,
-        totalDurationMs: 8000n,
-        activeDaysCount: 1,
-        lastActiveDay: '2026-12-13',
-      });
-
-      await service.ingestBatch({
-        deviceId: 'dev-day-1',
-        platform: 'android',
-        events: [{ eventType: 'screen_view', featureKey: 'shorts', durationMs: 1500 }],
-      });
-
-      expect(mockPrisma.userFeatureSummary.update).toHaveBeenLastCalledWith({
-        where: {
-          actorId_featureKey: { actorId: 'd:dev-day-1', featureKey: 'shorts' },
-        },
-        data: {
-          userId: null,
-          deviceId: 'dev-day-1',
-          platform: 'android',
-          totalEvents: { increment: 1 },
-          totalDurationMs: { increment: 1500n },
-          lastUsedAt: expect.any(Date),
-          activeDaysCount: { increment: 1 },
-          lastActiveDay: '2026-12-14',
-        },
+      expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1);
+      const sql = mockPrisma.$executeRaw.mock.calls[0][0];
+      const rows = JSON.parse(sql.values.find((v: unknown) => typeof v === 'string' && v.startsWith('[{')));
+      expect(rows).toEqual([
+        expect.objectContaining({ featureKey: 'shorts', count: 2, durationMs: 3000 }),
+        expect.objectContaining({ featureKey: 'bible_reader', count: 1, durationMs: 500 }),
+      ]);
+      expect(mockPrisma.discoveryNudgeEvent.updateMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.discoveryNudgeEvent.updateMany).toHaveBeenCalledWith({
+        where: { actorId: 'd:dev-day-1', featureKey: { in: ['shorts', 'bible_reader', 'setting:themeMode'] },
+          status: { in: ['shown', 'clicked'] }, convertedAt: null },
+        data: { status: 'converted', convertedAt: new Date('2026-12-14T12:00:00Z') },
       });
     });
 
@@ -538,8 +462,8 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
         actionName: 'ok',
         durationMs: 410,
       });
-      expect(mockPrisma.userFeatureSummary.findUnique).not.toHaveBeenCalled();
-      expect(mockPrisma.userFeatureSummary.create).not.toHaveBeenCalled();
+      expect(mockPrisma.$executeRaw).not.toHaveBeenCalled();
+      expect(mockPrisma.$executeRaw).not.toHaveBeenCalled();
     });
   });
 
@@ -717,11 +641,11 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
       // Dec 14: android + web + all (3 rows)
       // Dec 10 is outside the 2-day upsert target window (only used for repeat7d)
       expect(res).toEqual({ daysProcessed: 2, rowsUpserted: 5 });
-      expect(mockPrisma.featureUsageDaily.upsert).toHaveBeenCalledTimes(5);
-
-      const upsertCalls = mockPrisma.featureUsageDaily.upsert.mock.calls.map(
-        (c) => c[0].create,
-      );
+      expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1);
+      const sql = mockPrisma.$executeRaw.mock.calls[0][0];
+      const encoded = sql.values.find((v: unknown) => typeof v === 'string' && v.startsWith('[{'));
+      const upsertCalls = JSON.parse(encoded).map(({ id, totalDurationMs, ...row }: any) =>
+        ({ ...row, totalDurationMs: BigInt(totalDurationMs) }));
 
       expect(upsertCalls).toEqual(
         expect.arrayContaining([

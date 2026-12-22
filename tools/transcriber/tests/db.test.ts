@@ -154,7 +154,9 @@ describe('fetchEligibleVideos', () => {
     assert.match(sql, /END >= \$2/);
     assert.match(sql, /s\.ingest->>'status', 'pending'\) = 'completed'/);
     assert.match(sql, /v\."audioUrl" IS NOT NULL/);
-    assert.match(sql, /NOT EXISTS \(SELECT 1 FROM "Transcription"/);
+    assert.ok(sql.includes('v.id NOT IN (SELECT t."videoId" FROM "Transcription"'));
+    assert.match(sql, /v\.type = 'VIDEO'::"VideoType"/);
+    assert.match(sql, /v\."mediaKind" <> 'SONG'::"VideoKind"/);
     assert.ok(sql.includes("t.content <> ''"));
     assert.ok(!sql.includes('length(t.content)'));
     assert.deepEqual(params, [['cfc', 'rlcf', 'nccf'], 1800, 3, ['cfc', 'rlcf', 'nccf'], 5]);
