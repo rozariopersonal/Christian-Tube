@@ -81,6 +81,30 @@ function makeService(
 }
 
 describe('VideosService', () => {
+  describe('lookupPublicVideos', () => {
+    it('rejects invalid and oversized batches without querying', async () => {
+      const { service, prisma } = makeService();
+      for (const value of [null, [''], [42], Array(101).fill('v')]) {
+        await expect(service.lookupPublicVideos(value)).rejects.toThrow();
+      }
+      await expect(service.lookupPublicVideos([])).resolves.toEqual([]);
+      expect(prisma.video.findMany).not.toHaveBeenCalled();
+    });
+
+    it('deduplicates IDs and applies public video visibility in one lookup', async () => {
+      const { service, prisma } = makeService();
+      prisma.video.findMany.mockResolvedValue([row('v2'), row('v1')]);
+      const result = await service.lookupPublicVideos([' v1 ', 'v2', 'v1']);
+      expect(result.map((video) => video.id)).toEqual(['v1', 'v2']);
+      expect(prisma.video.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.video.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({
+          id: { in: ['v1', 'v2'] },
+          AND: expect.arrayContaining([expect.objectContaining({ OR: expect.any(Array) })]),
+        }),
+      }));
+    });
+  });
   describe('caption eligibility', () => {
     it('keeps confirmed caption tracks eligible when the YouTube flag is false or missing', async () => {
       const captioned = 'aaaaaaaaaaa';

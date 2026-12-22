@@ -36,6 +36,12 @@ export class VideosController {
     return this.videosService.lookupCaptionStatus(videoIds);
   }
 
+  @Post('lookup')
+  @HttpCode(200)
+  lookupPublicVideos(@Body('videoIds') videoIds: unknown) {
+    return this.videosService.lookupPublicVideos(videoIds);
+  }
+
   @Get()
   async getVideos(
     @Query('category') category?: string,

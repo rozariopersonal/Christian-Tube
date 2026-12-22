@@ -209,6 +209,11 @@ describe('VideoFeedComponent', () => {
     const initialReq = httpMock.expectOne(
       (r) => r.url.includes('/api/videos') && r.params.get('type') === 'VIDEO' && !r.params.has('channelIds'),
     );
+    // Simulate the shelf entering the viewport before subscriptions resolve.
+    void videos.fetchShorts();
+    const initialShorts = httpMock.expectOne(
+      (r) => r.url.includes('/api/videos') && r.params.get('type') === 'SHORT',
+    );
 
     // Subscriptions resolve asynchronously while initial request is still in flight
     channels.subscribedIds.set(['ch-1']);
@@ -229,6 +234,7 @@ describe('VideoFeedComponent', () => {
 
     // Stale unfiltered response arrives first — must be ignored by generation guard
     initialReq.flush([{ id: 'unfiltered-stale', title: 'Stale', type: 'VIDEO' }]);
+    initialShorts.flush([{ id: 'stale-short', title: 'Stale Short', type: 'SHORT' }]);
     await Promise.resolve();
     expect(videos.videos()).toEqual([]);
 
@@ -346,7 +352,7 @@ describe('VideoFeedComponent', () => {
     fixture.detectChanges();
     // Flush initial unfiltered request
     httpMock.expectOne((r) => r.url.includes('/api/videos') && r.params.get('type') === 'VIDEO').flush([]);
-    httpMock.expectOne((r) => r.url.includes('/api/videos') && r.params.get('type') === 'SHORT').flush([]);
+    httpMock.expectNone((r) => r.url.includes('/api/videos') && r.params.get('type') === 'SHORT');
 
     const root = fixture.nativeElement as HTMLElement;
     const trigger = root.querySelector<HTMLButtonElement>('.filters-trigger')!;

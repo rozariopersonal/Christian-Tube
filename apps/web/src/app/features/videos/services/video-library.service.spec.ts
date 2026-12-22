@@ -45,6 +45,23 @@ describe('VideoLibraryService completion and playhead', () => {
     localStorage.clear();
   });
 
+  it('orders in-progress IDs by recent activity and clears them when the account changes', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    const second = { ...video, id: 'v2' };
+    library.history.set([
+      { video, progressSeconds: 60, durationSeconds: 600, watchedAt: 100 },
+      { video: second, progressSeconds: 90, durationSeconds: 600, watchedAt: 200 },
+    ]);
+    library.playheads.set({
+      v: { positionSeconds: 120, durationSeconds: 600, updatedAt: 300 },
+      only: { positionSeconds: 30, durationSeconds: 600, updatedAt: 400 },
+      completed: { positionSeconds: 600, durationSeconds: 600, updatedAt: 500 },
+    });
+    expect(library.inProgressVideoIds()).toEqual(['only', 'v', 'v2']);
+    account.set({ id: 'second' });
+    expect(library.inProgressVideoIds()).toEqual([]);
+  });
+
   it('keeps remote completion but resumes the latest playhead rather than stale full history', () => {
     const library = TestBed.inject(VideoLibraryService);
     remoteState.set({
