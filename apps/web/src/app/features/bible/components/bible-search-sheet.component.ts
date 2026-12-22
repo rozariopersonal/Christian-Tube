@@ -20,6 +20,8 @@ import { BibleBook, BibleVerse } from '../models/bible.model';
 import { BibleService } from '../services/bible.service';
 
 const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
+const MAX_RECENTS = 20;
+const MAX_RESULTS = 50;
 
 export interface BibleSearchHit {
   bookNumber: number;
@@ -70,14 +72,11 @@ export interface BibleSearchHit {
         <button type="submit" class="pill-chip active">Search</button>
       </form>
 
-      @if (hintMessage()) {
-        <p class="hint-msg" role="status">{{ hintMessage() }}</p>
-      }
-
       @if (showsRecents()) {
         <app-search-recents
           [terms]="matchingRecents()"
           [highlight]="query()"
+          [typing]="isTyping()"
           [showClearAll]="true"
           [showFill]="true"
           (picked)="submitRecent($event)"
@@ -88,9 +87,8 @@ export interface BibleSearchHit {
       }
 
       @if (searching()) {
-        <div class="status-state" role="status" aria-busy="true">
+        <div class="status-state" role="status" aria-busy="true" aria-label="Searching Bible">
           <span class="spinner" aria-hidden="true"></span>
-          <p class="status-msg">Searching Bible...</p>
         </div>
       } @else if (searchError()) {
         <div class="status-state" role="alert">
@@ -100,7 +98,7 @@ export interface BibleSearchHit {
       } @else if (searched() && results().length === 0) {
         <div class="status-state" role="status">
           <span class="material-symbols-rounded empty-icon" aria-hidden="true">search_off</span>
-          <p class="status-msg">No verses matched "{{ lastQuery() }}".</p>
+          <p class="status-msg">No matching verses found for "{{ lastQuery() }}"</p>
         </div>
       } @else if (results().length > 0) {
         <div class="search-ai-action">
@@ -111,23 +109,14 @@ export interface BibleSearchHit {
         </div>
         <div class="results-meta">
           <span class="results-count" role="status">
-            {{ results().length }} {{ results().length === 1 ? 'result' : 'results' }}
-            @if (offlineFallback()) {
-              <span>in {{ currentBook().name }}</span>
-            }
+            {{ results().length }} {{ results().length === 1 ? 'result' : 'results' }} for “{{ lastQuery() }}”
           </span>
           @if (translating()) {
-            <span class="translating-badge" role="status" aria-busy="true">
+            <span class="translating-badge" role="status" aria-busy="true" aria-label="Updating version">
               <span class="spinner small" aria-hidden="true"></span>
-              Updating version...
             </span>
           }
         </div>
-        @if (offlineFallback()) {
-          <p class="fallback-notice" role="status">
-            Offline mode — showing matches in {{ currentBook().name }} only.
-          </p>
-        }
         <div class="results-list" role="list" aria-label="Bible search results">
           @for (r of results(); track $index) {
             <button
@@ -141,7 +130,7 @@ export interface BibleSearchHit {
                 <span class="res-ref">
                   {{ r.reference || (r.bookName + ' ' + r.chapter + ':' + r.verse) }}
                 </span>
-                @if (r.kind === 'passage') {
+                @if (r.kind === 'passage' || (r.endVerse != null && r.endVerse > r.verse)) {
                   <span class="res-kind-pill">Passage</span>
                 }
               </div>
@@ -149,7 +138,7 @@ export interface BibleSearchHit {
             </button>
           }
         </div>
-        @if (query().trim().length >= 2) {
+        @if (query().trim().length >= 1) {
           <button type="button" class="full-results-btn" (click)="openFullResults()">
             Open full results screen
             <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
@@ -376,6 +365,10 @@ export interface BibleSearchHit {
         font-size: 12px;
         font-weight: 700;
         color: var(--accent-text);
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .res-kind-pill {
@@ -393,6 +386,11 @@ export interface BibleSearchHit {
         font-size: 13px;
         line-height: 1.45;
         color: var(--on-surface);
+        display: -webkit-box;
+        -webkit-line-clamp: 4;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .full-results-btn {
@@ -448,10 +446,14 @@ export class BibleSearchSheetComponent {
   readonly searchError = signal<string>('');
   readonly results = signal<BibleSearchHit[]>([]);
 
+  readonly activeVersion = signal<string>('');
+  readonly isTyping = computed(() => this.query().trim().length > 0);
   private readonly recents = signal<string[]>(this.readRecents());
   readonly matchingRecents = computed(() => {
     const term = this.query().trim().toLowerCase();
-    return this.recents().filter((recent) => !term || recent.toLowerCase().includes(term));
+    return term
+      ? this.recents().filter((recent) => recent.toLowerCase().startsWith(term))
+      : this.recents();
   });
   readonly showsRecents = computed(
     () =>
@@ -484,20 +486,18 @@ export class BibleSearchSheetComponent {
   }
 
   async onVersionChange(versionId: string): Promise<void> {
+    const clean = versionId.trim().toLowerCase();
+    if (!clean) return;
+    this.activeVersion.set(clean);
     const runId = this.searchRunId;
     if (this.rawResults.length > 0) {
       this.translating.set(true);
     }
     try {
-      await this.bible.loadVersion(
-        versionId,
-        this.bible.bookNumber(),
-        this.bible.chapter(),
-      );
       if (this.rawResults.length > 0) {
         const resolved = await this.bible.resolveSearchHitsInVersion(
           this.rawResults,
-          this.bible.version(),
+          clean,
         );
         if (runId === this.searchRunId) {
           this.results.set(resolved);
@@ -518,7 +518,7 @@ export class BibleSearchSheetComponent {
     const q = this.query().trim();
     this.closed.emit();
     void this.router.navigate(['/bible/search'], {
-      queryParams: q ? { q, scope: 'all' } : undefined,
+      queryParams: q ? { q } : undefined,
     });
   }
 
@@ -558,7 +558,7 @@ export class BibleSearchSheetComponent {
       return Array.isArray(stored)
         ? stored
             .filter((term): term is string => typeof term === 'string' && !!term.trim())
-            .slice(0, 8)
+            .slice(0, MAX_RECENTS)
         : [];
     } catch {
       return [];
@@ -566,7 +566,7 @@ export class BibleSearchSheetComponent {
   }
 
   private writeRecents(terms: string[]): void {
-    const next = terms.slice(0, 8);
+    const next = terms.slice(0, MAX_RECENTS);
     this.recents.set(next);
     try {
       localStorage.setItem(BIBLE_RECENTS_KEY, JSON.stringify(next));
@@ -578,8 +578,7 @@ export class BibleSearchSheetComponent {
   async runSearch(event: Event): Promise<void> {
     event.preventDefault();
     const raw = this.query().trim();
-    if (raw.length < 2) {
-      this.hintMessage.set('Enter at least 2 characters to search.');
+    if (!raw) {
       return;
     }
 
@@ -652,10 +651,10 @@ export class BibleSearchSheetComponent {
     let chapterReadFailures = 0;
 
     for (let ch = 1; ch <= book.chapters; ch++) {
-      if (runId !== this.searchRunId || hits.length >= 40) break;
+      if (runId !== this.searchRunId || hits.length >= MAX_RESULTS) break;
       try {
         const verses = await this.releases.getJson<BibleVerse[]>(
-          `bibles/${this.version()}/${book.bookNumber}/${ch}.json`,
+          `bibles/${this.activeVersion() || this.version()}/${book.bookNumber}/${ch}.json`,
         );
         for (const v of verses) {
           if (v.text.toLowerCase().includes(q)) {
@@ -666,7 +665,7 @@ export class BibleSearchSheetComponent {
               verse: v.verse,
               text: v.text,
             });
-            if (hits.length >= 40) break;
+            if (hits.length >= MAX_RESULTS) break;
           }
         }
       } catch {

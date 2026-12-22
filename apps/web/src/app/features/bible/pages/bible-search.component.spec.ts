@@ -12,28 +12,44 @@ import { BibleSearchPageComponent } from './bible-search.component';
 class VersionPickerStub {
   readonly contextKey = input('');
   readonly maxSelections = input(1);
+  readonly alignRight = input(false);
   readonly selectionChanged = output<{ primary: string }>();
 }
 
-describe('Bible search page layout', () => {
-  const john = { name: 'John', bookNumber: 43, chapterCount: 21 };
+describe('Bible search page parity', () => {
+  const john = { name: 'John', bookNumber: 43, chapters: 21 };
   const search = vi.fn();
+  const loadVersion = vi.fn();
+  const resolveSearchHitsInVersion = vi.fn();
+  const fetchChapterVerses = vi.fn();
 
   function setup(url: Record<string, string>, bookNumber = 43, booksReady = true) {
     TestBed.configureTestingModule({
       imports: [BibleSearchPageComponent],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: {
-          queryParamMap: new BehaviorSubject(convertToParamMap(url)),
-        } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: new BehaviorSubject(convertToParamMap(url)),
+          },
+        },
         { provide: ScreenClassService, useValue: { isMediumOrExpanded: () => false } },
-        { provide: BibleService, useValue: {
-          books: () => booksReady ? [john] : [], currentBook: () => john, bookNumber: () => bookNumber,
-          loadChapter: async () => { throw new Error('Version metadata unavailable'); },
-          version: () => 'kjv', chapter: () => 1, searchSemantic: search,
-          resolveSearchHitsInVersion: async (hits: unknown[]) => hits,
-        } },
+        {
+          provide: BibleService,
+          useValue: {
+            books: () => (booksReady ? [john] : []),
+            currentBook: () => john,
+            bookNumber: () => bookNumber,
+            loadChapter: async () => undefined,
+            loadVersion,
+            version: () => 'kjv',
+            chapter: () => 1,
+            searchSemantic: search,
+            resolveSearchHitsInVersion,
+            fetchChapterVerses,
+          },
+        },
       ],
     });
     TestBed.overrideComponent(BibleSearchPageComponent, {
@@ -46,241 +62,183 @@ describe('Bible search page layout', () => {
     return fixture;
   }
 
-  beforeEach(() => { search.mockReset(); localStorage.clear(); });
+  beforeEach(() => {
+    search.mockReset();
+    loadVersion.mockReset();
+    resolveSearchHitsInVersion.mockReset().mockImplementation(async (hits: unknown[]) => hits);
+    fetchChapterVerses.mockReset().mockResolvedValue([]);
+    localStorage.clear();
+  });
 
-  it('keeps prefilled references docked and preserves direct passage and scope controls', async () => {
-    search.mockResolvedValue({ results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' }] });
-    const fixture = setup({ q: 'John 3:16', scope: 'nt' });
-    expect(fixture.nativeElement.querySelector('app-search-layout.is-docked')).not.toBeNull();
+  it('renders Search Bible header and version picker above a permanently docked input with inline submit icon', () => {
+    const fixture = setup({});
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.search-title')?.textContent?.trim()).toBe('Search Bible');
+    expect(root.querySelector('.search-header app-bible-version-picker')).not.toBeNull();
+    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
+    expect(root.querySelector('input')?.getAttribute('placeholder')).toBe(
+      'Search verses, topics, or a passage',
+    );
+    expect(root.querySelector('.inline-submit-icon')).not.toBeNull();
+    expect(root.querySelector('.search-ico')).toBeNull();
+    expect(root.querySelector('.scope-row')).toBeNull();
+  });
+
+  it('renders direct passage tile without version subtitle and hides result count when directRef is present', async () => {
+    search.mockResolvedValue({
+      results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' }],
+    });
+    const fixture = setup({ q: 'John 3:16' });
     await vi.waitFor(() => expect(fixture.componentInstance.results()).toHaveLength(1));
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.ref-jump-card')?.getAttribute('href')).toBe('/bible/kjv/43/3/16');
-    expect(root.querySelector('button[aria-pressed="true"]')?.textContent).toContain('New Testament');
-    expect(root.querySelector('.results-count')?.textContent?.replace(/\s+/g, ' ')).toContain('1 result for');
-    expect(search).toHaveBeenCalledOnce();
+    const card = root.querySelector('.ref-jump-card');
+    expect(card?.getAttribute('href')).toBe('/bible/kjv/43/3/16');
+    expect(card?.textContent).toContain('Open passage directly');
+    expect(card?.textContent).not.toContain('KJV');
+    expect(card?.querySelector('.arrow')?.textContent?.trim()).toBe('chevron_right');
+    expect(root.querySelector('.results-count')).toBeNull();
+    expect(root.querySelector('.translating-spinner')).toBeNull();
   });
 
-  it('keeps the canonical current book name and omits idle controls and helper UI', async () => {
-    const fixture = setup({}, 1);
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.scope-row')).toBeNull();
-    expect(fixture.componentInstance.currentBookName()).toBe('Genesis');
-    search.mockResolvedValue({ results: [] });
-    fixture.componentInstance.submitRecent('faith');
-    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
-    fixture.detectChanges();
-    expect(root.querySelector('button[aria-label="Current book: Genesis"]')?.textContent).toContain('Genesis');
-    expect(root.querySelector('.empty-card')).toBeNull();
-    expect(root.textContent).not.toContain('Search by verse quote');
-    expect(root.textContent).not.toContain('Reader');
-  });
-
-  it('announces a pending query, then shows one plain no-results notice', async () => {
+  it('shows spinner-only searching state and exact empty-state copy without trailing period', async () => {
     let resolve!: (value: unknown) => void;
     search.mockImplementation(() => new Promise((done) => { resolve = done; }));
-    const fixture = setup({ q: 'missing words', scope: 'nt' });
+    const fixture = setup({ q: 'missing words' });
     const root = fixture.nativeElement as HTMLElement;
     await Promise.resolve();
     fixture.detectChanges();
-    expect(root.querySelector('[role="status"]')?.textContent).toContain('Searching Bible');
+    const status = root.querySelector('[role="status"]');
+    expect(status?.getAttribute('aria-label')).toBe('Searching Bible');
+    expect(status?.textContent?.trim()).toBe('');
 
     resolve({ results: [] });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(root.querySelector('[role="status"]')?.textContent).toContain('No verses matched "missing words"');
-    expect(root.querySelector('.empty-card')).toBeNull();
+    expect(root.querySelector('.empty-status')?.textContent).toContain(
+      'No matching verses found for "missing words"',
+    );
+    expect(root.querySelector('.empty-status')?.textContent).not.toContain('missing words".');
   });
 
-  it('keeps the accepted query and field when switching Bible scope', async () => {
-    search.mockResolvedValue({ results: [] });
-    const fixture = setup({ q: 'grace', scope: 'all' });
-    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
+  it('allows 1-character queries and uses curly quotes without + suffix in result count', async () => {
+    search.mockResolvedValue({
+      results: [
+        { bookNumber: 43, chapter: 3, verse: 16, endVerse: 18, text: 'For God so loved the world.' },
+      ],
+    });
+    const fixture = setup({ q: 'a' });
+    await vi.waitFor(() => expect(fixture.componentInstance.results()).toHaveLength(1));
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const field = root.querySelector('input');
-    root.querySelector<HTMLButtonElement>('button[aria-label="Old Testament"]')!.click();
-    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(2));
-    fixture.detectChanges();
-    expect(fixture.componentInstance.activeQuery()).toBe('grace');
-    expect(fixture.componentInstance.scope()).toBe('ot');
-    expect(root.querySelector('input')).toBe(field);
-    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
+    expect(search).toHaveBeenCalledWith('a', 50);
+    expect(root.querySelector('.results-count')?.textContent?.trim()).toBe('1 result for “a”');
+    expect(root.querySelector('.res-kind-pill')?.textContent?.trim()).toBe('Passage');
   });
 
-  it('filters recent terms while typing and replaces them with verse results on selection', async () => {
-    localStorage.setItem('ct_web_bible_search_recents_v1', JSON.stringify(['Grace', 'Peace']));
-    search.mockResolvedValue({ results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'Found' }] });
+  it('filters recents with startsWith, caps at 20, hides controls while typing, and hides results immediately when editing', async () => {
+    const terms = Array.from({ length: 25 }, (_, i) => (i === 0 ? 'Grace' : i === 1 ? 'Amazing grace' : `Term ${i}`));
+    localStorage.setItem('ct_web_bible_search_recents_v1', JSON.stringify(terms));
+    search.mockResolvedValue({
+      results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'Found verse' }],
+    });
     const fixture = setup({});
     const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.recent-pick')).toHaveLength(20);
+    expect(root.querySelector('.recent-clear-all')).not.toBeNull();
+
     const field = root.querySelector('input')!;
-    expect(root.querySelectorAll('.recent-pick')).toHaveLength(2);
     field.value = 'gra';
     field.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
     expect(root.querySelectorAll('.recent-pick')).toHaveLength(1);
-    expect(search).not.toHaveBeenCalled();
+    expect(root.querySelector('.recent-pick')?.textContent?.trim()).toBe('Grace');
+    expect(root.querySelector('.recent-clear-all')).toBeNull();
+    expect(root.querySelector('.recent-remove')).toBeNull();
+
     root.querySelector<HTMLButtonElement>('.recent-pick')!.click();
     await vi.waitFor(() => expect(fixture.componentInstance.results()).toHaveLength(1));
     fixture.detectChanges();
-    expect(root.querySelector('.recent-pick')).toBeNull();
-    expect(root.querySelector('input')).toBe(field);
-    expect(root.querySelector('.result-row')?.textContent).toContain('Found');
-  });
+    expect(root.querySelector('.result-row')).not.toBeNull();
 
-  it('recovers from corrupt recent storage, resets on an empty submission, and removes a saved term', async () => {
-    localStorage.setItem('ct_web_bible_search_recents_v1', '{broken');
-    search.mockResolvedValue({ results: [] });
-    const fixture = setup({});
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.recent-pick')).toBeNull();
-    fixture.componentInstance.submitRecent('grace');
-    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
-    fixture.componentInstance.query.set('');
-    fixture.componentInstance.submitQuery();
-    fixture.detectChanges();
-    expect(fixture.componentInstance.activeQuery()).toBe('');
-    root.querySelector<HTMLButtonElement>('button[aria-label="Remove search: grace"]')!.click();
-    fixture.detectChanges();
-    expect(root.querySelector('.recent-pick')).toBeNull();
-    expect(localStorage.getItem('ct_web_bible_search_recents_v1')).toBe('[]');
-  });
-
-  it('still searches a deep link when book metadata could not initialize', async () => {
-    search.mockResolvedValue({ results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'Found' }] });
-    const fixture = setup({ q: 'grace', scope: 'nt' }, 43, false);
-    await vi.waitFor(() => expect(fixture.componentInstance.results()).toHaveLength(1));
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.result-row')?.textContent).toContain('Found');
-    expect(fixture.componentInstance.currentBookName()).toBe('John');
-  });
-
-  it('keeps typing idle, docks on valid submission, and clears an in-flight search safely', async () => {
-    let resolve!: (value: unknown) => void;
-    search.mockImplementation(() => new Promise((done) => { resolve = done; }));
-    const fixture = setup({});
-    const root = fixture.nativeElement as HTMLElement;
-    const field = root.querySelector('input')!;
-    field.value = 'grace';
+    // Typing a query with 0 matching recents still hides results immediately.
+    field.value = 'zzz';
     field.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
-    expect(root.querySelector('app-search-layout.is-docked')).toBeNull();
-    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    await Promise.resolve();
-    fixture.detectChanges();
-    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
-
-    root.querySelector<HTMLButtonElement>('[aria-label="Clear search"]')!.click();
-    resolve({ results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'Old response' }] });
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(root.querySelector('input')).toBe(field);
-    expect(root.querySelector('app-search-layout.is-docked')).toBeNull();
-    expect(root.textContent).not.toContain('Old response');
-    expect(fixture.componentInstance.searching()).toBe(false);
+    expect(root.querySelector('.result-row')).toBeNull();
+    expect(root.querySelectorAll('.recent-pick')).toHaveLength(0);
   });
 
-  it('supports filling a recent query and clearing all recents', () => {
+  it('focuses the search input when filling a recent query and supports clear all', () => {
     localStorage.setItem('ct_web_bible_search_recents_v1', JSON.stringify(['Grace', 'Peace']));
     const fixture = setup({});
     const root = fixture.nativeElement as HTMLElement;
+    const field = root.querySelector('input')!;
+    const focusSpy = vi.spyOn(field, 'focus');
 
     root.querySelector<HTMLButtonElement>('[aria-label="Fill search: Grace"]')!.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.query()).toBe('Grace');
-    expect(search).not.toHaveBeenCalled();
+    expect(focusSpy).toHaveBeenCalled();
 
+    fixture.componentInstance.query.set('');
+    fixture.detectChanges();
     root.querySelector<HTMLButtonElement>('.recent-clear-all')!.click();
     fixture.detectChanges();
     expect(root.querySelector('.recent-pick')).toBeNull();
     expect(localStorage.getItem('ct_web_bible_search_recents_v1')).toBe('[]');
   });
 
-  it('shows offline fallback notice when backend search fails and local scan runs', async () => {
-    search.mockRejectedValue(new Error('offline'));
-    const fixture = setup({ q: 'grace', scope: 'book' });
-    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
-    fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
-    expect(fixture.componentInstance.offlineFallback()).toBe(true);
-    expect(root.querySelector('.fallback-notice')).toBeNull();
-  });
-
-  it('reads ?book= query param and defaults scope to book while filtering hits', async () => {
+  it('switches versions locally without calling BibleService.loadVersion and updates routerLinks', async () => {
     search.mockResolvedValue({
-      results: [
-        { bookNumber: 1, chapter: 1, verse: 1, text: 'In the beginning' },
-        { bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' },
-      ],
+      results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'KJV text' }],
     });
-    const fixture = setup({ q: 'love', book: '43' }, 1);
-    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
-    expect(fixture.componentInstance.scope()).toBe('book');
-    expect(fixture.componentInstance.currentBookNumber()).toBe(43);
-    expect(fixture.componentInstance.currentBookName()).toBe('John');
-    expect(fixture.componentInstance.results()).toHaveLength(1);
-    expect(fixture.componentInstance.results()[0].bookNumber).toBe(43);
-  });
-
-  it('respects explicit scope alongside ?book= and supports book abbreviation', async () => {
-    search.mockResolvedValue({
-      results: [
-        { bookNumber: 1, chapter: 1, verse: 1, text: 'In the beginning' },
-        { bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' },
-      ],
-    });
-    const fixture = setup({ q: 'beginning', book: 'GEN', scope: 'all' }, 43);
-    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
-    expect(fixture.componentInstance.scope()).toBe('all');
-    expect(fixture.componentInstance.currentBookNumber()).toBe(1);
-    expect(fixture.componentInstance.currentBookName()).toBe('Genesis');
-    expect(fixture.componentInstance.results()).toHaveLength(2);
-  });
-
-  it('reads ?version= query param and loads that version before searching', async () => {
-    const loadVersion = vi.fn().mockResolvedValue(undefined);
-    let currentVersion = 'kjv';
-    loadVersion.mockImplementation(async (v: string) => { currentVersion = v; });
-    search.mockResolvedValue({
-      results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' }],
-    });
-    TestBed.configureTestingModule({
-      imports: [BibleSearchPageComponent],
-      providers: [
-        provideRouter([]),
-        {
-          provide: ActivatedRoute,
-          useValue: {
-            queryParamMap: new BehaviorSubject(convertToParamMap({ q: 'love', version: 'NIV' })),
-          },
-        },
-        { provide: ScreenClassService, useValue: { isMediumOrExpanded: () => false } },
-        {
-          provide: BibleService,
-          useValue: {
-            books: () => [john],
-            currentBook: () => john,
-            bookNumber: () => 43,
-            loadChapter: async () => undefined,
-            loadVersion,
-            version: () => currentVersion,
-            chapter: () => 1,
-            searchSemantic: search,
-            resolveSearchHitsInVersion: async (hits: unknown[]) => hits,
-          },
-        },
-      ],
-    });
-    TestBed.overrideComponent(BibleSearchPageComponent, {
-      remove: { imports: [BibleVersionPickerComponent] },
-      add: { imports: [VersionPickerStub] },
-    });
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const fixture = TestBed.createComponent(BibleSearchPageComponent);
-    fixture.detectChanges();
-
+    resolveSearchHitsInVersion.mockImplementation(async (hits: { text: string }[], ver: string) =>
+      hits.map((h) => ({ ...h, text: `${ver.toUpperCase()} text` })),
+    );
+    const fixture = setup({ q: 'love', version: 'NIV' });
     await vi.waitFor(() => expect(fixture.componentInstance.results()).toHaveLength(1));
-    expect(loadVersion).toHaveBeenCalledWith('niv', 43, 1);
-    expect(search).toHaveBeenCalledOnce();
+    fixture.detectChanges();
+    expect(loadVersion).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.selectedVersion()).toBe('niv');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.result-row')?.getAttribute('href')).toBe(
+      '/bible/niv/43/3/16',
+    );
+
+    await fixture.componentInstance.onVersionChange('esv');
+    fixture.detectChanges();
+    expect(loadVersion).not.toHaveBeenCalled();
+    expect(resolveSearchHitsInVersion).toHaveBeenCalledWith(expect.any(Array), 'esv');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.result-row')?.getAttribute('href')).toBe(
+      '/bible/esv/43/3/16',
+    );
+    expect((fixture.nativeElement as HTMLElement).querySelector('.res-text')?.textContent).toContain('ESV text');
+  });
+
+  it('caps offline fallback results at 50 and shows no offline banner', async () => {
+    search.mockRejectedValue(new Error('offline'));
+    const verses = Array.from({ length: 65 }, (_, i) => ({ verse: i + 1, text: `grace verse ${i + 1}` }));
+    fetchChapterVerses.mockResolvedValue(verses);
+    const fixture = setup({ q: 'grace' });
+    await vi.waitFor(() => expect(fixture.componentInstance.searching()).toBe(false));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.results()).toHaveLength(50);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.fallback-notice')).toBeNull();
+  });
+
+  it('recovers from corrupt recent storage and removes a saved term', async () => {
+    localStorage.setItem('ct_web_bible_search_recents_v1', '{broken');
+    search.mockResolvedValue({ results: [] });
+    const fixture = setup({});
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.recent-pick')).toBeNull();
+    fixture.componentInstance.submitRecent('grace');
+    await vi.waitFor(() => expect(fixture.componentInstance.searching()).toBe(false));
+    fixture.componentInstance.clearSearch();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('button[aria-label="Remove search: grace"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.recent-pick')).toBeNull();
+    expect(localStorage.getItem('ct_web_bible_search_recents_v1')).toBe('[]');
   });
 });
