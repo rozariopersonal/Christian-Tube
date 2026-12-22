@@ -46,6 +46,24 @@ void main() {
     UserPushService.instance.resetForTest();
   });
 
+  test('native video notifications do not create a duplicate background card', () async {
+    final notifier = _MockNotificationService();
+    const message = RemoteMessage(
+      notification: RemoteNotification(title: 'Channel', body: 'Video'),
+      data: {
+        'type': 'new_video',
+        'trayRenderer': 'android',
+        'videoId': 'video1',
+        'route': '/watch/video1',
+      },
+    );
+    await UserPushService.instance.handleIncomingPushMessage(
+      message, isBackground: true, notificationService: notifier,
+    );
+    expect(UserPushService.extractRouteFromMessage(message), '/watch/video1');
+    verifyZeroInteractions(notifier);
+  });
+
   test(
     'background channel notice posts a generic tray card and replays once',
     () async {
@@ -531,7 +549,12 @@ void main() {
       verify(
         () => mockDio.post(
           '/notifications/device-token',
-          data: any(named: 'data'),
+          data: {
+            'token': 'fcm-tok-1',
+            'platform': 'android',
+            'instanceId': AppConfig.instanceId,
+            'supportsNativeVideoTray': true,
+          },
         ),
       ).called(1);
 

@@ -30,6 +30,27 @@ describe('legacy login refresh', () => {
     return { service, target };
   }
 
+  it('backs off empty migration retries and retries promptly after failure', async () => {
+    jest.useFakeTimers();
+    try {
+      const { service, target } = setup(null);
+      target.legacyUserMigrationRequest.findMany = jest.fn().mockResolvedValue([]);
+      await service.pollVerifiedRequests();
+      jest.advanceTimersByTime(300_000);
+      await service.pollVerifiedRequests();
+      jest.advanceTimersByTime(300_000);
+      await service.pollVerifiedRequests();
+      expect(target.legacyUserMigrationRequest.findMany).toHaveBeenCalledTimes(2);
+      jest.advanceTimersByTime(600_000);
+      target.legacyUserMigrationRequest.findMany.mockRejectedValueOnce(new Error('offline'));
+      await service.pollVerifiedRequests();
+      await service.pollVerifiedRequests();
+      expect(target.legacyUserMigrationRequest.findMany).toHaveBeenCalledTimes(4);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('rejects unsafe identifiers', () => {
     expect(() => legacyUpsertSql('UserItem; DROP', ['id'], ['id'], 'updatedAt')).toThrow();
     expect(() => legacyUpsertSql('UserPreference', ['userId'], ['userId'], 'updatedAt')).toThrow();

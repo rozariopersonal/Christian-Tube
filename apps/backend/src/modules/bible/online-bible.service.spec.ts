@@ -206,6 +206,28 @@ describe('OnlineBibleService', () => {
     expect(prisma.onlineBibleChapter.upsert).toHaveBeenCalledTimes(1);
   });
 
+  it('shares the database lookup for simultaneous requests and clears failures', async () => {
+    cacheService.isEnabled.mockReturnValue(false);
+    let rejectLookup!: (error: Error) => void;
+    prisma.onlineBibleChapter.findUnique.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectLookup = reject; }),
+    );
+    const service = new OnlineBibleService(prisma as any, configService, cacheService as any);
+    const first = service.getChapter('NIV', 43, 3);
+    const second = service.getChapter('niv', 43, 3);
+    expect(prisma.onlineBibleChapter.findUnique).toHaveBeenCalledTimes(1);
+    rejectLookup(new Error('database unavailable'));
+    await expect(Promise.allSettled([first, second])).resolves.toEqual([
+      { status: 'rejected', reason: expect.any(Error) },
+      { status: 'rejected', reason: expect.any(Error) },
+    ]);
+    prisma.onlineBibleChapter.findUnique.mockResolvedValueOnce({
+      provider: 'youversion', verses: [{ verse: 16, text: 'Text' }],
+    });
+    await expect(service.getChapter('NIV', 43, 3)).resolves.toMatchObject({ chapter: 3 });
+    expect(prisma.onlineBibleChapter.findUnique).toHaveBeenCalledTimes(2);
+  });
+
   it('maps API.Bible 403 Monthly limit exceeded to 429 and cools down provider while still serving cached DB chapters', async () => {
     mockedAxios.get.mockRejectedValue({
       isAxiosError: true,

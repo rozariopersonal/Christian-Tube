@@ -44,7 +44,7 @@ describe('production V2 WebSub', () => {
   });
 
   it('starts draining immediately after an authenticated delivery is committed', async () => {
-    const drain = jest.spyOn(service, 'drain').mockResolvedValue();
+    const drain = jest.spyOn(service, 'drain').mockResolvedValue(null);
     try {
       await service.enqueue(xml);
       expect(prisma.$transaction).toHaveBeenCalled();
@@ -52,6 +52,26 @@ describe('production V2 WebSub', () => {
       expect(execute).toHaveBeenCalled();
     } finally {
       drain.mockRestore();
+    }
+  });
+
+  it('backs off idle recovery polls and resumes after work', async () => {
+    jest.useFakeTimers();
+    try {
+      const drain = jest.spyOn(service, 'drain').mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+      await service.pollRecovery();
+      jest.advanceTimersByTime(300_000);
+      await service.pollRecovery();
+      jest.advanceTimersByTime(300_000);
+      await service.pollRecovery();
+      expect(drain).toHaveBeenCalledTimes(2);
+      jest.advanceTimersByTime(600_000);
+      await service.pollRecovery();
+      expect(drain).toHaveBeenCalledTimes(3);
+      drain.mockRestore();
+    } finally {
+      jest.useRealTimers();
     }
   });
 

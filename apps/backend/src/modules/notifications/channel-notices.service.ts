@@ -9,6 +9,7 @@ import { CacheService } from '../cache/cache.service';
 import { audioNoticeScope } from './audio-notices.service';
 import { articleNoticeScope } from './article-notices.service';
 import { FirebaseAdminService } from './firebase-admin.service';
+import { IdlePollGate } from '../../services/idle-poll-gate';
 
 const DAY = 86_400_000;
 const BELL_WINDOW = 30 * DAY;
@@ -70,6 +71,8 @@ export class ChannelNoticesService {
   private running = false;
   private articlesRunning = false;
   private lastCleanupAt = 0;
+  private readonly channelPoll = new IdlePollGate();
+  private readonly articlePoll = new IdlePollGate();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -186,14 +189,28 @@ export class ChannelNoticesService {
         if (claimed.count === 1) await this.enqueue(tx, 'channel_added', channel);
       });
     }
+    return ready.length;
   }
 
   @Interval(300_000)
+  async pollChannelNotices(): Promise<void> {
+    if (!this.channelPoll.shouldPoll()) return;
+    const startedAt = Date.now();
+    this.channelPoll.record(await this.tick(), startedAt);
+  }
+
+  @Interval(300_000)
+  async pollArticleNotices(): Promise<void> {
+    if (!this.articlePoll.shouldPoll()) return;
+    const startedAt = Date.now();
+    this.articlePoll.record(await this.dispatchArticles(), startedAt);
+  }
+
   async tick() {
-    if (this.running || process.env.CHANNEL_NOTICES_ENABLED === 'false') return;
+    if (this.running || process.env.CHANNEL_NOTICES_ENABLED === 'false') return null;
     this.running = true;
     try {
-      await this.publishReady();
+      const ready = await this.publishReady();
       const now = new Date();
       if (now.getTime() - this.lastCleanupAt >= DAY) {
         await this.prisma.contentNotice.deleteMany({
@@ -202,14 +219,16 @@ export class ChannelNoticesService {
         this.lastCleanupAt = now.getTime();
       }
       const messaging: Messaging | undefined = this.firebase.getApp()?.messaging();
-      if (!messaging) return;
+      if (!messaging) return ready > 0;
       const due = await this.prisma.contentNotice.findMany({
         where: { kind: { in: ['channel_added', 'channel_removed'] }, nextAttempt: { lte: now }, expiresAt: { gt: now } },
         orderBy: { nextAttempt: 'asc' }, take: 5,
       });
       for (const notice of due) await this.deliver(notice, messaging);
+      return ready > 0 || due.length > 0;
     } catch {
       this.logger.warn('Channel notices worker failed; scheduled retry will reconcile');
+      return null;
     } finally {
       this.running = false;
     }
@@ -217,16 +236,15 @@ export class ChannelNoticesService {
 
   // Redis schedules attempts; the durable DB outbox is the source of truth.
   // Reconcile due ids on every tick, including after eviction or outage.
-  @Interval(300_000)
   async dispatchArticles() {
     const scope = articleNoticeScope();
     const audioScope = audioNoticeScope();
     const cache = this.cache;
-    if ((!scope && !audioScope) || !cache || !cache.isEnabled() || this.articlesRunning) return;
+    if ((!scope && !audioScope) || !cache || !cache.isEnabled() || this.articlesRunning) return null;
     this.articlesRunning = true;
     try {
       const messaging = this.firebase.getApp()?.messaging();
-      if (!messaging) return;
+      if (!messaging) return null;
       const now = new Date();
       const due = await this.prisma.contentNotice.findMany({
         where: { OR: [
@@ -258,8 +276,10 @@ export class ChannelNoticesService {
           return 0
         `, [queue], [notice.id, lease]);
       }
+      return due.length > 0;
     } catch {
       this.logger.warn('Article notices worker failed; durable outbox will be retried');
+      return null;
     } finally {
       this.articlesRunning = false;
     }
