@@ -103,7 +103,8 @@ describe('video feed sync invalidation', () => {
     expect(prisma.channel.update).toHaveBeenCalledWith({
       where: { id: 'ch1' }, data: { name: 'New channel name' },
     });
-    expect(cache.invalidate).toHaveBeenCalledTimes(1);
+    expect(cache.invalidate).toHaveBeenCalledTimes(2);
+    expect(cache.invalidate).toHaveBeenCalledWith('audio-catalog');
   });
 
   it('flushes a metadata change if the subsequent manual sync fails', async () => {

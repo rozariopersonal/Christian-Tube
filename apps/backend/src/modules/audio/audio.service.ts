@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../cache/cache.service';
 import { FullSyncPayloadCache } from './full-sync-payload-cache';
+import { isDeepStrictEqual } from 'node:util';
 
 /** A series plus its (possibly matched) tracks, shaped for the mobile client. */
 export interface SeriesSearchResult {
@@ -111,6 +112,7 @@ export class AudioService implements OnModuleInit {
       throw new Error('Sync already in progress');
     }
     this.isSyncing = true;
+    let catalogChanged = false;
     this.logger.log('Starting sync of Audio Catalog from GitHub...');
     
     try {
@@ -173,6 +175,15 @@ export class AudioService implements OnModuleInit {
         const latestPublished = seriesData.latestPublishedAt
           ? new Date(seriesData.latestPublishedAt)
           : null;
+        const catalogFields = {
+          title: seriesData.title, description: seriesData.description,
+          speaker: seriesData.speaker, category: seriesData.category,
+          language: seriesData.language, coverUrl: seriesData.coverUrl,
+          channelId, trackCount: catalogCount,
+          latestPublishedAt: seriesData.latestPublishedAt ? latestPublished : undefined,
+        };
+        catalogChanged ||= !existingSeries || Object.entries(catalogFields).some(([key, value]) =>
+          value !== undefined && !isDeepStrictEqual((existingSeries as any)[key], value));
         await this.prisma.audioSeries.upsert({
           where: { id: seriesData.id },
           create: {
@@ -209,6 +220,7 @@ export class AudioService implements OnModuleInit {
         //    published trackCount differs from the stored one (grew OR shrank),
         //    or the series is new. Never skip because a count decreased.
         if (force || !existingSeries || existingSeries.trackCount !== catalogCount) {
+          catalogChanged = true;
           this.logger.log(
             `Syncing tracks for series: ${seriesData.id} (${existingSeries?.trackCount ?? 'new'} -> ${catalogCount}${force ? ', forced' : ''})`,
           );
@@ -217,7 +229,7 @@ export class AudioService implements OnModuleInit {
       }
 
       this.logger.log('Audio catalog sync completed successfully.');
-      await this.backfillSeriesRecency(revision);
+      catalogChanged = (await this.backfillSeriesRecency(revision)) || catalogChanged;
       this.fullSyncPayload.clear();
       await this.cache?.invalidate('audio');
       return { success: true, count: catalog.length };
@@ -225,6 +237,7 @@ export class AudioService implements OnModuleInit {
       this.logger.error(`Error syncing audio catalog: ${error.message}`);
       throw error;
     } finally {
+      if (catalogChanged) await this.cache?.invalidate('audio-catalog');
       this.isSyncing = false;
     }
   }
@@ -279,7 +292,7 @@ export class AudioService implements OnModuleInit {
       },
       select: { id: true },
     })) ?? [];
-    if (stale.length === 0) return;
+    if (stale.length === 0) return false;
 
     this.logger.log(`Backfilling recency for ${stale.length} series...`);
     for (const { id } of stale) {
@@ -303,6 +316,7 @@ export class AudioService implements OnModuleInit {
         this.logger.warn(`Recency backfill failed for series ${id}: ${error.message}`);
       }
     }
+    return true;
   }
 
   private async syncSeriesTracks(seriesId: string, revision: string = 'latest') {
@@ -773,7 +787,7 @@ export class AudioService implements OnModuleInit {
    */
   async getCatalog() {
     if (this.cache) {
-      return this.cache.getOrSet('audio', 'catalog', 86400, () =>
+      return this.cache.getOrSet('audio-catalog', 'catalog', 7 * 86400, () =>
         this.getCatalogUncached(),
       );
     }

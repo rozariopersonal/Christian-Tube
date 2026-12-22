@@ -46,6 +46,28 @@ describe('AudioService', () => {
     jest.clearAllMocks();
   });
 
+  it('caches the catalogue for a week in its own namespace', async () => {
+    const { prisma } = makeService();
+    const cache = { getOrSet: jest.fn(async (_ns, _key, _ttl, load) => load()) };
+    prisma.audioSeries.findMany.mockResolvedValue([]);
+    await expect(new AudioService(prisma as any, cache as any).getCatalog()).resolves.toEqual([]);
+    expect(cache.getOrSet).toHaveBeenCalledWith('audio-catalog', 'catalog', 604800, expect.any(Function));
+  });
+
+  it.each([['Same', false], ['Edited', true]])(
+    'invalidates the catalogue only when synced metadata changes (%s)', async (title, changed) => {
+      const { prisma } = makeService();
+      const cache = { invalidate: jest.fn().mockResolvedValue(undefined) };
+      prisma.audioSeries.findUnique.mockResolvedValue({ id: 's1', title: 'Same', trackCount: 1, channelId: null });
+      prisma.audioSeries.findMany.mockResolvedValue([]);
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce(jsonResponse({ revision: 'rev' }))
+        .mockResolvedValueOnce(jsonResponse([{ id: 's1', title, trackCount: 1 }]));
+      await new AudioService(prisma as any, cache as any).syncCatalogFromGitHub();
+      expect(cache.invalidate.mock.calls.some(([ns]) => ns === 'audio-catalog')).toBe(changed);
+    },
+  );
+
   describe('syncCatalogFromGitHub', () => {
     it('re-syncs a series when the published trackCount DECREASED (removed tracks)', async () => {
       const { service, prisma } = makeService();
