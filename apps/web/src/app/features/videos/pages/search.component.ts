@@ -1,46 +1,43 @@
-import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
-import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
-import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   HostListener,
   OnDestroy,
   OnInit,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
-import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
-import { SearchRecentsComponent } from '../../../shared/ui/search-recents.component';
-import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
-import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
-import { UserSyncService } from '../../../core/services/user-sync.service';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
+import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
+import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
+import { SearchRecentsComponent } from '../../../shared/ui/search-recents.component';
 import { ToastService } from '../../../shared/ui/toast.service';
-import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
-import { BibleSemanticHit } from '../../bible/models/bible.model';
-import { BibleService } from '../../bible/services/bible.service';
-import { ChannelService } from '../../channels/services/channel.service';
+import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
 import { MomentPlaybackContext } from '../models/moment-playback-context.model';
 import { Video, formatTimeAgo, formatViewCount } from '../models/video.model';
 import { formatMomentTime, getMomentThumbnailUrl } from '../services/moment-ranker';
-import { SermonMoment, SermonRagService, rankMomentPromptSources } from '../services/sermon-rag.service';
-import { VideoService } from '../services/video.service';
-import { VideoLibraryService } from '../services/video-library.service';
 import { PlaylistService } from '../services/playlist.service';
+import { SermonMoment, SermonRagService, rankMomentPromptSources } from '../services/sermon-rag.service';
+import { VideoLibraryService } from '../services/video-library.service';
+import { VideoService } from '../services/video.service';
 import { WatchQueueService } from '../services/watch-queue.service';
 
-type MediaType = 'VIDEO' | 'SHORT' | 'MOMENTS';
-type SearchTypeFilter = 'ALL' | 'CHANNELS' | 'BIBLE' | MediaType;
-const MEDIA_TYPES: readonly MediaType[] = ['VIDEO', 'SHORT', 'MOMENTS'];
-type SearchSort = 'relevance' | 'latest' | 'popular';
+type HistoryScope = 'video' | 'moments';
+type SearchMode = 'ALL' | 'SHORT' | 'MOMENTS';
+
+const MOMENT_RECENTS_STORAGE_KEY = 'ct_web_recent_searches_moments_v1';
+const MAX_RECENT_SEARCHES = 20;
 
 @Component({
   selector: 'app-search-page',
@@ -50,485 +47,384 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
     SearchRecentsComponent,
     CaEmptyStateComponent,
     CaErrorStateComponent,
-    CaSkeletonComponent,
     VideoWatchedOverlaysComponent,
     FormsModule,
     RouterLink,
     InfiniteScrollTriggerDirective,
-    BibleVersionPickerComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-search-layout
-      class="search-page max-width-box"
-      [label]="shortsOnlyMode() ? 'Search shorts' : 'Search videos, shorts and moments'"
-      [placeholder]="shortsOnlyMode() ? 'Search shorts' : 'Search media…'"
-      [value]="draftQuery()"
-      [docked]="query().length > 0"
-      (valueChange)="draftQuery.set($event)"
-      (submitted)="submitSearch()"
-      (cleared)="clearSearch()"
-    >
-      <div search-controls>
-        <div class="filter-bar">
-          <div class="filter-chips" role="group" aria-label="Search result type">
-            @for (f of visibleTypeFilters(); track f.id) {
-              <button type="button" class="pill-chip" [attr.aria-pressed]="isSelected(f.id)"
-                (click)="toggleMediaType(f.id)">{{ f.label }}</button>
+    <div class="search-page max-width-box">
+      <div class="media-search-heading">
+        <h1 class="heading-title">{{ shortsOnlyMode() ? 'Search Shorts' : 'Search Videos' }}</h1>
+        @if (!shortsOnlyMode()) {
+          <button
+            type="button"
+            class="pill-chip moments-toggle-chip"
+            [class.active]="momentsMode()"
+            [attr.aria-pressed]="momentsMode()"
+            (click)="toggleMomentsMode()"
+          >
+            @if (momentsMode()) {
+              <span class="material-symbols-rounded chip-check" aria-hidden="true">check</span>
             }
-            @for (f of legacyFilters; track f.id) {
-              <button type="button" class="pill-chip" [attr.aria-pressed]="typeFilter() === f.id"
-                (click)="selectType(f.id)">{{ f.label }}</button>
-            }
-          </div>
-          @if (filtersVisible() && searchesVideos()) {
-            <select class="app-native-select sort-select" aria-label="Sort search results"
-              [ngModel]="sort()" (ngModelChange)="selectSort($event)">
-              <option value="relevance">Relevance</option>
-              <option value="latest">Newest</option>
-              <option value="popular">Most viewed</option>
-            </select>
-          }
-        </div>
+            Moments
+          </button>
+        }
       </div>
 
-      @if (showsRecents()) {
-        <app-search-recents
-          [terms]="recentQueries()"
-          [highlight]="draftQuery()"
-          [showClearAll]="true"
-          [showFill]="true"
-          emptyHint="Your recent searches will appear here."
-          (picked)="submitSearch($event)"
-          (filled)="draftQuery.set($event)"
-          (removed)="library.removeRecentSearch($event)"
-          (clearedAll)="library.clearRecentSearches()"
-        />
-      } @else if (loading() && resultCount() === 0) {
-        <div class="search-shimmer" aria-busy="true">
-          <span class="sr-only" role="status">Searching...</span>
-          <ca-skeleton preset="rect" width="96px" height="16px" />
-          @for (n of [1, 2, 3, 4]; track n) {
-            <div class="shimmer-row" aria-hidden="true">
-              <ca-skeleton class="shimmer-thumb-sk" preset="rect" height="100%" />
-              <div class="shimmer-lines">
-                <ca-skeleton preset="text" />
-              </div>
-            </div>
+      <app-search-layout
+        #searchLayout
+        [label]="shortsOnlyMode() ? 'Search Shorts' : 'Search Videos'"
+        [placeholder]="shortsOnlyMode() ? 'Search shorts' : 'Search videos or moments'"
+        [value]="draftQuery()"
+        [docked]="true"
+        [inlineSubmitIcon]="true"
+        (valueChange)="draftQuery.set($event)"
+        (submitted)="submitSearch()"
+        (cleared)="clearSearch()"
+      >
+        @if (showsRecents()) {
+          <app-search-recents
+            [terms]="recentQueries()"
+            [highlight]="draftQuery()"
+            [typing]="draftQuery().trim().length > 0"
+            [showClearAll]="true"
+            [showFill]="true"
+            emptyHint="Your recent searches will appear here."
+            (picked)="submitSearch($event)"
+            (filled)="onFillRecent($event)"
+            (removed)="removeRecent($event)"
+            (clearedAll)="clearRecents()"
+          />
+        } @else if (loading() && resultCount() === 0) {
+          <div class="centered-spinner" role="status" aria-busy="true">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="sr-only">Searching...</span>
+          </div>
+        } @else if (errorMessage() && resultCount() === 0) {
+          <ca-error-state [title]="errorMessage()!" (retry)="loadMore(true)" />
+        } @else if (resultCount() === 0) {
+          <ca-empty-state
+            icon="search_off"
+            [title]="'No results for &quot;' + query() + '&quot;'"
+            description="Try different keywords or broaden your filter."
+          />
+          <div class="empty-actions">
+            @if (momentsMode() || isShortsOnly()) {
+              <button type="button" class="pill-chip active" (click)="tryAll()">Try All</button>
+            }
+            <button type="button" class="pill-chip" (click)="clearSearch()">Clear search</button>
+          </div>
+        } @else {
+          @if (errorMessage()) {
+            <ca-error-state [title]="errorMessage()!" (retry)="loadMore(true)" />
           }
-        </div>
-      } @else if (errorMessage() && resultCount() === 0) {
-        <ca-error-state title="Could not search" [message]="errorMessage() ?? ''" (retry)="loadMore(true)" />
-      } @else if (resultCount() === 0) {
-        <ca-empty-state
-          icon="search_off"
-          title="No results for &quot;{{ query() }}&quot;."
-          description="Try different keywords or broaden your filter."
-        />
-        <div class="empty-actions">
-          @if (typeFilter() !== 'ALL' || selectedTypes().length > 0) {
-            <button type="button" class="pill-chip active" (click)="selectType('ALL')">Try All</button>
-          }
-          <button type="button" class="pill-chip" (click)="clearSearch()">Clear search</button>
-        </div>
-      } @else {
-        <div class="section-head result-summary">
-          <span role="status">{{ resultCount() }} {{ resultCount() === 1 ? 'result' : 'results' }} loaded</span>
-          @if (momentPrompt().length > 0) {
-            <button type="button" class="pill-chip active" (click)="askAiMoments()">
-              <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
-              Ask AI about these moments
-            </button>
-          }
-        </div>
-        @if (errorMessage()) {
-          <ca-error-state title="Some results could not load" [message]="errorMessage() ?? ''"
-            (retry)="loadMore(true)" />
-        }
-        @if (momentResults().length > 0) {
-          <section class="section">
-            <h2 class="section-title">Moments ({{ momentResults().length }})</h2>
-            <div class="moments-list">
-              @for (m of momentResults(); track m.id; let idx = $index) {
-                <article class="moment-card">
-                  <a
-                    class="moment-main"
-                    [routerLink]="['/watch', m.videoId]"
-                    [queryParams]="{ t: m.startSeconds, q: query().trim() || null }"
-                    [state]="momentNavState(idx)"
+
+          @if (momentResults().length > 0) {
+            <section class="section">
+              <div class="moments-header">
+                <p class="moments-summary" role="status">
+                  {{ momentResults().length }} {{ momentResults().length === 1 ? 'moment' : 'moments' }} for “{{ query() }}”
+                </p>
+                @if (momentPrompt().length > 0) {
+                  <button
+                    type="button"
+                    class="ask-ai-banner"
+                    (click)="askAiMoments()"
                   >
-                    <div class="moment-thumb-wrap">
-                      @if (momentThumbnail(m.videoId); as thumbUrl) {
+                    <span class="material-symbols-rounded ask-ai-icon" aria-hidden="true">auto_awesome</span>
+                    <span class="ask-ai-label">Ask AI about these moments</span>
+                    <span class="material-symbols-rounded ask-ai-chevron" aria-hidden="true">chevron_right</span>
+                  </button>
+                }
+              </div>
+
+              <div class="moments-grid">
+                @for (m of momentResults(); track m.id; let idx = $index) {
+                  <article class="moment-card">
+                    <div class="moment-card-top">
+                      <a
+                        class="moment-main"
+                        [routerLink]="['/watch', m.videoId]"
+                        [queryParams]="{ t: m.startSeconds, q: query().trim() || null }"
+                        [state]="momentNavState(idx)"
+                        (click)="onMomentClick(m, idx)"
+                      >
+                        <div class="moment-thumb-wrap">
+                          @if (momentThumbnail(m.videoId); as thumbUrl) {
+                            <img
+                              class="moment-thumb"
+                              [src]="thumbUrl"
+                              [alt]="m.title"
+                              loading="lazy"
+                              (error)="onMomentThumbError(m.videoId)"
+                            />
+                          } @else {
+                            <span class="moment-thumb-fallback" aria-hidden="true">
+                              <span class="material-symbols-rounded">play_arrow</span>
+                            </span>
+                          }
+                        </div>
+                        <div class="moment-meta">
+                          <h3 class="moment-title">{{ m.title }}</h3>
+                          <p class="moment-sub">
+                            @if (m.speaker) {
+                              {{ m.speaker }} · {{ formatTimestamp(m.startSeconds) }}
+                            } @else {
+                              {{ formatTimestamp(m.startSeconds) }}
+                            }
+                          </p>
+                        </div>
+                      </a>
+                      <button
+                        type="button"
+                        class="moment-share-btn"
+                        [attr.aria-label]="'Share moment from ' + m.title"
+                        title="Share moment"
+                        (click)="shareMoment(m)"
+                      >
+                        <span class="material-symbols-rounded" aria-hidden="true">share</span>
+                      </button>
+                    </div>
+                    @if (m.text) {
+                      <a
+                        class="moment-quote-link"
+                        [routerLink]="['/watch', m.videoId]"
+                        [queryParams]="{ t: m.startSeconds, q: query().trim() || null }"
+                        [state]="momentNavState(idx)"
+                        (click)="onMomentClick(m, idx)"
+                      >
+                        <p class="moment-quote-box">“{{ m.text }}”</p>
+                      </a>
+                    }
+                  </article>
+                }
+              </div>
+            </section>
+          }
+
+          @if (visibleShorts().length > 0 && !isShortsOnly()) {
+            <section class="section">
+              <div class="section-head">
+                <h2 class="section-title">Shorts</h2>
+                @if (visibleShorts().length > 3 && !selectionMode()) {
+                  <button type="button" class="see-all-link see-all-btn" (click)="openAllShorts()">
+                    See all
+                  </button>
+                }
+              </div>
+              <div class="shorts-shelf">
+                @for (s of visibleShorts(); track s.id; let idx = $index) {
+                  <a
+                    class="short-card"
+                    [class.dimmed]="selectionMode()"
+                    [attr.aria-disabled]="selectionMode() ? 'true' : null"
+                    [attr.tabindex]="selectionMode() ? -1 : null"
+                    [routerLink]="['/shorts']"
+                    [queryParams]="{ id: s.id }"
+                    [state]="shortNavState(s.id, idx)"
+                    (click)="selectionMode() && $event.preventDefault()"
+                  >
+                    <div class="short-thumb-wrap">
+                      @if (!failedShortThumbIds().has(s.id) && s.thumbnailUrl) {
                         <img
-                          class="moment-thumb"
-                          [src]="thumbUrl"
-                          [alt]="m.title"
+                          class="short-thumb"
+                          [src]="s.thumbnailUrl"
+                          [alt]="s.title"
                           loading="lazy"
-                          (error)="onMomentThumbError(m.videoId)"
+                          (error)="onShortThumbError(s.id)"
                         />
                       } @else {
-                        <span class="moment-thumb-fallback" aria-hidden="true">
-                          <span class="material-symbols-rounded">play_arrow</span>
+                        <span class="short-thumb-fallback" aria-hidden="true">
+                          <span class="material-symbols-rounded">broken_image</span>
                         </span>
                       }
-                      <span class="moment-thumb-time">{{ formatTimestamp(m.startSeconds) }}</span>
-                    </div>
-                    <div class="moment-content">
-                      <div class="moment-top">
-                        <span class="moment-badge" [class.best]="m.tier === 'best'" [class.strong]="m.tier === 'strong'">
-                          {{ m.tier === 'best' ? 'Best match' : m.tier === 'strong' ? 'Strong match' : 'Related' }}
-                        </span>
-                        <span class="moment-time">{{ formatTimestamp(m.startSeconds) }}</span>
+                      @if (s.duration && s.duration !== '0:00') {
+                        <span class="short-dur-badge">{{ s.duration }}</span>
+                      }
+                      <div class="short-overlay">
+                        <h3 class="short-title">{{ s.title }}</h3>
+                        @if (s.viewCount > 0) {
+                          <p class="short-stats">{{ formatViews(s.viewCount) }}</p>
+                        }
                       </div>
-                      <h3 class="moment-title">{{ m.title }}</h3>
-                      @if (m.speaker) {
-                        <div class="moment-speaker">{{ m.speaker }}</div>
-                      }
-                      @if (m.text) {
-                        <p class="moment-text">{{ m.text }}</p>
-                      }
                     </div>
                   </a>
-                  <div class="moment-actions">
-                    <button
-                      type="button"
-                      class="moment-share-btn"
-                      [attr.aria-label]="'Share moment from ' + m.title"
-                      title="Share moment"
-                      (click)="shareMoment(m)"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">share</span>
-                    </button>
-                  </div>
-                </article>
-              }
-            </div>
-          </section>
-        }
+                }
+              </div>
+            </section>
+          }
 
-        @if (visibleBibleResults().length > 0) {
-          <section class="section">
-            <div class="section-head">
-              <h2 class="section-title">Bible</h2>
-              <div class="bible-head-actions">
-                <app-bible-version-picker
-                  contextKey="bible-search"
-                  [maxSelections]="1"
-                  [alignRight]="true"
-                  (selectionChanged)="onBibleVersionChange($event.primary)"
-                />
-                @if (typeFilter() === 'ALL' && bibleResults().length > 3) {
+          @if (visibleShorts().length > 0 && isShortsOnly()) {
+            <section class="section">
+              @if (!shortsOnlyMode()) {
+                <h2 class="section-title">Shorts</h2>
+              }
+              <div class="shorts-grid">
+                @for (s of visibleShorts(); track s.id; let idx = $index) {
                   <a
-                    class="see-all-link"
-                    [routerLink]="['/bible/search']"
-                    [queryParams]="{ q: query().trim(), scope: 'all' }"
+                    class="short-card"
+                    [routerLink]="['/shorts']"
+                    [queryParams]="{ id: s.id }"
+                    [state]="shortNavState(s.id, idx)"
                   >
-                    See all Bible results
+                    <div class="short-thumb-wrap">
+                      @if (!failedShortThumbIds().has(s.id) && s.thumbnailUrl) {
+                        <img
+                          class="short-thumb"
+                          [src]="s.thumbnailUrl"
+                          [alt]="s.title"
+                          loading="lazy"
+                          (error)="onShortThumbError(s.id)"
+                        />
+                      } @else {
+                        <span class="short-thumb-fallback" aria-hidden="true">
+                          <span class="material-symbols-rounded">broken_image</span>
+                        </span>
+                      }
+                      @if (s.duration && s.duration !== '0:00') {
+                        <span class="short-dur-badge">{{ s.duration }}</span>
+                      }
+                      <div class="short-overlay">
+                        <h3 class="short-title">{{ s.title }}</h3>
+                        @if (s.viewCount > 0) {
+                          <p class="short-stats">{{ formatViews(s.viewCount) }}</p>
+                        }
+                      </div>
+                    </div>
                   </a>
                 }
               </div>
-            </div>
-            <div class="bible-rows">
-              @for (b of visibleBibleResults(); track b.id) {
-                <a
-                  class="bible-row"
-                  [routerLink]="['/bible', bibleService.version(), b.bookNumber, b.chapter, b.verse]"
+              @if (hasMore()) {
+                <div
+                  class="load-more-wrap"
+                  appInfiniteScrollTrigger
+                  [disabled]="loading()"
+                  (triggered)="loadMore(false)"
                 >
-                  <div class="bible-row-head">
-                    <span class="bible-ref">{{ b.reference }}</span>
-                    @if (b.kind === 'passage') {
-                      <span class="bible-kind-pill">Passage</span>
-                    }
-                  </div>
-                  <p class="bible-text">{{ b.text }}</p>
-                </a>
-              }
-            </div>
-          </section>
-        }
-
-        @if (matchedChannels().length > 0 && typeFilter() === 'CHANNELS') {
-          <section class="section">
-            <h2 class="section-title">Channels</h2>
-            <div class="channel-rows">
-              @for (ch of matchedChannels(); track ch.id) {
-                <div class="channel-row">
-                  <a class="ch-main" [routerLink]="['/channels', ch.id]">
-                    @if (ch.avatarUrl) {
-                      <img class="ch-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
-                    } @else {
-                      <span class="ch-avatar fallback">
-                        {{ ch.title.slice(0, 1).toUpperCase() }}
-                      </span>
-                    }
-                    <div class="ch-meta">
-                      <span class="ch-name">{{ ch.title }}</span>
-                      <span class="ch-sub">{{ ch.videoCount }} {{ ch.videoCount === 1 ? 'video' : 'videos' }}</span>
+                  @if (loading()) {
+                    <div class="centered-spinner compact" role="status" aria-busy="true">
+                      <span class="spinner" aria-hidden="true"></span>
+                      <span class="sr-only">Loading more shorts...</span>
                     </div>
-                  </a>
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [class.active]="!isFollowing(ch.id)"
-                    (click)="channels.toggleSubscribe(ch.id)"
-                  >
-                    {{ isFollowing(ch.id) ? 'Following' : 'Follow' }}
-                  </button>
+                  }
                 </div>
               }
-            </div>
-          </section>
-        }
+            </section>
+          }
 
-        @if (visibleShorts().length > 0 && !isShortsOnly()) {
-          <section class="section">
-            <div class="section-head">
-              <h2 class="section-title">Shorts</h2>
-              <button type="button" class="see-all-link see-all-btn" (click)="selectType('SHORT')">
-                See all
-              </button>
-            </div>
-            <div class="shorts-shelf">
-              @for (s of visibleShorts(); track s.id) {
-                <a class="short-card" [routerLink]="['/shorts']" [queryParams]="{ shortId: s.id }">
-                  <div class="short-thumb-wrap">
-                    <img
-                      class="short-thumb"
-                      [src]="s.thumbnailUrl"
-                      [alt]="s.title"
-                      loading="lazy"
-                    />
-                    @if (s.duration && s.duration !== '0:00') {
-                      <span class="short-dur-badge">{{ s.duration }}</span>
-                    }
-                    <div class="short-overlay">
-                      <h3 class="short-title">{{ s.title }}</h3>
-                      @if (s.viewCount > 0) {
-                        <p class="short-stats">{{ formatViews(s.viewCount) }}</p>
-                      }
-                    </div>
-                  </div>
-                </a>
-              }
-            </div>
-          </section>
-        }
-
-        @if (visibleShorts().length > 0 && isShortsOnly()) {
-          <section class="section">
-            <h2 class="section-title">Shorts</h2>
-            <div class="shorts-grid">
-              @for (s of visibleShorts(); track s.id) {
-                <a class="short-card" [routerLink]="['/shorts']" [queryParams]="{ shortId: s.id }">
-                  <div class="short-thumb-wrap">
-                    <img
-                      class="short-thumb"
-                      [src]="s.thumbnailUrl"
-                      [alt]="s.title"
-                      loading="lazy"
-                    />
-                    @if (s.duration && s.duration !== '0:00') {
-                      <span class="short-dur-badge">{{ s.duration }}</span>
-                    }
-                    <div class="short-overlay">
-                      <h3 class="short-title">{{ s.title }}</h3>
-                      @if (s.viewCount > 0) {
-                        <p class="short-stats">{{ formatViews(s.viewCount) }}</p>
-                      }
-                    </div>
-                  </div>
-                </a>
-              }
-            </div>
-            @if (hasMore()) {
-              <div
-                class="load-more-wrap"
-                appInfiniteScrollTrigger
-                [disabled]="loading()"
-                (triggered)="loadMore(false)"
-              >
-                @if (loading()) {
-                  <span class="hint-inline" role="status">Loading more shorts...</span>
-                }
-              </div>
-            }
-          </section>
-        }
-
-        @if (typeFilter() !== 'CHANNELS' && filteredResults().length > 0) {
-          <section class="section">
-            <div class="section-head">
-              @if (visibleShorts().length > 0) {
-                <h2 class="section-title">Videos</h2>
-              } @else {
-                <span></span>
-              }
-              <div class="section-head-actions">
-                <button
-                  type="button"
-                  class="pill-chip play-all-btn"
-                  aria-label="Play all video results"
-                  (click)="playAllVideos()"
-                >
-                  <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
-                  Play all
-                </button>
-                @if (!selectionMode()) {
-                  <button
-                    type="button"
-                    class="pill-chip select-mode-btn"
-                    aria-label="Select videos for bulk actions"
-                    (click)="enterSelectionMode()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">checklist</span>
-                    Select
-                  </button>
-                }
-              </div>
-            </div>
-
-            @if (selectionMode()) {
-              <div
-                class="selection-bar"
-                role="toolbar"
-                aria-label="Bulk actions for selected videos"
-              >
-                <div class="selection-bar-top">
-                  <span class="selection-count" aria-live="polite">
-                    {{ selectedCount() }} selected
-                  </span>
-                  <div class="selection-bar-controls">
-                    <button
-                      type="button"
-                      class="pill-chip"
-                      (click)="toggleSelectAllVideos()"
-                    >
-                      {{ allVideosSelected() ? 'Deselect all' : 'Select all' }}
-                    </button>
-                    <button
-                      type="button"
-                      class="pill-chip"
-                      aria-label="Cancel selection"
-                      (click)="exitSelectionMode()"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-                <div class="selection-bar-actions">
-                  <button
-                    type="button"
-                    class="pill-chip active bulk-play-now-btn"
-                    [disabled]="selectedCount() === 0"
-                    (click)="bulkPlayNow()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
-                    Play Now
-                  </button>
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [disabled]="selectedCount() === 0"
-                    (click)="bulkAddToQueue()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">queue_play_next</span>
-                    Add to Queue
-                  </button>
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [disabled]="selectedCount() === 0"
-                    (click)="bulkAddToWatchLater()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">watch_later</span>
-                    Watch Later
-                  </button>
-                  <button
-                    type="button"
-                    class="pill-chip bulk-fav-btn"
-                    [disabled]="selectedCount() === 0"
-                    (click)="bulkFavourite()"
-                  >
-                    <span class="material-symbols-rounded bulk-fav-icon" aria-hidden="true">favorite</span>
-                    Favourite
-                  </button>
-                  <button
-                    type="button"
-                    class="pill-chip bulk-create-playlist-btn"
-                    [disabled]="selectedCount() === 0"
-                    (click)="bulkCreatePlaylistFromQuery()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">add_circle</span>
-                    Create Playlist
-                  </button>
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [disabled]="selectedCount() === 0"
-                    (click)="openPlaylistPicker()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
-                    Add to Playlist
-                  </button>
-                </div>
-              </div>
-            }
-
-            <div class="results-list">
-              @for (v of filteredResults(); track v.id) {
-                @if (selectionMode()) {
-                  <div
-                    class="result-row result-row-selectable"
-                    [class.is-selected]="isVideoSelected(v.id)"
-                    role="checkbox"
-                    tabindex="0"
-                    [attr.aria-checked]="isVideoSelected(v.id)"
-                    [attr.aria-label]="'Select ' + v.title"
-                    (click)="toggleVideoSelection(v.id)"
-                    (keydown.space)="$event.preventDefault(); toggleVideoSelection(v.id)"
-                    (keydown.enter)="$event.preventDefault(); toggleVideoSelection(v.id)"
-                  >
-                    <span class="select-check" [class.checked]="isVideoSelected(v.id)" aria-hidden="true">
-                      <span class="material-symbols-rounded">
-                        {{ isVideoSelected(v.id) ? 'check_circle' : 'radio_button_unchecked' }}
-                      </span>
-                    </span>
-                    <div class="res-thumb-wrap">
-                      <img
-                        class="res-thumb"
-                        [src]="v.thumbnailUrl"
-                        [alt]="v.title"
-                        loading="lazy"
-                      />
-                      @if (v.duration && v.duration !== '0:00') {
-                        <span class="res-dur">{{ v.duration }}</span>
-                      }
-                      <app-video-watched-overlays [videoId]="v.id" [compact]="true" />
-                    </div>
-                    <div class="res-meta">
-                      <h3 class="res-title">{{ v.title }}</h3>
-                      <p class="res-stats">
-                        @if (v.viewCount > 0) {
-                          <span>{{ formatViews(v.viewCount) }}</span>
-                        }
-                        @if (v.viewCount > 0 && v.publishedAt) {
-                          <span> · </span>
-                        }
-                        @if (v.publishedAt) {
-                          <span>{{ formatTime(v.publishedAt) }}</span>
-                        }
-                      </p>
-                      <p class="res-channel">
-                        {{ v.channelTitle }}@if (v.groupName) {<span> · {{ v.groupName }}</span>}
-                      </p>
-                      @if (v.description) {
-                        <p class="res-desc">{{ v.description }}</p>
-                      }
-                    </div>
-                  </div>
+          @if (filteredResults().length > 0) {
+            <section class="section">
+              <div class="section-head">
+                @if (visibleShorts().length > 0) {
+                  <h2 class="section-title">Videos</h2>
                 } @else {
-                  <div class="result-item">
-                    <a class="result-row" [routerLink]="['/watch', v.id]">
+                  <span></span>
+                }
+                <div class="section-head-actions">
+                  @if (!selectionMode()) {
+                    <button
+                      type="button"
+                      class="pill-chip play-all-btn"
+                      aria-label="Play all video results"
+                      (click)="playAllVideos()"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                      Play all
+                    </button>
+                    <button
+                      type="button"
+                      class="pill-chip select-mode-btn"
+                      aria-label="Select videos for bulk actions"
+                      (click)="enterSelectionMode()"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">checklist</span>
+                      Select
+                    </button>
+                  }
+                </div>
+              </div>
+
+              @if (selectionMode()) {
+                <div
+                  class="selection-bar"
+                  role="toolbar"
+                  aria-label="Bulk actions for selected videos"
+                >
+                  <div class="selection-bar-top">
+                    <span class="selection-count" aria-live="polite">
+                      {{ selectedCount() }} selected
+                    </span>
+                    <div class="selection-bar-controls">
+                      <button
+                        type="button"
+                        class="pill-chip"
+                        (click)="toggleSelectAllVideos()"
+                      >
+                        {{ allVideosSelected() ? 'Deselect all' : 'Select all' }}
+                      </button>
+                      <button
+                        type="button"
+                        class="pill-chip"
+                        aria-label="Cancel selection"
+                        (click)="exitSelectionMode()"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                  <div class="selection-bar-actions">
+                    <button
+                      type="button"
+                      class="pill-chip active bulk-play-now-btn"
+                      [disabled]="selectedCount() === 0"
+                      (click)="bulkPlayNow()"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                      Play Now
+                    </button>
+                    <button
+                      type="button"
+                      class="pill-chip bulk-watch-later-btn"
+                      [disabled]="selectedCount() === 0"
+                      (click)="bulkAddToWatchLater()"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">watch_later</span>
+                      Watch Later
+                    </button>
+                    <button
+                      type="button"
+                      class="pill-chip bulk-create-playlist-btn"
+                      [disabled]="selectedCount() === 0"
+                      (click)="openCreatePlaylistPrompt()"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
+                      Create Playlist
+                    </button>
+                  </div>
+                </div>
+              }
+
+              <div class="results-list">
+                @for (v of filteredResults(); track v.id) {
+                  @if (selectionMode()) {
+                    <div
+                      class="result-row result-row-selectable"
+                      [class.is-selected]="isVideoSelected(v.id)"
+                      role="checkbox"
+                      tabindex="0"
+                      [attr.aria-checked]="isVideoSelected(v.id)"
+                      [attr.aria-label]="'Select ' + v.title"
+                      (click)="toggleVideoSelection(v.id)"
+                      (keydown.space)="$event.preventDefault(); toggleVideoSelection(v.id)"
+                      (keydown.enter)="$event.preventDefault(); toggleVideoSelection(v.id)"
+                    >
+                      <span class="select-check" [class.checked]="isVideoSelected(v.id)" aria-hidden="true">
+                        <span class="material-symbols-rounded">
+                          {{ isVideoSelected(v.id) ? 'check_circle' : 'radio_button_unchecked' }}
+                        </span>
+                      </span>
                       <div class="res-thumb-wrap">
                         <img
                           class="res-thumb"
@@ -543,363 +439,237 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                       </div>
                       <div class="res-meta">
                         <h3 class="res-title">{{ v.title }}</h3>
-                        <p class="res-stats">
-                          @if (v.viewCount > 0) {
-                            <span>{{ formatViews(v.viewCount) }}</span>
-                          }
-                          @if (v.viewCount > 0 && v.publishedAt) {
-                            <span> · </span>
-                          }
-                          @if (v.publishedAt) {
-                            <span>{{ formatTime(v.publishedAt) }}</span>
-                          }
-                        </p>
                         <p class="res-channel">
                           {{ v.channelTitle }}@if (v.groupName) {<span> · {{ v.groupName }}</span>}
                         </p>
-                        @if (v.description) {
-                          <p class="res-desc">{{ v.description }}</p>
+                        <p class="res-stats">
+                          @if (v.publishedAt) {
+                            <span>{{ formatTime(v.publishedAt) }}</span>
+                          }
+                          @if (v.publishedAt && v.viewCount > 0) {
+                            <span> · </span>
+                          }
+                          @if (v.viewCount > 0) {
+                            <span>{{ formatViews(v.viewCount) }}</span>
+                          }
+                        </p>
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="result-item">
+                      <a class="result-row" [routerLink]="['/watch', v.id]">
+                        <div class="res-thumb-wrap">
+                          <img
+                            class="res-thumb"
+                            [src]="v.thumbnailUrl"
+                            [alt]="v.title"
+                            loading="lazy"
+                          />
+                          @if (v.duration && v.duration !== '0:00') {
+                            <span class="res-dur">{{ v.duration }}</span>
+                          }
+                          <app-video-watched-overlays [videoId]="v.id" [compact]="true" />
+                        </div>
+                        <div class="res-meta">
+                          <h3 class="res-title">{{ v.title }}</h3>
+                          <p class="res-channel">
+                            {{ v.channelTitle }}@if (v.groupName) {<span> · {{ v.groupName }}</span>}
+                          </p>
+                          <p class="res-stats">
+                            @if (v.publishedAt) {
+                              <span>{{ formatTime(v.publishedAt) }}</span>
+                            }
+                            @if (v.publishedAt && v.viewCount > 0) {
+                              <span> · </span>
+                            }
+                            @if (v.viewCount > 0) {
+                              <span>{{ formatViews(v.viewCount) }}</span>
+                            }
+                          </p>
+                        </div>
+                      </a>
+                      <div
+                        class="res-menu-wrap"
+                        (keydown.escape)="closeVideoMenu($event)"
+                        (focusout)="dismissVideoMenuOnFocusOut($event, v.id)"
+                      >
+                        <button
+                          type="button"
+                          class="res-more-btn"
+                          aria-haspopup="menu"
+                          [attr.aria-expanded]="openMenuVideoId() === v.id"
+                          [attr.aria-label]="'More options for ' + v.title"
+                          (click)="toggleVideoMenu(v.id)"
+                        >
+                          <span class="material-symbols-rounded" aria-hidden="true">more_vert</span>
+                        </button>
+                        @if (openMenuVideoId() === v.id) {
+                          <div class="res-menu" role="menu" aria-label="Video actions">
+                            <button type="button" role="menuitem" class="res-menu-item" (click)="playVideoNow(v)">
+                              <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                              Play now
+                            </button>
+                            <button type="button" role="menuitem" class="res-menu-item" (click)="playVideoNext(v)">
+                              <span class="material-symbols-rounded" aria-hidden="true">queue_play_next</span>
+                              Play next
+                            </button>
+                            <button type="button" role="menuitem" class="res-menu-item" (click)="addVideoToQueue(v)">
+                              <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
+                              Add to queue
+                            </button>
+                            <button type="button" role="menuitem" class="res-menu-item" (click)="toggleVideoWatchLater(v)">
+                              <span class="material-symbols-rounded" aria-hidden="true">
+                                {{ isVideoWatchLater(v.id) ? 'bookmark_remove' : 'watch_later' }}
+                              </span>
+                              {{ isVideoWatchLater(v.id) ? 'Remove from Watch Later' : 'Watch Later' }}
+                            </button>
+                            <button type="button" role="menuitem" class="res-menu-item" (click)="saveVideo(v)">
+                              <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
+                              Save
+                            </button>
+                            <button type="button" role="menuitem" class="res-menu-item" (click)="shareVideo(v)">
+                              <span class="material-symbols-rounded" aria-hidden="true">share</span>
+                              Share
+                            </button>
+                          </div>
                         }
                       </div>
-                    </a>
-                    <div
-                      class="res-menu-wrap"
-                      (keydown.escape)="closeVideoMenu($event)"
-                      (focusout)="dismissVideoMenuOnFocusOut($event, v.id)"
-                    >
-                      <button
-                        type="button"
-                        class="res-more-btn"
-                        aria-haspopup="menu"
-                        [attr.aria-expanded]="openMenuVideoId() === v.id"
-                        [attr.aria-label]="'More options for ' + v.title"
-                        (click)="toggleVideoMenu(v.id)"
-                      >
-                        <span class="material-symbols-rounded" aria-hidden="true">more_vert</span>
-                      </button>
-                      @if (openMenuVideoId() === v.id) {
-                        <div class="res-menu" role="menu" aria-label="Video actions">
-                          <button type="button" role="menuitem" class="res-menu-item" (click)="playVideoNow(v)">
-                            <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
-                            Play now
-                          </button>
-                          <button type="button" role="menuitem" class="res-menu-item" (click)="playVideoNext(v)">
-                            <span class="material-symbols-rounded" aria-hidden="true">queue_play_next</span>
-                            Play next
-                          </button>
-                          <button type="button" role="menuitem" class="res-menu-item" (click)="addVideoToQueue(v)">
-                            <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
-                            Add to queue
-                          </button>
-                          <button type="button" role="menuitem" class="res-menu-item" (click)="toggleVideoWatchLater(v)">
-                            <span class="material-symbols-rounded" aria-hidden="true">
-                              {{ isVideoWatchLater(v.id) ? 'bookmark_remove' : 'watch_later' }}
-                            </span>
-                            {{ isVideoWatchLater(v.id) ? 'Remove from Watch Later' : 'Watch Later' }}
-                          </button>
-                          <button type="button" role="menuitem" class="res-menu-item" (click)="saveVideo(v)">
-                            <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
-                            Save
-                          </button>
-                          <button type="button" role="menuitem" class="res-menu-item" (click)="shareVideo(v)">
-                            <span class="material-symbols-rounded" aria-hidden="true">share</span>
-                            Share
-                          </button>
-                        </div>
-                      }
                     </div>
-                  </div>
-                }
-              }
-            </div>
-
-            @if (hasMore()) {
-              <div
-                class="load-more-wrap"
-                appInfiniteScrollTrigger
-                [disabled]="loading()"
-                (triggered)="loadMore(false)"
-              >
-                @if (loading()) {
-                  <span class="hint-inline" role="status">Loading more results...</span>
+                  }
                 }
               </div>
-            }
-          </section>
-        }
 
-        @if (playlistPickerOpen()) {
-          <div class="playlist-modal-backdrop" (click)="closePlaylistPicker()">
-            <div
-              class="playlist-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="bulk-playlist-dialog-title"
-              (click)="$event.stopPropagation()"
-            >
-              <div class="playlist-modal-head">
-                <div>
-                  <h2 id="bulk-playlist-dialog-title" class="playlist-modal-title">Add to Playlist</h2>
-                  <p class="playlist-modal-sub">
-                    {{ selectedCount() }} {{ selectedCount() === 1 ? 'video' : 'videos' }} selected
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  class="icon-close-btn"
-                  aria-label="Close playlist picker"
-                  (click)="closePlaylistPicker()"
+              @if (hasMore()) {
+                <div
+                  class="load-more-wrap"
+                  appInfiniteScrollTrigger
+                  [disabled]="loading()"
+                  (triggered)="loadMore(false)"
                 >
-                  <span class="material-symbols-rounded" aria-hidden="true">close</span>
-                </button>
-              </div>
-
-              <form class="playlist-create-row" (submit)="$event.preventDefault(); createAndAddToPlaylist()">
-                <input
-                  type="text"
-                  class="playlist-name-input"
-                  placeholder="New playlist name"
-                  aria-label="New playlist name"
-                  [ngModel]="newPlaylistTitle()"
-                  (ngModelChange)="newPlaylistTitle.set($event)"
-                  name="newPlaylistTitle"
-                />
-                <button
-                  type="submit"
-                  class="pill-chip active"
-                  [disabled]="!newPlaylistTitle().trim()"
-                >
-                  Create &amp; Add
-                </button>
-              </form>
-
-              @if (playlists().length > 0) {
-                <div class="playlist-picker-list" role="list" aria-label="Existing playlists">
-                  @for (pl of playlists(); track pl.id) {
-                    <button
-                      type="button"
-                      class="playlist-picker-item"
-                      role="listitem"
-                      (click)="addSelectedToPlaylist(pl.id)"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">playlist_play</span>
-                      <span class="playlist-picker-meta">
-                        <span class="playlist-picker-name">{{ pl.title }}</span>
-                        <span class="playlist-picker-count">
-                          {{ pl.videoCount }} {{ pl.videoCount === 1 ? 'video' : 'videos' }}
-                        </span>
-                      </span>
-                    </button>
+                  @if (loading()) {
+                    <div class="centered-spinner compact" role="status" aria-busy="true">
+                      <span class="spinner" aria-hidden="true"></span>
+                      <span class="sr-only">Loading more results...</span>
+                    </div>
                   }
                 </div>
-              } @else {
-                <p class="playlist-picker-empty">No playlists yet. Create one above.</p>
               }
+            </section>
+          }
+
+          @if (createPlaylistOpen()) {
+            <div class="playlist-modal-backdrop" (click)="closeCreatePlaylistPrompt()">
+              <div
+                class="playlist-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="create-playlist-dialog-title"
+                (click)="$event.stopPropagation()"
+              >
+                <div class="playlist-modal-head">
+                  <div>
+                    <h2 id="create-playlist-dialog-title" class="playlist-modal-title">Create Playlist</h2>
+                    <p class="playlist-modal-sub">
+                      {{ selectedCount() }} {{ selectedCount() === 1 ? 'video' : 'videos' }} will be added to this playlist.
+                    </p>
+                  </div>
+                </div>
+
+                <form class="playlist-create-form" (submit)="$event.preventDefault(); confirmCreatePlaylist()">
+                  <input
+                    #playlistNameInput
+                    type="text"
+                    class="playlist-name-input"
+                    placeholder="Playlist name"
+                    aria-label="Playlist name"
+                    [ngModel]="newPlaylistTitle()"
+                    (ngModelChange)="newPlaylistTitle.set($event)"
+                    name="newPlaylistTitle"
+                  />
+                  <div class="playlist-modal-actions">
+                    <button
+                      type="button"
+                      class="pill-chip"
+                      (click)="closeCreatePlaylistPrompt()"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      class="pill-chip active"
+                      [disabled]="!newPlaylistTitle().trim()"
+                    >
+                      Create
+                    </button>
+                  </div>
+                </form>
+              </div>
             </div>
-          </div>
+          }
         }
-      }
-    </app-search-layout>
+      </app-search-layout>
+    </div>
   `,
-  styleUrls: ['../../../shared/ui/native-select.css'],
   styles: [
     `
-      .sort-select {
-        max-inline-size: 100%;
-        border-radius: var(--radius-pill);
-      }
       .search-page {
         padding-top: 16px;
         padding-bottom: 40px;
       }
 
-
-
-      .filter-bar {
+      .media-search-heading {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
         flex-wrap: wrap;
+        max-inline-size: 1080px;
+        margin: 0 auto 12px;
       }
 
-      .filter-chips {
+      .heading-title {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+        color: var(--on-surface);
+        line-height: 1.25;
+      }
+
+      .moments-toggle-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-block-size: 36px;
+      }
+
+      .chip-check {
+        font-size: 16px;
+      }
+
+      .centered-spinner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
+        justify-content: center;
+        padding: 48px 0;
       }
 
-      .filter-chips > .pill-chip,
-      .sort-select { min-block-size: var(--search-control-height); }
-
-      .moments-list {
-        display: grid;
-        gap: 10px;
+      .centered-spinner.compact {
+        padding: 12px 0;
       }
 
-      .moment-card {
-        display: flex;
-        align-items: flex-start;
-        gap: 10px;
-        min-inline-size: 0;
-        padding: var(--space-3) 14px;
-        border: var(--border-hairline) solid var(--surface-border);
-        border-radius: var(--radius-md);
-        background-color: var(--surface);
-        overflow-wrap: anywhere;
-        transition: border-color var(--dur-fast) var(--ease-standard);
+      .spinner {
+        width: 28px;
+        height: 28px;
+        border: 3px solid var(--surface-border);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: search-spin 0.8s linear infinite;
       }
 
-      @media (hover: hover) {
-        .moment-card:hover { border-color: var(--accent); }
-      }
-
-      .moment-main {
-        flex: 1;
-        min-width: 0;
-        display: grid;
-        grid-template-columns: 120px minmax(0, 1fr);
-        gap: 12px;
-        align-items: start;
-      }
-
-      .moment-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
-
-      @media (min-width: 600px) {
-        .moment-main {
-          grid-template-columns: 156px minmax(0, 1fr);
-          gap: 14px;
+      @keyframes search-spin {
+        to {
+          transform: rotate(360deg);
         }
-      }
-
-      @media (max-width: 479px) {
-        .moment-main {
-          grid-template-columns: minmax(0, 1fr);
-          gap: 10px;
-        }
-      }
-
-      .moment-thumb-wrap {
-        position: relative;
-        aspect-ratio: 16 / 9;
-        border-radius: var(--radius-sm);
-        overflow: hidden;
-        background-color: var(--surface-variant);
-      }
-
-      .moment-thumb {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        display: block;
-      }
-
-      .moment-thumb-fallback {
-        width: 100%;
-        height: 100%;
-        display: grid;
-        place-items: center;
-        color: var(--on-surface-muted);
-      }
-
-      .moment-thumb-time {
-        position: absolute;
-        right: 6px;
-        bottom: 6px;
-        padding: 2px 6px;
-        border-radius: var(--radius-xs);
-        font-size: 11px;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-        background: color-mix(in srgb, var(--scrim) 82%, transparent);
-        color: var(--on-scrim);
-      }
-
-      .moment-content {
-        display: grid;
-        gap: 6px;
-        min-inline-size: 0;
-      }
-
-      .moment-actions {
-        flex-shrink: 0;
-      }
-
-      .moment-share-btn {
-        width: 36px;
-        height: 36px;
-        border-radius: var(--radius-pill);
-        display: grid;
-        place-items: center;
-        color: var(--on-surface-muted);
-        background-color: var(--surface-variant);
-        cursor: pointer;
-        transition:
-          color var(--dur-fast) var(--ease-standard),
-          background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .moment-share-btn:active {
-        color: var(--accent-text);
-        background-color: var(--accent-soft);
-      }
-
-      @media (hover: hover) {
-        .moment-share-btn:hover {
-          color: var(--accent-text);
-          background-color: var(--accent-soft);
-        }
-      }
-
-      @media (pointer: coarse) {
-        .moment-share-btn {
-          width: var(--touch-min);
-          height: var(--touch-min);
-        }
-      }
-
-      .moment-share-btn:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .moment-share-btn .material-symbols-rounded {
-        font-size: 18px;
-      }
-
-      .moment-top {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .moment-badge, .moment-time {
-        padding: 3px 8px;
-        border-radius: var(--radius-pill);
-        background-color: var(--surface-variant);
-        font-size: 12px;
-      }
-
-      .moment-badge.best, .moment-badge.strong {
-        background-color: var(--accent-soft);
-        color: var(--accent-text);
-      }
-
-      .moment-title { margin: 0; font-size: 16px; font-weight: 700; }
-      .moment-speaker { color: var(--on-surface-muted); font-size: 13px; }
-      .moment-text { margin: 0; line-height: 1.45; }
-
-      .result-summary { flex-wrap: wrap; }
-      .result-summary button { min-block-size: 44px; white-space: normal; }
-
-      .hint,
-      .hint-inline {
-        color: var(--on-surface-muted);
-        text-align: center;
-        padding: 32px 0;
-        font-size: var(--text-body-sm);
       }
 
       .sr-only {
@@ -912,36 +682,6 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         clip: rect(0, 0, 0, 0);
         white-space: nowrap;
         border: 0;
-      }
-
-      .search-shimmer {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-4);
-        padding-block: var(--space-2);
-      }
-
-      .shimmer-row {
-        display: grid;
-        grid-template-columns: 140px minmax(0, 1fr);
-        gap: var(--space-3);
-        align-items: start;
-      }
-
-      @media (min-width: 600px) {
-        .shimmer-row {
-          grid-template-columns: clamp(200px, 34vw, 300px) minmax(0, 1fr);
-          gap: var(--space-4);
-        }
-      }
-
-      .shimmer-thumb-sk {
-        aspect-ratio: 16 / 9;
-        border-radius: var(--radius-md);
-      }
-
-      .shimmer-lines {
-        padding-top: var(--space-1);
       }
 
       .section {
@@ -970,11 +710,215 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         margin-bottom: 0;
       }
 
-      .bible-head-actions {
+      .moments-header {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .moments-summary {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--on-surface-muted);
+      }
+
+      .ask-ai-banner {
         display: flex;
         align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 48px;
+        padding: 8px 12px;
+        border: none;
+        border-radius: 12px;
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        text-align: start;
+        cursor: pointer;
+        transition: filter var(--dur-fast) var(--ease-standard);
+      }
+
+      .ask-ai-banner:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (hover: hover) {
+        .ask-ai-banner:hover {
+          filter: brightness(0.96);
+        }
+      }
+
+      .ask-ai-icon {
+        font-size: 16px;
+        flex-shrink: 0;
+      }
+
+      .ask-ai-label {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .ask-ai-chevron {
+        font-size: 20px;
+        flex-shrink: 0;
+      }
+
+      .moments-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+        gap: 12px;
+      }
+
+      .moment-card {
+        display: flex;
+        flex-direction: column;
         gap: 10px;
-        flex-wrap: wrap;
+        min-inline-size: 0;
+        padding: 10px;
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: 12px;
+        background-color: var(--surface);
+        overflow-wrap: anywhere;
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .moment-card:hover {
+          border-color: var(--accent);
+        }
+      }
+
+      .moment-card-top {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .moment-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+      }
+
+      .moment-main:focus-visible,
+      .moment-quote-link:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-radius: var(--radius-sm);
+      }
+
+      .moment-thumb-wrap {
+        width: 58px;
+        height: 44px;
+        flex-shrink: 0;
+        border-radius: var(--radius-sm);
+        overflow: hidden;
+        background-color: var(--surface-variant);
+      }
+
+      .moment-thumb {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .moment-thumb-fallback {
+        width: 100%;
+        height: 100%;
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+      }
+
+      .moment-meta {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .moment-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.3;
+        color: var(--on-surface);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .moment-sub {
+        margin: 0;
+        font-size: 12px;
+        color: var(--on-surface-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .moment-share-btn {
+        width: 32px;
+        height: 32px;
+        flex-shrink: 0;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+        background-color: transparent;
+        cursor: pointer;
+        transition:
+          color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .moment-share-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (hover: hover) {
+        .moment-share-btn:hover {
+          color: var(--accent-text);
+          background-color: var(--surface-variant);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .moment-share-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
+      }
+
+      .moment-share-btn .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .moment-quote-link {
+        display: block;
+      }
+
+      .moment-quote-box {
+        margin: 0;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+        font-size: 13px;
+        line-height: 1.45;
       }
 
       .see-all-link {
@@ -983,122 +927,22 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         color: var(--accent-text);
       }
 
-      .bible-rows {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
+      .see-all-btn {
+        background: none;
+        border: none;
+        padding: 4px 8px;
+        cursor: pointer;
+        border-radius: var(--radius-pill);
       }
 
-      .bible-row {
-        display: block;
-        padding: 12px 14px;
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--radius-md);
-        transition: border-color var(--dur-fast) var(--ease-standard);
+      .see-all-btn:active {
+        background-color: var(--surface-variant);
       }
 
       @media (hover: hover) {
-        .bible-row:hover {
-          border-color: var(--accent);
+        .see-all-btn:hover {
+          background-color: var(--surface-variant);
         }
-      }
-
-      .bible-row:focus-visible,
-      .ch-main:focus-visible,
-      .result-row:focus-visible,
-      .short-card:focus-visible,
-      .see-all-link:focus-visible,
-      .see-all-btn:focus-visible,
-      .icon-close-btn:focus-visible,
-      .playlist-picker-item:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .bible-row-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-bottom: 4px;
-      }
-
-      .bible-ref {
-        font-size: var(--text-body-sm);
-        font-weight: 700;
-        color: var(--accent-text);
-      }
-
-      .bible-kind-pill {
-        font-size: var(--text-label-sm);
-        font-weight: 600;
-        padding: 2px var(--space-2);
-        border-radius: var(--radius-pill);
-        background-color: var(--accent-soft);
-        color: var(--accent-text);
-      }
-
-      .bible-text {
-        margin: 0;
-        font-size: 13px;
-        line-height: 1.45;
-      }
-
-      .channel-rows {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-
-      .channel-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 12px 14px;
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--radius-md);
-      }
-
-      .ch-main {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        min-width: 0;
-      }
-
-      .ch-avatar {
-        width: 48px;
-        height: 48px;
-        border-radius: var(--radius-pill);
-        object-fit: cover;
-        flex-shrink: 0;
-      }
-
-      .ch-avatar.fallback {
-        display: grid;
-        place-items: center;
-        font-weight: 700;
-        background-color: var(--accent-soft);
-        color: var(--accent-text);
-      }
-
-      .ch-meta {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-      }
-
-      .ch-name {
-        font-weight: 600;
-        font-size: 15px;
-      }
-
-      .ch-sub {
-        font-size: 12px;
-        color: var(--on-surface-muted);
       }
 
       .section-head-actions {
@@ -1128,6 +972,14 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         gap: 16px;
       }
 
+      @media (min-width: 600px) {
+        .results-list {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+          gap: 16px;
+        }
+      }
+
       .result-item {
         display: flex;
         align-items: flex-start;
@@ -1138,6 +990,106 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       .result-item > .result-row {
         flex: 1;
         min-width: 0;
+      }
+
+      .result-row {
+        display: grid;
+        grid-template-columns: 140px minmax(0, 1fr);
+        gap: 12px;
+        align-items: start;
+        border-radius: var(--radius-md);
+      }
+
+      @media (max-width: 399px) {
+        .result-row {
+          grid-template-columns: 124px minmax(0, 1fr);
+          gap: 10px;
+        }
+      }
+
+      @media (min-width: 600px) {
+        .result-item {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+        }
+
+        .result-row {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          width: 100%;
+        }
+
+        .res-menu-wrap {
+          position: absolute;
+          top: 6px;
+          right: 6px;
+        }
+
+        .res-more-btn {
+          background-color: color-mix(in srgb, var(--surface) 88%, transparent);
+        }
+      }
+
+      .result-row:focus-visible,
+      .short-card:focus-visible,
+      .see-all-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .res-thumb-wrap {
+        position: relative;
+        aspect-ratio: 16 / 9;
+        width: 100%;
+        border-radius: var(--radius-md);
+        overflow: hidden;
+        background-color: var(--surface-variant);
+      }
+
+      .res-thumb {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .res-dur {
+        position: absolute;
+        right: 8px;
+        bottom: 8px;
+        padding: 2px 6px;
+        border-radius: var(--radius-xs);
+        font-size: 11px;
+        font-weight: 600;
+        background: color-mix(in srgb, var(--scrim) 85%, transparent);
+        color: var(--on-scrim);
+      }
+
+      .res-meta {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .res-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.35;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .res-stats,
+      .res-channel {
+        margin: 0;
+        font-size: 12px;
+        color: var(--on-surface-muted);
       }
 
       .res-menu-wrap {
@@ -1229,96 +1181,6 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         }
       }
 
-      .result-row {
-        display: grid;
-        grid-template-columns: 140px minmax(0, 1fr);
-        gap: 12px;
-        align-items: start;
-        border-radius: var(--radius-md);
-      }
-
-      @media (max-width: 399px) {
-        .result-row {
-          grid-template-columns: 124px minmax(0, 1fr);
-          gap: 10px;
-        }
-      }
-
-      @media (min-width: 600px) {
-        .result-row {
-          grid-template-columns: clamp(200px, 34vw, 300px) minmax(0, 1fr);
-          gap: 16px;
-        }
-      }
-
-      @media (max-width: 599px) {
-        .res-title {
-          font-size: 14px;
-        }
-
-        .res-desc {
-          display: none;
-        }
-      }
-
-      .res-thumb-wrap {
-        position: relative;
-        aspect-ratio: 16 / 9;
-        border-radius: var(--radius-md);
-        overflow: hidden;
-        background-color: var(--surface-variant);
-      }
-
-      .res-thumb {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        display: block;
-      }
-
-      .res-dur {
-        position: absolute;
-        right: 8px;
-        bottom: 8px;
-        padding: 2px 6px;
-        border-radius: var(--radius-xs);
-        font-size: 11px;
-        font-weight: 600;
-        background: color-mix(in srgb, var(--scrim) 85%, transparent);
-        color: var(--on-scrim);
-      }
-
-      .res-meta {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-
-      .res-title {
-        margin: 0;
-        font-size: 16px;
-        font-weight: 600;
-        line-height: 1.35;
-      }
-
-      .res-stats,
-      .res-channel {
-        margin: 0;
-        font-size: 12px;
-        color: var(--on-surface-muted);
-      }
-
-      .res-desc {
-        margin: 4px 0 0;
-        font-size: 12px;
-        color: var(--on-surface-muted);
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-
       .empty-actions {
         display: flex;
         align-items: center;
@@ -1331,24 +1193,6 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
       .empty-actions button {
         min-block-size: 44px;
-      }
-
-      .see-all-btn {
-        background: none;
-        border: none;
-        padding: 4px 8px;
-        cursor: pointer;
-        border-radius: var(--radius-pill);
-      }
-
-      .see-all-btn:active {
-        background-color: var(--surface-variant);
-      }
-
-      @media (hover: hover) {
-        .see-all-btn:hover {
-          background-color: var(--surface-variant);
-        }
       }
 
       .shorts-shelf {
@@ -1370,26 +1214,26 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
       .shorts-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-        gap: 12px;
-      }
-
-      @media (max-width: 399px) {
-        .shorts-grid {
-          gap: 8px;
-        }
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 10px 12px;
       }
 
       .short-card {
         display: block;
         min-width: 0;
-        border-radius: var(--radius-md);
+        border-radius: 12px;
+        transition: opacity 140ms var(--ease-standard);
+      }
+
+      .short-card.dimmed {
+        opacity: 0.45;
+        pointer-events: none;
       }
 
       .short-thumb-wrap {
         position: relative;
-        aspect-ratio: 9 / 16;
-        border-radius: var(--radius-md);
+        aspect-ratio: 9 / 14;
+        border-radius: 12px;
         overflow: hidden;
         background-color: var(--surface-variant);
       }
@@ -1399,6 +1243,14 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         height: 100%;
         object-fit: cover;
         display: block;
+      }
+
+      .short-thumb-fallback {
+        width: 100%;
+        height: 100%;
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-disabled);
       }
 
       .short-dur-badge {
@@ -1428,7 +1280,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         background: linear-gradient(
           to bottom,
           transparent 0%,
-          color-mix(in srgb, var(--scrim) 82%, transparent) 100%
+          color-mix(in srgb, var(--scrim) 88%, transparent) 100%
         );
       }
 
@@ -1436,7 +1288,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         margin: 0;
         font-size: 13px;
         font-weight: 600;
-        line-height: 1.3;
+        line-height: 1.25;
         color: var(--on-scrim);
         display: -webkit-box;
         -webkit-line-clamp: 2;
@@ -1458,18 +1310,6 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         margin-top: 20px;
       }
 
-      .select-mode-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-block-size: 36px;
-      }
-
-      .select-mode-btn .material-symbols-rounded,
-      .selection-bar-actions .material-symbols-rounded {
-        font-size: 18px;
-      }
-
       .selection-bar {
         position: sticky;
         top: calc(var(--shell-top-offset, 0px) + 8px);
@@ -1484,10 +1324,6 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         border: 1px solid var(--surface-border-strong);
         border-radius: var(--radius-md);
         box-shadow: var(--shadow-2);
-      }
-
-      .bulk-fav-icon {
-        color: var(--favourite);
       }
 
       .selection-bar-top {
@@ -1545,11 +1381,24 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
       @media (min-width: 600px) {
         .result-row-selectable {
-          grid-template-columns: 32px clamp(200px, 34vw, 300px) minmax(0, 1fr);
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+
+        .result-row-selectable .select-check {
+          position: absolute;
+          top: 12px;
+          left: 12px;
+          z-index: 2;
+          border-radius: 50%;
+          background-color: color-mix(in srgb, var(--surface) 88%, transparent);
         }
       }
 
-      .result-row-selectable:active {
+      .result-row-selectable:active,
+      .result-row-selectable:focus-visible {
         background-color: var(--surface-variant);
       }
 
@@ -1592,11 +1441,11 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
       .playlist-modal {
         width: 100%;
-        max-width: 440px;
+        max-width: 420px;
         max-height: min(80vh, 560px);
         overflow-y: auto;
         padding: 18px 20px;
-        border-radius: var(--radius-lg);
+        border-radius: 16px;
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         box-shadow: var(--shadow-4);
@@ -1620,49 +1469,21 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       .playlist-modal-sub {
-        margin: 2px 0 0;
+        margin: 4px 0 0;
         font-size: 12px;
         color: var(--on-surface-muted);
       }
 
-      .icon-close-btn {
-        width: 34px;
-        height: 34px;
-        border-radius: var(--radius-pill);
-        display: grid;
-        place-items: center;
-        color: var(--on-surface-muted);
-        background-color: var(--surface-variant);
-      }
-
-      .icon-close-btn:active {
-        color: var(--on-surface);
-      }
-
-      @media (hover: hover) {
-        .icon-close-btn:hover {
-          color: var(--on-surface);
-        }
-      }
-
-      @media (pointer: coarse) {
-        .icon-close-btn {
-          width: var(--touch-min);
-          height: var(--touch-min);
-        }
-      }
-
-      .playlist-create-row {
+      .playlist-create-form {
         display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
+        flex-direction: column;
+        gap: 14px;
       }
 
       .playlist-name-input {
-        flex: 1;
-        min-width: 160px;
-        padding: 8px 12px;
-        border-radius: var(--radius-sm);
+        width: 100%;
+        padding: 10px 14px;
+        border-radius: 12px;
         border: 1px solid var(--surface-border);
         background-color: var(--surface-variant);
         color: var(--on-surface);
@@ -1675,58 +1496,11 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         outline-offset: 1px;
       }
 
-      .playlist-picker-list {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-
-      .playlist-picker-item {
+      .playlist-modal-actions {
         display: flex;
         align-items: center;
-        gap: 10px;
-        width: 100%;
-        padding: 10px 12px;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--surface-border);
-        background-color: var(--surface);
-        color: var(--on-surface);
-        text-align: left;
-      }
-
-      .playlist-picker-item:active {
-        border-color: var(--accent);
-        background-color: var(--surface-variant);
-      }
-
-      @media (hover: hover) {
-        .playlist-picker-item:hover {
-          border-color: var(--accent);
-          background-color: var(--surface-variant);
-        }
-      }
-
-      .playlist-picker-meta {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-      }
-
-      .playlist-picker-name {
-        font-size: 14px;
-        font-weight: 600;
-      }
-
-      .playlist-picker-count {
-        font-size: 12px;
-        color: var(--on-surface-muted);
-      }
-
-      .playlist-picker-empty {
-        margin: 4px 0 0;
-        font-size: 13px;
-        color: var(--on-surface-muted);
-        text-align: center;
+        justify-content: flex-end;
+        gap: 8px;
       }
     `,
   ],
@@ -1735,80 +1509,61 @@ export class SearchComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly videoService = inject(VideoService);
-  readonly bibleService = inject(BibleService);
-  readonly channels = inject(ChannelService);
   private readonly destroyRef = inject(DestroyRef);
   readonly library = inject(VideoLibraryService);
   private readonly watchQueue = inject(WatchQueueService);
-  private readonly userSync = inject(UserSyncService);
   private readonly saveModal = inject(SaveToPlaylistModalService);
   private readonly playlistService = inject(PlaylistService);
   private readonly analytics = inject(WebAnalyticsService);
   private readonly sermonRag = inject(SermonRagService);
   private readonly aiSearch = inject(AiSearchLauncherService);
   private readonly toast = inject(ToastService);
+
+  private readonly searchLayout = viewChild<SearchLayoutComponent>('searchLayout');
+  private readonly playlistNameInput = viewChild<ElementRef<HTMLInputElement>>('playlistNameInput');
+
   private readonly failedMomentThumbIds = signal<ReadonlySet<string>>(new Set());
+  readonly failedShortThumbIds = signal<ReadonlySet<string>>(new Set());
+  private readonly momentRecents = signal<string[]>(this.readMomentRecents());
 
   readonly openMenuVideoId = signal<string | null>(null);
   readonly selectionMode = signal<boolean>(false);
   readonly selectedVideoIds = signal<ReadonlySet<string>>(new Set());
-  readonly playlistPickerOpen = signal<boolean>(false);
+  readonly createPlaylistOpen = signal<boolean>(false);
   readonly newPlaylistTitle = signal<string>('');
-  readonly playlists = computed(() => this.playlistService.playlists());
 
-  readonly typeFilters: readonly { id: MediaType; label: string }[] = [
-    { id: 'VIDEO', label: 'Videos' },
-    { id: 'SHORT', label: 'Shorts' },
-    { id: 'MOMENTS', label: 'Moments' },
-  ];
-  readonly legacyFilters: readonly { id: 'CHANNELS' | 'BIBLE'; label: string }[] = [
-    { id: 'CHANNELS', label: 'Channels' },
-    { id: 'BIBLE', label: 'Bible' },
-  ];
   readonly shortsOnlyMode = signal<boolean>(false);
-  readonly visibleTypeFilters = computed(() =>
-    this.shortsOnlyMode()
-      ? this.typeFilters.filter((f) => f.id !== 'MOMENTS')
-      : this.typeFilters,
+  readonly searchMode = signal<SearchMode>('ALL');
+  readonly momentsMode = computed(() => this.searchMode() === 'MOMENTS');
+  readonly isShortsOnly = computed(() => this.shortsOnlyMode() || this.searchMode() === 'SHORT');
+
+  readonly historyScope = computed<HistoryScope>(() =>
+    this.momentsMode() ? 'moments' : 'video',
   );
 
   readonly query = signal<string>('');
   readonly draftQuery = signal<string>('');
   readonly recentQueries = computed(() => {
     const draft = this.draftQuery().trim().toLowerCase();
-    return this.library.recentSearches().filter((term) =>
-      !draft || term.toLowerCase().includes(draft),
-    ).slice(0, 8);
+    const source = this.historyScope() === 'moments'
+      ? this.momentRecents()
+      : this.library.recentSearches();
+    return source
+      .filter((term) => !draft || term.toLowerCase().startsWith(draft))
+      .slice(0, MAX_RECENT_SEARCHES);
   });
-  readonly typeFilter = signal<SearchTypeFilter>('ALL');
-  readonly selectedTypes = signal<readonly MediaType[]>([]);
-  readonly legacyFilter = computed(() =>
-    this.typeFilter() === 'CHANNELS' || this.typeFilter() === 'BIBLE',
-  );
-  private readonly selectedOrLegacyTypes = computed(() => {
-    const f = this.typeFilter();
-    if (f === 'VIDEO' || f === 'SHORT' || f === 'MOMENTS') return [f];
-    return this.selectedTypes();
-  });
-  private readonly effectiveTypes = computed(() => {
-    const selected = this.selectedOrLegacyTypes();
-    return selected.length ? selected : MEDIA_TYPES;
-  });
-  readonly searchesVideos = computed(() => !this.legacyFilter() &&
-    this.effectiveTypes().some((f) => f !== 'MOMENTS'));
-  readonly filtersVisible = signal(false);
+
   readonly showsRecents = computed(() =>
     !this.query() || (this.draftQuery().trim() !== this.query() && this.recentQueries().length > 0),
   );
 
-  readonly sort = signal<SearchSort>('relevance');
   readonly results = signal<Video[]>([]);
   readonly shortResults = signal<Video[]>([]);
-  readonly bibleResults = signal<BibleSemanticHit[]>([]);
   readonly momentResults = signal<SermonMoment[]>([]);
   private readonly loadedMomentQuery = signal<string | null>(null);
   readonly momentPrompt = computed(() =>
-    !this.legacyFilter() && this.effectiveTypes().includes('MOMENTS') &&
+    (this.searchMode() === 'ALL' || this.searchMode() === 'MOMENTS') &&
+      !this.shortsOnlyMode() &&
       this.loadedMomentQuery() === this.query().trim()
       ? rankMomentPromptSources(this.momentResults())
       : [],
@@ -1820,38 +1575,15 @@ export class SearchComponent implements OnInit, OnDestroy {
   private offset = 0;
   private readonly limit = 24;
   private readonly shortsShelfLimit = 8;
-  private rawBibleResults: BibleSemanticHit[] = [];
   private requestId = 0;
 
-  readonly isShortsOnly = computed(() =>
-    !this.legacyFilter() &&
-    this.effectiveTypes().includes('SHORT') &&
-    !this.effectiveTypes().includes('VIDEO'),
-  );
-
   readonly visibleShorts = computed(() => {
-    const f = this.typeFilter();
-    if (f === 'CHANNELS' || f === 'BIBLE') return [];
-    if (!this.effectiveTypes().includes('SHORT')) return [];
+    if (this.momentsMode()) return [];
     return this.shortResults();
   });
 
-  readonly matchedChannels = computed(() => {
-    const q = this.query().trim().toLowerCase();
-    if (!q || this.typeFilter() !== 'CHANNELS') return [];
-    return this.channels
-      .rankedChannels()
-      .filter(
-        (c) =>
-          c.title.toLowerCase().includes(q) ||
-          (c.description?.toLowerCase().includes(q) ?? false),
-      )
-      .slice(0, 8);
-  });
-
   readonly filteredResults = computed(() => {
-    const f = this.typeFilter();
-    if (f === 'CHANNELS' || f === 'BIBLE') return [];
+    if (this.momentsMode() || this.isShortsOnly()) return [];
     return this.results();
   });
 
@@ -1868,48 +1600,29 @@ export class SearchComponent implements OnInit, OnDestroy {
     return videos.length > 0 && videos.every((v) => this.selectedVideoIds().has(v.id));
   });
 
-  readonly visibleBibleResults = computed(() =>
-    this.typeFilter() === 'BIBLE' ? this.bibleResults() : [],
-  );
   readonly resultCount = computed(() =>
-    this.filteredResults().length + this.visibleShorts().length + this.visibleBibleResults().length +
-    this.matchedChannels().length + this.momentResults().length,
+    this.filteredResults().length + this.visibleShorts().length + this.momentResults().length,
   );
 
   ngOnInit(): void {
-    void this.channels.fetchChannels();
-    void this.channels.loadSubscriptions();
-    if (this.bibleService.books().length === 0) {
-      void this.bibleService.loadChapter(
-        this.bibleService.bookNumber(),
-        this.bibleService.chapter(),
-      );
-    }
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((qp) => {
       const q = (qp.get('q') ?? '').trim();
       const rawFilter = (qp.get('filter') ?? '').toLowerCase();
       const isShortsFilter = rawFilter === 'shorts';
-      const rawType = qp.get('type') as SearchTypeFilter | null;
-      const rawSort = qp.get('sort') as SearchSort | null;
-      const requested = (qp.get('types') ?? '').split(',');
-      const nextSelection = MEDIA_TYPES.filter((type) => requested.includes(type));
-      const nextType: SearchTypeFilter =
-        rawType && ['ALL', 'VIDEO', 'SHORT', 'CHANNELS', 'BIBLE', 'MOMENTS'].includes(rawType)
-          ? rawType
-          : isShortsFilter && nextSelection.length === 0
-            ? 'SHORT'
-            : 'ALL';
-      const nextSort: SearchSort =
-        rawSort && ['relevance', 'latest', 'popular'].includes(rawSort)
-          ? rawSort
-          : 'relevance';
+      const rawType = (qp.get('type') ?? '').toUpperCase();
+      const rawTypes = (qp.get('types') ?? '').toUpperCase().split(',').filter(Boolean);
+
+      let nextMode: SearchMode = 'ALL';
+      if (isShortsFilter || rawType === 'SHORT' || (rawTypes.length === 1 && rawTypes[0] === 'SHORT')) {
+        nextMode = 'SHORT';
+      } else if (rawType === 'MOMENTS' || (rawTypes.length === 1 && rawTypes[0] === 'MOMENTS')) {
+        nextMode = 'MOMENTS';
+      }
 
       const changed =
         q !== this.query() ||
         isShortsFilter !== this.shortsOnlyMode() ||
-        nextType !== this.typeFilter() ||
-        nextSelection.join(',') !== this.selectedTypes().join(',') ||
-        nextSort !== this.sort();
+        nextMode !== this.searchMode();
       if (changed) {
         if (q !== this.query()) {
           this.draftQuery.set(q);
@@ -1917,9 +1630,7 @@ export class SearchComponent implements OnInit, OnDestroy {
         }
         this.shortsOnlyMode.set(isShortsFilter);
         this.query.set(q);
-        this.typeFilter.set(nextType);
-        this.selectedTypes.set(nextSelection);
-        this.sort.set(nextSort);
+        this.searchMode.set(nextMode);
         void this.loadMore(true);
       }
     });
@@ -1935,12 +1646,76 @@ export class SearchComponent implements OnInit, OnDestroy {
       if (this.query()) this.clearSearch();
       return;
     }
-    this.library.addRecentSearch(q);
+    this.addRecent(q);
     this.updateSearch(q);
   }
 
   clearSearch(): void {
     this.updateSearch('');
+  }
+
+  onFillRecent(term: string): void {
+    this.draftQuery.set(term);
+    queueMicrotask(() => this.searchLayout()?.focus());
+  }
+
+  private addRecent(term: string): void {
+    const trimmed = term.trim();
+    if (!trimmed) return;
+    if (this.historyScope() === 'moments') {
+      const next = [
+        trimmed,
+        ...this.momentRecents().filter((q) => q.toLowerCase() !== trimmed.toLowerCase()),
+      ].slice(0, MAX_RECENT_SEARCHES);
+      this.momentRecents.set(next);
+      this.writeMomentRecents(next);
+      return;
+    }
+    this.library.addRecentSearch(trimmed);
+  }
+
+  removeRecent(term: string): void {
+    if (this.historyScope() === 'moments') {
+      const next = this.momentRecents().filter((q) => q !== term);
+      this.momentRecents.set(next);
+      this.writeMomentRecents(next);
+      return;
+    }
+    this.library.removeRecentSearch(term);
+  }
+
+  clearRecents(): void {
+    if (this.historyScope() === 'moments') {
+      this.momentRecents.set([]);
+      this.writeMomentRecents([]);
+      return;
+    }
+    this.library.clearRecentSearches();
+  }
+
+  private readMomentRecents(): string[] {
+    try {
+      const raw = typeof localStorage !== 'undefined'
+        ? localStorage.getItem(MOMENT_RECENTS_STORAGE_KEY)
+        : null;
+      if (!raw) return [];
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter((item): item is string => typeof item === 'string').slice(0, MAX_RECENT_SEARCHES)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private writeMomentRecents(items: string[]): void {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(MOMENT_RECENTS_STORAGE_KEY, JSON.stringify(items));
+      }
+    } catch {
+      // Keep the in-memory session usable when storage is unavailable.
+    }
   }
 
   private updateSearch(q: string): void {
@@ -1951,65 +1726,43 @@ export class SearchComponent implements OnInit, OnDestroy {
       relativeTo: this.route,
       queryParams: {
         q: q || null,
-        type: this.typeFilter() === 'ALL' ? null : this.typeFilter(),
-        types: this.selectedTypes().join(',') || null,
-        sort: this.sort() === 'relevance' ? null : this.sort(),
+        type: this.searchMode() === 'ALL' ? null : this.searchMode(),
+        types: null,
+        sort: null,
       },
       queryParamsHandling: 'merge',
     });
     void this.loadMore(true);
   }
 
-  async onBibleVersionChange(versionId: string): Promise<void> {
-    await this.bibleService.loadVersion(
-      versionId,
-      this.bibleService.bookNumber(),
-      this.bibleService.chapter(),
-    );
-    if (this.rawBibleResults.length > 0) {
-      const localized = await this.bibleService.resolveSearchHitsInVersion(
-        this.rawBibleResults,
-        this.bibleService.version(),
-      );
-      this.bibleResults.set(localized);
-    }
-  }
-
-  isSelected(type: MediaType): boolean {
-    return this.selectedOrLegacyTypes().includes(type);
-  }
-
-  toggleMediaType(type: MediaType): void {
-    const current = this.selectedOrLegacyTypes();
-    this.selectedTypes.set(MEDIA_TYPES.filter((candidate) =>
-      candidate === type ? !current.includes(type) : current.includes(candidate),
-    ));
-    this.typeFilter.set('ALL');
+  toggleMomentsMode(): void {
+    const nextMode: SearchMode = this.momentsMode() ? 'ALL' : 'MOMENTS';
+    this.searchMode.set(nextMode);
     if (!this.query()) return;
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { type: null, types: this.selectedTypes().join(',') || null },
+      queryParams: { type: nextMode === 'ALL' ? null : nextMode, types: null },
       queryParamsHandling: 'merge',
     });
     void this.loadMore(true);
   }
 
-  selectType(f: SearchTypeFilter): void {
-    this.selectedTypes.set([]);
-    this.typeFilter.set(f);
+  openAllShorts(): void {
+    this.searchMode.set('SHORT');
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { type: f === 'ALL' ? null : f, types: null },
+      queryParams: { type: 'SHORT', types: null },
       queryParamsHandling: 'merge',
     });
     void this.loadMore(true);
   }
 
-  selectSort(nextSort: SearchSort): void {
-    this.sort.set(nextSort);
+  tryAll(): void {
+    this.shortsOnlyMode.set(false);
+    this.searchMode.set('ALL');
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { sort: nextSort === 'relevance' ? null : nextSort },
+      queryParams: { filter: null, type: null, types: null },
       queryParamsHandling: 'merge',
     });
     void this.loadMore(true);
@@ -2018,8 +1771,6 @@ export class SearchComponent implements OnInit, OnDestroy {
   private clearResultSets(): void {
     this.results.set([]);
     this.shortResults.set([]);
-    this.rawBibleResults = [];
-    this.bibleResults.set([]);
     this.momentResults.set([]);
     this.exitSelectionMode();
   }
@@ -2028,17 +1779,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     const q = this.query().trim();
     if (!q) {
       this.requestId++;
-      this.filtersVisible.set(false);
       this.clearResultSets();
-      this.loadedMomentQuery.set(null);
-      this.errorMessage.set(null);
-      this.hasMore.set(false);
-      this.loading.set(false);
-      return;
-    }
-    if (this.typeFilter() === 'CHANNELS') {
-      this.requestId++;
-      this.momentResults.set([]);
       this.loadedMomentQuery.set(null);
       this.errorMessage.set(null);
       this.hasMore.set(false);
@@ -2056,50 +1797,37 @@ export class SearchComponent implements OnInit, OnDestroy {
       this.errorMessage.set(null);
       this.analytics.trackFeatureAction('video_search', 'search_query', {
         query: q,
-        type: this.selectedTypes().join(',') || this.typeFilter(),
-        sort: this.sort(),
+        type: this.searchMode(),
       });
     }
 
     this.loading.set(true);
     try {
-      const f = this.typeFilter();
-      if (f === 'BIBLE') {
-        this.hasMore.set(false);
-        const res = await this.bibleService.searchSemantic(q, 40).catch(() => ({
-          query: q,
-          count: 0,
-          results: [],
-        }));
-        if (reqId !== this.requestId) return;
-        const filtered = (res.results || []).filter(
-          (h) => h.bookNumber != null && h.chapter != null && h.verse != null,
-        );
-        this.rawBibleResults = filtered;
-        const localized = await this.bibleService.resolveSearchHitsInVersion(
-          filtered,
-          this.bibleService.version(),
-        );
-        if (reqId === this.requestId) {
-          this.bibleResults.set(localized);
-        }
-        return;
-      }
+      const mode = this.searchMode();
+      const wantsVideos = !this.shortsOnlyMode() && mode === 'ALL';
+      const wantsShorts = this.shortsOnlyMode() || mode === 'SHORT' || mode === 'ALL';
+      const wantsMoments = !this.shortsOnlyMode() && (mode === 'MOMENTS' || mode === 'ALL');
 
-      const requested = this.effectiveTypes();
-      const wantsVideos = requested.includes('VIDEO');
-      const wantsShorts = requested.includes('SHORT');
       const [videos, shorts, moments] = await Promise.allSettled([
-        wantsVideos ? this.videoService.searchVideos(q, {
-          type: 'VIDEO', sort: this.sort(), limit: this.limit, offset: this.offset,
-        }) : Promise.resolve(null),
-        wantsShorts && (!wantsVideos || refresh) ? this.videoService.searchVideos(q, {
-          type: 'SHORT',
-          sort: this.sort(),
-          limit: wantsVideos ? this.shortsShelfLimit : this.limit,
-          offset: wantsVideos ? 0 : this.offset,
-        }) : Promise.resolve(null),
-        refresh && requested.includes('MOMENTS') ? this.sermonRag.searchMoments(q, 30) : Promise.resolve(null),
+        wantsVideos
+          ? this.videoService.searchVideos(q, {
+              type: 'VIDEO',
+              sort: 'relevance',
+              limit: this.limit,
+              offset: this.offset,
+            })
+          : Promise.resolve(null),
+        wantsShorts && (!wantsVideos || refresh)
+          ? this.videoService.searchVideos(q, {
+              type: 'SHORT',
+              sort: 'relevance',
+              limit: wantsVideos ? this.shortsShelfLimit : this.limit,
+              offset: wantsVideos ? 0 : this.offset,
+            })
+          : Promise.resolve(null),
+        refresh && wantsMoments
+          ? this.sermonRag.searchMoments(q, 30)
+          : Promise.resolve(null),
       ]);
       if (reqId !== this.requestId) return;
 
@@ -2110,7 +1838,7 @@ export class SearchComponent implements OnInit, OnDestroy {
           this.results.update((current) => [...current, ...batch.filter((v) => !seen.has(v.id))]);
           this.offset += batch.length;
           this.hasMore.set(batch.length >= this.limit);
-        } else {
+        } else if (videos.status === 'rejected') {
           this.hasMore.set(false);
         }
       }
@@ -2133,28 +1861,34 @@ export class SearchComponent implements OnInit, OnDestroy {
         this.momentResults.set(moments.value);
         this.loadedMomentQuery.set(q);
       }
-      if (
+
+      if (moments.status === 'rejected' && mode === 'MOMENTS') {
+        this.errorMessage.set('Could not search sermon moments.');
+      } else if (
         videos.status === 'rejected' ||
         shorts.status === 'rejected' ||
         moments.status === 'rejected'
       ) {
-        this.errorMessage.set('Search failed. Please check your connection and try again.');
+        this.errorMessage.set(
+          refresh && moments.status === 'rejected' && !wantsVideos && !wantsShorts
+            ? 'Could not search sermon moments.'
+            : 'Could not load more results.',
+        );
       }
     } catch {
       if (reqId === this.requestId) {
-        this.errorMessage.set('Search failed. Please check your connection and try again.');
+        this.errorMessage.set(
+          this.momentsMode()
+            ? 'Could not search sermon moments.'
+            : 'Could not load more results.',
+        );
         this.hasMore.set(false);
       }
     } finally {
       if (reqId === this.requestId) {
-        this.filtersVisible.set(true);
         this.loading.set(false);
       }
     }
-  }
-
-  isFollowing(id: string): boolean {
-    return this.channels.subscribedIds().includes(id);
   }
 
   formatViews(n: number): string {
@@ -2183,6 +1917,27 @@ export class SearchComponent implements OnInit, OnDestroy {
     });
   }
 
+  onShortThumbError(shortId: string): void {
+    this.failedShortThumbIds.update((prev) => {
+      if (prev.has(shortId)) return prev;
+      const next = new Set(prev);
+      next.add(shortId);
+      return next;
+    });
+  }
+
+  shortNavState(shortId: string, index: number): {
+    shortId: string;
+    initialShorts: Video[];
+    initialIndex: number;
+  } {
+    return {
+      shortId,
+      initialShorts: this.visibleShorts(),
+      initialIndex: index,
+    };
+  }
+
   momentNavState(index: number): { momentContext: MomentPlaybackContext } {
     return {
       momentContext: {
@@ -2191,6 +1946,14 @@ export class SearchComponent implements OnInit, OnDestroy {
         index,
       },
     };
+  }
+
+  onMomentClick(moment: SermonMoment, rank: number): void {
+    this.sermonRag.recordResultClick?.({
+      rank,
+      score: moment.score,
+      videoId: moment.videoId,
+    });
   }
 
   async shareMoment(moment: SermonMoment): Promise<void> {
@@ -2224,6 +1987,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     if (!q || moments.length === 0) return;
     this.aiSearch.launchMomentsSummary({
       userQuery: q,
+      matchedExcerptsOnly: true,
       moments: moments.map((m) => ({
         videoId: m.videoId,
         startSeconds: m.startSeconds,
@@ -2237,8 +2001,8 @@ export class SearchComponent implements OnInit, OnDestroy {
       this.openMenuVideoId.set(null);
       return;
     }
-    if (this.playlistPickerOpen()) {
-      this.closePlaylistPicker();
+    if (this.createPlaylistOpen()) {
+      this.closeCreatePlaylistPrompt();
       return;
     }
     if (this.selectionMode()) {
@@ -2331,11 +2095,48 @@ export class SearchComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/watch', selected[0].id]);
   }
 
-  bulkCreatePlaylistFromQuery(): void {
+  bulkAddToWatchLater(): void {
     const selected = this.selectedVideos();
     if (selected.length === 0) return;
+    let saved = 0;
+    for (const video of selected) {
+      if (!this.library.isWatchLater(video.id)) {
+        if (this.library.toggleWatchLater(video)) saved++;
+      }
+    }
+    this.exitSelectionMode();
+    this.toast.show(
+      saved === 0
+        ? 'Already in Watch Later'
+        : `Saved ${saved} video${saved === 1 ? '' : 's'} to Watch Later`,
+      saved === 0 ? 'info' : 'success',
+    );
+  }
+
+  openCreatePlaylistPrompt(): void {
+    if (this.selectedCount() === 0) return;
     const q = this.query().trim();
-    const title = q ? `${q[0].toUpperCase()}${q.slice(1)}` : 'Search Playlist';
+    const seeded = q ? `${q[0].toUpperCase()}${q.slice(1)}` : '';
+    this.newPlaylistTitle.set(seeded);
+    this.createPlaylistOpen.set(true);
+    queueMicrotask(() => {
+      const el = this.playlistNameInput()?.nativeElement;
+      if (el) {
+        el.focus();
+        el.select();
+      }
+    });
+  }
+
+  closeCreatePlaylistPrompt(): void {
+    this.createPlaylistOpen.set(false);
+    this.newPlaylistTitle.set('');
+  }
+
+  confirmCreatePlaylist(): void {
+    const title = this.newPlaylistTitle().trim();
+    const selected = this.selectedVideos();
+    if (!title || selected.length === 0) return;
     const created = this.playlistService.createPlaylist(title);
     if (!created) {
       this.toast.show('Could not create playlist', 'error');
@@ -2357,7 +2158,7 @@ export class SearchComponent implements OnInit, OnDestroy {
   }
 
   exitSelectionMode(): void {
-    this.playlistPickerOpen.set(false);
+    this.createPlaylistOpen.set(false);
     this.newPlaylistTitle.set('');
     this.selectedVideoIds.set(new Set());
     this.selectionMode.set(false);
@@ -2388,141 +2189,5 @@ export class SearchComponent implements OnInit, OnDestroy {
     } else {
       this.selectedVideoIds.set(new Set(videos.map((v) => v.id)));
     }
-  }
-
-  clearSelection(): void {
-    this.selectedVideoIds.set(new Set());
-  }
-
-  bulkAddToQueue(): void {
-    const selected = this.selectedVideos();
-    if (selected.length === 0) return;
-    const existingIds = new Set(this.library.queue().map((v) => v.id));
-    let added = 0;
-    for (const video of selected) {
-      if (!existingIds.has(video.id)) {
-        this.library.addToQueue(video);
-        existingIds.add(video.id);
-        added++;
-      }
-    }
-    this.exitSelectionMode();
-    this.toast.show(
-      added === 0
-        ? 'Already in queue'
-        : `Added ${added} video${added === 1 ? '' : 's'} to queue`,
-      added === 0 ? 'info' : 'success',
-    );
-  }
-
-  bulkAddToWatchLater(): void {
-    const selected = this.selectedVideos();
-    if (selected.length === 0) return;
-    let saved = 0;
-    for (const video of selected) {
-      if (!this.library.isWatchLater(video.id)) {
-        if (this.library.toggleWatchLater(video)) saved++;
-      }
-    }
-    this.exitSelectionMode();
-    this.toast.show(
-      saved === 0
-        ? 'Already in Watch Later'
-        : `Saved ${saved} video${saved === 1 ? '' : 's'} to Watch Later`,
-      saved === 0 ? 'info' : 'success',
-    );
-  }
-
-  bulkFavourite(): void {
-    const selected = this.selectedVideos();
-    if (selected.length === 0) return;
-    let saved = 0;
-    for (const video of selected) {
-      const alreadyFavourite =
-        this.userSync.isFavourite('favourite_video', video.id) ||
-        this.library.isFavourite(video.id);
-      if (alreadyFavourite) continue;
-      const synced = this.userSync.setFavourite({
-        itemType: 'favourite_video',
-        itemId: video.id,
-        favourite: true,
-        payloadSnapshot: {
-          id: video.id,
-          title: video.title,
-          thumbnailUrl: video.thumbnailUrl,
-          channelId: video.channelId,
-          channelTitle: video.channelTitle,
-          channelAvatarUrl: video.channelAvatarUrl,
-          duration: video.duration,
-          viewCount: video.viewCount,
-          publishedAt: video.publishedAt,
-          isLive: video.isLive,
-          type: video.type ?? 'VIDEO',
-        },
-      });
-      if (synced) {
-        saved++;
-      } else if (this.library.toggleFavourite(video.id)) {
-        saved++;
-      }
-    }
-    this.exitSelectionMode();
-    this.toast.show(
-      saved === 0
-        ? 'Already in Favourites'
-        : `Added ${saved} video${saved === 1 ? '' : 's'} to Favourites`,
-      saved === 0 ? 'info' : 'success',
-    );
-  }
-
-  openPlaylistPicker(): void {
-    if (this.selectedCount() === 0) return;
-    const q = this.query().trim();
-    const seeded = q ? `${q[0].toUpperCase()}${q.slice(1)}` : '';
-    this.newPlaylistTitle.set(seeded);
-    this.playlistPickerOpen.set(true);
-  }
-
-  closePlaylistPicker(): void {
-    this.playlistPickerOpen.set(false);
-    this.newPlaylistTitle.set('');
-  }
-
-  addSelectedToPlaylist(playlistId: string): void {
-    const selected = this.selectedVideos();
-    const playlist = this.playlistService.playlistById(playlistId);
-    if (!playlist || selected.length === 0) return;
-    let added = 0;
-    for (const video of selected) {
-      if (this.playlistService.addVideoToPlaylist(playlistId, video)) {
-        added++;
-      }
-    }
-    this.exitSelectionMode();
-    this.toast.show(
-      added === 0
-        ? `Already in "${playlist.title}"`
-        : `Added ${added} video${added === 1 ? '' : 's'} to "${playlist.title}"`,
-      added === 0 ? 'info' : 'success',
-    );
-  }
-
-  createAndAddToPlaylist(): void {
-    const title = this.newPlaylistTitle().trim();
-    const selected = this.selectedVideos();
-    if (!title || selected.length === 0) return;
-    const created = this.playlistService.createPlaylist(title);
-    if (!created) {
-      this.toast.show('Could not create playlist', 'error');
-      return;
-    }
-    for (const video of selected) {
-      this.playlistService.addVideoToPlaylist(created.id, video);
-    }
-    this.exitSelectionMode();
-    this.toast.show(
-      `Created "${created.title}" with ${selected.length} video${selected.length === 1 ? '' : 's'}`,
-      'success',
-    );
   }
 }
