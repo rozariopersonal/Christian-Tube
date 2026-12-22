@@ -289,4 +289,29 @@ describe('BooksCatalogComponent', () => {
     expect(fixture.componentInstance.search()).toBe('');
     expect(el.querySelectorAll('app-book-card').length).toBe(3);
   });
+
+  it('uses LibraryLanguageChips without dropdown and clears local selection on Clear filters', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-language-dropdown')).toBeNull();
+    expect(el.querySelector('.header-filters .lang-strip')).toBeNull();
+    expect(el.querySelector('app-library-language-chips')).not.toBeNull();
+
+    catalog.set([
+      ...SAMPLE_BOOKS,
+      { id: 'ta1', title: 'Tamil Book', author: 'Zac', lang: 'ta' },
+    ]);
+    fixture.detectChanges();
+
+    const chips = Array.from(el.querySelectorAll<HTMLButtonElement>('app-library-language-chips button.lang-chip'));
+    expect(chips.map((c) => c.textContent?.trim())).toEqual(['English', 'தமிழ்']);
+
+    chips[1].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.filteredBooks().map((b) => b.id)).toEqual(['ta1']);
+
+    fixture.componentInstance.clearFilters();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.pageLanguages.hasLocalSelection()).toBe(false);
+    expect(fixture.componentInstance.filteredBooks().length).toBe(4);
+  });
 });

@@ -14,18 +14,16 @@ import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
-import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
-import {
-  canonicalLanguageCode,
-  languageMetaFromCode,
-} from '../../../shared/ui/language-meta';
+import { LibraryPageLanguages } from '../../../core/services/library-page-languages';
+import { LibraryLanguageChipsComponent } from '../../../shared/ui/library-language-chips.component';
+import { languageMetaFromCode } from '../../../shared/ui/language-meta';
 import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { SongsService } from '../services/songs.service';
 
 @Component({
   selector: 'app-songs-library',
   standalone: true,
-  imports: [RouterLink, SearchInputComponent, LanguageDropdownComponent],
+  imports: [RouterLink, SearchInputComponent, LibraryLanguageChipsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-width-box songs-page">
@@ -39,37 +37,6 @@ import { SongsService } from '../services/songs.service';
         </div>
 
         <div class="header-filters">
-          @if (languages().length > 1) {
-            <div class="lang-strip" role="group" aria-label="Filter by language">
-              <button
-                type="button"
-                class="pill-chip"
-                [attr.aria-pressed]="isAllQuickSelected()"
-                (click)="selectAllQuickLanguages()"
-              >
-                All
-              </button>
-              @for (code of quickLanguages(); track code) {
-                <button
-                  type="button"
-                  class="pill-chip"
-                  [attr.aria-pressed]="selectedLanguages().includes(code)"
-                  (click)="selectLanguageChip(code)"
-                >
-                  {{ langLabel(code) }}
-                </button>
-              }
-            </div>
-
-            <app-language-dropdown
-              [selectedLanguages]="selectedLanguages()"
-              [availableLanguages]="languages()"
-              [itemCounts]="languageCounts()"
-              itemNoun="songs"
-              headerTitle="Songbook Languages"
-              (languagesChange)="selectedLanguages.set($event)"
-            />
-          }
           <button
             type="button"
             class="icon-btn"
@@ -92,6 +59,10 @@ import { SongsService } from '../services/songs.service';
           />
         </div>
       }
+
+      <div class="lang-chips-wrap">
+        <app-library-language-chips [languages]="pageLanguages" />
+      </div>
 
       @if (searchingFullCatalog()) {
         <p class="search-hint" role="status" aria-live="polite">
@@ -234,19 +205,8 @@ import { SongsService } from '../services/songs.service';
         max-width: 100%;
       }
 
-      .lang-strip {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        padding: 2px;
-        min-width: 0;
-        max-width: 100%;
-      }
-
-      .lang-strip::-webkit-scrollbar {
-        display: none;
+      .lang-chips-wrap {
+        margin: 0 -16px;
       }
 
       .compact-search-wrap {
@@ -427,62 +387,26 @@ export class SongsLibraryComponent implements OnInit {
   readonly analytics = inject(WebAnalyticsService);
 
   readonly query = signal('');
-  readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
+  readonly pageLanguages = new LibraryPageLanguages(
+    this.prefs.preferredLanguages,
+    computed(() => this.songsService.songs().map((s) => s.language ?? 'en')),
+  );
   readonly visibleLimit = signal(60);
   readonly searchingFullCatalog = signal(false);
   readonly skeletons = Array.from({ length: 8 });
 
   constructor() {
     effect(() => {
-      this.selectedLanguages.set(this.prefs.preferredLanguages());
-    });
-    effect(() => {
       this.query();
-      this.selectedLanguages();
+      this.pageLanguages.effective();
       untracked(() => this.visibleLimit.set(60));
     });
   }
 
-  readonly languageCounts = computed(() => {
-    const counts: Record<string, number> = {
-      All: this.songsService.songs().length,
-    };
-    for (const s of this.songsService.songs()) {
-      const code = canonicalLanguageCode(s.language);
-      counts[code] = (counts[code] ?? 0) + 1;
-    }
-    return counts;
-  });
-
-  readonly languages = computed(() => {
-    const counts = this.languageCounts();
-    return Object.keys(counts)
-      .filter((k) => k !== 'All')
-      .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
-  });
-
-  readonly quickLanguages = computed(() => {
-    const counts = this.languageCounts();
-    const pref = this.prefs.preferredLanguages().filter((l) => l.toLowerCase() !== 'all');
-    const sel = this.selectedLanguages().filter((l) => l.toLowerCase() !== 'all');
-    return Array.from(new Set([...pref, ...sel])).filter(
-      (code) => (counts[code] ?? 0) > 0,
-    );
-  });
-
-  readonly isAllQuickSelected = computed(() => {
-    const quick = this.quickLanguages();
-    const sel = new Set(this.selectedLanguages());
-    return sel.has('All') || (quick.length > 0 && quick.every((c) => sel.has(c)));
-  });
-
   readonly filteredSongs = computed(() => {
-    const selLangs = this.selectedLanguages();
-    const allLangs = selLangs.length === 0 || selLangs.includes('All');
-    const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
     const q = this.query().trim().toLowerCase();
     return this.songsService.songs().filter((song) => {
-      if (!allLangs && !langSet.has(canonicalLanguageCode(song.language).toLowerCase())) {
+      if (!this.pageLanguages.matches(song.language)) {
         return false;
       }
       if (!q) return true;
@@ -504,8 +428,8 @@ export class SongsLibraryComponent implements OnInit {
   readonly subtitleLabel = computed(() => {
     const count = this.filteredSongs().length;
     const noun = count === 1 ? 'song' : 'songs';
-    const sel = this.selectedLanguages();
-    if (sel.length === 0 || sel.includes('All')) {
+    const sel = this.pageLanguages.effective();
+    if (this.pageLanguages.isAll()) {
       return `${count} ${noun} • All Languages`;
     }
     if (sel.length === 1) {
@@ -534,28 +458,9 @@ export class SongsLibraryComponent implements OnInit {
     }
   }
 
-  selectAllQuickLanguages(): void {
-    const quick = this.quickLanguages();
-    this.selectedLanguages.set(quick.length > 0 ? quick : ['All']);
-    this.visibleLimit.set(60);
-  }
-
-  selectLanguageChip(code: string): void {
-    const cur = this.selectedLanguages().filter((l) => l.toLowerCase() !== 'all');
-    const next = cur.includes(code)
-      ? cur.filter((c) => c !== code)
-      : [...cur, code];
-    if (next.length === 0) {
-      this.selectAllQuickLanguages();
-    } else {
-      this.selectedLanguages.set(next);
-      this.visibleLimit.set(60);
-    }
-  }
-
   resetFilters(): void {
     this.query.set('');
-    this.selectedLanguages.set(['All']);
+    this.pageLanguages.clear();
     this.visibleLimit.set(60);
   }
 

@@ -91,8 +91,14 @@ describe('LibraryHubComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('exposes one active language in a filter group, not a tablist', () => {
-    const mocks = createMocks({ booksLoading: true });
+  it('does not render any language dropdown or chip strip on /library', () => {
+    const mocks = createMocks({
+      preferredLanguages: ['All'],
+      books: [
+        { id: 'b1', title: 'Book One', author: 'Author', lang: 'en' },
+        { id: 'ta_b2', title: 'Book Two', author: 'Author', lang: 'ta' },
+      ],
+    });
     TestBed.configureTestingModule({
       imports: [LibraryHubComponent],
       providers: [
@@ -105,22 +111,14 @@ describe('LibraryHubComponent', () => {
     });
 
     const fixture = TestBed.createComponent(LibraryHubComponent);
-    // Keep the catalogs out of this selection test.
-    vi.spyOn(fixture.componentInstance, 'availableLanguages').mockReturnValue(['en', 'ta']);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const group = root.querySelector('[role="group"][aria-label="Library languages"]')!;
-    expect(root.querySelector('.lang-strip[role="tablist"]')).toBeNull();
-    const buttons = Array.from(group.querySelectorAll('button'));
-    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
-
-    buttons[2].click();
-    fixture.detectChanges();
-    expect(fixture.componentInstance.selectedLang()).toBe('ta');
-    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+    expect(root.querySelector('app-language-dropdown')).toBeNull();
+    expect(root.querySelector('.lang-strip')).toBeNull();
+    expect(root.querySelector('app-library-language-chips')).toBeNull();
   });
 
-  it('renders Continue Reading hero card with chapter progress, language badge, and Resume link', () => {
+  it('renders Continue Reading hero language badge only when book language differs from active filter', () => {
     const progress = {
       bookId: 'ta_grace',
       title: 'Grace Alone',
@@ -131,6 +129,7 @@ describe('LibraryHubComponent', () => {
       updatedAt: '2026-12-01T10:00:00Z',
     };
     const mocks = createMocks({
+      preferredLanguages: ['All'],
       books: [
         { id: 'ta_grace', title: 'Grace Alone (Tamil)', author: 'Zac Poonen', coverFile: 'grace.jpg', lang: 'ta' },
       ],
@@ -157,7 +156,18 @@ describe('LibraryHubComponent', () => {
     expect(hero?.textContent).toContain('Continue Reading');
     expect(hero?.textContent).toContain('Grace Alone (Tamil)');
     expect(hero?.textContent).toContain('Chapter 3 of 10');
+    // Under 'All', book language matches the active filter -> no badge
+    expect(hero?.querySelector('.lang-badge')).toBeNull();
+
+    // Under 'en', Tamil book differs from the active filter -> badge shown
+    mocks.prefsService.preferredLanguages.set(['en']);
+    fixture.detectChanges();
     expect(hero?.querySelector('.lang-badge')?.textContent?.trim()).toBe('Tamil');
+
+    // Under 'ta', Tamil book matches the active filter -> badge hidden
+    mocks.prefsService.preferredLanguages.set(['ta']);
+    fixture.detectChanges();
+    expect(hero?.querySelector('.lang-badge')).toBeNull();
 
     const progressBar = hero?.querySelector('[role="progressbar"]');
     expect(progressBar?.getAttribute('aria-valuenow')).toBe('30');
