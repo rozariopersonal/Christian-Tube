@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../cache/cache.service';
+import { FullSyncPayloadCache } from './full-sync-payload-cache';
 
 /** A series plus its (possibly matched) tracks, shaped for the mobile client. */
 export interface SeriesSearchResult {
@@ -68,6 +69,7 @@ export class AudioService implements OnModuleInit {
   private readonly logger = new Logger(AudioService.name);
   private readonly githubBaseUrl = 'https://cdn.jsdelivr.net/gh/rozariopersonal/Christian-Tube-Releases@main';
   private isSyncing = false;
+  private readonly fullSyncPayload = new FullSyncPayloadCache();
 
   /** pg_trgm similarity floor for fuzzy matches (typo tolerance). */
   private readonly fuzzyThreshold = 0.35;
@@ -216,6 +218,7 @@ export class AudioService implements OnModuleInit {
 
       this.logger.log('Audio catalog sync completed successfully.');
       await this.backfillSeriesRecency(revision);
+      this.fullSyncPayload.clear();
       await this.cache?.invalidate('audio');
       return { success: true, count: catalog.length };
     } catch (error) {
@@ -435,13 +438,14 @@ export class AudioService implements OnModuleInit {
       }
       return Array.from(seriesMap.values());
     } else {
-      if (this.cache) {
-        return this.cache.getOrSet('audio', 'sync:full', 3600, () =>
-          this.getFullSyncDataUncached(),
-        );
-      }
       return this.getFullSyncDataUncached();
     }
+  }
+
+  async getFullSyncPayload(gzip: boolean): Promise<Buffer> {
+    const version = this.cache ? await this.cache.getLocalCacheVersion('audio') : undefined;
+    const body = await this.fullSyncPayload.get(version, () => this.getFullSyncDataUncached());
+    return gzip ? body : this.fullSyncPayload.decode(body);
   }
 
   private async getFullSyncDataUncached() {
@@ -502,7 +506,15 @@ export class AudioService implements OnModuleInit {
   }
 
   private async trigramSearchCatalog(clean: string, limit: number) {
-    const seriesRows = await this.prisma.$queryRaw<RawSeriesRow[]>(Prisma.sql`
+    return this.prisma.$transaction(async tx => {
+      // Use the trigram indexes to find candidates, then apply the exact score threshold.
+      await tx.$executeRawUnsafe("SET LOCAL pg_trgm.word_similarity_threshold = 0.34");
+      return this.queryTrigramCatalog(tx, clean, limit);
+    });
+  }
+
+  private async queryTrigramCatalog(tx: Prisma.TransactionClient, clean: string, limit: number) {
+    const seriesRows = await tx.$queryRaw<RawSeriesRow[]>(Prisma.sql`
       SELECT
         s.id, s.title, s.description, s.speaker,
         s."coverUrl", s."trackCount", s.category, s.language,
@@ -527,15 +539,15 @@ export class AudioService implements OnModuleInit {
           s.title ILIKE '%' || ${clean} || '%'
           OR s.speaker ILIKE '%' || ${clean} || '%'
           OR s.description ILIKE '%' || ${clean} || '%'
-          OR word_similarity(lower(${clean}), lower(COALESCE(s.title, ''))) > ${this.fuzzyThreshold}
-          OR word_similarity(lower(${clean}), lower(COALESCE(s.speaker, ''))) > ${this.fuzzyThreshold}
-          OR word_similarity(lower(${clean}), lower(COALESCE(s.description, ''))) > ${this.fuzzyThreshold}
+          OR (s.title %> ${clean} AND word_similarity(lower(${clean}), lower(COALESCE(s.title, ''))) > ${this.fuzzyThreshold})
+          OR (s.speaker %> ${clean} AND word_similarity(lower(${clean}), lower(COALESCE(s.speaker, ''))) > ${this.fuzzyThreshold})
+          OR (s.description %> ${clean} AND word_similarity(lower(${clean}), lower(COALESCE(s.description, ''))) > ${this.fuzzyThreshold})
         )
       ORDER BY score DESC, s.title ASC
       LIMIT ${limit}
     `);
 
-    const trackRows = await this.prisma.$queryRaw<RawTrackRow[]>(Prisma.sql`
+    const trackRows = await tx.$queryRaw<RawTrackRow[]>(Prisma.sql`
       SELECT
         s.id AS "seriesId", s.title, s.description, s.speaker,
         s."coverUrl", s."trackCount", s.category, s.language,
@@ -561,8 +573,8 @@ export class AudioService implements OnModuleInit {
         AND (
           t.title ILIKE '%' || ${clean} || '%'
           OR t.speaker ILIKE '%' || ${clean} || '%'
-          OR word_similarity(lower(${clean}), lower(COALESCE(t.title, ''))) > ${this.fuzzyThreshold}
-          OR word_similarity(lower(${clean}), lower(COALESCE(t.speaker, ''))) > ${this.fuzzyThreshold}
+          OR (t.title %> ${clean} AND word_similarity(lower(${clean}), lower(COALESCE(t.title, ''))) > ${this.fuzzyThreshold})
+          OR (t.speaker %> ${clean} AND word_similarity(lower(${clean}), lower(COALESCE(t.speaker, ''))) > ${this.fuzzyThreshold})
         )
       ORDER BY score DESC, s.title ASC
       LIMIT ${Math.min(limit * 3, 60)}

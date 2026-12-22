@@ -12,6 +12,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../cache/cache.service';
 import { UserPlaylistsService } from './user-playlists.service';
 import { mergeArticleEvent, parseArticleEvent } from './article-collection';
+import { writeWatchItemBatch } from './watch-item-batch';
+import { loadWatchState } from './watch-state-batch';
 
 export type WatchItemType =
   | 'watch_later'
@@ -121,13 +123,13 @@ export class UsersService {
     email?: string | null;
     displayName?: string;
     photoUrl?: string;
-  }) {
+  }, includePreference = false) {
     const cleanEmail = (data.email || '').trim().toLowerCase();
     if (!cleanEmail) {
       if (typeof this.prisma.user?.findUnique === 'function') {
         const existing = await this.prisma.user.findUnique({
           where: { id: data.id },
-          include: { preference: true },
+          ...(includePreference ? { include: { preference: true } } : {}),
         });
         if (existing) {
           return existing;
@@ -157,15 +159,13 @@ export class UsersService {
           isBlocked: false,
           lastLoginAt: new Date(),
         },
-        include: {
-          preference: true,
-        },
+        ...(includePreference ? { include: { preference: true } } : {}),
       });
     } catch (err: any) {
       if (err?.code === 'P2002' && typeof this.prisma.user?.findUnique === 'function') {
         const existing = await this.prisma.user.findUnique({
           where: { id: data.id },
-          include: { preference: true },
+          ...(includePreference ? { include: { preference: true } } : {}),
         });
         if (existing) {
           return existing;
@@ -181,7 +181,7 @@ export class UsersService {
     displayName?: string;
     photoUrl?: string;
   }) {
-    return this.ensureUser(data);
+    return this.ensureUser(data, true);
   }
 
   async getPreferences(userId: string, userEmail?: string | null) {
@@ -408,12 +408,11 @@ export class UsersService {
     userEmail: string | null | undefined,
     items: WatchItemInput[],
   ) {
-    if (!userId) {
-      throw new BadRequestException('userId is required');
-    }
+    if (!userId) throw new BadRequestException('userId is required');
     await this.ensureUser({ id: userId, email: userEmail });
 
     const results: Array<{ opId: string; status: 'ok' | 'rejected' | 'retry' }> = [];
+    const valid: Array<{ item: WatchItemInput; index: number }> = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const opId = item?.opId || String(i);
@@ -422,27 +421,47 @@ export class UsersService {
         results.push({ opId, status: 'rejected' });
         continue;
       }
+      results.push({ opId, status: 'ok' });
+      valid.push({ index: i, item: {
+        ...item, itemId,
+        ...(item.itemType === 'video_completion' ? {
+          positionSeconds: 0, durationSeconds: 0, payloadJson: null,
+        } : {}),
+      } });
+    }
 
-      try {
-        await this.upsertWatchItemAtomic(userId, {
-          ...item,
-          itemId,
-          // Completion is membership, not another playback snapshot.
-          ...(item.itemType === 'video_completion' ? {
-            positionSeconds: 0, durationSeconds: 0, payloadJson: null,
-          } : {}),
-        });
-        results.push({ opId, status: 'ok' });
-      } catch (err: any) {
-        if (err?.code === 'P2003' || err?.status === 400 || err?.status === 404) {
-          results.push({ opId, status: 'rejected' });
-        } else {
-          this.logger.warn(`Watch item upsert retry (${item.itemType}:${itemId}): ${err?.message || err}`);
-          results.push({ opId, status: 'retry' });
+    for (let start = 0; start < valid.length; start += 100) {
+      const batch = valid.slice(start, start + 100);
+      const keys = new Set(batch.map(({ item }) => JSON.stringify([item.itemType, item.itemId])));
+      // PostgreSQL cannot update the same conflict key twice in one INSERT.
+      // Preserve sequential ordering and per-item error reporting for duplicates.
+      if (batch.length > 1 && keys.size === batch.length && typeof this.prisma.$executeRaw === 'function') {
+        try {
+          await writeWatchItemBatch(this.prisma, userId, batch.map(({ item }) => ({
+            itemType: item.itemType, itemId: item.itemId,
+            positionSeconds: Math.max(0, Math.round(item.positionSeconds || 0)),
+            durationSeconds: Math.max(0, Math.round(item.durationSeconds || 0)),
+            payloadJson: item.payloadJson ?? null, isDeleted: Boolean(item.isDeleted),
+            clientUpdatedAt: new Date(this.clampTimestampMs(item.clientUpdatedAt)).toISOString(),
+          })));
+          continue;
+        } catch {
+          // Retry individually so one malformed item cannot discard the rest.
+        }
+      }
+      for (const { item, index } of batch) {
+        try {
+          await this.upsertWatchItemAtomic(userId, item);
+        } catch (err: any) {
+          if (err?.code === 'P2003' || err?.status === 400 || err?.status === 404) {
+            results[index].status = 'rejected';
+          } else {
+            this.logger.warn(`Watch item upsert retry (${item.itemType}:${item.itemId}): ${err?.message || err}`);
+            results[index].status = 'retry';
+          }
         }
       }
     }
-
     return { serverTime: Date.now(), results };
   }
 
@@ -522,6 +541,7 @@ export class UsersService {
     const serverTime = Date.now();
     const watchItemModel = (this.prisma as any).userWatchItem;
     const subModel = (this.prisma as any).channelSubscription;
+    const batch = typeof this.prisma.$queryRaw === 'function' ? loadWatchState(this.prisma, userId) : null;
 
     const [
       preferences,
@@ -541,6 +561,7 @@ export class UsersService {
             select: { channelId: true, isActive: true, clientUpdatedAt: true },
           })
         : Promise.resolve([]),
+      batch ? batch.then(groups => groups.get('watch_later') ?? []) :
       watchItemModel?.findMany
         ? watchItemModel.findMany({
             where: { userId, itemType: 'watch_later' },
@@ -548,6 +569,7 @@ export class UsersService {
             take: 500,
           })
         : Promise.resolve([]),
+      batch ? batch.then(groups => groups.get('video_history') ?? []) :
       watchItemModel?.findMany
         ? watchItemModel.findMany({
             where: { userId, itemType: 'video_history' },
@@ -555,6 +577,7 @@ export class UsersService {
             take: 100,
           })
         : Promise.resolve([]),
+      batch ? batch.then(groups => groups.get('favourite_video') ?? []) :
       watchItemModel?.findMany
         ? watchItemModel.findMany({
             where: { userId, itemType: 'favourite_video' },
@@ -562,6 +585,7 @@ export class UsersService {
             take: 1000,
           })
         : Promise.resolve([]),
+      batch ? batch.then(groups => groups.get('favourite_short') ?? []) :
       watchItemModel?.findMany
         ? watchItemModel.findMany({
             where: { userId, itemType: 'favourite_short' },
@@ -569,6 +593,7 @@ export class UsersService {
             take: 1000,
           })
         : Promise.resolve([]),
+      batch ? batch.then(groups => groups.get('video_playhead') ?? []) :
       watchItemModel?.findMany
         ? watchItemModel.findMany({
             where: { userId, itemType: 'video_playhead', isDeleted: false },
@@ -576,6 +601,7 @@ export class UsersService {
             take: 200,
           })
         : Promise.resolve([]),
+      batch ? batch.then(groups => groups.get('video_completion') ?? []) :
       watchItemModel?.findMany
         ? watchItemModel.findMany({
             where: { userId, itemType: 'video_completion' },
@@ -583,6 +609,7 @@ export class UsersService {
             orderBy: { itemId: 'asc' },
           })
         : Promise.resolve([]),
+      batch ? batch.then(groups => groups.get('audio_playback')?.[0] ?? null) :
       watchItemModel?.findFirst
         ? watchItemModel.findFirst({
             where: { userId, itemType: 'audio_playback', isDeleted: false },

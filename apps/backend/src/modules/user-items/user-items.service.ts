@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { UserItemWrite, writeUserItemBatch } from './user-item-batch';
 
 export interface UserItemDto {
   id?: string;
@@ -136,30 +137,60 @@ export class UserItemsService {
     items: UserItemDto[],
   ) {
     await this.ensureUser(userId, userEmail);
-
     const results: Array<{ id: string; status: 'ok' | 'rejected' | 'retry' }> = [];
+    const valid: Array<{ item: UserItemDto & { id: string; itemType: string; feature: string }; index: number }> = [];
     for (const raw of items) {
       const id = (raw?.id || '').trim() || randomUUID();
       const itemType = (raw?.itemType || '').trim();
       const feature = (raw?.feature || 'bible').trim();
+      const index = results.length;
       if (!VALID_ITEM_TYPES.has(itemType) || !VALID_FEATURES.has(feature)) {
         results.push({ id, status: 'rejected' });
         continue;
       }
-
-      try {
-        await this.upsertSingleAtomic(userId, { ...raw, id, itemType, feature });
-        results.push({ id, status: 'ok' });
-      } catch (err: any) {
-        if (err?.status === 400 || err?.status === 404) {
-          results.push({ id, status: 'rejected' });
-        } else {
-          this.logger.warn(`UserItem upsert retry (${id}): ${err?.message || err}`);
-          results.push({ id, status: 'retry' });
+      results.push({ id, status: 'ok' });
+      valid.push({ item: { ...raw, id, itemType, feature }, index });
+    }
+    for (let start = 0; start < valid.length; start += 100) {
+      const batch = valid.slice(start, start + 100);
+      if (batch.length > 1 && new Set(batch.map(x => x.item.id)).size === batch.length &&
+          typeof this.prisma.$executeRaw === 'function') {
+        try {
+          const rows: UserItemWrite[] = batch.map(({ item }) => {
+            const ts = this.clampTimestamp(item.clientUpdatedAt ?? item.updatedAt);
+            return {
+              id: item.id, itemType: item.itemType, feature: item.feature,
+              targetId: (item.targetId ?? '').trim(), versionId: item.versionId ?? '', book: item.book ?? '',
+              chapter: Math.max(0, Math.round(item.chapter ?? 0)),
+              verseStart: Math.max(0, Math.round(item.verseStart ?? 0)),
+              verseEnd: Math.max(0, Math.round(item.verseEnd ?? 0)),
+              startOffset: Math.max(0, Math.round(item.startOffset ?? 0)),
+              endOffset: Math.max(0, Math.round(item.endOffset ?? 0)),
+              color: item.color ?? null, colorIndex: item.colorIndex ?? null, text: item.text ?? '',
+              contextText: item.contextText ?? null, payloadJson: item.payloadJson ?? null,
+              isDeleted: Boolean(item.isDeleted ?? item.deleted), clientUpdatedAt: ts.toISOString(),
+              createdAt: (item.createdAt ? this.clampTimestamp(item.createdAt) : ts).toISOString(),
+            };
+          });
+          await writeUserItemBatch(this.prisma, userId, rows);
+          continue;
+        } catch {
+          // Keep per-item outcomes if a row fails validation or a constraint.
+        }
+      }
+      for (const { item, index } of batch) {
+        try {
+          await this.upsertSingleAtomic(userId, item);
+        } catch (err: any) {
+          if (err?.status === 400 || err?.status === 404) {
+            results[index].status = 'rejected';
+          } else {
+            this.logger.warn(`UserItem upsert retry (${item.id}): ${err?.message || err}`);
+            results[index].status = 'retry';
+          }
         }
       }
     }
-
     return { serverTime: Date.now(), results };
   }
 
