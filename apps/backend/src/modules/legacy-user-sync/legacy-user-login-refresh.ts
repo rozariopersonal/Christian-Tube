@@ -32,8 +32,18 @@ const quote = (s: string) => {
 
 export function legacyUpsertSql(table: string, fields: string[], keys: string[], stamp: string): string {
   const names = fields.map(quote).join(', ');
-  const base = 'INSERT INTO ' + quote(table) + ' AS dst (' + names + ') SELECT ' + names +
-    ' FROM jsonb_populate_recordset(NULL::' + quote(table) + ', $1::jsonb)';
+  // Legacy IDs can already belong to a different V2 row. Natural-key
+  // conflicts still merge into the existing row, while unrelated IDs are replaced.
+  const select = fields.includes('id') && !keys.includes('id')
+    ? fields.map(field => field === 'id'
+      ? 'CASE WHEN EXISTS (SELECT 1 FROM ' + quote(table) + ' occupied WHERE occupied.id = src.id AND ROW(' +
+        keys.map(key => 'occupied.' + quote(key)).join(', ') + ') IS DISTINCT FROM ROW(' +
+        keys.map(key => 'src.' + quote(key)).join(', ') +
+        ')) THEN gen_random_uuid()::text ELSE src.id END AS "id"'
+      : 'src.' + quote(field)).join(', ')
+    : names;
+  const base = 'INSERT INTO ' + quote(table) + ' AS dst (' + names + ') SELECT ' + select +
+    ' FROM jsonb_populate_recordset(NULL::' + quote(table) + ', $1::jsonb) AS src';
   if (['Video', 'ShortCreation', 'ShortRequest', 'AnalyticsEvent', 'UserFeatureSummary', 'DiscoveryNudgeEvent'].includes(table)) {
     return base + ' ON CONFLICT DO NOTHING';
   }
@@ -136,8 +146,13 @@ export class LegacyUserLoginRefresh implements OnModuleDestroy {
   }
 
   private async defer(userId: string): Promise<void> {
+    const request = await this.target.legacyUserMigrationRequest.findUnique({
+      where: { userId }, select: { attempts: true },
+    });
+    if (!request) return;
+    const delay = Math.min(6 * 60 * 60_000, 300_000 * 2 ** Math.min(request.attempts, 7));
     await this.target.legacyUserMigrationRequest.updateMany({
-      where: { userId }, data: { attempts: { increment: 1 }, nextAttemptAt: new Date(Date.now() + 60_000) },
+      where: { userId }, data: { attempts: { increment: 1 }, nextAttemptAt: new Date(Date.now() + delay) },
     });
   }
 
@@ -159,6 +174,8 @@ export class LegacyUserLoginRefresh implements OnModuleDestroy {
         }
         const fields = await this.getFields(source, this.target);
         const rows = new Map<string, Row[]>();
+        const queries: string[] = [];
+        const owners = new Map<string, string>();
         for (const table of tables) {
           if (['UserPlaylistItem', 'Channel', 'VideoGroup'].includes(table)) continue;
           if (!fields.get(table).length) continue;
@@ -168,17 +185,26 @@ export class LegacyUserLoginRefresh implements OnModuleDestroy {
           const emailField = creator ? 'creatorEmail' : 'userEmail';
           const analytics = ['AnalyticsEvent', 'UserFeatureSummary', 'DiscoveryNudgeEvent'].includes(table);
           const condition = analytics ? '"userId" = $1 AND "actorId" = \'u:\' || $1'
-            : owner === 'userEmail' ? 'lower(trim("userEmail")) = lower($1)'
+            : owner === 'userEmail' ? 'lower(trim("userEmail")) = lower($2)'
             : owned ? '(' + quote(owner) + ' = $1 OR (' + quote(owner) + ' IS NULL AND lower(trim(' +
               quote(emailField) + ')) = lower($2)))' +
               (table === 'ShortRequest' ? " AND status::text IN ('PUBLISHED', 'FAILED')" : '')
             : '"userId" = $1';
-          const data = await source.$queryRawUnsafe<{ data: Row }[]>(
-            'SELECT to_jsonb(t) AS data FROM (SELECT ' + fields.get(table).map(quote).join(', ') +
-            ' FROM ' + quote(table) + ' WHERE ' + condition + ') t', ...(owned ? [userId, email] : [owner === 'userEmail' ? email : userId]),
+          owners.set(table, owned ? owner : '');
+          queries.push('SELECT ' + "'" + table + "'" + ' AS "tableName", ' +
+            "COALESCE(jsonb_agg(to_jsonb(t)), '[]'::jsonb) AS data FROM (SELECT " +
+            fields.get(table).map(quote).join(', ') + ' FROM ' + quote(table) + ' WHERE ' + condition + ') t');
+        }
+        if (queries.length) {
+          // One source round trip keeps the read-only snapshot fast on remote databases.
+          const snapshots = await source.$queryRawUnsafe<{ tableName: string; data: Row[] }[]>(
+            queries.join(' UNION ALL '), userId, email,
           );
-          rows.set(table, data.map(r => owned ? { ...r.data, [owner]: userId }
-            : table === 'UserPlayback' ? { ...r.data, userEmail: email, userId } : r.data));
+          for (const { tableName: table, data } of snapshots) {
+            const owner = owners.get(table);
+            rows.set(table, data.map(row => owner ? { ...row, [owner]: userId }
+              : table === 'UserPlayback' ? { ...row, userEmail: email, userId } : row));
+          }
         }
         if (fields.get('UserPlaylist').length && fields.get('UserPlaylistItem').length) {
           const items = await source.$queryRawUnsafe<{ data: Row }[]>(
@@ -202,7 +228,7 @@ export class LegacyUserLoginRefresh implements OnModuleDestroy {
           rows.set(table, data.map(r => r.data));
         }
         return { user: users[0], rows, fields };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 10000 });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 60000, maxWait: 10000 });
       if (snapshot.user && snapshot.user.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
         await this.target.legacyUserMigrationRequest.deleteMany({ where: { userId } });
         return 'conflict';

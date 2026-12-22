@@ -12,6 +12,7 @@ integration('verified legacy migration (Postgres)', () => {
   const channel = 'channel_' + id;
   const video = 'video_' + id;
   const playlist = 'playlist_' + id;
+  const collidingWatchId = randomUUID();
   let service: LegacyUserLoginRefresh;
   const oldUrl = process.env.LEGACY_USER_READ_DATABASE_URL;
   const oldEnabled = process.env.LEGACY_USER_LOGIN_REFRESH_ENABLED;
@@ -34,6 +35,10 @@ integration('verified legacy migration (Postgres)', () => {
       itemId: video, positionSeconds: 10, clientUpdatedAt: new Date('2025-01-01') } });
     await target.userWatchItem.create({ data: { userId: id, itemType: 'video_history',
       itemId: video, positionSeconds: 50, clientUpdatedAt: new Date('2026-01-01') } });
+    await legacy.userWatchItem.create({ data: { id: collidingWatchId, userId: id,
+      itemType: 'video_history', itemId: 'legacy-only' } });
+    await target.userWatchItem.create({ data: { id: collidingWatchId, userId: id,
+      itemType: 'video_history', itemId: 'v2-only' } });
     await legacy.analyticsEvent.create({ data: { userId: id, actorId: 'u:' + id, deviceId: 'device',
       platform: 'android', eventType: 'action', featureKey: 'video', clientTimestamp: new Date() } });
   });
@@ -61,6 +66,8 @@ integration('verified legacy migration (Postgres)', () => {
     expect(await target.video.findUnique({ where: { id: video } })).toMatchObject({ creatorUserId: id });
     expect(await target.userPreference.findUnique({ where: { userId: id } })).toMatchObject({ themeMode: 'dark' });
     expect(await target.userWatchItem.findFirst({ where: { userId: id, itemId: video } })).toMatchObject({ positionSeconds: 50 });
+    expect(await target.userWatchItem.findUnique({ where: { id: collidingWatchId } })).toMatchObject({ itemId: 'v2-only' });
+    expect(await target.userWatchItem.findFirst({ where: { userId: id, itemId: 'legacy-only' } })).not.toBeNull();
     expect(await target.userPlaylistItem.count({ where: { playlistId: playlist } })).toBe(1);
     expect(await target.analyticsEvent.count({ where: { userId: id } })).toBe(1);
     await legacy.userPreference.update({ where: { userId: id }, data: { themeMode: 'light' } });

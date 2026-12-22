@@ -15,7 +15,8 @@ describe('legacy login refresh', () => {
     const target: any = {
       legacyUserLoginRefresh: { findUnique: jest.fn().mockResolvedValue(null) },
       legacyUserSyncExclusion: { findUnique: jest.fn().mockResolvedValue(null) },
-      legacyUserMigrationRequest: { upsert: jest.fn(), deleteMany: jest.fn(), updateMany: jest.fn() },
+      legacyUserMigrationRequest: { upsert: jest.fn(), deleteMany: jest.fn(), updateMany: jest.fn(),
+        findUnique: jest.fn().mockResolvedValue({ attempts: 0 }) },
       user: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       $transaction: jest.fn(),
     };
@@ -46,6 +47,16 @@ describe('legacy login refresh', () => {
     expect(legacyUpsertSql('UserWatchItem', ['id', 'userId', 'itemType', 'itemId', 'isDeleted', 'clientUpdatedAt'],
       ['userId', 'itemType', 'itemId'], 'clientUpdatedAt'))
       .toContain('WHERE EXCLUDED."clientUpdatedAt" > dst."clientUpdatedAt"');
+  });
+
+  it('replaces colliding surrogate IDs while keeping natural-key merges', () => {
+    const statement = legacyUpsertSql('UserWatchItem',
+      ['id', 'userId', 'itemType', 'itemId', 'clientUpdatedAt'],
+      ['userId', 'itemType', 'itemId'], 'clientUpdatedAt');
+    expect(statement).toContain('occupied.id = src.id');
+    expect(statement).toContain('gen_random_uuid()::text');
+    expect(statement).toContain('ON CONFLICT ("userId", "itemType", "itemId")');
+    expect(statement).toContain('IS DISTINCT FROM');
   });
 
   it('blocks a verified account when the legacy account is blocked', async () => {
@@ -102,6 +113,13 @@ describe('legacy login refresh', () => {
       $queryRawUnsafe: jest.fn(async (query: string) => {
         if (query.includes('information_schema')) return columns;
         if (query.startsWith('SELECT email')) return [{ email: 'u@example.org', isBlocked: false }];
+        if (query.includes('AS "tableName"')) {
+          const empty = new Set(['Video', 'ShortCreation', 'ShortRequest', 'AnalyticsEvent',
+            'UserFeatureSummary', 'DiscoveryNudgeEvent']);
+          return Object.keys(fields).filter(table => !['Channel', 'VideoGroup', 'UserPlaylistItem'].includes(table))
+            .map(tableName => ({ tableName, data: empty.has(tableName) ? [] :
+              [tableName === 'UserPlaylist' ? { id: 'pl', userId: 'u' } : { id: 'row', userId: 'u' }] }));
+        }
         if (query.includes('FROM "UserPlaylistItem"')) return [{ data: { id: 'pi', playlistId: 'pl', videoId: 'v' } }];
         if (query.includes('FROM "UserPlaylist"')) return [{ data: { id: 'pl', userId: 'u' } }];
         if (/FROM "(Video|ShortCreation|ShortRequest|AnalyticsEvent|UserFeatureSummary|DiscoveryNudgeEvent)"/.test(query)) return [];
@@ -132,6 +150,9 @@ describe('legacy login refresh', () => {
     const { service, tx, source } = fullSetup();
     await expect(service.refresh('u', 'u@example.org')).resolves.toBe('ok');
     expect(source.$executeRawUnsafe).toHaveBeenCalledWith('SET TRANSACTION READ ONLY');
+    const snapshotQueries = source.$queryRawUnsafe.mock.calls.filter(([q]) => q.includes('AS "tableName"'));
+    expect(snapshotQueries).toHaveLength(1);
+    expect(snapshotQueries[0][0]).toContain(' UNION ALL ');
     expect(tx.$executeRawUnsafe.mock.calls.some(([q]) => q.startsWith('DELETE FROM "UserPlaylistItem"'))).toBe(true);
     expect(tx.legacyUserLoginRefresh.create).toHaveBeenCalledWith({ data: { userId: 'u' } });
   });
