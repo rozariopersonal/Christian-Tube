@@ -584,7 +584,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     return RefreshIndicator(
       color: context.primary,
       onRefresh: () async {
-        await _channelService.loadSubscriptions();
+        await _channelService.refreshSubscriptions();
         _videoService
             .updateSubscribedChannelIds(_channelService.subscribedChannelIds);
         await Future.wait([

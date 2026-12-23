@@ -149,6 +149,10 @@ describe('ChannelService & VideoService Shorts Following Sync', () => {
     await loadPromise;
 
     expect(channelService.subscribedIds()).toEqual(['ch-new']);
+    const retry = httpMock.expectOne(r => r.url.endsWith('/api/channels/subscriptions'));
+    retry.flush({ channelIds: ['ch-old', 'ch-new'], channels: [] });
+    await channelService.loadSubscriptions();
+    expect(channelService.subscribedIds()).toEqual(['ch-old', 'ch-new']);
   });
 
   it('W-1: fetchVideos(true) interrupts an in-flight load and ignores stale responses', async () => {
