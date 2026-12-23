@@ -66,9 +66,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.detached) {
+    if (state == AppLifecycleState.inactive) {
       AudioPlayerController.instance.flushPlayback();
     } else if (state == AppLifecycleState.resumed) {
       unawaited(
@@ -78,6 +76,17 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           unawaited(UserItemSyncService.instance.pullAndPush());
         }),
       );
+    }
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(() async {
+        try {
+          await AudioPlayerController.instance.flushPlayback();
+        } finally {
+          await UserSyncService.instance.flushOutbox(includeDeferred: true);
+        }
+      }());
     }
     if (state == AppLifecycleState.paused) {
       AnalyticsService.instance.onAppPaused();

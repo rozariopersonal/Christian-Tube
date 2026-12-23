@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../../core/api/api_client.dart';
-import '../../../../core/models/user.dart';
+import '../../../core/api/api_client.dart';
+import '../../../core/models/user.dart';
+import '../../../core/services/user_sync_service.dart';
 import '../models/audio_track.dart';
 
 /// Represents a playback record synchronized with the backend.
@@ -28,10 +29,6 @@ class AudioSyncService {
   static final AudioSyncService instance = AudioSyncService();
 
   final ApiClient _apiClient = ApiClient();
-  DateTime? _lastPushTimestamp;
-  String? _lastPushedTrackId;
-  int? _lastPushedPosition;
-
   /// Retrieves the current logged-in user email if available.
   Future<String?> _getUserEmail() async {
     try {
@@ -58,58 +55,22 @@ class AudioSyncService {
     return null;
   }
 
-  /// Pushes current playback progress to the cloud.
-  /// Throttled automatically to prevent excessive network spam during active playback.
+  /// Stages the latest playback position for the shared, deferred outbox.
   Future<void> pushPlayback({
     required AudioTrack track,
     required int positionSeconds,
     required int durationSeconds,
     bool force = false,
     DateTime? updatedAt,
-  }) async {
-    final email = await _getUserEmail();
-    if (email == null || email.isEmpty) return; // Sync requires user identity
-
-    final now = updatedAt ?? DateTime.now().toUtc();
-
-    // Debounce/throttle non-forced updates (minimum 10 seconds between pushes unless track changed)
-    if (!force &&
-        _lastPushedTrackId == track.id &&
-        _lastPushTimestamp != null &&
-        now.difference(_lastPushTimestamp!).inSeconds < 10 &&
-        _lastPushedPosition != null &&
-        (positionSeconds - _lastPushedPosition!).abs() < 10) {
-      return;
-    }
-
-    _lastPushedTrackId = track.id;
-    _lastPushTimestamp = now;
-    _lastPushedPosition = positionSeconds;
-
-    try {
-      final userId = await _getUserId();
-      await _apiClient.dio.post(
-        '/user/playback',
-        data: {
-          'userEmail': email,
-          'userId': userId,
-          'mediaType': 'audio',
-          'trackId': track.id,
-          'seriesId': track.seriesId,
-          'title': track.title,
-          'speaker': track.speaker,
-          'coverUrl': track.coverUrl,
-          'audioUrl': track.audioUrl,
-          if (track.streamUrl != null) 'streamUrl': track.streamUrl,
-          'positionSeconds': positionSeconds,
-          'durationSeconds': durationSeconds,
-          'payloadJson': jsonEncode(track.toJson()),
-          'updatedAt': now.toIso8601String(),
-        },
-      );
-    } catch (e) {
-      debugPrint('AudioSyncService pushPlayback non-blocking warning: $e');
-    }
+  }) {
+    return UserSyncService.instance.enqueueWatchItem(
+      itemType: 'audio_playback',
+      itemId: 'audio',
+      positionSeconds: positionSeconds,
+      durationSeconds: durationSeconds,
+      payloadJson: jsonEncode(track.toJson()),
+      clientUpdatedAt: updatedAt?.millisecondsSinceEpoch,
+    );
   }
 
   /// Pulls the latest playback progress from the cloud for the current user.

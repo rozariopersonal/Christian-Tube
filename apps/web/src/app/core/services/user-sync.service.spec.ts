@@ -9,7 +9,7 @@ import { ChannelService } from '../../features/channels/services/channel.service
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { ContentPreferencesService } from './content-preferences.service';
 import { UserItemsSyncService } from './user-items-sync.service';
-import { UserSyncService } from './user-sync.service';
+import { DEFERRED_SYNC_INTERVAL_MS, UserSyncService } from './user-sync.service';
 
 describe('UserSyncService', () => {
   let httpMock: HttpTestingController;
@@ -30,6 +30,100 @@ describe('UserSyncService', () => {
     httpMock.verify();
     localStorage.clear();
     TestBed.resetTestingModule();
+    vi.useRealTimers();
+  });
+
+  it('keeps progress and preferences local until the hourly checkpoint', async () => {
+    vi.useFakeTimers();
+    authService.currentUser.set({ id: 'u1', email: 'u@example.com', displayName: 'User' });
+    TestBed.flushEffects();
+    await Promise.resolve();
+    httpMock.expectOne((r) => r.url.endsWith('/api/user/state'))
+      .flush({ serverTime: Date.now() });
+    await Promise.resolve();
+
+    userSync.enqueuePreference('themeMode', 'light');
+    userSync.enqueuePreference('themeMode', 'dark');
+    userSync.enqueueWatchItem({ itemType: 'video_playhead', itemId: 'v', positionSeconds: 10 });
+    userSync.enqueueWatchItem({ itemType: 'video_playhead', itemId: 'v', positionSeconds: 42 });
+    userSync.enqueueWatchItem({ itemType: 'audio_playback', itemId: 'audio', positionSeconds: 21 });
+    userSync.enqueueSubscription('channel', true);
+    httpMock.expectOne((r) => r.url.endsWith('/api/channels/channel/subscribe')).flush({});
+    await Promise.resolve();
+    httpMock.expectNone((r) => r.url.includes('/api/user/watch-items/batch') || r.url.includes('/api/user/preferences'));
+
+    vi.advanceTimersByTime(DEFERRED_SYNC_INTERVAL_MS - 1);
+    httpMock.expectNone((r) => r.url.includes('/api/user/watch-items/batch') || r.url.includes('/api/user/preferences'));
+    vi.advanceTimersByTime(1);
+    const batch = httpMock.expectOne((r) => r.url.endsWith('/api/user/watch-items/batch'));
+    expect(batch.request.body.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ itemType: 'video_playhead', positionSeconds: 42 }),
+      expect.objectContaining({ itemType: 'audio_playback', positionSeconds: 21 }),
+    ]));
+    batch.flush({ results: batch.request.body.items.map((i: { opId: string }) => ({ opId: i.opId, status: 'ok' })) });
+    await Promise.resolve();
+    const prefs = httpMock.expectOne((r) => r.url.endsWith('/api/user/preferences'));
+    expect(prefs.request.body.themeMode).toBe('dark');
+    prefs.flush({ themeMode: 'dark' });
+    await Promise.resolve();
+  });
+
+  it('flushes pending changes with keepalive when the page is hidden', async () => {
+    authService.currentUser.set({ id: 'u1', email: 'u@example.com', displayName: 'User' });
+    TestBed.flushEffects();
+    await Promise.resolve();
+    httpMock.expectOne((r) => r.url.endsWith('/api/user/state')).flush({ serverTime: Date.now() });
+    await Promise.resolve();
+    userSync.enqueuePreference('themeMode', 'dark');
+    userSync.enqueueWatchItem({ itemType: 'video_playhead', itemId: 'v', positionSeconds: 25 });
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('pagehide'));
+    const prefs = httpMock.expectOne((r) => r.url.endsWith('/api/user/preferences'));
+    const batch = httpMock.expectOne((r) => r.url.endsWith('/api/user/watch-items/batch'));
+    expect(prefs.request.keepalive).toBe(true);
+    expect(batch.request.keepalive).toBe(true);
+    prefs.flush({ themeMode: 'dark' });
+    batch.flush({ results: [{ opId: batch.request.body.items[0].opId, status: 'ok' }] });
+    await Promise.resolve();
+  });
+
+  it('splits large deferred queues into bounded watch batches', async () => {
+    authService.currentUser.set({ id: 'u1', email: 'u@example.com', displayName: 'User' });
+    TestBed.flushEffects();
+    await Promise.resolve();
+    httpMock.expectOne((r) => r.url.endsWith('/api/user/state')).flush({ serverTime: Date.now() });
+    await Promise.resolve();
+    for (let i = 0; i < 101; i++) {
+      userSync.enqueueWatchItem({
+        itemType: 'video_history', itemId: `v${i}`, payloadJson: i < 2 ? 'é'.repeat(14000) : '{}',
+      });
+    }
+    const flush = userSync.flushOutbox(true);
+    const lengths: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      const batch = httpMock.expectOne((r) => r.url.endsWith('/api/user/watch-items/batch'));
+      const items = batch.request.body.items as Array<{ opId: string }>;
+      lengths.push(items.length);
+      batch.flush({ results: items.map(({ opId }) => ({ opId, status: 'ok' })) });
+      await Promise.resolve();
+    }
+    await flush;
+    expect(lengths).toEqual([1, 100]);
+    expect(userSync.pendingOps()).toEqual({});
+  });
+
+  it('dispatches pending preferences before sign-out clears local storage', async () => {
+    authService.currentUser.set({ id: 'u1', email: 'u@example.com', displayName: 'User' });
+    TestBed.flushEffects();
+    await Promise.resolve();
+    httpMock.expectOne((r) => r.url.endsWith('/api/user/state')).flush({ serverTime: Date.now() });
+    await Promise.resolve();
+    userSync.enqueuePreference('themeMode', 'dark');
+    authService.signOut({ silent: true });
+    const prefs = httpMock.expectOne((r) => r.url.endsWith('/api/user/preferences'));
+    expect(prefs.request.keepalive).toBe(true);
+    prefs.flush({ themeMode: 'dark' });
+    await Promise.resolve();
   });
 
   it('coalesces multiple updates to the same (itemType, itemId) in pendingOps', async () => {
@@ -61,16 +155,12 @@ describe('UserSyncService', () => {
     expect(pending['video_playhead:vid-1'].positionSeconds).toBe(45);
 
     const batchReqs = httpMock.match((r) => r.url.endsWith('/api/user/watch-items/batch'));
-    expect(batchReqs.length).toBeGreaterThanOrEqual(1);
-    batchReqs.forEach((req) =>
-      req.flush({
-        results: (req.request.body.items as Array<{ opId: string }>).map((i) => ({
-          opId: i.opId,
-          status: 'ok',
-        })),
-      }),
-    );
-    await Promise.resolve();
+    expect(batchReqs).toHaveLength(0);
+    const flush = userSync.flushOutbox(true);
+    const req = httpMock.expectOne((r) => r.url.endsWith('/api/user/watch-items/batch'));
+    expect(req.request.body.items).toHaveLength(1);
+    req.flush({ results: [{ opId: req.request.body.items[0].opId, status: 'ok' }] });
+    await flush;
   });
 
   it('keeps a followed channel when an older state pull completes after the write', async () => {
@@ -185,17 +275,15 @@ describe('UserSyncService', () => {
       payloadJson: JSON.stringify({ title: 'Audio track' }),
     });
 
-    const batches = httpMock.match((r) => r.url.endsWith('/api/user/watch-items/batch'));
-    expect(batches.length).toBeGreaterThan(0);
-    for (const batch of batches) {
-      batch.flush({
-        results: (batch.request.body.items as Array<{ opId: string }>).map((item) => ({
-          opId: item.opId,
-          status: 'ok',
-        })),
-      });
-    }
-    await Promise.resolve();
+    const flush = userSync.flushOutbox(true);
+    const batch = httpMock.expectOne((r) => r.url.endsWith('/api/user/watch-items/batch'));
+    batch.flush({
+      results: (batch.request.body.items as Array<{ opId: string }>).map((item) => ({
+        opId: item.opId,
+        status: 'ok',
+      })),
+    });
+    await flush;
 
     const state = userSync.remoteState()!;
     expect(state.videoHistory?.[0]).toMatchObject({

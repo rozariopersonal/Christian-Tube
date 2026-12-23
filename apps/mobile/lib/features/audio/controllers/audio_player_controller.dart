@@ -431,7 +431,7 @@ class AudioPlayerController extends ChangeNotifier {
       updatedAt: now,
     );
 
-    _syncService.pushPlayback(
+    await _syncService.pushPlayback(
       track: track,
       positionSeconds: pos,
       durationSeconds: track.durationSeconds,

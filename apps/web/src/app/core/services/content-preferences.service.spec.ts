@@ -80,12 +80,14 @@ describe('ContentPreferencesService defaultPage', () => {
     expect(prefs.defaultRoute()).toBe('library');
     expect(userSync.pendingOps()['pref:defaultPage']?.prefValue).toBe('library');
 
+    httpMock.expectNone((r) => r.url.endsWith('/api/user/preferences'));
+    const flush = userSync.flushOutbox(true);
     const patchReq = httpMock.expectOne((r) =>
       r.url.endsWith('/api/user/preferences') && r.method === 'PATCH',
     );
     expect(patchReq.request.body.defaultPage).toBe('library');
     patchReq.flush({ defaultPage: 'library' });
-    await Promise.resolve();
+    await flush;
 
     // Switching to another user loads that user's own defaultPage.
     authService.currentUser.set({
