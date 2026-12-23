@@ -74,6 +74,7 @@ void main() {
     });
 
     test('coalesces and caches confirmed missing audio matches', () async {
+      when(() => local.findTrackByYoutubeId('missing')).thenAnswer((_) async => null);
       final response = Completer<AudioTrack?>();
       when(() => remote.fetchTrackByYoutubeId('missing'))
           .thenAnswer((_) => response.future);
@@ -83,10 +84,32 @@ void main() {
       expect(await Future.wait([first, second]), [null, null]);
       expect(await service.findTrackByYoutubeId('missing'), isNull);
       verify(() => remote.fetchTrackByYoutubeId('missing')).called(1);
-      verifyNever(() => local.findTrackByYoutubeId(any()));
+      verify(() => local.findTrackByYoutubeId('missing')).called(1);
       service.invalidateCaches();
       expect(await service.findTrackByYoutubeId('missing'), isNull);
       verify(() => remote.fetchTrackByYoutubeId('missing')).called(1);
+    });
+
+    test('a missing remote match still checks the local mirror', () async {
+      const track = AudioTrack(
+        id: 'local', title: 'Local', seriesId: 's1', seriesTitle: 'Series',
+        speaker: 'Speaker', durationSeconds: 120, audioUrl: 'https://example.test/a.mp3',
+      );
+      when(() => remote.fetchTrackByYoutubeId('local-video')).thenAnswer((_) async => null);
+      when(() => local.findTrackByYoutubeId('local-video')).thenAnswer((_) async => track);
+      expect(await service.findTrackByYoutubeId('local-video'), same(track));
+      expect(await service.findTrackByYoutubeId('local-video'), same(track));
+      verify(() => remote.fetchTrackByYoutubeId('local-video')).called(1);
+      verify(() => local.findTrackByYoutubeId('local-video')).called(1);
+    });
+
+    test('a failed mirror lookup is not cached as missing', () async {
+      when(() => remote.fetchTrackByYoutubeId('retry')).thenAnswer((_) async => null);
+      when(() => local.findTrackByYoutubeId('retry')).thenThrow(StateError('unavailable'));
+      expect(await service.findTrackByYoutubeId('retry'), isNull);
+      expect(await service.findTrackByYoutubeId('retry'), isNull);
+      verify(() => remote.fetchTrackByYoutubeId('retry')).called(2);
+      verify(() => local.findTrackByYoutubeId('retry')).called(2);
     });
 
     test('network failures use the local fallback and remain retryable', () async {

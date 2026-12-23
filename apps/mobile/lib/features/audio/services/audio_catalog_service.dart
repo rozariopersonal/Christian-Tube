@@ -69,7 +69,15 @@ class AudioCatalogService {
 
   Future<AudioTrack?> _lookupTrack(String videoId, int generation) async {
     try {
-      final track = await _remoteAdapter.fetchTrackByYoutubeId(videoId);
+      var track = await _remoteAdapter.fetchTrackByYoutubeId(videoId);
+      if (track == null) {
+        try {
+          track = await _localAdapter.findTrackByYoutubeId(videoId);
+        } catch (_) {
+          // A failed mirror lookup should remain retryable.
+          return null;
+        }
+      }
       if (generation == _lookupGeneration) {
         if (track != null) {
           _youtubeIdCache[videoId] = track;
