@@ -18,9 +18,10 @@ services:
     image: christian-tube-transcriber:prod-v2
     restart: unless-stopped
     environment:
-      TRANSCRIBER_DATABASE_MODE: production-v2
-      PROD_V2_DATABASE_USER: ${V2_DATABASE_USER:-}
-      TRANSCRIBER_LOCAL_DATABASE_URL: ${V2_DATABASE_URL:?V2 database required}
+      TRANSCRIBER_DATABASE_MODE: production-local
+      TRANSCRIBER_LOCAL_DATABASE_URL: ${LOCAL_PIPELINE_DATABASE_URL:?Local pipeline database required}
+      PRODUCTION_V2_DATABASE_URL: ${V2_DATABASE_URL:?V2 database required}
+      PROD_V2_DATABASE_USER: ${V2_DATABASE_USER:?V2 database user required}
       AUDIO_COM_TOKEN: ${V2_AUDIO_COM_TOKEN:?Audio token required}
       TRANSCRIPT_NEON_SYNC_ENABLED: "false"
       UPSTASH_REDIS_REST_URL: ${V2_REDIS_URL:?Redis URL required}
@@ -28,10 +29,14 @@ services:
       CACHE_PREFIX: ct:christian_tube_prod_v2
       ASR_DEVICE: ${V2_ASR_DEVICE:-cpu}
       MIN_TRANSCRIPTION_DURATION_SECONDS: "1800"
+      LOG_SENTENCES: "false"
       POLL_INTERVAL: "300"
     volumes:
       - transcriber-work:/work
       - ../../tools/transcriber/src:/app/src:ro
+    networks:
+      - default
+      - local-pipeline
   transcript-chunker:
     profiles: ["chunker"]
     image: christian-tube-transcript-chunker:prod-v2
@@ -51,3 +56,7 @@ services:
 volumes:
   processor-work:
   transcriber-work:
+networks:
+  local-pipeline:
+    external: true
+    name: ${LOCAL_PIPELINE_NETWORK:-christian-tube_default}
