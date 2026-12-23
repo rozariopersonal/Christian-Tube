@@ -16,13 +16,18 @@ Supply the following values through the host secret store or an ignored root
 
 The transcriber defaults to the local `db` service. Set
 `LOCAL_PIPELINE_DATABASE_URL` to override it. The API and dashboard load
-`envs/common.env` and `envs/neon.env` when present. Their paths can be
-overridden with `CHRISTIAN_TUBE_COMMON_ENV_FILE` and
-`CHRISTIAN_TUBE_APP_ENV_FILE`.
+`envs/common.env` and `envs/neon.env`. Their paths can be
+overridden with `CHRISTIANAPP_COMMON_ENV_FILE` and
+`CHRISTIANAPP_APP_ENV_FILE`.
 
 Start the project with `docker compose up -d`. On the Intel XPU host use
 `docker compose -f docker-compose.yml -f docker-compose.xpu.yml up -d`.
 The default configuration uses CPU transcription.
+
+On Windows, `.\scripts\compose.ps1 up -d` can reuse the configuration of the
+existing `christianapp` containers in memory. Add `--xpu` before `up` for
+the Intel host. Explicit environment variables and a root `.env` take
+precedence. A fresh installation still needs the production settings above.
 
 The existing volumes are reused. Set `CHRISTIANAPP_DB_VOLUME`,
 `CHRISTIANAPP_CONTENT_VOLUME`, and `CHRISTIANAPP_PROCESSOR_VOLUME` to use

@@ -27,7 +27,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent $PSScriptRoot
-$Compose = Join-Path $RootDir "docker-compose.yml"
+$ComposeScript = Join-Path $RootDir "scripts/compose.ps1"
 $ProcessorContainer = "christianapp-youtube-processor-1"
 $ChunkerContainer = "christianapp-transcript-chunker-1"
 
@@ -44,10 +44,10 @@ function Invoke-Processor {
     $docker = Resolve-Docker
     if (-not $docker) { Write-Error "docker.exe not found." }
     switch ($Action) {
-        "up"      { & $docker compose -f $Compose up -d --no-deps youtube-processor; break }
+        "up"      { & $ComposeScript up -d --no-deps youtube-processor; break }
         "down"    { & $docker stop --time 600 $ProcessorContainer; break }
         "restart" { & $docker restart --time 600 $ProcessorContainer; break }
-        "build"   { & $docker compose -f $Compose build youtube-processor; break }
+        "build"   { & $ComposeScript build youtube-processor; break }
         "logs"    { & $docker logs --follow --tail 200 $ProcessorContainer; break }
         default   { Write-Error "processor action must be up|down|restart|build|logs" }
     }
@@ -58,10 +58,10 @@ function Invoke-Chunker {
     $docker = Resolve-Docker
     if (-not $docker) { Write-Error "docker.exe not found." }
     switch ($Action) {
-        "up"      { & $docker compose -f $Compose up -d --no-deps transcript-chunker; break }
+        "up"      { & $ComposeScript up -d --no-deps transcript-chunker; break }
         "down"    { & $docker stop --time 180 $ChunkerContainer; break }
         "restart" { & $docker restart --time 180 $ChunkerContainer; break }
-        "build"   { & $docker compose -f $Compose build transcript-chunker; break }
+        "build"   { & $ComposeScript build transcript-chunker; break }
         "logs"    { & $docker logs --follow --tail 200 $ChunkerContainer; break }
         default   { Write-Error "chunker action must be up|down|restart|build|logs" }
     }
