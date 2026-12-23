@@ -43,7 +43,7 @@ export class ChannelService {
   private inFlightSubscriptionsSync: Promise<void> | null = null;
   private inFlightChannels: Promise<void> | null = null;
   private channelsFetchedAt = 0;
-  private readonly channelsCacheMs = 60_000;
+  private readonly channelsCacheMs = 10 * 60_000;
   private subscriptionMutationVersion = 0;
   private subscriptionsAttemptedUser?: string;
   private subscriptionsInFlightUser?: string;

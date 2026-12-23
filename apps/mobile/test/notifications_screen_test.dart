@@ -145,6 +145,36 @@ void main() {
     offline.dispose();
   });
 
+  testWidgets('foreground resumes reuse a fresh inbox and allow manual refresh',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    final dio = _MockDio();
+    final auth = _ObservableAuthService()..setUser(_reader);
+    var requests = 0;
+    _stubFeed(dio, () async {
+      requests++;
+      return _feedResponse([]);
+    });
+    final service = NotificationsFeedService.forTesting(
+      dio: dio, authService: auth, store: _MemoryInboxStore(),
+    );
+    service.startWatching();
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+
+    await service.refresh();
+    expect(requests, 2);
+    auth.setUser(_otherReader);
+    await tester.pumpAndSettle();
+    expect(requests, 3);
+    service.dispose();
+  });
+
   testWidgets('bell opens a generic removal card and marks it read', (
     tester,
   ) async {
@@ -462,7 +492,8 @@ void main() {
     final dio = _MockDio();
     final auth = _ObservableAuthService();
     final service = NotificationsFeedService.forTesting(
-        dio: dio, authService: auth, store: _MemoryInboxStore());
+        dio: dio, authService: auth, store: _MemoryInboxStore(),
+        clock: () => tester.binding.clock.now());
     addTearDown(service.dispose);
     var requests = 0;
     var items = ['first'];
@@ -492,6 +523,11 @@ void main() {
     items = ['missed-in-background', 'next', 'first'];
     await tester.pump(const Duration(minutes: 3));
     expect(requests, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(requests, 2);
+    await tester.pump(const Duration(minutes: 2));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     expect(requests, 3);

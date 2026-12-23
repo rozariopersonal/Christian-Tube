@@ -15,6 +15,10 @@ class AudioCatalogService {
   final RemoteAudioCatalogAdapter _remoteAdapter;
   
   static final Map<String, AudioTrack> _youtubeIdCache = {};
+  static final Map<String, DateTime> _missingYoutubeIds = {};
+  static final Map<String, Future<AudioTrack?>> _youtubeLookups = {};
+  static const _missingTtl = Duration(minutes: 15);
+  static int _lookupGeneration = 0;
 
   AudioCatalogService({
     http.Client? client,
@@ -35,33 +39,56 @@ class AudioCatalogService {
   void invalidateCaches() {
     RemoteAudioCatalogAdapter.invalidateCache();
     _youtubeIdCache.clear();
+    _missingYoutubeIds.clear();
+    _youtubeLookups.clear();
+    _lookupGeneration++;
   }
 
   /// Look up an audio track by its associated YouTube Video ID.
   /// Directly queries the backend endpoint with offline fallback to the local SQLite mirror.
-  Future<AudioTrack?> findTrackByYoutubeId(String videoId) async {
-    if (videoId.isEmpty) return null;
-    if (_youtubeIdCache.containsKey(videoId)) {
-      return _youtubeIdCache[videoId];
+  Future<AudioTrack?> findTrackByYoutubeId(String videoId) {
+    if (videoId.isEmpty) return Future.value(null);
+    final cached = _youtubeIdCache[videoId];
+    if (cached != null) return Future.value(cached);
+    final missingAt = _missingYoutubeIds[videoId];
+    if (missingAt != null) {
+      final age = DateTime.now().difference(missingAt);
+      if (!age.isNegative && age < _missingTtl) return Future.value(null);
+      _missingYoutubeIds.remove(videoId);
     }
-
-    try {
-      final remoteTrack = await _remoteAdapter.fetchTrackByYoutubeId(videoId);
-      if (remoteTrack != null) {
-        _youtubeIdCache[videoId] = remoteTrack;
-        return remoteTrack;
+    final pending = _youtubeLookups[videoId];
+    if (pending != null) return pending;
+    final request = _lookupTrack(videoId, _lookupGeneration);
+    _youtubeLookups[videoId] = request;
+    return request.whenComplete(() {
+      if (identical(_youtubeLookups[videoId], request)) {
+        _youtubeLookups.remove(videoId);
       }
-    } catch (_) {}
+    });
+  }
 
+  Future<AudioTrack?> _lookupTrack(String videoId, int generation) async {
     try {
-      final localTrack = await _localAdapter.findTrackByYoutubeId(videoId);
-      if (localTrack != null) {
-        _youtubeIdCache[videoId] = localTrack;
-        return localTrack;
+      final track = await _remoteAdapter.fetchTrackByYoutubeId(videoId);
+      if (generation == _lookupGeneration) {
+        if (track != null) {
+          _youtubeIdCache[videoId] = track;
+        } else {
+          if (_missingYoutubeIds.length >= 512) {
+            _missingYoutubeIds.remove(_missingYoutubeIds.keys.first);
+          }
+          _missingYoutubeIds[videoId] = DateTime.now();
+        }
       }
-    } catch (_) {}
-
-    return null;
+      return track;
+    } catch (_) {
+      // Offline results are never recorded as confirmed missing.
+      try {
+        return await _localAdapter.findTrackByYoutubeId(videoId);
+      } catch (_) {
+        return null;
+      }
+    }
   }
 
   /// Loads the top-level audio catalog from the backend database.

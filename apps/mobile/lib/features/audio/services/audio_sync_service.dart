@@ -90,53 +90,52 @@ class AudioSyncService {
         },
       );
 
-      if (response.statusCode == 200 && response.data != null) {
-        final data = response.data as Map<String, dynamic>;
-        final trackId = data['trackId'] as String?;
-        if (trackId == null || trackId.isEmpty) return null;
-
-        AudioTrack? track;
-        final payloadJson = data['payloadJson'] as String?;
-        if (payloadJson != null && payloadJson.isNotEmpty) {
-          try {
-            final map = jsonDecode(payloadJson) as Map<String, dynamic>;
-            track = AudioTrack.fromJson(map);
-          } catch (_) {}
-        }
-
-        // Fallback reconstruction if payloadJson was unavailable
-        final fallbackAudioUrl = data['audioUrl'] as String? ?? '';
-        track ??= AudioTrack(
-          id: trackId,
-          title: data['title'] as String? ?? 'Audio Sermon',
-          seriesId: data['seriesId'] as String? ?? 'cfc_series',
-          seriesTitle: 'CFC Audio Library',
-          speaker: data['speaker'] as String? ?? '',
-          durationSeconds: (data['durationSeconds'] as num?)?.toInt() ?? 0,
-          audioUrl: fallbackAudioUrl,
-          streamUrl: AudioTrack.resolveAudioComStreamUrl(fallbackAudioUrl) ??
-              data['streamUrl'] as String?,
-          coverUrl: data['coverUrl'] as String?,
-        );
-
-        final posSec = (data['positionSeconds'] as num?)?.toInt() ?? 0;
-        final durSec = (data['durationSeconds'] as num?)?.toInt() ?? track.durationSeconds;
-
-        final rawUpdated = data['updatedAt'] as String?;
-        final updatedAt = rawUpdated != null
-            ? DateTime.tryParse(rawUpdated) ?? DateTime.now().toUtc()
-            : DateTime.now().toUtc();
-
-        return RemotePlaybackRecord(
-          track: track,
-          positionSeconds: posSec,
-          durationSeconds: durSec,
-          updatedAt: updatedAt,
-        );
+      if (response.statusCode == 200) {
+        return parsePlayback(response.data);
       }
     } catch (e) {
       debugPrint('AudioSyncService pullPlayback non-blocking warning: $e');
     }
     return null;
+  }
+
+  /// Decodes the playback slice from either the user state or legacy endpoint.
+  static RemotePlaybackRecord? parsePlayback(Object? value) {
+    if (value is! Map) return null;
+    final data = Map<String, dynamic>.from(value);
+    AudioTrack? track;
+    final payloadJson = data['payloadJson'];
+    if (payloadJson is String && payloadJson.isNotEmpty) {
+      try {
+        final map = jsonDecode(payloadJson) as Map<String, dynamic>;
+        final parsed = AudioTrack.fromJson(map);
+        if (parsed.id.isNotEmpty) track = parsed;
+      } catch (_) {}
+    }
+    final trackId = data['trackId'] as String?;
+    if (track == null && (trackId == null || trackId.isEmpty)) return null;
+    final audioUrl = data['audioUrl'] as String? ?? '';
+    track ??= AudioTrack(
+      id: trackId!,
+      title: data['title'] as String? ?? 'Audio Sermon',
+      seriesId: data['seriesId'] as String? ?? 'cfc_series',
+      seriesTitle: 'CFC Audio Library',
+      speaker: data['speaker'] as String? ?? '',
+      durationSeconds: (data['durationSeconds'] as num?)?.toInt() ?? 0,
+      audioUrl: audioUrl,
+      streamUrl: AudioTrack.resolveAudioComStreamUrl(audioUrl) ??
+          data['streamUrl'] as String?,
+      coverUrl: data['coverUrl'] as String?,
+    );
+    final rawTime = data['updatedAt'];
+    final updatedAt = rawTime is num
+        ? DateTime.fromMillisecondsSinceEpoch(rawTime.toInt(), isUtc: true)
+        : DateTime.tryParse(rawTime?.toString() ?? '') ?? DateTime.now().toUtc();
+    return RemotePlaybackRecord(
+      track: track,
+      positionSeconds: (data['positionSeconds'] as num?)?.toInt() ?? 0,
+      durationSeconds: (data['durationSeconds'] as num?)?.toInt() ?? track.durationSeconds,
+      updatedAt: updatedAt,
+    );
   }
 }

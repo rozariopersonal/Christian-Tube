@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/api/api_client.dart';
+import 'package:mobile/core/services/refresh_window.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/bible/models/bible_bookmark.dart';
 import 'package:mobile/features/bible/models/bible_highlight.dart';
@@ -40,12 +42,31 @@ import 'package:mobile/shared/services/note_service.dart';
 /// mode on the backend would close this; until then this is the documented
 /// trade-off of the per-row LWW contract.
 class UserItemSyncService {
-  UserItemSyncService._();
+  UserItemSyncService._({
+    Dio? dio,
+    UserItemRepository? repository,
+    DateTime Function()? clock,
+    bool Function()? canSyncCheck,
+  })  : _canSyncOverride = canSyncCheck,
+        _dio = dio ?? ApiClient().dio,
+        _repository = repository ?? UserItemRepository.instance,
+        _resumeWindow = RefreshWindow(maxAge: const Duration(minutes: 5), clock: clock);
 
   static final UserItemSyncService instance = UserItemSyncService._();
 
-  final ApiClient _apiClient = ApiClient();
-  final UserItemRepository _repository = UserItemRepository.instance;
+  @visibleForTesting
+  factory UserItemSyncService.forTesting({
+    required Dio dio,
+    required UserItemRepository repository,
+    DateTime Function()? clock,
+    bool Function()? canSyncCheck,
+  }) => UserItemSyncService._(
+    dio: dio, repository: repository, clock: clock, canSyncCheck: canSyncCheck,
+  );
+
+  final Dio _dio;
+  final UserItemRepository _repository;
+  final bool Function()? _canSyncOverride;
 
   AuthService? _auth;
   String? _currentUserId;
@@ -54,6 +75,9 @@ class UserItemSyncService {
   bool _pushing = false;
   bool _needsRepush = false;
   Timer? _pushDebounce;
+  final RefreshWindow _resumeWindow;
+  Future<void>? _pullInFlight;
+  String? _pullUser;
   final Set<String> _rehomeLock = <String>{};
 
   /// The signed-in account id, or null when in the pre-auth device tier.
@@ -65,6 +89,9 @@ class UserItemSyncService {
   Future<void> clearForSignOut() async {
     final uid = _currentUserId;
     _currentUserId = null;
+    _resumeWindow.reset();
+    _pullInFlight = null;
+    _pullUser = null;
     _pushDebounce?.cancel();
     _pushDebounce = null;
     if (uid != null && uid.isNotEmpty) {
@@ -76,7 +103,17 @@ class UserItemSyncService {
     }
   }
 
-  bool get _canSync => _auth?.canSync ?? (AuthService.shared?.canSync ?? true);
+  bool get _canSync =>
+      _canSyncOverride?.call() ?? _auth?.canSync ?? (AuthService.shared?.canSync ?? true);
+
+  Future<void> pullOnResume() async {
+    if (!_resumeWindow.canRefresh) {
+      final uid = _currentUserId;
+      if (uid != null && _canSync) await _pushDirty(uid);
+      return;
+    }
+    await pullAndPush();
+  }
 
   Future<void> pullAndPush() async {
     final uid = _currentUserId;
@@ -86,8 +123,12 @@ class UserItemSyncService {
   }
 
   @visibleForTesting
-  void setUserIdForTest(String? userId) => _currentUserId =
-      (userId == null || userId.isEmpty) ? null : userId;
+  void setUserIdForTest(String? userId) {
+    _currentUserId = (userId == null || userId.isEmpty) ? null : userId;
+    _resumeWindow.reset();
+    _pullInFlight = null;
+    _pullUser = null;
+  }
 
   /// Subscribes to [auth] so sign-in/out drives re-home + sync. Call once from
   /// app bootstrap. Safe to call repeatedly.
@@ -126,6 +167,9 @@ class UserItemSyncService {
       debugPrint('UserItemSyncService device snapshot warning: $e');
     }
 
+    _resumeWindow.reset();
+    _pullInFlight = null;
+    _pullUser = null;
     _currentUserId = (userId.isEmpty) ? null : userId;
     if (_currentUserId == null) return;
 
@@ -202,7 +246,7 @@ class UserItemSyncService {
       final dirty = await _repository.loadDirtySince(userId, since);
       if (dirty.isEmpty) return;
 
-      await _apiClient.dio.post('/user/items', data: {
+      await _dio.post('/user/items', data: {
         'userId': userId,
         'userEmail': _auth?.currentUser?.email,
         'items': dirty.map((i) => i.toJson()).toList(),
@@ -232,23 +276,40 @@ class UserItemSyncService {
     }
   }
 
-  Future<void> _pullAndMerge(String userId) async {
+  Future<void> _pullAndMerge(String userId) {
+    if (_pullUser == userId && _pullInFlight != null) {
+      return _pullInFlight!;
+    }
+    _pullUser = userId;
+    _resumeWindow.startAttempt();
+    final request = _performPullAndMerge(userId);
+    _pullInFlight = request;
+    return request.whenComplete(() {
+      if (identical(_pullInFlight, request)) {
+        _pullInFlight = null;
+        _pullUser = null;
+      }
+    });
+  }
+
+  Future<void> _performPullAndMerge(String userId) async {
     final rawCursor = await _loadCursor(userId);
     try {
-      final response = await _apiClient.dio.get('/user/items', queryParameters: {
+      final response = await _dio.get('/user/items', queryParameters: {
         'userId': userId,
         if (rawCursor != null) 'after': rawCursor,
       });
-      if (response.statusCode != 200 || response.data == null) return;
+      if (response.statusCode != 200 || response.data is! Map<String, dynamic> ||
+          _currentUserId != userId) return;
       final data = response.data as Map<String, dynamic>;
-      final rawItems = data['items'] as List<dynamic>? ?? const [];
+      if (data['items'] is! List) return;
+      final rawItems = data['items'] as List<dynamic>;
       final remote = rawItems
           .map((e) => UserItem.fromJson(e as Map<String, dynamic>))
           .where((i) => i.userId == userId)
           .toList();
-      if (remote.isEmpty) return;
-
-      final local = await _repository.loadAll(userId);
+      final local = remote.isEmpty ? <UserItem>[] : await _repository.loadAll(userId);
+      if (_currentUserId != userId) return;
       final localById = <String, UserItem>{for (final i in local) i.id: i};
 
       final toUpsert = <UserItem>[];
@@ -276,12 +337,13 @@ class UserItemSyncService {
           (serverTimeMs != null && serverTimeMs > 0
               ? DateTime.fromMillisecondsSinceEpoch(serverTimeMs, isUtc: true)
               : null);
-      if (cursor != null) {
+      if (cursor != null && _currentUserId == userId) {
         final current = DateTime.tryParse(rawCursor ?? '');
         if (current == null || cursor.isAfter(current)) {
           await _saveCursor(userId, cursor);
         }
       }
+      if (_currentUserId == userId) _resumeWindow.markSuccess();
     } catch (e) {
       debugPrint('UserItemSyncService pull non-blocking warning: $e');
     }

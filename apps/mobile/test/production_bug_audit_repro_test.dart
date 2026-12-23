@@ -325,6 +325,40 @@ void main() {
     await fakePlayback.dispose();
   });
 
+  test('audio player applies the user state without a second playback request', () async {
+    final track = _makeTrack('synced', 'Synced');
+    final dio = Dio(BaseOptions(baseUrl: 'https://example.test'));
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      handler.resolve(Response(requestOptions: options, statusCode: 200, data: {
+        'serverTime': DateTime.now().millisecondsSinceEpoch,
+        'audioPlayback': {
+          'payloadJson': jsonEncode(track.toJson()),
+          'positionSeconds': 42,
+          'durationSeconds': 300,
+          'updatedAt': DateTime.utc(2026, 1, 1).millisecondsSinceEpoch,
+        },
+      }));
+    }));
+    final sync = UserSyncService.forTesting(dio: dio, canSyncCheck: () => true)
+      ..setActiveUserForTesting('u1');
+    final fakePlayback = _FakeAudioPlaybackService();
+    final mockSync = _MockAudioSyncService();
+    final controller = AudioPlayerController(
+      playbackService: fakePlayback,
+      storageService: AudioStorageService(),
+      syncService: mockSync,
+      userSyncService: sync,
+    );
+    await sync.pullAndFlush(force: true);
+    await Future<void>.delayed(Duration.zero);
+    await controller.syncWithCloud();
+    expect(controller.state.currentTrack?.id, 'synced');
+    expect(controller.state.position.inSeconds, 42);
+    verifyNever(() => mockSync.pullPlayback());
+    controller.dispose();
+    dio.close();
+  });
+
   // =========================================================================
   // 3. AUDIO: Cross-device cloud sync plays old Track A when tapping Play
   // =========================================================================
