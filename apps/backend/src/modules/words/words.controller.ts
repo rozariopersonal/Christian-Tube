@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { AdminGuard } from '../../guards/admin.guard';
 import { WordsService } from './words.service';
 import { Response } from 'express';
 import * as path from 'path';
@@ -38,11 +39,13 @@ export class WordsController {
   }
 
   @Post('seed')
+  @UseGuards(AdminGuard)
   async seedWords(@Body() body?: { force?: boolean }) {
     return this.wordsService.seedWords(body?.force ?? false);
   }
 
   @Post()
+  @UseGuards(AdminGuard)
   async createWord(
     @Body()
     body: {
@@ -64,6 +67,7 @@ export class WordsController {
   }
 
   @Delete(':id')
+  @UseGuards(AdminGuard)
   async deleteWord(@Param('id') id: string) {
     return this.wordsService.remove(id);
   }

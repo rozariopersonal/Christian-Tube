@@ -2,6 +2,7 @@ import { Controller, Get, Param, Res, HttpException, HttpStatus, Query, Post, He
 import { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { AudioService } from './audio.service';
+import { runRequestBackgroundWork } from '../../services/request-background-work';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 
@@ -143,12 +144,13 @@ export class AudioController {
     }
 
     const isForce = force === 'true' || force === '1';
-    this.audioService.syncCatalogFromGitHub(isForce).catch(err => {
-      console.error('Background sync failed:', err);
-    });
+    const completed = await runRequestBackgroundWork(
+      () => this.audioService.syncCatalogFromGitHub(isForce),
+      (err) => console.error('Background sync failed:', err),
+    );
     return {
-      status: 'accepted',
-      message: isForce ? 'Forced audio catalog sync initiated' : 'Audio catalog sync initiated',
+      status: completed ? 'completed' : 'accepted',
+      message: completed ? 'Audio catalog sync completed' : isForce ? 'Forced audio catalog sync initiated' : 'Audio catalog sync initiated',
     };
   }
 }

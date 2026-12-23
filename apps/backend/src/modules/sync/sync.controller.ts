@@ -21,6 +21,7 @@ import { Response } from 'express';
 import { SyncService } from './sync.service';
 import { InvalidWebSubPayload } from './websub-relay';
 import { ProductionV2WebSubService } from './production-v2-websub.service';
+import { runRequestBackgroundWork } from '../../services/request-background-work';
 
 @Controller(['sync', 'youtube', 'api/sync', 'api/youtube'])
 export class SyncController {
@@ -188,14 +189,15 @@ export class SyncController {
     }
 
     this.logger.log(`Manual channel sync triggered via API endpoint (full=${isFull}).`);
-    this.syncService.syncAllChannels(true, isFull).catch((e) => {
-      this.logger.error(`Manual sync error: ${e.message}`);
-    });
+    const completed = await runRequestBackgroundWork(
+      () => this.syncService.syncAllChannels(true, isFull),
+      (e: Error) => this.logger.error(`Manual sync error: ${e.message}`),
+    );
 
     return {
-      status: 'accepted',
+      status: completed ? 'completed' : 'accepted',
       full: isFull,
-      message: 'Channel sync process initiated in background',
+      message: completed ? 'Channel sync completed' : 'Channel sync process initiated in background',
       timestamp: new Date().toISOString(),
     };
   }
@@ -231,14 +233,15 @@ export class SyncController {
     }
 
     this.logger.log(`Manual sync triggered for channel: ${id} (full=${isFull})`);
-    this.syncService.syncChannel(id, undefined, true, { full: isFull }).catch((e) => {
-      this.logger.error(`Single channel sync error: ${e.message}`);
-    });
+    const completed = await runRequestBackgroundWork(
+      () => this.syncService.syncChannel(id, undefined, true, { full: isFull }),
+      (e: Error) => this.logger.error(`Single channel sync error: ${e.message}`),
+    );
 
     return {
-      status: 'accepted',
+      status: completed ? 'completed' : 'accepted',
       full: isFull,
-      message: `Sync process initiated for channel ${id}`,
+      message: completed ? `Sync completed for channel ${id}` : `Sync process initiated for channel ${id}`,
       timestamp: new Date().toISOString(),
     };
   }
@@ -282,13 +285,14 @@ export class SyncController {
     }
 
     this.logger.log('Manual metadata backfill triggered via API endpoint.');
-    this.syncService.backfillVideoMetadata(250).catch((e) => {
-      this.logger.error(`Manual backfill error: ${e.message}`);
-    });
+    const completed = await runRequestBackgroundWork(
+      () => this.syncService.backfillVideoMetadata(250),
+      (e: Error) => this.logger.error(`Manual backfill error: ${e.message}`),
+    );
 
     return {
-      status: 'accepted',
-      message: 'Video metadata backfill process initiated in background',
+      status: completed ? 'completed' : 'accepted',
+      message: completed ? 'Video metadata backfill completed' : 'Video metadata backfill process initiated in background',
       timestamp: new Date().toISOString(),
     };
   }
