@@ -138,9 +138,9 @@ class Vector:
         self.session = session
         self.session.headers.update({"Authorization": "Bearer " + Config.vector_token})
 
-    def request(self, method, endpoint, body):
+    def request(self, method, endpoint, body, timeout=60):
         url = Config.vector_url + "/" + endpoint + "/" + quote(Config.namespace, safe="")
-        response = self.session.request(method, url, json=body, timeout=60)
+        response = self.session.request(method, url, json=body, timeout=timeout)
         if response.status_code == 429:
             raise BudgetExhausted()
         response.raise_for_status()
@@ -150,7 +150,18 @@ class Vector:
         return result["result"]
 
     def fetch(self, ids):
-        result = self.request("POST", "fetch", {"ids": ids, "includeData": True, "includeMetadata": True})
+        for attempt in range(3):
+            try:
+                result = self.request("POST", "fetch",
+                                      {"ids": ids, "includeData": True, "includeMetadata": True}, timeout=20)
+                break
+            except requests.RequestException as error:
+                status = getattr(error.response, "status_code", None)
+                transient = isinstance(error, (requests.Timeout, requests.ConnectionError)) or status in (502, 503, 504)
+                if not transient or attempt == 2:
+                    raise
+                log.warning("Retrying Upstash Vector fetch (%d/3)", attempt + 1)
+                time.sleep(2 ** attempt)
         if not isinstance(result, list):
             raise RuntimeError("Invalid Upstash Vector fetch response")
         return {r["id"]: r for r in result if r}
