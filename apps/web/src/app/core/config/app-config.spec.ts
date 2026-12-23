@@ -23,8 +23,8 @@ describe('readEnvironment', () => {
     } as const;
     expect(resolveApiBaseUrl(config, 'prod', false)).toBe('https://production.example');
     expect(resolveApiBaseUrl(config, 'beta', false)).toBe('https://beta.example');
-    expect(resolveApiBaseUrl(config, 'alpha', false)).toBe('https://christianapp-alpha.onrender.com');
+    expect(resolveApiBaseUrl(config, 'alpha', false)).toBe('https://ct-alpha-api-duvmfihbna-uw.a.run.app');
     expect(resolveApiBaseUrl(undefined, 'prod', true)).toBe('http://127.0.0.1:3000');
-    expect(resolveApiBaseUrl(undefined, 'beta', true)).toBe('https://christianapp-beta.onrender.com');
+    expect(resolveApiBaseUrl(undefined, 'beta', true)).toBe('https://ct-beta-api-duvmfihbna-uw.a.run.app');
   });
 });

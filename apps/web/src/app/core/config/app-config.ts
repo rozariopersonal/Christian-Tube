@@ -15,8 +15,8 @@ const runtime = typeof window !== 'undefined'
   : undefined;
 
 const defaultUrls: Record<AppEnvironment, string> = {
-  alpha: 'https://christianapp-alpha.onrender.com',
-  beta: 'https://christianapp-beta.onrender.com',
+  alpha: 'https://ct-alpha-api-duvmfihbna-uw.a.run.app',
+  beta: 'https://ct-beta-api-duvmfihbna-uw.a.run.app',
   prod: 'https://christianapp-zjdh.onrender.com',
 };
 
