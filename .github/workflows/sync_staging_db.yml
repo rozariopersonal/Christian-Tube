@@ -21,6 +21,7 @@ jobs:
             --project-id solitary-frog-82543755
 
       - name: Restart Render Beta backend
+        if: vars.STAGING_BACKENDS_SUSPENDED != 'true'
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}

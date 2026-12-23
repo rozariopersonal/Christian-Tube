@@ -405,6 +405,7 @@ jobs:
       needs.detect.result == 'success' &&
       needs.detect.outputs.skip_all != 'true' &&
       (needs.detect.outputs.channel == 'alpha' || needs.detect.outputs.channel == 'beta') &&
+      vars.STAGING_BACKENDS_SUSPENDED != 'true' &&
       needs.detect.outputs.skip_beta_backend != 'true' &&
       needs.detect.outputs.backend == 'true' &&
       needs.build_backend.result == 'success'
@@ -587,7 +588,8 @@ jobs:
       needs.build_web.result == 'success' &&
       needs.build_mobile.result == 'success' &&
       (needs.publish_backend.result == 'success' ||
-       (needs.detect.outputs.skip_beta_backend == 'true' && needs.publish_backend.result == 'skipped')) &&
+       (needs.publish_backend.result == 'skipped' &&
+        (needs.detect.outputs.skip_beta_backend == 'true' || vars.STAGING_BACKENDS_SUSPENDED == 'true'))) &&
       needs.publish_mobile.outputs.published == 'true'
     environment: Production
     permissions:

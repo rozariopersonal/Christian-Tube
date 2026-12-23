@@ -20,6 +20,7 @@ concurrency:
 jobs:
   alpha:
     if: |
+      vars.STAGING_BACKENDS_SUSPENDED != 'true' &&
       github.repository == 'rozariopersonal/Christian-Tube' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop') ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
