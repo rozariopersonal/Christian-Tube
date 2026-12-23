@@ -31,18 +31,20 @@ export class AnalyticsRollupService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  @Cron(CronExpression.EVERY_HOUR)
-  async handleHourlyRollup(): Promise<void> {
+  @Cron('0 0 0 * * 1', { timeZone: 'UTC' })
+  async handleWeeklyRollup(): Promise<void> {
     try {
-      const result = await this.runRollup(2);
+      // Include the previous seven full days and the current partial day.
+      const result = await this.runRollup(8);
       this.logger.log(
-        `Hourly analytics rollup complete: ${result.rowsUpserted} rows upserted across ${result.daysProcessed} days`,
+        `Weekly analytics rollup complete: ${result.rowsUpserted} rows upserted across ${result.daysProcessed} days`,
       );
     } catch (err: unknown) {
       this.logger.error(
-        `Hourly analytics rollup failed: ${(err as Error)?.message ?? String(err)}`,
+        `Weekly analytics rollup failed: ${(err as Error)?.message ?? String(err)}`,
         (err as Error)?.stack,
       );
+      throw err;
     }
   }
 

@@ -64,25 +64,6 @@ Invoke-CloudRunCommand @(
   "--member=serviceAccount:$scheduler", '--role=roles/run.invoker', '--quiet'
 )
 
-$jobs = @(
-  @{ Name = 'video-push'; Schedule = '* * * * *'; Zone = 'UTC'; Deadline = '300s' },
-  @{ Name = 'poll'; Schedule = '*/5 * * * *'; Zone = 'UTC'; Deadline = '600s' },
-  @{ Name = 'analytics'; Schedule = '0 * * * *'; Zone = 'UTC'; Deadline = '600s' },
-  @{ Name = 'embedding'; Schedule = '*/30 * * * *'; Zone = 'UTC'; Deadline = '180s' },
-  @{ Name = 'cleanup'; Schedule = '0 3 * * *'; Zone = 'UTC'; Deadline = '600s' },
-  @{ Name = 'youtube-sync'; Schedule = '0 12 * * *'; Zone = 'Asia/Kolkata'; Deadline = '1800s' },
-  @{ Name = 'websub-renew'; Schedule = '0 0 * * *'; Zone = 'UTC'; Deadline = '1800s' }
-)
-foreach ($job in $jobs) {
-  $name = "ct-prod-v2-$($job.Name)"
-  $exists = & $Gcloud scheduler jobs describe $name "--project=$Project" "--location=$Region" '--format=value(name)' 2>$null
-  $action = if ($LASTEXITCODE -eq 0 -and $exists) { 'update' } else { 'create' }
-  Invoke-CloudRunCommand @(
-    'scheduler', 'jobs', $action, 'http', $name, "--project=$Project", "--location=$Region",
-    "--schedule=$($job.Schedule)", "--time-zone=$($job.Zone)",
-    "--uri=$workerUrl/internal/cloud-run-tasks/$($job.Name)", '--http-method=POST',
-    "--oidc-service-account-email=$scheduler", "--oidc-token-audience=$workerUrl",
-    "--attempt-deadline=$($job.Deadline)", '--quiet'
-  )
-}
+& (Join-Path $PSScriptRoot 'configure-scheduler.ps1') -Project $Project -Region $Region `
+  -WorkerUrl $workerUrl -Gcloud $Gcloud
 Write-Output "Activated prod v2 API: $apiUrl"

@@ -2,7 +2,6 @@ import { ConflictException, Controller, HttpCode, Injectable, NotFoundException,
 import { ModuleRef } from '@nestjs/core';
 import { AnalyticsRollupService } from '../analytics/analytics-rollup.service';
 import { AuthSessionService } from '../auth/auth-session.service';
-import { EmbeddingService } from '../embedding/embedding.service';
 import { LegacyUserLoginRefresh } from '../legacy-user-sync/legacy-user-login-refresh';
 import { ChannelNoticesService } from '../notifications/channel-notices.service';
 import { VideoPushService } from '../notifications/video-push.service';
@@ -29,6 +28,7 @@ export class CloudRunTasksService {
           break;
         case 'poll':
           await Promise.all([
+            this.get(VideoPushService).drainVideoPushQueue(),
             this.get(ProductionV2WebSubService).pollRecovery(),
             this.get(ChannelNoticesService).pollChannelNotices(),
             this.get(ChannelNoticesService).pollArticleNotices(),
@@ -36,10 +36,10 @@ export class CloudRunTasksService {
           ]);
           break;
         case 'analytics':
-          await this.get(AnalyticsRollupService).handleHourlyRollup();
+          await this.get(AnalyticsRollupService).handleWeeklyRollup();
           break;
         case 'embedding':
-          await this.get(EmbeddingService).reconcilePendingEmbeddings();
+          // Compatibility while the retired scheduler job is removed.
           break;
         case 'cleanup':
           await Promise.all([

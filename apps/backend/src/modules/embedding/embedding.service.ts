@@ -1,6 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { Cron, CronExpression } from "@nestjs/schedule";
 import { createHash } from "crypto";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -221,14 +220,4 @@ export class EmbeddingService {
     this.lastCallMs = Date.now() - startedAt;
   }
 
-  /**
-   * Periodic reconciliation: when the model version is bumped, mark previously
-   * completed embeddings as pending so the worker re-embeds them with the new
-   * contract. New rows already default to 'pending'.
-   */
-  @Cron(CronExpression.EVERY_30_MINUTES)
-  async reconcilePendingEmbeddings() {
-    // Disabled: the transcript-chunker owns transcript vector indexing in Upstash.
-    return;
-  }
 }

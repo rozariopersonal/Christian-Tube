@@ -327,23 +327,11 @@ describe('EmbeddingService', () => {
     });
   });
 
-  describe('reconcilePendingEmbeddings', () => {
-    it('is disabled because transcript vectors are indexed by the chunker service', async () => {
-      const { service, prisma } = makeService();
-      await service.reconcilePendingEmbeddings();
-      expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
-    });
-
-    it('does nothing when disabled', async () => {
-      const { service, prisma } = makeService({ enabled: false });
-      await service.reconcilePendingEmbeddings();
-      expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
-    });
-
-    it('swallows database errors so the cron cannot crash the app', async () => {
-      const { service, prisma } = makeService();
-      prisma.$executeRawUnsafe.mockRejectedValue(new Error('connection lost'));
-      await expect(service.reconcilePendingEmbeddings()).resolves.toBeUndefined();
-    });
+  it('does not register scheduled embedding reconciliation', () => {
+    const methods = Object.values(Object.getOwnPropertyDescriptors(EmbeddingService.prototype));
+    const scheduled = methods.filter(({ value }) =>
+      typeof value === 'function' && Reflect.hasMetadata('SCHEDULE_CRON_OPTIONS', value),
+    );
+    expect(scheduled).toHaveLength(0);
   });
 });

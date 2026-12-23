@@ -789,11 +789,11 @@ describe('AdminUsageTrendsService & helpers', () => {
       expect(cadenceMap.get('1_day')).toBe(5); // u:sun-1..5
     });
 
-    it('caps versionAdoption at top 8 rows and handles livePulse states with real events', async () => {
+    it('returns every active installation version and handles livePulse states', async () => {
       jest.useFakeTimers().setSystemTime(new Date('2026-12-14T12:10:00.000Z'));
 
       const events: ReturnType<typeof ev>[] = [];
-      // 10 distinct versions -> capped to 8
+      // Every active version must be visible, including low-adoption releases.
       for (let v = 1; v <= 10; v += 1) {
         const actorsCount = 11 - v;
         for (let a = 1; a <= actorsCount; a += 1) {
@@ -840,7 +840,8 @@ describe('AdminUsageTrendsService & helpers', () => {
       mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce(events);
 
       const res = await service.getUsageTrends(30, 'all', 0, 'ops');
-      expect(res.versionAdoption).toHaveLength(8);
+      expect(res.versionAdoption).toHaveLength(10);
+      expect(res.versionAdoption.map((row) => row.appVersion)).toContain('1.10.0');
       expect(res.versionAdoption[0].appVersion).toBe('1.1.0');
       expect(res.summary.livePulse).toEqual({
         activeActorsLast15m: 8,

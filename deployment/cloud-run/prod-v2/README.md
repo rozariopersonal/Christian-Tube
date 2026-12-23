@@ -16,4 +16,10 @@ The runtime identity accesses version 1 of `ct-prod-v2-config` in Secret Manager
 
 `deploy.ps1` stages the API and worker. Run it with `-Activate` to configure public API access, the WebSub origin, and scheduler jobs. Provision `ct-prod-v2-migrate` with the Dockerfile's `migrator` target, the same runtime identity and secret, one task, zero retries, and a 30-minute timeout. Grant the deployer Cloud Run Developer on the job. Set `CLOUD_RUN_MIGRATION_CHECK_ONLY=true` for a status-only execution when verifying setup, then remove it before releases.
 
+### Scheduler changes
+
+After the updated worker is live, apply `configure-scheduler.ps1` with the project ID and the private worker's Cloud Run URL. The regular image release does not update Scheduler jobs. `deploy.ps1 -Activate` also applies this configuration.
+
+The script updates the five active jobs and removes only the retired `ct-prod-v2-video-push` and `ct-prod-v2-embedding` jobs. Video push recovery now runs with the five-minute poll. Analytics runs Mondays at 00:00 UTC and rolls up the preceding seven days plus the current day. Dashboards can lag until the next rollup. If a weekly run is missed for more than a day, use the admin rollup endpoint to backfill the missing dates.
+
 The API rejects worker task routes. Scheduler delivery is at least once. Monitor worker errors, WebSub delivery, and the project-scoped billing budget. Budget alerts do not cap spending.
