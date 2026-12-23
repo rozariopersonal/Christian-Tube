@@ -9,8 +9,18 @@ import '../../auth/auth_service.dart';
 
 /// Account scoped article state with a durable outbox.
 class ArticleCollections extends ChangeNotifier {
+  static ArticleCollections? _activeInstance;
   static final instance = ArticleCollections._();
+  static void onResume() {
+    final active = _activeInstance;
+    if (active != null) unawaited(active.sync(refresh: true));
+  }
+  static void onBackground() {
+    final active = _activeInstance;
+    if (active != null) unawaited(active.sync());
+  }
   ArticleCollections._() {
+    _activeInstance = this;
     AuthService.shared?.addListener(_onAuthChanged);
     _ready = _switchUser();
   }
@@ -29,6 +39,7 @@ class ArticleCollections extends ChangeNotifier {
   @override
   void dispose() {
     _retry?.cancel();
+    _scheduledSync?.cancel();
     if (_testUserId == null) AuthService.shared?.removeListener(_onAuthChanged);
     super.dispose();
   }
@@ -88,6 +99,9 @@ class ArticleCollections extends ChangeNotifier {
 
   int _lastEventAt = 0;
   Timer? _retry;
+  Timer? _scheduledSync;
+  bool _needsRefresh = true;
+  DateTime? _lastRefresh;
   Future<void> _writes = Future.value();
   bool _lastWriteSucceeded = true;
   String key(String lang, String id) => '${lang.toLowerCase()}:$id';
@@ -108,6 +122,10 @@ class ArticleCollections extends ChangeNotifier {
     _user = user;
     _loading = true;
     _remoteLoaded = false;
+    _needsRefresh = true;
+    _lastRefresh = null;
+    _scheduledSync?.cancel();
+    _scheduledSync = null;
     _guest = {};
     _states.clear();
     _pending = [];
@@ -184,10 +202,32 @@ class ArticleCollections extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (_user != null) _pending.add(e);
+    if (_user != null) {
+      var replaced = false;
+      if (kind == 'progress' && !_syncing) {
+        for (var i = _pending.length - 1; i >= 0; i--) {
+          if (_pending[i]['key'] != key) continue;
+          if (_pending[i]['kind'] == 'progress') {
+            _pending[i] = e;
+            replaced = true;
+          }
+          break;
+        }
+      }
+      if (!replaced) _pending.add(e);
+    }
     _persist();
     notifyListeners();
-    unawaited(sync());
+    if (kind == 'progress') {
+      if (_user != null && _canSync) {
+        _scheduledSync ??= Timer(const Duration(minutes: 1), () {
+          _scheduledSync = null;
+          unawaited(sync());
+        });
+      }
+    } else {
+      unawaited(sync());
+    }
   }
 
   void favourite(String key) =>
@@ -213,8 +253,17 @@ class ArticleCollections extends ChangeNotifier {
     if (percent >= 100) _event(key, 'complete', true);
   }
 
-  Future<void> sync() async {
-    if (_loading || _syncing || _user == null || !_canSync) return;
+  /// Refresh on resume at most once every five minutes. Local changes are
+  /// posted immediately for explicit actions and at most once per minute for progress.
+  Future<void> sync({bool refresh = false}) async {
+    if (refresh && (_lastRefresh == null ||
+        DateTime.now().difference(_lastRefresh!) >= const Duration(minutes: 5))) {
+      _needsRefresh = true;
+    }
+    if (_loading || _syncing || _user == null || !_canSync ||
+        (_pending.isEmpty && !_needsRefresh)) return;
+    _scheduledSync?.cancel();
+    _scheduledSync = null;
     _syncing = true;
     final generation = _generation;
     var succeeded = false;
@@ -222,32 +271,48 @@ class ArticleCollections extends ChangeNotifier {
       final dio = _testDio ?? ApiClient().dio;
       while (_pending.isNotEmpty && generation == _generation) {
         final event = _pending.first;
-        await dio.post('/api/user/article-collections', data: event);
+        final response = await dio.post('/api/user/article-collections', data: event);
         if (generation != _generation) return;
         _pending.removeAt(0);
+        final row = response.data;
+        if (row is Map && row['key'] == event['key'] && row['state'] is Map) {
+          final key = event['key'] as String;
+          if (!_pending.any((e) => e['key'] == key)) {
+            _states[key] = Map<String, dynamic>.from(row['state'] as Map);
+          }
+        } else {
+          _needsRefresh = true;
+        }
         _persist();
       }
-      final response = await dio.get('/api/user/article-collections');
-      if (generation != _generation) return;
-      _states.clear();
-      for (final row in response.data as List) {
-        _states[row['key'] as String] =
-            Map<String, dynamic>.from(row['state'] as Map);
-      }
-      for (final e in _pending) {
-        _apply(e);
+      if (_needsRefresh) {
+        final response = await dio.get('/api/user/article-collections');
+        if (generation != _generation) return;
+        _states.clear();
+        for (final row in response.data as List) {
+          _states[row['key'] as String] =
+              Map<String, dynamic>.from(row['state'] as Map);
+        }
+        for (final e in _pending) {
+          _apply(e);
+        }
+        _needsRefresh = false;
+        _lastRefresh = DateTime.now();
+        _remoteLoaded = true;
       }
       _persist();
-      _remoteLoaded = true;
       notifyListeners();
       succeeded = true;
     } catch (_) {
+      if (generation != _generation) return;
       _retry?.cancel();
       _retry = Timer(const Duration(seconds: 15), () => unawaited(sync()));
     } finally {
       _syncing = false;
-      if (generation != _generation || (succeeded && _pending.isNotEmpty))
+      if (generation != _generation ||
+          (succeeded && _pending.isNotEmpty && _scheduledSync == null)) {
         unawaited(sync());
+      }
     }
   }
 }

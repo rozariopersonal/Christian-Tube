@@ -10,6 +10,10 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { AnalyticsService } from '../analytics/analytics.service';
+import { IngestAnalyticsBatchDto } from '../analytics/dto/ingest-analytics.dto';
 import { AuthGuard } from '../../guards/auth.guard';
 import { AdminGuard } from '../../guards/admin.guard';
 import { CurrentUser, CurrentUser as CurrentUserType } from '../../guards/current-user.decorator';
@@ -28,6 +32,7 @@ export class UsersController {
   constructor(
     private readonly usersService: UsersService,
     private readonly userPlaylistsService: UserPlaylistsService,
+    private readonly analyticsService?: AnalyticsService,
   ) {}
 
   @UseGuards(AuthGuard)
@@ -83,7 +88,25 @@ export class UsersController {
     @CurrentUser() user: CurrentUserType,
     @Body() body: any,
   ) {
-    return this.usersService.savePreferences(user.userId, body, user.email);
+    const { analytics, ...preferences } = body ?? {};
+    const saved = await this.usersService.savePreferences(user.userId, preferences, user.email);
+    if (analytics === undefined) return saved;
+
+    // Preference writes must remain successful even if optional telemetry fails.
+    let analyticsAccepted = 0;
+    if (this.analyticsService && analytics && typeof analytics === 'object') {
+      try {
+        const dto = plainToInstance(IngestAnalyticsBatchDto, analytics);
+        const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
+        if (errors.length === 0) {
+          const result = await this.analyticsService.ingestBatch(dto, user);
+          analyticsAccepted = result.accepted;
+        }
+      } catch {
+        // The client retains the batch and can retry through the events endpoint.
+      }
+    }
+    return { ...saved, analyticsAccepted };
   }
 
   @UseGuards(AuthGuard)

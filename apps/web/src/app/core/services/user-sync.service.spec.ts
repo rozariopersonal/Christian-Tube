@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../auth/auth.service';
+import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { AudioPlayerService } from '../../features/audio/services/audio-player.service';
 import { BibleService } from '../../features/bible/services/bible.service';
 import { BookHighlightsService } from '../../features/books/services/book-highlights.service';
@@ -31,6 +32,29 @@ describe('UserSyncService', () => {
     localStorage.clear();
     TestBed.resetTestingModule();
     vi.useRealTimers();
+  });
+
+  it('includes analytics in preference sync and retains it without acknowledgement', async () => {
+    authService.currentUser.set({ id: 'u1', email: 'u@example.com', displayName: 'User' });
+    TestBed.flushEffects();
+    await Promise.resolve();
+    httpMock.expectOne(r => r.url.endsWith('/api/user/state')).flush({ serverTime: Date.now() });
+    await Promise.resolve();
+    const analytics = TestBed.inject(WebAnalyticsService);
+    analytics.trackFeatureAction('articles', 'open');
+    userSync.enqueuePreference('themeMode', 'dark');
+    const first = userSync.flushOutbox(true);
+    const prefs = httpMock.expectOne(r => r.url.endsWith('/api/user/preferences'));
+    expect(prefs.request.body.analytics.events).toHaveLength(1);
+    prefs.flush({ themeMode: 'dark' });
+    await first;
+    expect(analytics.queuedCount()).toBe(1);
+    userSync.enqueuePreference('themeMode', 'light');
+    const second = userSync.flushOutbox(true);
+    const next = httpMock.expectOne(r => r.url.endsWith('/api/user/preferences'));
+    next.flush({ themeMode: 'light', analyticsAccepted: 1 });
+    await second;
+    expect(analytics.queuedCount()).toBe(0);
   });
 
   it('keeps progress and preferences local until the hourly checkpoint', async () => {

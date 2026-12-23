@@ -222,7 +222,7 @@ class NotificationsFeedService extends ChangeNotifier
     if (state != AppLifecycleState.resumed) return;
     _refreshWhileForeground();
     _foregroundRefresh = Timer.periodic(
-      const Duration(minutes: 2),
+      const Duration(minutes: 15),
       (_) => _refreshWhileForeground(),
     );
   }

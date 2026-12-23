@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
+import 'package:mobile/core/analytics/analytics_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _RecordingAdapter implements HttpClientAdapter {
@@ -67,6 +68,41 @@ class _DeferredPreferencesAdapter implements HttpClientAdapter {
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  test('sends analytics with preferences and retains unacknowledged events', () async {
+    final analytics = AnalyticsService.forTesting(
+      deviceIdProvider: () async => 'device-123',
+      platformOverride: 'android',
+      appVersionOverride: '2.0.0',
+    );
+    await analytics.initialize();
+    analytics.trackFeatureAction('articles', 'open');
+    final bodies = <Map>[];
+    var accepted = false;
+    final adapter = _RecordingAdapter(bodyOverride: (options) {
+      if (options.path.endsWith('/api/user/preferences')) {
+        bodies.add(options.data as Map);
+        return {'themeMode': 'dark', if (accepted) 'analyticsAccepted': 1};
+      }
+      return {'ok': true};
+    });
+    final sync = UserSyncService.forTesting(
+      dio: Dio()..httpClientAdapter = adapter,
+      canSyncCheck: () => true,
+      analytics: analytics,
+    )..setActiveUserForTesting('u1');
+    await sync.enqueuePreference('themeMode', 'dark');
+    await sync.flushOutbox(includeDeferred: true);
+    expect(bodies.single['analytics']['events'], hasLength(1));
+    expect(analytics.queuedCount, 1);
+    accepted = true;
+    await sync.enqueuePreference('themeMode', 'dark');
+    await sync.flushOutbox(includeDeferred: true);
+    expect(bodies, hasLength(2));
+    expect(analytics.queuedCount, 0);
+    sync.dispose();
+    analytics.dispose();
   });
 
   test('flushes playlist_op entries strictly FIFO across all 6 op types',

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:mobile/core/models/channel.dart';
+import 'package:mobile/core/models/user.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/channel_request.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
@@ -49,6 +50,12 @@ class StubAuth extends AuthService {
 
   @override
   bool get isAuthenticated => _authenticated;
+}
+
+class _SubscriptionAuth extends StubAuth {
+  _SubscriptionAuth() : super(true);
+  @override
+  User? get currentUser => const User(id: 'u1', email: 'u@example.com', displayName: 'User');
 }
 
 void main() {
@@ -299,6 +306,20 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('subscribed_channel_ids'), containsAll(['c1', 'c2']));
     expect(prefs.getString('subscribed_channel_names'), contains('Channel One'));
+  });
+
+  test('reuses a successful subscription read until explicitly refreshed', () async {
+    final adapter = StubAdapter(onFetch: (_) => ResponseBody.fromString(
+      jsonEncode({'channelIds': ['c1'], 'channels': []}), 200,
+      headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+    ));
+    final service = ChannelService.forTesting(dio: testDio(adapter), authService: _SubscriptionAuth());
+    addTearDown(service.dispose);
+    await service.loadSubscriptions();
+    await service.loadSubscriptions();
+    expect(adapter.requests, hasLength(1));
+    await service.refreshSubscriptions();
+    expect(adapter.requests, hasLength(2));
   });
 
   test('signed-out loadSubscriptions falls back to local preferences', () async {

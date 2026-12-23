@@ -483,6 +483,8 @@ void main() {
 
     items = ['next', 'first'];
     await tester.pump(const Duration(minutes: 2));
+    expect(requests, 1);
+    await tester.pump(const Duration(minutes: 13));
     expect(requests, 2);
     expect(service.unseenCount, 2);
 

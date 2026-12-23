@@ -23,6 +23,8 @@ describe('ChannelService (requests & YouTube search)', () => {
     delete: ReturnType<typeof vi.fn>;
   };
   let isAdminSig: ReturnType<typeof signal<boolean>>;
+  let authenticated: ReturnType<typeof signal<boolean>>;
+  let canSync: ReturnType<typeof signal<boolean>>;
   let currentUserSig: ReturnType<typeof signal<{ id: string; email: string } | null>>;
   let preferredLanguages: ReturnType<typeof signal<string[]>>;
   let history: ReturnType<typeof signal<{ video: { id: string; channelId: string } }[]>>;
@@ -35,6 +37,8 @@ describe('ChannelService (requests & YouTube search)', () => {
       delete: vi.fn().mockReturnValue(of({})),
     };
     isAdminSig = signal(false);
+    authenticated = signal(false);
+    canSync = signal(false);
     currentUserSig = signal<{ id: string; email: string } | null>(null);
     preferredLanguages = signal<string[]>([]);
     history = signal<{ video: { id: string; channelId: string } }[]>([]);
@@ -50,8 +54,8 @@ describe('ChannelService (requests & YouTube search)', () => {
           useValue: {
             currentUser: currentUserSig,
             sessionNeedsSignIn: signal(false),
-            isAuthenticated: signal(false),
-            canSync: signal(false),
+            isAuthenticated: authenticated,
+            canSync,
             isAdmin: isAdminSig,
             markSessionRejected: vi.fn(),
           },
@@ -83,6 +87,17 @@ describe('ChannelService (requests & YouTube search)', () => {
     expect(apiMock.get).toHaveBeenCalledTimes(1);
     apiMock.get.mockReturnValue(of([]));
     await service.fetchChannels(true);
+    expect(apiMock.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('reuses a successful subscription read and supports forced refresh', async () => {
+    currentUserSig.set({ id: 'u1', email: 'u@example.com' });
+    authenticated.set(true); canSync.set(true);
+    apiMock.get.mockReturnValue(of({ channelIds: ['c1'] }));
+    await service.loadSubscriptions();
+    await service.loadSubscriptions();
+    expect(apiMock.get).toHaveBeenCalledTimes(1);
+    await service.loadSubscriptions(true);
     expect(apiMock.get).toHaveBeenCalledTimes(2);
   });
 
