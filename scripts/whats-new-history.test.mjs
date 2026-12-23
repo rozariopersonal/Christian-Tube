@@ -35,6 +35,9 @@ test('builds separate version ranges and prefers curated highlights', () => {
   assert.equal(history.releases[0].showOnUpdate, true);
   assert.throws(() => buildWhatsNewHistory('invalid', 'prod', git));
   assert.equal(highlightFromCommit('perf(db): batch API requests'), null);
+  assert.equal(highlightFromCommit('fix(deploy): honor staging backend suspension'), null);
+  assert.equal(highlightFromCommit('fix: restart backend workers'), null);
+  assert.equal(highlightFromCommit('feat(reader): add reading controls').title, 'Add reading controls');
   assert.equal(highlightFromCommit('chore: update tooling'), null);
 });
 
