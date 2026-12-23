@@ -20,7 +20,8 @@ compatible release is available. Leave the value `null` for optional updates.
 The release pipeline validates the minimum and includes it in the release
 metadata. Keep the minimum set on subsequent releases until it can be lowered.
 
-The Android gate remembers a confirmed requirement for offline launches.
+The Android gate remembers a confirmed requirement for offline launches. A
+newer optional release clears the saved requirement when the app reconnects.
 When no policy has been confirmed, a network failure allows the app to open.
 Only builds containing the gate can enforce it. Earlier installed builds cannot
 be forced to update by this mechanism.

@@ -27,8 +27,11 @@ class _WhatsNewScreenState extends State<WhatsNewScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.release.items.isNotEmpty) {
-      _expandedId = widget.release.items.first.id;
+    for (final item in widget.release.items) {
+      if (item.detail.isNotEmpty || item.action != null) {
+        _expandedId = item.id;
+        break;
+      }
     }
   }
 
@@ -115,6 +118,11 @@ class _WhatsNewScreenState extends State<WhatsNewScreen> {
                           ),
                         ),
                         const SizedBox(height: 20),
+                        if (widget.release.items.isEmpty)
+                          Text(
+                            'Release highlights are unavailable for this version.',
+                            style: TextStyle(color: tokens.onSurfaceMuted),
+                          ),
                         for (final item in widget.release.items) ...[
                           _FeatureCard(
                             item: item,

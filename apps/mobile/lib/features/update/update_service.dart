@@ -211,35 +211,56 @@ class UpdateService {
         ),
       );
 
-      final response = await dio.get(releasesApiUrl);
-
-      if (response.statusCode == 200 && response.data != null) {
-        final rawData = response.data is String
-            ? jsonDecode(response.data as String)
-            : response.data;
-
-        final List<dynamic> releaseCandidates = rawData is List
-            ? rawData
-            : (rawData is Map ? [rawData] : []);
-
-        final selected = selectUpdateRelease(
-          releaseCandidates,
-          currentVersion,
-          channel: AppConfig.channel,
-          isBeta: AppConfig.isBeta,
-          apkFileName: AppConfig.apkFileName,
-          appName: AppConfig.appName,
-        );
-        if (selected != null &&
-            selected['mandatory'] != true &&
-            selected['historyUrl'] is String) {
-          await _loadVersionHighlights(dio, selected, currentVersion);
-        }
-        return selected;
-      }
+      return await checkReleaseWithClient(
+        dio,
+        currentVersion,
+        releasesUrl: releasesApiUrl,
+        channel: AppConfig.channel,
+        isBeta: AppConfig.isBeta,
+        apkFileName: AppConfig.apkFileName,
+        appName: AppConfig.appName,
+      );
     } catch (e) {
       debugPrint('Update check failed: $e');
       rethrow;
+    }
+  }
+
+  @visibleForTesting
+  static Future<Map<String, dynamic>?> checkReleaseWithClient(
+    Dio dio,
+    String currentVersion, {
+    required String releasesUrl,
+    required String channel,
+    required bool isBeta,
+    required String apkFileName,
+    required String appName,
+  }) async {
+    final response = await dio.get(releasesUrl);
+
+    if (response.statusCode == 200 && response.data != null) {
+      final rawData = response.data is String
+          ? jsonDecode(response.data as String)
+          : response.data;
+
+      final List<dynamic> releaseCandidates = rawData is List
+          ? rawData
+          : (rawData is Map ? [rawData] : []);
+
+      final selected = selectUpdateRelease(
+        releaseCandidates,
+        currentVersion,
+        channel: channel,
+        isBeta: isBeta,
+        apkFileName: apkFileName,
+        appName: appName,
+      );
+      if (selected != null &&
+          selected['mandatory'] != true &&
+          selected['historyUrl'] is String) {
+        await _loadVersionHighlights(dio, selected, currentVersion);
+      }
+      return selected;
     }
     return null;
   }

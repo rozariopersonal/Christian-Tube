@@ -33,8 +33,9 @@ class AppVersion implements Comparable<AppVersion> {
     for (var i = 0; i < prerelease.length && i < other.prerelease.length; i++) {
       final a = prerelease[i];
       final b = other.prerelease[i];
-      final an = BigInt.tryParse(a);
-      final bn = BigInt.tryParse(b);
+      final numeric = RegExp(r'^\d+$');
+      final an = numeric.hasMatch(a) ? BigInt.tryParse(a) : null;
+      final bn = numeric.hasMatch(b) ? BigInt.tryParse(b) : null;
       final result = an != null && bn != null
           ? an.compareTo(bn)
           : an != null

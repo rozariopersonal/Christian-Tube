@@ -9,6 +9,13 @@ class WhatsNewController {
   Future<WhatsNewRelease?> loadLatest() async {
     final prefs = await SharedPreferences.getInstance();
     final info = await PackageInfo.fromPlatform();
-    return WhatsNewService(prefs).fetchRelease(version: info.version);
+    final release =
+        await WhatsNewService(prefs).fetchRelease(version: info.version);
+    return release ??
+        WhatsNewRelease(
+          version: info.version,
+          showOnUpdate: false,
+          items: const [],
+        );
   }
 }

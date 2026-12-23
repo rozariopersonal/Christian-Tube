@@ -33,6 +33,10 @@ void main() {
     expect(compare('2.4.9', '2.4.9-beta.2'), 1);
     expect(compare('2.4.9-alpha-10', '2.4.9-alpha-2'), 1);
     expect(compare('2.4.9-alpha.1', '2.4.9-beta.1'), -1);
+    expect(compare('2.4.9-1', '2.4.9-alpha'), -1);
+    expect(compare('2.4.9-alpha', '2.4.9-1'), 1);
+    expect(compare('2.4.9-beta', '2.4.9-beta.1'), -1);
+    expect(compare('2.4.9-beta.01', '2.4.9-beta.1'), 0);
     expect(compare('2.4.9+10', 'v2.4.9+11'), 0);
     expect(AppVersion.parse('unknown'), isNull);
     expect(AppVersion.parse('2.4.9-beta..1'), isNull);

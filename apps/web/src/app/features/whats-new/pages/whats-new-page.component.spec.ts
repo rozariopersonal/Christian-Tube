@@ -33,6 +33,23 @@ const SAMPLE_RELEASES = {
 };
 
 describe('WhatsNewPageComponent', () => {
+  it('renders summary-only highlights without an empty expandable section', async () => {
+    const releasesApi = TestBed.inject(ReleaseDataService);
+    vi.spyOn(releasesApi, 'getJson').mockResolvedValue({
+      releases: [{ version: '2.5.0', showOnUpdate: true, items: [
+        { id: 'brief', badge: 'fix', title: 'Quick fix', summary: 'A short summary.' },
+      ] }],
+    });
+    const fixture = TestBed.createComponent(WhatsNewPageComponent);
+    fixture.detectChanges();
+    await fixture.componentInstance.reload();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector('.feature-trigger') as HTMLButtonElement;
+    expect(trigger.disabled).toBe(true);
+    expect(trigger.hasAttribute('aria-expanded')).toBe(false);
+    expect(root.querySelector('.feature-detail')).toBeNull();
+  });
   beforeEach(async () => {
     localStorage.clear();
     await TestBed.configureTestingModule({

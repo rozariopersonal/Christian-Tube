@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -15,6 +18,92 @@ final requiredUpdate = <String, dynamic>{
 };
 
 void main() {
+  test(
+      'loads skipped-version highlights and keeps updates usable if history fails',
+      () async {
+    final requests = <String>[];
+    var historyFails = false;
+    var mandatory = false;
+    final client = Dio()
+      ..interceptors.add(InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests.add(options.path);
+          if (options.path == '/releases') {
+            handler.resolve(
+                Response(requestOptions: options, statusCode: 200, data: {
+              'tag_name': 'v2.5.0',
+              'body': mandatory
+                  ? '<!-- christianapp-minimum-supported: 2.4.9 -->'
+                  : '',
+              'assets': [
+                {
+                  'name': 'christian-app.apk',
+                  'browser_download_url': 'https://example.com/app.apk'
+                },
+                {
+                  'name': 'whats_new_history.json',
+                  'browser_download_url': 'https://example.com/history'
+                },
+              ],
+            }));
+          } else if (historyFails) {
+            handler.reject(DioException(requestOptions: options));
+          } else {
+            handler.resolve(
+                Response(requestOptions: options, statusCode: 200, data: {
+              'releases': [
+                {
+                  'version': '2.5.0',
+                  'showOnUpdate': true,
+                  'items': [
+                    {
+                      'id': 'new',
+                      'badge': 'new',
+                      'title': 'New feature',
+                      'summary': 'A useful feature'
+                    },
+                  ]
+                },
+                {
+                  'version': '2.4.9',
+                  'showOnUpdate': true,
+                  'items': [
+                    {'id': 'fix', 'badge': 'fix', 'title': 'A fix'},
+                  ]
+                },
+              ],
+            }));
+          }
+        },
+      ));
+    Future<Map<String, dynamic>?> check() =>
+        UpdateService.checkReleaseWithClient(
+          client,
+          '2.4.8',
+          releasesUrl: '/releases',
+          channel: 'prod',
+          isBeta: false,
+          apkFileName: 'christian-app.apk',
+          appName: 'ChristianApp',
+        );
+
+    final update = await check();
+    expect(update!['highlights'], ['New feature — A useful feature', 'A fix']);
+    expect(requests, ['/releases', 'https://example.com/history']);
+
+    requests.clear();
+    historyFails = true;
+    final fallback = await check();
+    expect(fallback!['highlights'], isNull);
+    expect(fallback['downloadUrl'], isNotEmpty);
+
+    requests.clear();
+    mandatory = true;
+    expect((await check())!['mandatory'], isTrue);
+    expect(requests, ['/releases']);
+    client.close();
+  });
+
   test('only requires an available version that meets the declared minimum',
       () {
     expect(
@@ -121,6 +210,61 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    expect(find.text('App content'), findsOneWidget);
+  });
+
+  testWidgets('a newer optional release clears a cached requirement',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await RequiredUpdatePolicy.remember(requiredUpdate);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(extensions: [AppTokens.light]),
+      home: MobileUpdateGate(
+        enabled: true,
+        currentVersion: '2.4.8',
+        checkForUpdate: () async =>
+            {'mandatory': false, 'latestVersion': '2.5.1'},
+        child: const Scaffold(body: Text('App content')),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('App content'), findsOneWidget);
+    expect(await RequiredUpdatePolicy.cached('2.4.8'), isNull);
+  });
+
+  testWidgets('a slow check allows startup and still gates a later requirement',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final result = Completer<Map<String, dynamic>?>();
+    var checks = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(extensions: [AppTokens.light]),
+      home: MobileUpdateGate(
+        enabled: true,
+        currentVersion: '2.4.8',
+        checkForUpdate: () {
+          checks++;
+          return result.future;
+        },
+        child: const Scaffold(body: Text('App content')),
+      ),
+    ));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 9));
+    expect(find.text('App content'), findsOneWidget);
+    expect(checks, 1);
+    result.complete(requiredUpdate);
+    await tester.pumpAndSettle();
+    expect(find.text('Update Required'), findsOneWidget);
+    expect(find.text('App content'), findsNothing);
+  });
+
+  testWidgets('the default gate is disabled in debug builds', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: MobileUpdateGate(child: Scaffold(body: Text('App content'))),
+    ));
     expect(find.text('App content'), findsOneWidget);
   });
 }

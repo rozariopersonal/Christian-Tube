@@ -1,4 +1,12 @@
 {
+  "cb3ff33c": {
+    "id": "versioned-highlights",
+    "badge": "new",
+    "important": true,
+    "title": "See what changed after an update",
+    "summary": "What’s New shows the changes since your previous app version.",
+    "detail": "If you skipped a few versions, the highlights include the changes from those updates too."
+  },
   "3819e5eb": {
     "id": "local-progress",
     "badge": "improved",

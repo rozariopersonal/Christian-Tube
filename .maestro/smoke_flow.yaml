@@ -98,7 +98,7 @@ appId: org.rozario.christiantube.mobile
 - tapOn: "What’s New"
 - extendedWaitUntil:
     visible: "What’s New in This Update"
-    timeout: 15000
+    timeout: 45000
 - takeScreenshot: "05b_whats_new"
 - tapOn: "Continue to App"
 

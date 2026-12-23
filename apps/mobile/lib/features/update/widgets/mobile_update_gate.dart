@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/utils/app_version.dart';
 import '../services/required_update_policy.dart';
 import '../update_service.dart';
 import 'update_dialog.dart';
@@ -72,6 +73,13 @@ class _MobileUpdateGateState extends State<MobileUpdateGate>
       if (update != null && update['mandatory'] == true) {
         await RequiredUpdatePolicy.remember(update);
         if (mounted) setState(() => _required = update);
+      } else if (update != null && _required != null) {
+        final latest = AppVersion.parse(update['latestVersion'] as String?);
+        final saved = AppVersion.parse(_required!['latestVersion'] as String?);
+        if (latest != null && saved != null && latest.compareTo(saved) >= 0) {
+          await RequiredUpdatePolicy.clear();
+          if (mounted) setState(() => _required = null);
+        }
       }
     } catch (_) {
       // Keep any previously confirmed requirement while offline.

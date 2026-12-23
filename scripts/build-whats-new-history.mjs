@@ -7,7 +7,7 @@ import { compareVersions, parseVersion } from './whats-new-versions.mjs';
 const curated = JSON.parse(readFileSync(new URL('./whats-new-highlights.json', import.meta.url), 'utf8'));
 
 const internalScopes = /^(?:ci|release|infra|docker|cloud-run|database|db|prisma|transcriber|chunker|embedding|backend|test|build|deps|workflow)$/i;
-const technicalWords = /\b(?:api|endpoint|prisma|database|schema|migration|refactor|widget|workflow|oidc|docker|cron|sql|cache|sync|requests?|cloud run|prod|v2|rollup)\b/i;
+const technicalWords = /\b(?:api|endpoint|prisma|database|schema|migration|refactor|widget|workflow|oidc|docker|cron|sql|cache|sync|requests?|cloud run|prod|v2|rollup|policy)\b/i;
 
 export function highlightFromCommit(subject) {
   const match = /^(feat|fix|perf)(?:\(([^)]+)\))?!?:\s*(.+)$/i.exec(subject.trim());
