@@ -47,6 +47,10 @@ on:
         description: 'Deploy Backend (Render)'
         type: boolean
         default: true
+      skip_beta_backend:
+        description: 'Release prod v2 without deploying the beta Render backend'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -67,6 +71,7 @@ jobs:
       mobile: ${{ steps.info.outputs.mobile }}
       web: ${{ steps.info.outputs.web }}
       backend: ${{ steps.info.outputs.backend }}
+      skip_beta_backend: ${{ steps.info.outputs.skip_beta_backend }}
       tag: ${{ steps.version.outputs.tag }}
       version_name: ${{ steps.version.outputs.version_name }}
       build_number: ${{ steps.version.outputs.build_number }}
@@ -147,6 +152,20 @@ jobs:
               BACKEND="false"
             fi
           fi
+
+          SKIP_BETA_BACKEND="false"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.skip_beta_backend }}" = "true" ]; then
+            [ "$CHANNEL" = "beta" ] && [ "$(node scripts/production-target.cjs generation)" = "v2" ] || {
+              echo "::error::Skipping the beta backend requires a production v2 release."
+              exit 1
+            }
+            [ "$BACKEND" = "true" ] && [ "$MOBILE" = "true" ] && [ "$WEB" = "true" ] || {
+              echo "::error::Production v2 requires all build artifacts."
+              exit 1
+            }
+            SKIP_BETA_BACKEND="true"
+          fi
+          echo "skip_beta_backend=$SKIP_BETA_BACKEND" >> "$GITHUB_OUTPUT"
 
           echo "skip_all=$SKIP_ALL" >> $GITHUB_OUTPUT
           echo "channel=$CHANNEL" >> $GITHUB_OUTPUT
@@ -371,6 +390,7 @@ jobs:
       needs.detect.outputs.skip_all != 'true' &&
       (needs.detect.outputs.channel == 'alpha' || needs.detect.outputs.channel == 'beta') &&
       needs.detect.outputs.backend == 'true' &&
+      needs.detect.outputs.skip_beta_backend != 'true' &&
       needs.build_backend.result == 'success'
     runs-on: ubuntu-latest
     concurrency:
@@ -536,7 +556,8 @@ jobs:
       needs.build_backend.result == 'success' &&
       needs.build_web.result == 'success' &&
       needs.build_mobile.result == 'success' &&
-      needs.publish_backend.result == 'success' &&
+      (needs.publish_backend.result == 'success' ||
+       (needs.detect.outputs.skip_beta_backend == 'true' && needs.publish_backend.result == 'skipped')) &&
       needs.publish_mobile.outputs.published == 'true'
     environment: Production
     permissions:
