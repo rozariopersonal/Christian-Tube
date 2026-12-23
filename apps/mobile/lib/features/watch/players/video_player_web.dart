@@ -30,6 +30,7 @@ void seekPlatformMainVideoTo(double seconds) {
 Widget buildPlatformVideoPlayer({
   required String videoId,
   double? startSeconds,
+  bool autoPlay = true,
   ValueChanged<Duration>? onPositionChanged,
   ValueChanged<bool>? onPlaybackStateChanged,
   VoidCallback? onEnded,
@@ -40,6 +41,7 @@ Widget buildPlatformVideoPlayer({
   return _WebVideoPlayerWrapper(
     videoId: videoId,
     startSeconds: startSeconds,
+    autoPlay: autoPlay,
     onPositionChanged: onPositionChanged,
     onPlaybackStateChanged: onPlaybackStateChanged,
     onEnded: onEnded,
@@ -52,6 +54,7 @@ Widget buildPlatformVideoPlayer({
 class _WebVideoPlayerWrapper extends StatefulWidget {
   final String videoId;
   final double? startSeconds;
+  final bool autoPlay;
   final ValueChanged<Duration>? onPositionChanged;
   final ValueChanged<bool>? onPlaybackStateChanged;
   final VoidCallback? onEnded;
@@ -62,6 +65,7 @@ class _WebVideoPlayerWrapper extends StatefulWidget {
   const _WebVideoPlayerWrapper({
     required this.videoId,
     this.startSeconds,
+    this.autoPlay = true,
     this.onPositionChanged,
     this.onPlaybackStateChanged,
     this.onEnded,
@@ -192,7 +196,7 @@ class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
 
           final iframe = html.IFrameElement()
             ..src =
-                'https://www.youtube-nocookie.com/embed/${widget.videoId}?autoplay=1&mute=0&playsinline=1&controls=1&rel=0&modestbranding=1&fs=0&enablejsapi=1$originParam$startParam'
+                'https://www.youtube-nocookie.com/embed/${widget.videoId}?autoplay=${widget.autoPlay ? 1 : 0}&mute=0&playsinline=1&controls=1&rel=0&modestbranding=1&fs=0&enablejsapi=1$originParam$startParam'
             ..style.border = 'none'
             ..style.width = '100%'
             ..style.height = '100%'

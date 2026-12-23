@@ -33,6 +33,7 @@ void seekPlatformMainVideoTo(double seconds) {
 Widget buildPlatformVideoPlayer({
   required String videoId,
   double? startSeconds,
+  bool autoPlay = true,
   ValueChanged<Duration>? onPositionChanged,
   ValueChanged<bool>? onPlaybackStateChanged,
   VoidCallback? onEnded,
@@ -43,6 +44,7 @@ Widget buildPlatformVideoPlayer({
   return _MobileVideoPlayerWrapper(
     videoId: videoId,
     startSeconds: startSeconds,
+    autoPlay: autoPlay,
     onPositionChanged: onPositionChanged,
     onPlaybackStateChanged: onPlaybackStateChanged,
     onEnded: onEnded,
@@ -55,6 +57,7 @@ Widget buildPlatformVideoPlayer({
 class _MobileVideoPlayerWrapper extends StatefulWidget {
   final String videoId;
   final double? startSeconds;
+  final bool autoPlay;
   final ValueChanged<Duration>? onPositionChanged;
   final ValueChanged<bool>? onPlaybackStateChanged;
   final VoidCallback? onEnded;
@@ -65,6 +68,7 @@ class _MobileVideoPlayerWrapper extends StatefulWidget {
   const _MobileVideoPlayerWrapper({
     required this.videoId,
     this.startSeconds,
+    this.autoPlay = true,
     this.onPositionChanged,
     this.onPlaybackStateChanged,
     this.onEnded,
@@ -188,7 +192,7 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
                 width: '100%',
                 videoId: '$videoId',
                 playerVars: {
-                    'autoplay': 1,
+                    'autoplay': ${widget.autoPlay ? 1 : 0},
                     'controls': 1,
                     'playsinline': 1,
                     'enablejsapi': 1,
@@ -210,7 +214,7 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
                                 ifr.removeAttribute('allowfullscreen');
                                 ifr.setAttribute('donotallowfullscreen', '');
                             }
-                            e.target.playVideo();
+                            if (${widget.autoPlay}) e.target.playVideo();
                         } catch(err){}
                     },
                     'onStateChange': function(event) {

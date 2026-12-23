@@ -24,6 +24,7 @@ import { VideoGroupsModule } from './modules/video-groups/video-groups.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SermonRagModule } from './modules/sermon-rag/sermon-rag.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { CloudRunTasksModule } from './modules/cloud-run-tasks/cloud-run-tasks.module';
 
 @Module({
   imports: [
@@ -31,7 +32,10 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
       isGlobal: true,
       load: [configuration],
     }),
-    ScheduleModule.forRoot(),
+    ScheduleModule.forRoot(process.env.CLOUD_RUN_SCHEDULED_TASKS === 'true'
+      ? { cronJobs: false, intervals: false, timeouts: false }
+      : {}),
+    CloudRunTasksModule,
     CacheModule,
     HealthModule,
     PrismaModule,

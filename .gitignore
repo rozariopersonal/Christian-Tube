@@ -104,3 +104,6 @@ e2e-results/
 apps/web/playwright-report/
 apps/web/test-results/
 coverage/
+
+# Google GitHub Actions temporary credentials
+gha-creds-*.json

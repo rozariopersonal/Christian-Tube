@@ -31,6 +31,7 @@ import '../channels/channel_detail_screen.dart';
 import '../profile/user_service.dart';
 import '../../core/config/app_config.dart';
 import 'controllers/video_queue_controller.dart';
+import 'controllers/video_mini_player_controller.dart';
 import 'widgets/youtube_playlist_widget.dart';
 import 'players/universal_video_player.dart';
 import 'package:go_router/go_router.dart';
@@ -54,6 +55,7 @@ class VideoPlayerScreen extends StatefulWidget {
   final double? startSeconds;
   final VideoQueueController? queueController;
   final bool playNow;
+  final bool autoPlay;
   final MomentPlaybackContext? momentContext;
   final PlaylistService? playlistService;
   @visibleForTesting
@@ -71,6 +73,7 @@ class VideoPlayerScreen extends StatefulWidget {
     this.startSeconds,
     this.queueController,
     this.playNow = false,
+    this.autoPlay = true,
     this.momentContext,
     this.playlistService,
     this.initialRelatedVideos,
@@ -122,6 +125,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   bool _hasNote = false;
   AudioTrack? _matchedAudioTrack;
   bool _isVideoActivelyPlaying = false;
+  bool _autoPlayCurrent = true;
 
   double _currentPositionSeconds = 0.0;
   double? _activeStartSeconds;
@@ -162,7 +166,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     AudioPlayerController.instance.pause();
     _activeVideoId = widget.videoId;
     _video = widget.initialVideo;
-    _preparePlaybackStart(explicitStartSeconds: widget.startSeconds);
+    _preparePlaybackStart(explicitStartSeconds: widget.startSeconds, autoPlay: widget.autoPlay);
     _momentCtx = widget.momentContext;
     if (widget.playlist != null) {
       _playlist = List.from(widget.playlist!);
@@ -631,7 +635,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   // An explicit timestamp (including zero) takes priority over watch history.
   // Delay platform player creation so an async read cannot start playback at zero.
-  void _preparePlaybackStart({double? explicitStartSeconds}) {
+  void _preparePlaybackStart({double? explicitStartSeconds, bool autoPlay = true}) {
+    _autoPlayCurrent = autoPlay;
     final session = ++_playbackSession;
     _playerSubtreeKey = GlobalKey(debugLabel: 'video_player_subtree');
     _isVideoActivelyPlaying = false;
@@ -1031,6 +1036,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       child: buildPlatformVideoPlayer(
         videoId: videoId,
         startSeconds: _activeStartSeconds,
+        autoPlay: _autoPlayCurrent,
         isFullScreen: isFullscreen,
         onToggleFullScreen: () {
           if (!isCurrent()) return;
@@ -1068,6 +1074,40 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
   }
 
+  void _minimizeVideo() {
+    final router = GoRouter.of(context);
+    VideoMiniPlayerController.instance.minimize(
+      videoId: _activeVideoId,
+      video: _video,
+      position: _currentPositionSeconds,
+      isPlaying: _isVideoActivelyPlaying,
+      playlist: _playlist.isEmpty ? null : _playlist,
+      playlistTitle: widget.playlistTitle,
+      playlistIndex: _playlistIndex,
+    );
+    pausePlatformMainVideo();
+    if (router.canPop()) {
+      router.pop();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (router.state.uri.path.startsWith('/watch/')) {
+          router.go('/feed');
+        }
+      });
+    } else {
+      router.go('/feed');
+    }
+  }
+
+  Widget _buildMinimizeButton() => Align(
+    alignment: Alignment.centerRight,
+    child: TextButton.icon(
+      key: const ValueKey('minimize-video'),
+      onPressed: _minimizeVideo,
+      icon: const Icon(Icons.picture_in_picture_alt_rounded),
+      label: const Text('Minimize player'),
+    ),
+  );
+
   // ── Compact (Phone Portrait) Layout ────────────────────────────────────────
   Widget _buildCompactLayout(BuildContext context, Widget player) {
     final tokens = context.tokens;
@@ -1083,6 +1123,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             ),
           ),
         ),
+        SliverToBoxAdapter(child: _buildMinimizeButton()),
               SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1179,6 +1220,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       ),
                     ),
                   ),
+                  _buildMinimizeButton(),
                   const SizedBox(height: 14),
                   _buildTitle(context, fontSize: 20),
                   const SizedBox(height: 8),
