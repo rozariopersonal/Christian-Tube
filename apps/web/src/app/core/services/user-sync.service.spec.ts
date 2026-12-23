@@ -34,6 +34,29 @@ describe('UserSyncService', () => {
     vi.useRealTimers();
   });
 
+  it('refreshes on visibility only after the freshness window', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      authService.currentUser.set({ id: 'u1', email: 'u@example.com', displayName: 'User' });
+      TestBed.flushEffects();
+      await Promise.resolve();
+      httpMock.expectOne(r => r.url.endsWith('/api/user/state')).flush({ serverTime: Date.now() });
+      await Promise.resolve();
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+      httpMock.expectNone(r => r.url.endsWith('/api/user/state'));
+      vi.advanceTimersByTime(5 * 60_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+      httpMock.expectOne(r => r.url.endsWith('/api/user/state')).flush({ serverTime: Date.now() });
+      await Promise.resolve();
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
   it('includes analytics in preference sync and retains it without acknowledgement', async () => {
     authService.currentUser.set({ id: 'u1', email: 'u@example.com', displayName: 'User' });
     TestBed.flushEffects();

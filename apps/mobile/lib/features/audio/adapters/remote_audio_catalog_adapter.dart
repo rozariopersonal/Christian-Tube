@@ -280,16 +280,15 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
   /// Directly fetches an AudioTrack by its associated YouTube Video ID.
   Future<AudioTrack?> fetchTrackByYoutubeId(String videoId) async {
     final url = Uri.parse('${AppConfig.apiBaseUrl}/api/audio/track-by-youtube/$videoId');
-    try {
-      final res = await _client.get(url).timeout(const Duration(seconds: 5));
-      if (res.statusCode == 200) {
-        final body = jsonDecode(res.body) as Map<String, dynamic>;
-        final map = body['data'] as Map<String, dynamic>?;
-        if (map != null) {
-          return AudioTrack.fromJson(map);
-        }
-      }
-    } catch (_) {}
-    return null;
+    final res = await _client.get(url).timeout(const Duration(seconds: 5));
+    if (res.statusCode != 200) {
+      throw StateError('Audio lookup failed (${res.statusCode})');
+    }
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (!body.containsKey('data')) {
+      throw const FormatException('Invalid audio lookup response');
+    }
+    final map = body['data'] as Map<String, dynamic>?;
+    return map == null ? null : AudioTrack.fromJson(map);
   }
 }

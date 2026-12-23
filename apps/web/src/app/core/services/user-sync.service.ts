@@ -107,6 +107,7 @@ export class UserSyncService implements OnDestroy {
   }
   private syncAllowed = false;
   private lastPullAt = 0;
+  private lastSuccessfulPullAt = 0;
   private inFlightSync: Promise<void> | null = null;
   private inFlightPlaylistFlush: Promise<void> | null = null;
   private playlistFlushRequested = false;
@@ -127,7 +128,11 @@ export class UserSyncService implements OnDestroy {
     if (document.visibilityState === 'hidden') {
       this.flushOnBackground();
     } else if (document.visibilityState === 'visible' && this.activeUserId) {
-      void this.pullAndFlush(false);
+      if (Date.now() - this.lastSuccessfulPullAt >= 5 * 60_000) {
+        void this.pullAndFlush(false);
+      } else {
+        void this.flushOutbox();
+      }
     }
   };
   private readonly onPageHide = () => this.flushOnBackground();
@@ -174,6 +179,8 @@ export class UserSyncService implements OnDestroy {
           }
 
           if (prevUserId !== user.id) {
+            this.lastSuccessfulPullAt = 0;
+            this.lastPullAt = 0;
             this.clearDeferredTimer();
             this.pendingOps.set(this.readPendingMap(user.id));
             this.remoteState.set(null);
@@ -184,6 +191,8 @@ export class UserSyncService implements OnDestroy {
           }
         } else if (this.activeUserId !== null) {
           this.activeUserId = null;
+          this.lastSuccessfulPullAt = 0;
+          this.lastPullAt = 0;
           this.syncAllowed = false;
           this.authPaused = false;
           this.clearDeferredTimer();
@@ -445,6 +454,7 @@ export class UserSyncService implements OnDestroy {
           state
         ) {
           this.remoteState.set(state);
+          this.lastSuccessfulPullAt = Date.now();
         }
         this.retryDelayMs = 2000;
       } catch (err) {

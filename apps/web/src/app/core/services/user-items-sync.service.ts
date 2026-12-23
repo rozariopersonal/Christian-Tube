@@ -78,6 +78,7 @@ export class UserItemsSyncService {
   private wasExpired = false;
   private syncAllowed = false;
   private lastPullAt = 0;
+  private lastSuccessfulPullAt = 0;
   private inFlightSync: Promise<void> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryDelayMs = 2000;
@@ -114,6 +115,7 @@ export class UserItemsSyncService {
             this.syncError.set(null);
             this.lastSyncedAt.set(null);
             this.lastPullAt = 0;
+            this.lastSuccessfulPullAt = 0;
           }
           if (changed || resumed || recovered) {
             void this.pullAndFlush(true);
@@ -124,6 +126,7 @@ export class UserItemsSyncService {
           this.syncAllowed = false;
           this.authPaused = false;
           this.lastPullAt = 0;
+          this.lastSuccessfulPullAt = 0;
           this.retryDelayMs = 2000;
           this.isSyncing.set(false);
           this.syncError.set(null);
@@ -144,7 +147,11 @@ export class UserItemsSyncService {
           document.visibilityState === 'visible' &&
           this.activeUserId
         ) {
-          void this.pullAndFlush(false);
+          if (Date.now() - this.lastSuccessfulPullAt >= 5 * 60_000) {
+            void this.pullAndFlush(false);
+          } else {
+            void this.flushOutbox();
+          }
         }
       });
       window.addEventListener('storage', (ev) => {
@@ -236,6 +243,7 @@ export class UserItemsSyncService {
             this.writeCursor(userId, nextCursor);
           }
           this.lastSyncedAt.set(new Date().toISOString());
+          this.lastSuccessfulPullAt = Date.now();
         }
         this.retryDelayMs = 2000;
       } catch (err) {

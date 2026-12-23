@@ -72,9 +72,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     } else if (state == AppLifecycleState.resumed) {
       unawaited(
         widget.authService.proactiveRefreshIfNearExpiry().then((_) {
-          AudioPlayerController.instance.syncWithCloud();
-          unawaited(UserSyncService.instance.pullAndFlush());
-          unawaited(UserItemSyncService.instance.pullAndPush());
+          unawaited(UserSyncService.instance.pullOnResume());
+          unawaited(UserItemSyncService.instance.pullOnResume());
         }),
       );
     }

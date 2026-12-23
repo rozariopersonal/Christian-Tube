@@ -127,7 +127,7 @@ class ChannelService extends ChangeNotifier {
   Future<void>? _inFlightSubscriptionsSync;
   Future<void>? _inFlightChannels;
   DateTime? _channelsFetchedAt;
-  static const _channelsCacheDuration = Duration(minutes: 1);
+  static const _channelsCacheDuration = Duration(minutes: 10);
 
   List<Channel> get channels => _channels;
   List<Channel> get shortsChannels =>

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api_client.dart';
 import '../analytics/analytics_service.dart';
 import '../../features/auth/auth_service.dart';
+import 'refresh_window.dart';
 
 class SyncOp {
   final String opId;
@@ -127,6 +128,18 @@ class UserSyncService extends ChangeNotifier {
   String? _activeUserId;
   bool _authPaused = false;
   DateTime? _lastPullAt;
+  final _resumeWindow = RefreshWindow(maxAge: const Duration(minutes: 5));
+  int _syncGeneration = 0;
+
+  bool get hasFreshRemoteState => _remoteState != null && _resumeWindow.isFresh;
+
+  Future<void> pullOnResume() async {
+    if (!_resumeWindow.canRefresh) {
+      await flushOutbox();
+      return;
+    }
+    await pullAndFlush();
+  }
   Future<void>? _inFlightSync;
   Timer? _retryTimer;
   Timer? _deferredTimer;
@@ -286,6 +299,10 @@ class UserSyncService extends ChangeNotifier {
   Future<void> onUserChanged(String? userId) async {
     if (userId == null || userId.isEmpty) {
       _activeUserId = null;
+      _syncGeneration++;
+      _inFlightSync = null;
+      _lastPullAt = null;
+      _resumeWindow.reset();
       _authPaused = false;
       _remoteState = null;
       _pendingOps = {};
@@ -303,6 +320,10 @@ class UserSyncService extends ChangeNotifier {
     _authPaused = false;
 
     if (changed) {
+      _syncGeneration++;
+      _inFlightSync = null;
+      _lastPullAt = null;
+      _resumeWindow.reset();
       _deferredTimer?.cancel();
       _deferredTimer = null;
       final prefs = await SharedPreferences.getInstance();
@@ -446,6 +467,8 @@ class UserSyncService extends ChangeNotifier {
     if (_inFlightSync != null) return _inFlightSync!;
 
     _lastPullAt = now;
+    _resumeWindow.startAttempt();
+    final generation = _syncGeneration;
     if (force && _canSync) {
       _authPaused = false;
     }
@@ -463,8 +486,10 @@ class UserSyncService extends ChangeNotifier {
             final prefs = await SharedPreferences.getInstance();
             await prefs.setInt(_keyClockOffset, _clockOffsetMs);
           }
-          if (_activeUserId == userId && version == _acknowledgementVersion) {
+          if (generation == _syncGeneration && _activeUserId == userId &&
+              version == _acknowledgementVersion) {
             _remoteState = data;
+            _resumeWindow.markSuccess();
             notifyListeners();
           }
           _retryDelayMs = 2000;
@@ -476,7 +501,7 @@ class UserSyncService extends ChangeNotifier {
       } catch (e) {
         debugPrint('UserSyncService pullAndFlush warning: $e');
       } finally {
-        _inFlightSync = null;
+        if (generation == _syncGeneration) _inFlightSync = null;
       }
     }();
     _inFlightSync = future;
