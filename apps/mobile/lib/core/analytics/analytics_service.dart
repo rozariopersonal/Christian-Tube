@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../../features/auth/services/auth_token_store.dart';
 import '../api/api_client.dart';
@@ -63,8 +64,9 @@ String _classifyQueryType(String query) {
 class AnalyticsSyncBatch {
   final List<AnalyticsEvent> events;
   final Map<String, dynamic> payload;
+  final int remaining;
 
-  const AnalyticsSyncBatch(this.events, this.payload);
+  const AnalyticsSyncBatch(this.events, this.payload, [this.remaining = 0]);
 }
 
 /// Offline-first, batched telemetry service that buffers events locally and
@@ -72,7 +74,8 @@ class AnalyticsSyncBatch {
 class AnalyticsService {
   static const int _maxDwellMs = 14400000; // 4 hours
   static const int _batchSize = 50;
-  static const Duration _defaultFlushInterval = Duration(hours: 1);
+  static const Duration _defaultFlushInterval = Duration(hours: 24);
+  static const String _lastSyncKey = 'ct_analytics_last_sync_v1';
 
   static final AnalyticsService instance = AnalyticsService._internal();
 
@@ -93,11 +96,13 @@ class AnalyticsService {
   String? _activeRoute;
   DateTime? _activeRouteStartedAt;
   Timer? _flushTimer;
+  bool _foreground = true;
   bool _initialized = false;
   Future<void>? _initFuture;
   bool _isFlushing = false;
   Future<void> Function()? _syncPreferences;
-  DateTime? _lastFlushAttempt;
+  DateTime? _lastSyncAt;
+  bool _syncTimeLoaded = false;
   ApiClient? _apiClient;
 
   AnalyticsService._internal()
@@ -158,10 +163,14 @@ class AnalyticsService {
     try {
       _ensureSessionId();
       await _queue.load();
+      await _loadSyncTime();
       await _warmPackageVersion();
       _initialized = true;
       if (_enableTimer) {
         _startTimer();
+        if (_lastSyncAt != null && _syncDue && _queue.length > 0) {
+          unawaited(_flushWithPreferences());
+        }
       }
     } catch (e) {
       debugPrint('AnalyticsService initialize error: $e');
@@ -189,6 +198,8 @@ class AnalyticsService {
   }
 
   Future<void> _flushWithPreferences() async {
+    await _loadSyncTime();
+    if (!_syncDue || _queue.length == 0) return;
     try {
       await _syncPreferences?.call();
     } catch (e) {
@@ -199,8 +210,18 @@ class AnalyticsService {
 
   void _startTimer() {
     _flushTimer?.cancel();
-    _flushTimer = Timer.periodic(_flushInterval, (_) {
-      unawaited(_flushWithPreferences());
+    final elapsed = _lastSyncAt == null
+        ? Duration.zero
+        : _clock().difference(_lastSyncAt!);
+    final delay = _lastSyncAt != null &&
+            !elapsed.isNegative && elapsed < _flushInterval
+        ? _flushInterval - elapsed
+        : _flushInterval;
+    _flushTimer = Timer(delay, () {
+      _flushTimer = null;
+      unawaited(_flushWithPreferences().whenComplete(() {
+        if (_foreground && _initialized && _flushTimer == null) _startTimer();
+      }));
     });
   }
 
@@ -227,6 +248,7 @@ class AnalyticsService {
   /// Emits dwell time for the active screen, pauses the flush timer, and
   /// flushes queued events to the backend.
   void onAppPaused({bool deferFlush = false}) {
+    _foreground = false;
     final now = _clock();
     if (_activeRoute != null && _activeRouteStartedAt != null) {
       _enqueueScreenView(_activeRoute!, _activeRouteStartedAt!, now);
@@ -238,11 +260,13 @@ class AnalyticsService {
 
   /// Resets the dwell timer for the active screen and resumes periodic flushing.
   void onAppResumed() {
+    _foreground = true;
     if (_activeRoute != null) {
       _activeRouteStartedAt = _clock();
     }
     if (_enableTimer && _initialized) {
       _startTimer();
+      unawaited(_flushWithPreferences());
     }
   }
 
@@ -494,15 +518,36 @@ class AnalyticsService {
         debugPrint('AnalyticsService enqueue error: $e');
       }),
     );
-    final lastAttempt = _lastFlushAttempt;
-    if (_enableTimer && _queue.length >= AnalyticsQueue.maxEvents && !_isFlushing &&
-        (lastAttempt == null || _clock().difference(lastAttempt) >= const Duration(minutes: 5))) {
-      unawaited(_flushWithPreferences());
+  }
+
+  Future<void> _loadSyncTime() async {
+    if (_syncTimeLoaded) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final millis = prefs.getInt(_lastSyncKey);
+      if (millis != null) _lastSyncAt = DateTime.fromMillisecondsSinceEpoch(millis);
+    } catch (e) {
+      debugPrint('Analytics sync time load warning: $e');
+    }
+    _syncTimeLoaded = true;
+  }
+
+  bool get _syncDue =>
+      _lastSyncAt == null || _clock().difference(_lastSyncAt!) >= _defaultFlushInterval;
+
+  Future<void> _recordSync() async {
+    _lastSyncAt = _clock();
+    if (_flushTimer != null) _startTimer();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_lastSyncKey, _lastSyncAt!.millisecondsSinceEpoch);
+    } catch (e) {
+      debugPrint('Analytics sync time save warning: $e');
     }
   }
 
-  Future<AnalyticsSyncBatch?> _makeBatch() async {
-    final events = _queue.peekBatch(_batchSize);
+  Future<AnalyticsSyncBatch?> _makeBatch([int maxCount = _batchSize]) async {
+    final events = _queue.peekBatch(maxCount < _batchSize ? maxCount : _batchSize);
     if (events.isEmpty) return null;
     final deviceId = await _resolveDeviceId();
     return AnalyticsSyncBatch(events, <String, dynamic>{
@@ -510,7 +555,7 @@ class AnalyticsService {
       'platform': _resolvePlatform(),
       'appVersion': _resolveAppVersion(),
       'events': events.map((e) => _withEnrichedMetadata(e).toJson()).toList(growable: false),
-    });
+    }, _queue.length - events.length);
   }
 
   /// Reserves one batch for the next preference request. The caller must
@@ -519,6 +564,11 @@ class AnalyticsService {
     if (_isFlushing) return null;
     _isFlushing = true;
     try {
+      await _loadSyncTime();
+      if (!_syncDue) {
+        _isFlushing = false;
+        return null;
+      }
       await _queue.load();
       final batch = await _makeBatch();
       if (batch != null) return batch;
@@ -532,26 +582,56 @@ class AnalyticsService {
   Future<void> finishPreferenceSync(AnalyticsSyncBatch batch,
       {required bool accepted}) async {
     try {
-      if (accepted) await _queue.acknowledgeEvents(batch.events);
+      if (accepted) {
+        await _recordSync();
+        await _queue.acknowledgeEvents(batch.events);
+      }
+    } finally {
+      _isFlushing = false;
+    }
+    if (accepted && batch.remaining > 0) {
+      unawaited(_drainRemaining(batch.remaining));
+    }
+  }
+
+  Future<void> _drainRemaining(int remaining) async {
+    if (_isFlushing) return;
+    _isFlushing = true;
+    try {
+      while (remaining > 0) {
+        final batch = await _makeBatch(remaining);
+        if (batch == null) break;
+        final sender = _sender;
+        await (sender != null ? sender(batch.payload) : _defaultSender(batch.payload));
+        await _recordSync();
+        await _queue.acknowledgeEvents(batch.events);
+        remaining -= batch.events.length;
+      }
+    } catch (e) {
+      debugPrint('AnalyticsService flush warning: $e');
     } finally {
       _isFlushing = false;
     }
   }
 
-  /// Flushes queued events in batches of up to 50. Safe to call repeatedly and
-  /// never throws on network or storage failures.
+  /// Starts at most one successful sync per 24 hours. A sync drains the
+  /// current snapshot in server-sized batches.
   Future<void> flush() async {
     if (_isFlushing) return;
     _isFlushing = true;
-    _lastFlushAttempt = _clock();
     try {
+      await _loadSyncTime();
+      if (!_syncDue) return;
       await _queue.load();
-      while (_queue.length > 0) {
-        final batch = await _makeBatch();
+      var remaining = _queue.length;
+      while (remaining > 0) {
+        final batch = await _makeBatch(remaining);
         if (batch == null) break;
         final sender = _sender;
         await (sender != null ? sender(batch.payload) : _defaultSender(batch.payload));
+        await _recordSync();
         await _queue.acknowledgeEvents(batch.events);
+        remaining -= batch.events.length;
       }
     } catch (e) {
       debugPrint('AnalyticsService flush warning: $e');

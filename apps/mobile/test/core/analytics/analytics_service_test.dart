@@ -97,6 +97,112 @@ void main() {
     service.dispose();
   });
 
+  test('syncs at most once per day across restarts and retries failures', () async {
+    var now = DateTime.utc(2026, 1, 1);
+    final sent = <Map<String, dynamic>>[];
+    var fail = false;
+    AnalyticsService makeService() => AnalyticsService.forTesting(
+      clock: () => now,
+      deviceIdProvider: () async => 'device-daily',
+      platformOverride: 'android',
+      sender: (payload) async {
+        if (fail) throw Exception('offline');
+        sent.add(payload);
+      },
+    );
+
+    final first = makeService();
+    await first.initialize();
+    first.trackFeatureAction('articles', 'open');
+    final batch = (await first.reserveForPreferenceSync())!;
+    await first.finishPreferenceSync(batch, accepted: true);
+
+    final restarted = makeService();
+    await restarted.initialize();
+    restarted.trackFeatureAction('articles', 'read');
+    await restarted.flush();
+    expect(await restarted.reserveForPreferenceSync(), isNull);
+    expect(sent, isEmpty);
+    expect(restarted.queuedCount, 1);
+
+    now = now.add(const Duration(hours: 24));
+    fail = true;
+    await restarted.flush();
+    expect(restarted.queuedCount, 1);
+    fail = false;
+    await restarted.flush();
+    expect(sent, hasLength(1));
+    expect(restarted.queuedCount, 0);
+  });
+
+  test('drains a daily snapshot in server-sized batches', () async {
+    final sent = <Map<String, dynamic>>[];
+    final service = AnalyticsService.forTesting(
+      deviceIdProvider: () async => 'device-batches',
+      sender: (payload) async => sent.add(payload),
+    );
+    await service.initialize();
+    for (var i = 0; i < 55; i++) {
+      service.trackFeatureAction('articles', 'open');
+    }
+    await service.flush();
+    expect(sent.map((p) => (p['events'] as List).length), [50, 5]);
+    service.trackFeatureAction('articles', 'read');
+    await service.flush();
+    expect(sent, hasLength(2));
+    expect(service.queuedCount, 1);
+  });
+
+  test('preference sync drains the remaining daily snapshot', () async {
+    final sent = <Map<String, dynamic>>[];
+    final service = AnalyticsService.forTesting(
+      deviceIdProvider: () async => 'device-pref-drain',
+      sender: (payload) async => sent.add(payload),
+    );
+    await service.initialize();
+    for (var i = 0; i < 55; i++) {
+      service.trackFeatureAction('articles', 'open');
+    }
+    final batch = (await service.reserveForPreferenceSync())!;
+    expect(batch.events, hasLength(50));
+    await service.finishPreferenceSync(batch, accepted: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(sent.map((p) => (p['events'] as List).length), [5]);
+    expect(service.queuedCount, 0);
+  });
+
+  testWidgets('daily timer follows sync time and stops while paused', (tester) async {
+    var now = DateTime.utc(2026, 1, 1);
+    var preferenceSyncs = 0;
+    final sent = <Map<String, dynamic>>[];
+    final service = AnalyticsService.forTesting(
+      clock: () => now,
+      enableTimer: true,
+      flushInterval: const Duration(milliseconds: 10),
+      deviceIdProvider: () async => 'device-timer',
+      appVersionOverride: '2.0.0',
+      sender: (payload) async => sent.add(payload),
+    );
+    service.setPreferenceSync(() async { preferenceSyncs++; });
+    await service.initialize();
+    service.trackFeatureAction('articles', 'open');
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump();
+    expect(sent, hasLength(1));
+    expect(preferenceSyncs, 1);
+    service.trackFeatureAction('articles', 'read');
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(sent, hasLength(1));
+    service.onAppPaused(deferFlush: true);
+    await tester.pump(const Duration(milliseconds: 20));
+    now = now.add(const Duration(hours: 24));
+    service.onAppResumed();
+    await tester.pump();
+    await tester.pump();
+    expect(sent, hasLength(2));
+    service.dispose();
+  });
+
   group('AnalyticsService route & dwell tracking', () {
     test('records screen_view with accurate durationMs on route transitions', () async {
       var now = DateTime.utc(2026, 1, 1, 12, 0, 0);
@@ -169,7 +275,7 @@ void main() {
       expect(sentEvents.first['durationMs'], 42000);
 
       // App sits paused for 10 minutes; onAppResumed resets the dwell start.
-      now = now.add(const Duration(minutes: 10));
+      now = now.add(const Duration(hours: 24));
       service.onAppResumed();
       now = now.add(const Duration(seconds: 8));
       service.onRouteChanged('/shorts');

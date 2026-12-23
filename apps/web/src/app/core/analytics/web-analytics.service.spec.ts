@@ -72,6 +72,34 @@ describe('WebAnalyticsService & catalog', () => {
     expect(analytics.queuedCount()).toBe(500);
   });
 
+  it('syncs once per day, including preference requests and restarts', () => {
+    analytics.trackFeatureAction('articles', 'open');
+    const batch = analytics.reserveForPreferenceSync()!;
+    analytics.finishPreferenceSync(batch, true);
+    analytics.trackFeatureAction('articles', 'read');
+    expect(analytics.reserveForPreferenceSync()).toBeNull();
+    analytics.flush();
+    httpMock.expectNone(r => r.url.endsWith('/api/analytics/events'));
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const restarted = TestBed.inject(WebAnalyticsService);
+    const http = TestBed.inject(HttpTestingController);
+    restarted.flush();
+    http.expectNone(r => r.url.endsWith('/api/analytics/events'));
+    vi.setSystemTime(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    restarted.flush();
+    const request = http.expectOne(r => r.url.endsWith('/api/analytics/events'));
+    request.flush({ message: 'offline' }, { status: 503, statusText: 'Offline' });
+    expect(restarted.queuedCount()).toBe(1);
+    restarted.flush();
+    http.expectOne(r => r.url.endsWith('/api/analytics/events')).flush({ accepted: 1 });
+    expect(restarted.queuedCount()).toBe(0);
+    http.verify();
+  });
+
   it('maps all canonical routes via featureKeyForRoute and defines 16 SETTING_DEFAULTS', () => {
     expect(Object.keys(SETTING_DEFAULTS)).toHaveLength(16);
     expect(featureKeyForRoute('/feed')).toBe('video_feed');
@@ -232,6 +260,7 @@ describe('WebAnalyticsService & catalog', () => {
     });
     req.flush({ accepted: 1 });
 
+    vi.setSystemTime(new Date(Date.now() + 24 * 60 * 60 * 1000));
     analytics.trackNudgeEvent('nudge_shown', 'words_feed', {
       nudgeId: 'n1',
       cohort: 'treatment',
