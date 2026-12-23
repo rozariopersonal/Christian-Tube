@@ -1,12 +1,12 @@
 # Pipeline Dashboard
 
-Standalone local web UI for the read-only pipeline dashboard API.
+Local web UI for the read-only pipeline dashboard API.
 
-Start the isolated dashboard API and web container from the repository root:
+Start the dashboard within the Christian Tube Compose project from the repository root.
+Configure the production variables in [Docker services](../../docs/docker-services.md).
 
 ```powershell
-$env:CHRISTIAN_TUBE_ROOT = 'D:/Projects/Christian-Tube'
-docker compose -p pipeline-dashboard -f docker-compose.dashboard.yml up -d --build
+docker compose up -d --build pipeline-dashboard-web
 ```
 
 Open `http://localhost:4200`. The API listens on `http://localhost:3001` and reads local PostgreSQL, Neon, and Upstash. Both published ports bind to loopback; the dashboard API skips schema setup and uses read-only PostgreSQL sessions.
