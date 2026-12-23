@@ -11,7 +11,7 @@
     "lightBackground": "#FFFFFF"
   },
   "productionGeneration": "v2",
-  "productionV2ApiBaseUrl": "https://christianapp-prod-v2.onrender.com",
+  "productionV2ApiBaseUrl": "https://ct-prod-v2-api-duvmfihbna-uw.a.run.app",
   "apiBaseUrl": "https://christianapp-zjdh.onrender.com",
   "betaApiBaseUrl": "https://christianapp-beta.onrender.com",
   "alphaApiBaseUrl": "https://christianapp-alpha.onrender.com",

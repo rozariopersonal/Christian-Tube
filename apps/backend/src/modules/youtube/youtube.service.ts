@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { publicChannelVideoItem, publicWatchItem } from './youtube-public-watch';
+import { isAllowedV2WebSubOrigin } from './websub-origin';
 
 export const STRICT_YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 export const YOUTUBE_CHANNEL_ID_RE = /^UC[A-Za-z0-9_-]{22}$/;
@@ -1008,8 +1009,7 @@ export class YoutubeService {
         this.logger.warn('Skipping V2 WebSub subscription for an invalid channel ID');
         return false;
       }
-      if (isProductionV2 &&
-          configuredOrigin?.replace(/\/$/, '') !== 'https://christianapp-prod-v2.onrender.com') {
+        if (isProductionV2 && !isAllowedV2WebSubOrigin(configuredOrigin, process.env.PROD_V2_WEB_SUB_ORIGIN)) {
         this.logger.warn('Skipping V2 WebSub subscription: V2 callback origin is not configured');
         return false;
       }

@@ -37,3 +37,6 @@ deployment/prod-v2/*
 **/.env
 **/.env.*
 !.env.example.contentworker.env
+
+# Google GitHub Actions temporary credentials
+gha-creds-*.json

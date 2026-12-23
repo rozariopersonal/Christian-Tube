@@ -304,6 +304,7 @@ export class SyncService implements OnModuleInit {
   }
 
   async onModuleInit() {
+    if (process.env.CLOUD_RUN_SCHEDULED_TASKS === 'true') return;
     if (!this.isSyncEnabled()) {
       this.logger.log('YouTube sync is disabled (YOUTUBE_SYNC_ENABLED=false). Skipping boot WebSub & channel sync.');
       return;

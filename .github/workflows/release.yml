@@ -539,6 +539,10 @@ jobs:
       needs.publish_backend.result == 'success' &&
       needs.publish_mobile.outputs.published == 'true'
     environment: Production
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
     concurrency:
       group: release-prod
       cancel-in-progress: false
@@ -564,18 +568,39 @@ jobs:
           fi
           echo "PROD_TAG=$PROD_TAG" >> "$GITHUB_ENV"
 
-      - name: Deploy Production Backend to Render
+      - name: Resolve production backend generation
+        id: production_backend
+        run: echo "generation=$(node scripts/production-target.cjs generation)" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to Google Cloud for prod v2
+        if: steps.production_backend.outputs.generation == 'v2'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/222713921006/locations/global/workloadIdentityPools/ct-github-prod/providers/github
+          service_account: ct-prod-v2-deployer@christianapp-518600.iam.gserviceaccount.com
+
+      - name: Set up Cloud SDK for prod v2
+        if: steps.production_backend.outputs.generation == 'v2'
+        uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: christianapp-518600
+
+      - name: Deploy approved prod v2 to Cloud Run
+        if: steps.production_backend.outputs.generation == 'v2'
+        env:
+          PROD_V2_API_BASE_URL: ${{ vars.PROD_V2_API_BASE_URL }}
+        run: node deployment/cloud-run/prod-v2/release.cjs
+
+      - name: Deploy production v1 to Render
+        if: steps.production_backend.outputs.generation == 'v1'
         env:
           RELEASE_SHA: ${{ github.sha }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
-          RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
-          PROD_V2_API_BASE_URL: ${{ vars.PROD_V2_API_BASE_URL }}
         run: |
           set -euo pipefail
           SERVICE_ID=$(node scripts/select-production-service.cjs)
-          GENERATION=$(node scripts/production-target.cjs generation)
-          bash scripts/deploy-render-commit.sh "prod-$GENERATION" "$SERVICE_ID" "$RELEASE_SHA"
+          bash scripts/deploy-render-commit.sh "prod-v1" "$SERVICE_ID" "$RELEASE_SHA"
 
       - name: Record immutable Production source tag
         run: |
