@@ -12,6 +12,9 @@ import 'package:android_package_installer/android_package_installer.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import 'widgets/update_dialog.dart';
+import 'services/required_update_policy.dart';
+import '../whats_new/models/whats_new_models.dart';
+import '../whats_new/services/whats_new_range.dart';
 
 class UpdateService {
   static String get releasesApiUrl => AppConfig.isBeta
@@ -168,7 +171,23 @@ class UpdateService {
     return null;
   }
 
-  static Future<Map<String, dynamic>?> checkForUpdate() async {
+  static Future<Map<String, dynamic>?>? _checking;
+  static DateTime? _checkedAt;
+  static Map<String, dynamic>? _lastResult;
+
+  static Future<Map<String, dynamic>?> checkForUpdate() {
+    final now = DateTime.now();
+    if (_checkedAt != null && now.difference(_checkedAt!) < const Duration(minutes: 5)) {
+      return Future.value(_lastResult);
+    }
+    return _checking ??= _checkForUpdate().then((result) {
+      _lastResult = result;
+      _checkedAt = DateTime.now();
+      return result;
+    }).whenComplete(() => _checking = null);
+  }
+
+  static Future<Map<String, dynamic>?> _checkForUpdate() async {
     if (kIsWeb) return null;
     try {
       String currentVersion = AppConfig.version;
@@ -192,31 +211,96 @@ class UpdateService {
         ),
       );
 
-      final response = await dio.get(releasesApiUrl);
-
-      if (response.statusCode == 200 && response.data != null) {
-        final rawData = response.data is String
-            ? jsonDecode(response.data as String)
-            : response.data;
-
-        final List<dynamic> releaseCandidates = rawData is List
-            ? rawData
-            : (rawData is Map ? [rawData] : []);
-
-        return selectUpdateRelease(
-          releaseCandidates,
-          currentVersion,
-          channel: AppConfig.channel,
-          isBeta: AppConfig.isBeta,
-          apkFileName: AppConfig.apkFileName,
-          appName: AppConfig.appName,
-        );
-      }
+      return await checkReleaseWithClient(
+        dio,
+        currentVersion,
+        releasesUrl: releasesApiUrl,
+        channel: AppConfig.channel,
+        isBeta: AppConfig.isBeta,
+        apkFileName: AppConfig.apkFileName,
+        appName: AppConfig.appName,
+      );
     } catch (e) {
       debugPrint('Update check failed: $e');
       rethrow;
     }
+  }
+
+  @visibleForTesting
+  static Future<Map<String, dynamic>?> checkReleaseWithClient(
+    Dio dio,
+    String currentVersion, {
+    required String releasesUrl,
+    required String channel,
+    required bool isBeta,
+    required String apkFileName,
+    required String appName,
+  }) async {
+    final response = await dio.get(releasesUrl);
+
+    if (response.statusCode == 200 && response.data != null) {
+      final rawData = response.data is String
+          ? jsonDecode(response.data as String)
+          : response.data;
+
+      final List<dynamic> releaseCandidates = rawData is List
+          ? rawData
+          : (rawData is Map ? [rawData] : []);
+
+      final selected = selectUpdateRelease(
+        releaseCandidates,
+        currentVersion,
+        channel: channel,
+        isBeta: isBeta,
+        apkFileName: apkFileName,
+        appName: appName,
+      );
+      if (selected != null &&
+          selected['mandatory'] != true &&
+          selected['historyUrl'] is String) {
+        await _loadVersionHighlights(dio, selected, currentVersion);
+      }
+      return selected;
+    }
     return null;
+  }
+
+  static Future<void> _loadVersionHighlights(
+    Dio client,
+    Map<String, dynamic> update,
+    String currentVersion,
+  ) async {
+    try {
+      final response = await client.get<dynamic>(
+        update['historyUrl'] as String,
+        options: Options(
+          responseType: ResponseType.json,
+          receiveTimeout: const Duration(seconds: 4),
+        ),
+      ).timeout(const Duration(seconds: 5));
+      final raw = response.data is String ? jsonDecode(response.data as String) : response.data;
+      if (raw is! Map || raw['releases'] is! List) return;
+      final releases = (raw['releases'] as List)
+          .whereType<Map<String, dynamic>>()
+          .map(WhatsNewRelease.fromJson)
+          .toList();
+      final range = whatsNewRange(
+        releases,
+        previousVersion: currentVersion,
+        currentVersion: update['latestVersion'] as String,
+      );
+      if (range == null) return;
+      final items = [...range.items]
+        ..sort((a, b) => a.important == b.important
+            ? a.badge.priority.compareTo(b.badge.priority)
+            : a.important ? -1 : 1);
+      update['highlights'] = items
+          .take(3)
+          .map((item) => item.summary.isEmpty ? item.title : '${item.title} — ${item.summary}')
+          .toList();
+    } catch (_) {
+      // The release body remains available when the history asset cannot load.
+    }
   }
 
   /// Selects the newest compatible release for [channel] (`alpha`, `beta`, `prod`).
@@ -317,6 +401,14 @@ class UpdateService {
       }
 
       if (apkAsset != null && apkAsset is Map) {
+        final notes = item['body'] as String? ?? '';
+        final minimum = RequiredUpdatePolicy.minimumFromNotes(notes);
+        String? historyUrl;
+        for (final asset in assets) {
+          if (asset is Map && asset['name'] == 'whats_new_history.json') {
+            historyUrl = asset['browser_download_url'] as String?;
+          }
+        }
         return {
           'hasUpdate': true,
           'currentVersion': currentVersion.startsWith('v') ? currentVersion : 'v$currentVersion',
@@ -327,7 +419,14 @@ class UpdateService {
           'title': item['name'] ?? '$appName $latestTag',
           'downloadUrl': apkAsset['browser_download_url'] ?? '',
           'sizeBytes': apkAsset['size'] ?? 0,
-          'releaseNotes': item['body'] ?? '',
+          'releaseNotes': notes,
+          'historyUrl': historyUrl,
+          'minimumSupportedVersion': minimum,
+          'mandatory': RequiredUpdatePolicy.requiresUpdate(
+            current: currentVersion,
+            available: latestTag,
+            minimum: minimum,
+          ),
           'releaseUrl': item['html_url'] ?? '',
         };
       }

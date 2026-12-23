@@ -86,6 +86,18 @@ export class SyncController {
       }
       return res.status(204).send();
     }
+    // Cloud Run can suspend CPU after a response. Persist staging pushes before acknowledging.
+    if (process.env.CLOUD_RUN_SCHEDULED_TASKS === 'true' &&
+        (process.env.STAGING_CHANNEL === 'alpha' || process.env.STAGING_CHANNEL === 'beta')) {
+      try {
+        if (typeof rawXml !== 'string') throw new InvalidWebSubPayload();
+        await this.syncService.handleRelayedWebSubPush(rawXml);
+      } catch (error) {
+        if (error instanceof InvalidWebSubPayload) throw new BadRequestException('Invalid Atom event');
+        throw new ServiceUnavailableException('WebSub event must be retried');
+      }
+      return res.status(204).send();
+    }
     this.logger.log('Incoming Google WebSub real-time video push notification received.');
 
     this.syncService.handleWebSubPushNotification(rawXml).catch((err) => {

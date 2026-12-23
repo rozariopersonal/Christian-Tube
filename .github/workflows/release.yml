@@ -44,11 +44,11 @@ on:
         type: boolean
         default: true
       deploy_backend:
-        description: 'Deploy Backend (Render)'
+        description: 'Deploy staging backend to Cloud Run'
         type: boolean
         default: true
       skip_beta_backend:
-        description: 'Release prod v2 without deploying the beta Render backend'
+        description: 'Release prod v2 without deploying the beta backend'
         type: boolean
         default: false
 
@@ -252,14 +252,28 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Install, Test & Build Angular Web
+      - name: Test Angular Web
         run: |
           cd apps/web
           npm ci
           npm test -- --watch=false
+      - name: Build Angular Web with release history
+        env:
+          CHANNEL: ${{ needs.detect.outputs.channel }}
+          VERSION: ${{ needs.detect.outputs.version_name }}
+          STABLE_VERSION: ${{ needs.detect.outputs.stable_version }}
+        run: |
+          if [ "$CHANNEL" = "beta" ]; then
+            node scripts/build-whats-new-history.mjs "$STABLE_VERSION" prod
+          else
+            node scripts/build-whats-new-history.mjs "$VERSION" "$CHANNEL"
+          fi
+          cd apps/web
           npm run build
       - name: Upload Compiled Web Dist Artifact
         uses: actions/upload-artifact@v4
@@ -331,6 +345,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          node scripts/build-whats-new-history.mjs "${{ needs.detect.outputs.version_name }}" "${{ needs.detect.outputs.channel }}"
           cd apps/mobile
           mkdir -p build/app/outputs/symbols
           BUILD_ARGS=(--release --target-platform=android-arm64 --obfuscate --split-debug-info=./build/app/outputs/symbols --build-name="${{ needs.detect.outputs.version_name }}" --android-skip-build-dependency-validation)
@@ -362,6 +377,7 @@ jobs:
           PROD_VER="${{ needs.detect.outputs.stable_version }}"
           PROD_CODE=$(( ${{ needs.detect.outputs.build_number }} + 1 ))
           node scripts/prepare-instance.js christian_tube prod
+          node scripts/build-whats-new-history.mjs "$PROD_VER" prod
           cd apps/mobile
           APK=build/app/outputs/flutter-apk/app-release.apk
           rm -f "$APK"
@@ -382,34 +398,46 @@ jobs:
   # STAGE 3: PUBLISH EACH SURFACE INDEPENDENTLY
   # ============================================================================
   publish_backend:
-    name: '3A. Publish Backend (Render)'
+    name: '3A. Publish Backend (Cloud Run)'
     needs: [detect, build_backend]
     if: |
       !cancelled() &&
       needs.detect.result == 'success' &&
       needs.detect.outputs.skip_all != 'true' &&
       (needs.detect.outputs.channel == 'alpha' || needs.detect.outputs.channel == 'beta') &&
-      needs.detect.outputs.backend == 'true' &&
+      vars.STAGING_BACKENDS_SUSPENDED != 'true' &&
       needs.detect.outputs.skip_beta_backend != 'true' &&
+      needs.detect.outputs.backend == 'true' &&
       needs.build_backend.result == 'success'
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     concurrency:
-      group: release-deploy-backend-${{ needs.detect.outputs.channel }}
-      cancel-in-progress: ${{ github.ref == 'refs/heads/develop' }}
-    timeout-minutes: 15
+      group: ct-cloud-run-${{ needs.detect.outputs.channel }}
+      cancel-in-progress: false
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy Backend to Render
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/222713921006/locations/global/workloadIdentityPools/ct-github-staging/providers/github
+          service_account: ct-${{ needs.detect.outputs.channel }}-deployer@christianapp-518600.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Build and deploy staging backend
         env:
           CHANNEL: ${{ needs.detect.outputs.channel }}
           RELEASE_SHA: ${{ github.sha }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
-          RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
         run: |
-          RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
-          if [ "$CHANNEL" = "beta" ]; then RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"; fi
-          bash scripts/deploy-render-commit.sh "$CHANNEL" "$RENDER_SERVICE_ID" "$RELEASE_SHA"
+          set -euo pipefail
+          REGISTRY=us-west1-docker.pkg.dev
+          IMAGE=$REGISTRY/christianapp-518600/ct-staging/backend
+          gcloud auth configure-docker "$REGISTRY" --quiet
+          docker build --platform=linux/amd64 -f deployment/cloud-run/staging/Dockerfile -t "$IMAGE:$RELEASE_SHA" .
+          docker push "$IMAGE:$RELEASE_SHA"
+          docker build --platform=linux/amd64 --target=migrator -f deployment/cloud-run/staging/Dockerfile -t "$IMAGE-migrate:$RELEASE_SHA" .
+          docker push "$IMAGE-migrate:$RELEASE_SHA"
+          node deployment/cloud-run/staging/release.cjs "$CHANNEL" "$RELEASE_SHA"
 
   publish_mobile:
     name: '3C. Tag & Publish Mobile APK'
@@ -482,6 +510,8 @@ jobs:
           DOWNLOAD_URL="https://github.com/$RELEASE_REPO/releases/download/$TAG/$APK_NAME"
           qrencode -o "$DIR/raw-qrcode.png" -s 10 -m 2 -l H "$DOWNLOAD_URL"
           python scripts/generate-icons.py --qr-overlay "$DIR/raw-qrcode.png" instances/christian_tube/assets/icon.png "$CHANNEL" "$DIR/download-qrcode.png"
+          node scripts/build-whats-new-history.mjs "$TAG" "$CHANNEL"
+          cp apps/mobile/assets/whats_new_history.json "$DIR/whats_new_history.json"
           node scripts/aggregate-whats-new.mjs "$TAG"
           node scripts/generate-release-notes.js "ChristianApp" "$TAG" "$CHANNEL" "$RELEASE_REPO" "$APK_NAME" "$DIR/release_body.md"
 
@@ -496,10 +526,10 @@ jobs:
 
           publish_once() {
             if [ "$RELEASE_EXISTS" = "true" ]; then
-              gh release upload "$TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png"
+              gh release upload "$TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png" "$DIR/whats_new_history.json"
               gh release edit "$TAG" --repo "$RELEASE_REPO" --title "ChristianApp $TAG" --notes-file "$DIR/release_body.md" --draft=false $PRERELEASE_FLAG
             else
-              gh release create "$TAG" "$DIR/$APK_NAME" "$DIR/download-qrcode.png" --repo "$RELEASE_REPO" --title "ChristianApp $TAG" --notes-file "$DIR/release_body.md" $PRERELEASE_FLAG || return 1
+              gh release create "$TAG" "$DIR/$APK_NAME" "$DIR/download-qrcode.png" "$DIR/whats_new_history.json" --repo "$RELEASE_REPO" --title "ChristianApp $TAG" --notes-file "$DIR/release_body.md" $PRERELEASE_FLAG || return 1
               RELEASE_EXISTS="true"
             fi
           }
@@ -508,6 +538,7 @@ jobs:
             local names
             names=$(gh release view "$TAG" --repo "$RELEASE_REPO" --json assets --jq '[.assets[].name]')
             echo "$names" | grep -q "$APK_NAME" && echo "$names" | grep -q "download-qrcode.png"
+            echo "$names" | grep -q "whats_new_history.json"
           }
 
           SUCCESS=0
@@ -529,10 +560,10 @@ jobs:
           fi
           if [ -n "$ROLLING_TAG" ]; then
             if gh release view "$ROLLING_TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
-              gh release upload "$ROLLING_TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png"
+              gh release upload "$ROLLING_TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png" "$DIR/whats_new_history.json"
               gh release edit "$ROLLING_TAG" --repo "$RELEASE_REPO" --title "ChristianApp Latest ($TAG)" --notes-file "$DIR/release_body.md" --prerelease
             else
-              gh release create "$ROLLING_TAG" "$DIR/$APK_NAME" "$DIR/download-qrcode.png" --repo "$RELEASE_REPO" --title "ChristianApp Latest ($TAG)" --notes-file "$DIR/release_body.md" --prerelease
+              gh release create "$ROLLING_TAG" "$DIR/$APK_NAME" "$DIR/download-qrcode.png" "$DIR/whats_new_history.json" --repo "$RELEASE_REPO" --title "ChristianApp Latest ($TAG)" --notes-file "$DIR/release_body.md" --prerelease
             fi
           fi
 
@@ -557,7 +588,8 @@ jobs:
       needs.build_web.result == 'success' &&
       needs.build_mobile.result == 'success' &&
       (needs.publish_backend.result == 'success' ||
-       (needs.detect.outputs.skip_beta_backend == 'true' && needs.publish_backend.result == 'skipped')) &&
+       (needs.publish_backend.result == 'skipped' &&
+        (needs.detect.outputs.skip_beta_backend == 'true' || vars.STAGING_BACKENDS_SUSPENDED == 'true'))) &&
       needs.publish_mobile.outputs.published == 'true'
     environment: Production
     permissions:
@@ -611,6 +643,22 @@ jobs:
         env:
           PROD_V2_API_BASE_URL: ${{ vars.PROD_V2_API_BASE_URL }}
         run: node deployment/cloud-run/prod-v2/release.cjs
+
+      - name: Apply production v2 worker schedules
+        id: production_schedules
+        if: steps.production_backend.outputs.generation == 'v2'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $workerUrl = gcloud run services describe ct-prod-v2-worker --project=christianapp-518600 --region=us-west1 '--format=value(status.url)'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the production worker URL.' }
+          & ./deployment/cloud-run/prod-v2/configure-scheduler.ps1 -Project christianapp-518600 -WorkerUrl ($workerUrl.Trim())
+
+      - name: Report production scheduler configuration failure
+        if: always() && steps.production_schedules.outcome == 'failure'
+        run: |
+          echo "::warning::Production worker schedules were not applied. Check the deployer’s Scheduler permissions."
+          echo "Production worker schedules require manual verification." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy production v1 to Render
         if: steps.production_backend.outputs.generation == 'v1'
@@ -674,6 +722,8 @@ jobs:
           DOWNLOAD_URL="https://github.com/$RELEASE_REPO/releases/download/$TAG/$APK_NAME"
           qrencode -o "$DIR/raw-qrcode.png" -s 10 -m 2 -l H "$DOWNLOAD_URL"
           python scripts/generate-icons.py --qr-overlay "$DIR/raw-qrcode.png" instances/christian_tube/assets/icon.png "prod" "$DIR/download-qrcode.png"
+          node scripts/build-whats-new-history.mjs "$TAG" prod
+          cp apps/mobile/assets/whats_new_history.json "$DIR/whats_new_history.json"
           node scripts/aggregate-whats-new.mjs "$TAG"
           node scripts/generate-release-notes.js "ChristianApp" "$TAG" "prod" "$RELEASE_REPO" "$APK_NAME" "$DIR/release_body.md"
 
@@ -682,10 +732,10 @@ jobs:
 
           publish_once() {
             if [ "$RELEASE_EXISTS" = "true" ]; then
-              gh release upload "$TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png"
+              gh release upload "$TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png" "$DIR/whats_new_history.json"
               gh release edit "$TAG" --repo "$RELEASE_REPO" --title "ChristianApp $TAG" --notes-file "$DIR/release_body.md" --draft=false
             else
-              gh release create "$TAG" "$DIR/$APK_NAME" "$DIR/download-qrcode.png" --repo "$RELEASE_REPO" --title "ChristianApp $TAG" --notes-file "$DIR/release_body.md"
+              gh release create "$TAG" "$DIR/$APK_NAME" "$DIR/download-qrcode.png" "$DIR/whats_new_history.json" --repo "$RELEASE_REPO" --title "ChristianApp $TAG" --notes-file "$DIR/release_body.md"
             fi
           }
 
@@ -693,6 +743,7 @@ jobs:
             local names
             names=$(gh release view "$TAG" --repo "$RELEASE_REPO" --json assets --jq '[.assets[].name]')
             echo "$names" | grep -q "$APK_NAME" && echo "$names" | grep -q "download-qrcode.png"
+            echo "$names" | grep -q "whats_new_history.json"
           }
 
           SUCCESS=0

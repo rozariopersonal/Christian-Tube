@@ -108,8 +108,11 @@ async function main() {
   } catch (_) {}
 
   // 3. Delete all Transcription + VideoSentence rows
-  const delSentences = await pool.query('DELETE FROM "VideoSentence"');
-  console.log(`Deleted ${delSentences.rowCount} VideoSentence row(s)`);
+  const sentenceTable = await pool.query(`SELECT to_regclass('"VideoSentence"') AS name`);
+  if (sentenceTable.rows[0]?.name) {
+    const delSentences = await pool.query('DELETE FROM "VideoSentence"');
+    console.log(`Deleted ${delSentences.rowCount} VideoSentence row(s)`);
+  }
   const delTranscriptions = await pool.query('DELETE FROM "Transcription"');
   console.log(`Deleted ${delTranscriptions.rowCount} Transcription row(s)`);
 

@@ -181,6 +181,40 @@ class ChunkBatchTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             vector.delete(["a"])
 
+    def test_vector_fetch_retries_transient_errors_without_reloading_transcripts(self):
+        vector = worker.Vector(MagicMock())
+        with (patch.object(vector, "request", side_effect=[
+                worker.requests.Timeout(), worker.requests.ConnectionError(),
+                [{"id": "a", "data": "text"}],
+              ]) as request, patch.object(worker.time, "sleep") as sleep):
+            self.assertEqual(vector.fetch(["a"]), {"a": {"id": "a", "data": "text"}})
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])
+
+    def test_vector_fetch_stops_after_three_attempts_and_does_not_retry_auth_errors(self):
+        vector = worker.Vector(MagicMock())
+        with (patch.object(vector, "request", side_effect=worker.requests.Timeout()) as request,
+              patch.object(worker.time, "sleep")):
+            with self.assertRaises(worker.requests.Timeout):
+                vector.fetch(["a"])
+            self.assertEqual(request.call_count, 3)
+        response = worker.requests.Response()
+        response.status_code = 401
+        with patch.object(vector, "request", side_effect=worker.requests.HTTPError(response=response)) as request:
+            with self.assertRaises(worker.requests.HTTPError):
+                vector.fetch(["a"])
+            request.assert_called_once()
+
+    def test_vector_fetch_retries_service_unavailable(self):
+        vector = worker.Vector(MagicMock())
+        response = worker.requests.Response()
+        response.status_code = 503
+        with (patch.object(vector, "request", side_effect=[
+                worker.requests.HTTPError(response=response), []]) as request,
+              patch.object(worker.time, "sleep")):
+            self.assertEqual(vector.fetch(["a"]), {})
+            self.assertEqual(request.call_count, 2)
+
 
 class RedisStateTests(unittest.TestCase):
     def test_checkpoint_uses_one_mset(self):

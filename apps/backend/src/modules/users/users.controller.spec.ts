@@ -39,6 +39,35 @@ describe('UsersController (playlists & DTO validation)', () => {
     controller = new UsersController(usersService, userPlaylistsService);
   });
 
+  it('accepts optional analytics with preferences and preserves legacy responses', async () => {
+    const saved = { themeMode: 'dark' };
+    usersService.savePreferences = jest.fn().mockResolvedValue(saved);
+    const analytics = { ingestBatch: jest.fn().mockResolvedValue({ accepted: 1 }) };
+    controller = new UsersController(usersService, userPlaylistsService, analytics as any);
+    const batch = {
+      deviceId: 'device-123', platform: 'android',
+      events: [{ eventType: 'screen_view', featureKey: 'articles' }],
+    };
+    expect(await controller.patchPreferences(authedUser, { themeMode: 'dark', analytics: batch }))
+      .toEqual({ ...saved, analyticsAccepted: 1 });
+    expect(usersService.savePreferences).toHaveBeenCalledWith('u1', { themeMode: 'dark' }, 'u1@example.com');
+    expect(analytics.ingestBatch).toHaveBeenCalledWith(expect.objectContaining(batch), authedUser);
+    expect(await controller.patchPreferences(authedUser, { themeMode: 'dark' })).toEqual(saved);
+  });
+
+  it('keeps preferences successful when analytics is invalid or unavailable', async () => {
+    usersService.savePreferences = jest.fn().mockResolvedValue({ themeMode: 'dark' });
+    const analytics = { ingestBatch: jest.fn().mockRejectedValue(new Error('offline')) };
+    controller = new UsersController(usersService, userPlaylistsService, analytics as any);
+    const valid = { deviceId: 'device-123', platform: 'web',
+      events: [{ eventType: 'feature_action', featureKey: 'articles' }] };
+    for (const batch of [null, { ...valid, platform: 'invalid' }, valid]) {
+      expect(await controller.patchPreferences(authedUser, { themeMode: 'dark', analytics: batch }))
+        .toEqual({ themeMode: 'dark', analyticsAccepted: 0 });
+    }
+    expect(analytics.ingestBatch).toHaveBeenCalledTimes(1);
+  });
+
   it('uses the authenticated user for article collections', async () => {
     await controller.articleCollections(authedUser);
     expect(usersService.getArticleCollections).toHaveBeenCalledWith('u1');

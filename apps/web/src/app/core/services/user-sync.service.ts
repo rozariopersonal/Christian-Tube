@@ -1,8 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, OnDestroy, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../api/api.service';
 import { AuthService } from '../auth/auth.service';
+import { WebAnalyticsService } from '../analytics/web-analytics.service';
 
 export type SyncWatchItemType =
   | 'watch_later'
@@ -82,11 +83,13 @@ export interface RemoteSyncState {
 
 const KEY_CLOCK_OFFSET = 'ct_web_clock_offset_v1';
 const KEY_PENDING_PREFIX = 'ct_web_sync_pending_v2_';
+export const DEFERRED_SYNC_INTERVAL_MS = 60 * 60 * 1000;
 
 @Injectable({ providedIn: 'root' })
-export class UserSyncService {
+export class UserSyncService implements OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly analytics = inject(WebAnalyticsService, { optional: true });
 
   readonly remoteState = signal<RemoteSyncState | null>(null);
   readonly pendingOps = signal<Record<string, SyncOp>>({});
@@ -104,13 +107,50 @@ export class UserSyncService {
   }
   private syncAllowed = false;
   private lastPullAt = 0;
+  private lastSuccessfulPullAt = 0;
   private inFlightSync: Promise<void> | null = null;
   private inFlightPlaylistFlush: Promise<void> | null = null;
   private playlistFlushRequested = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryDelayMs = 2000;
+  private deferredTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryDeferred = false;
+  private backgroundFlush: Promise<void> | null = null;
+  private readonly unregisterSignOut: (() => void) | undefined;
+
+  private readonly onOnline = () => {
+    if (this.activeUserId) {
+      void this.flushOutbox(true);
+      void this.pullAndFlush(true);
+    }
+  };
+  private readonly onVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') {
+      this.flushOnBackground();
+    } else if (document.visibilityState === 'visible' && this.activeUserId) {
+      if (Date.now() - this.lastSuccessfulPullAt >= 5 * 60_000) {
+        void this.pullAndFlush(false);
+      } else {
+        void this.flushOutbox();
+      }
+    }
+  };
+  private readonly onPageHide = () => this.flushOnBackground();
+  private readonly onStorage = (ev: StorageEvent) => {
+    if (this.activeUserId && ev.key === this.pendingKey(this.activeUserId)) {
+      this.pendingOps.set(this.readPendingMap(this.activeUserId));
+    }
+  };
 
   constructor() {
+    this.analytics?.setPreferenceSync?.(async () => {
+      if (Object.values(this.pendingOps()).some(op => op.kind === 'preference')) {
+        await this.flushOutbox(true);
+      }
+    });
+    this.unregisterSignOut = this.auth.registerSignOutCleanup?.(() => {
+      void this.flushOutbox(true, true);
+    });
     effect(() => {
       const user = this.auth.currentUser();
       const expired = this.auth.sessionExpired();
@@ -139,16 +179,23 @@ export class UserSyncService {
           }
 
           if (prevUserId !== user.id) {
+            this.lastSuccessfulPullAt = 0;
+            this.lastPullAt = 0;
+            this.clearDeferredTimer();
             this.pendingOps.set(this.readPendingMap(user.id));
             this.remoteState.set(null);
           }
           if (prevUserId !== user.id || wasPaused || resumed || recovered) {
+            void this.flushOutbox(true);
             void this.pullAndFlush(true);
           }
         } else if (this.activeUserId !== null) {
           this.activeUserId = null;
+          this.lastSuccessfulPullAt = 0;
+          this.lastPullAt = 0;
           this.syncAllowed = false;
           this.authPaused = false;
+          this.clearDeferredTimer();
           this.pendingOps.set({});
           this.remoteState.set(null);
         }
@@ -156,26 +203,30 @@ export class UserSyncService {
     });
 
     if (typeof window !== 'undefined') {
-      window.addEventListener('online', () => {
-        if (this.activeUserId) {
-          void this.pullAndFlush(true);
-        }
-      });
-      window.addEventListener('visibilitychange', () => {
-        if (
-          typeof document !== 'undefined' &&
-          document.visibilityState === 'visible' &&
-          this.activeUserId
-        ) {
-          void this.pullAndFlush(false);
-        }
-      });
-      window.addEventListener('storage', (ev) => {
-        if (this.activeUserId && ev.key === this.pendingKey(this.activeUserId)) {
-          this.pendingOps.set(this.readPendingMap(this.activeUserId));
-        }
-      });
+      window.addEventListener('online', this.onOnline);
+      window.addEventListener('pagehide', this.onPageHide);
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+      window.addEventListener('storage', this.onStorage);
     }
+  }
+
+  ngOnDestroy(): void {
+    this.unregisterSignOut?.();
+    this.clearDeferredTimer();
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.onOnline);
+      window.removeEventListener('pagehide', this.onPageHide);
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+      window.removeEventListener('storage', this.onStorage);
+    }
+  }
+
+  private flushOnBackground(): void {
+    if (this.backgroundFlush || !this.activeUserId) return;
+    this.backgroundFlush = this.flushOutbox(true, true).finally(() => {
+      this.backgroundFlush = null;
+    });
   }
 
   nowServerAligned(): number {
@@ -217,7 +268,7 @@ export class UserSyncService {
       clientUpdatedAt: this.nowServerAligned(),
     };
     this.saveOp(userId, key, op);
-    void this.flushOutbox();
+    this.scheduleDeferredFlush();
   }
 
   enqueueWatchItem(input: {
@@ -245,7 +296,29 @@ export class UserSyncService {
       clientUpdatedAt: input.clientUpdatedAt ?? this.nowServerAligned(),
     };
     this.saveOp(userId, key, op);
-    void this.flushOutbox();
+    if (this.isDeferred(op)) this.scheduleDeferredFlush();
+    else void this.flushOutbox();
+  }
+
+  private isDeferred(op: SyncOp): boolean {
+    return op.kind === 'preference' || (
+      op.kind === 'watch_item' && !op.isDeleted &&
+      (op.itemType === 'video_playhead' || op.itemType === 'video_history' ||
+        op.itemType === 'audio_playback')
+    );
+  }
+
+  private clearDeferredTimer(): void {
+    if (this.deferredTimer !== null) clearTimeout(this.deferredTimer);
+    this.deferredTimer = null;
+  }
+
+  private scheduleDeferredFlush(): void {
+    if (this.deferredTimer !== null) return;
+    this.deferredTimer = setTimeout(() => {
+      this.deferredTimer = null;
+      void this.flushOutbox(true);
+    }, DEFERRED_SYNC_INTERVAL_MS);
   }
 
   enqueuePlaylistOp(input: {
@@ -381,6 +454,7 @@ export class UserSyncService {
           state
         ) {
           this.remoteState.set(state);
+          this.lastSuccessfulPullAt = Date.now();
         }
         this.retryDelayMs = 2000;
       } catch (err) {
@@ -397,9 +471,28 @@ export class UserSyncService {
     return this.inFlightSync;
   }
 
-  async flushOutbox(): Promise<void> {
+  private async patchPreferences(
+    body: Record<string, unknown>, keepalive = false,
+  ): Promise<RemoteSyncState['preferences']> {
+    const batch = this.analytics?.reserveForPreferenceSync?.() ?? null;
+    let accepted = false;
+    try {
+      const response = await firstValueFrom(this.api.patch<
+        NonNullable<RemoteSyncState['preferences']> & { analyticsAccepted?: number }
+      >('/api/user/preferences', batch ? { ...body, analytics: batch.payload } : body, keepalive));
+      accepted = !!batch && response?.analyticsAccepted === batch.events.length;
+      if (!response) return undefined;
+      const { analyticsAccepted: _acknowledgement, ...preferences } = response;
+      return preferences;
+    } finally {
+      if (batch) this.analytics?.finishPreferenceSync?.(batch, accepted);
+    }
+  }
+
+  async flushOutbox(includeDeferred = false, keepalive = false): Promise<void> {
     const userId = this.auth.currentUser()?.id;
     if (!userId || this.authPaused || !this.auth.canSync()) return;
+    if (includeDeferred) this.clearDeferredTimer();
 
     const currentMap = this.readPendingMap(userId);
     const entries = Object.entries(currentMap);
@@ -412,6 +505,7 @@ export class UserSyncService {
 
     for (const entry of entries) {
       if (entry[1].userId !== userId) continue;
+      if (!includeDeferred && this.isDeferred(entry[1])) continue;
       if (entry[1].kind === 'watch_item') watchOps.push(entry);
       else if (entry[1].kind === 'preference') prefOps.push(entry);
       else if (entry[1].kind === 'subscription') subOps.push(entry);
@@ -426,28 +520,35 @@ export class UserSyncService {
     let shouldRetry = false;
     let needsRemoteRefresh = false;
 
+    const preferenceBody: Record<string, unknown> = {};
+    const fieldTimestamps: Record<string, number> = {};
+    for (const [, op] of prefOps) {
+      if (op.prefField) {
+        preferenceBody[op.prefField] = op.prefValue;
+        fieldTimestamps[op.prefField] = op.clientUpdatedAt;
+      }
+    }
+    preferenceBody['fieldTimestamps'] = fieldTimestamps;
+    // Start both requests before the browser can suspend the page.
+    const backgroundPreferences = keepalive && prefOps.length > 0
+      ? this.patchPreferences(preferenceBody, true)
+      : null;
+    if (backgroundPreferences) void backgroundPreferences.catch(() => undefined);
+
     // 1. Batch watch items
-    if (watchOps.length > 0) {
+    for (const batch of this.watchBatches(watchOps)) {
+      if (this.auth.currentUser()?.id !== userId) return;
       try {
         const res = await firstValueFrom(
           this.api.post<{
             serverTime?: number;
             results?: Array<{ opId: string; status: 'ok' | 'rejected' | 'retry' }>;
           }>('/api/user/watch-items/batch', {
-            items: watchOps.map(([, op]) => ({
-              opId: op.opId,
-              itemType: op.itemType,
-              itemId: op.itemId,
-              positionSeconds: op.positionSeconds ?? 0,
-              durationSeconds: op.durationSeconds ?? 0,
-              payloadJson: op.payloadJson ?? null,
-              isDeleted: Boolean(op.isDeleted),
-              clientUpdatedAt: op.clientUpdatedAt,
-            })),
-          }),
+            items: batch.map(([, op]) => this.watchItemPayload(op)),
+          }, keepalive),
         );
         const statusByOpId = new Map((res?.results || []).map((r) => [r.opId, r.status]));
-        for (const [key, op] of watchOps) {
+        for (const [key, op] of batch) {
           const st = statusByOpId.get(op.opId);
           if (st === 'ok') {
             acknowledgedWatchOps.push(op);
@@ -467,7 +568,7 @@ export class UserSyncService {
         }
         if (this.isPermanentClientError(err)) {
           needsRemoteRefresh = true;
-          for (const [key] of watchOps) keysToRemove.add(key);
+          for (const [key] of batch) keysToRemove.add(key);
         } else {
           shouldRetry = true;
         }
@@ -477,20 +578,8 @@ export class UserSyncService {
     // 2. Coalesced preferences delta
     if (this.auth.currentUser()?.id !== userId) return;
     if (prefOps.length > 0) {
-      const body: Record<string, unknown> = {};
-      const fieldTimestamps: Record<string, number> = {};
-      for (const [, op] of prefOps) {
-        if (op.prefField) {
-          body[op.prefField] = op.prefValue;
-          fieldTimestamps[op.prefField] = op.clientUpdatedAt;
-        }
-      }
-      body['fieldTimestamps'] = fieldTimestamps;
-
       try {
-        acknowledgedPreferences = await firstValueFrom(
-          this.api.patch<RemoteSyncState['preferences']>('/api/user/preferences', body),
-        );
+        acknowledgedPreferences = await (backgroundPreferences ?? this.patchPreferences(preferenceBody));
         acknowledgedPreferenceWrite = true;
         if (!acknowledgedPreferences) needsRemoteRefresh = true;
         for (const [key] of prefOps) keysToRemove.add(key);
@@ -581,7 +670,7 @@ export class UserSyncService {
     }
 
     if (shouldRetry) {
-      this.scheduleRetry();
+      this.scheduleRetry(includeDeferred);
     }
     if (needsRemoteRefresh && !this.authPaused) {
       this.scheduleRemoteRefresh(userId);
@@ -591,6 +680,36 @@ export class UserSyncService {
     if (playlistOps.length > 0 && !this.authPaused) {
       await this.flushPlaylistOps(userId);
     }
+  }
+
+  private watchItemPayload(op: SyncOp) {
+    return {
+      opId: op.opId,
+      itemType: op.itemType,
+      itemId: op.itemId,
+      positionSeconds: op.positionSeconds ?? 0,
+      durationSeconds: op.durationSeconds ?? 0,
+      payloadJson: op.payloadJson ?? null,
+      isDeleted: Boolean(op.isDeleted),
+      clientUpdatedAt: op.clientUpdatedAt,
+    };
+  }
+
+  private *watchBatches(entries: Array<[string, SyncOp]>): Generator<Array<[string, SyncOp]>> {
+    const encoder = new TextEncoder();
+    let batch: Array<[string, SyncOp]> = [];
+    let bytes = 16;
+    for (const entry of entries) {
+      const size = encoder.encode(JSON.stringify(this.watchItemPayload(entry[1]))).length + 1;
+      if (batch.length && (batch.length === 100 || bytes + size > 48 * 1024)) {
+        yield batch;
+        batch = [];
+        bytes = 16;
+      }
+      batch.push(entry);
+      bytes += size;
+    }
+    if (batch.length) yield batch;
   }
 
   private async flushPlaylistOps(userId: string): Promise<void> {
@@ -895,13 +1014,16 @@ export class UserSyncService {
     this.writePendingMap(userId, map);
   }
 
-  private scheduleRetry(): void {
+  private scheduleRetry(includeDeferred = false): void {
+    this.retryDeferred ||= includeDeferred;
     if (this.retryTimer || this.authPaused) return;
     const delay = this.retryDelayMs;
     this.retryDelayMs = Math.min(this.retryDelayMs * 2, 60_000);
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      void this.flushOutbox();
+      const includeDeferred = this.retryDeferred;
+      this.retryDeferred = false;
+      void this.flushOutbox(includeDeferred);
     }, delay);
   }
 

@@ -57,6 +57,7 @@ import 'features/profile/screens/app_settings_screen.dart';
 import 'features/profile/subscriptions_screen.dart';
 import 'features/profile/user_service.dart';
 import 'features/onboarding/screens/onboarding_screen.dart';
+import 'features/update/widgets/mobile_update_gate.dart';
 import 'core/navigation/app_page_transitions.dart';
 import 'core/navigation/navigation_history_service.dart';
 import 'core/navigation/navigation_history_coordinator.dart';
@@ -794,6 +795,9 @@ class _ChristianAppState extends State<ChristianApp> {
           darkTheme: _themeService.darkTheme,
           themeMode: _themeService.themeMode,
           routerConfig: _router,
+          builder: (context, child) => MobileUpdateGate(
+            child: child ?? const SizedBox.shrink(),
+          ),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
         );

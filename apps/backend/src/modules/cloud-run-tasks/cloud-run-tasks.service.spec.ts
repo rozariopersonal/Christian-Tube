@@ -1,7 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { AnalyticsRollupService } from '../analytics/analytics-rollup.service';
 import { AuthSessionService } from '../auth/auth-session.service';
-import { EmbeddingService } from '../embedding/embedding.service';
 import { LegacyUserLoginRefresh } from '../legacy-user-sync/legacy-user-login-refresh';
 import { ChannelNoticesService } from '../notifications/channel-notices.service';
 import { VideoPushService } from '../notifications/video-push.service';
@@ -24,10 +23,9 @@ describe('Cloud Run scheduled tasks', () => {
     });
     services.set(LegacyUserLoginRefresh, { pollVerifiedRequests: jest.fn().mockResolvedValue(undefined) });
     services.set(AnalyticsRollupService, {
-      handleHourlyRollup: jest.fn().mockResolvedValue(undefined), handleRetentionCleanup: jest.fn().mockResolvedValue(0),
+      handleWeeklyRollup: jest.fn().mockResolvedValue(undefined), handleRetentionCleanup: jest.fn().mockResolvedValue(0),
     });
     services.set(AuthSessionService, { cleanupExpiredSessions: jest.fn().mockResolvedValue(0) });
-    services.set(EmbeddingService, { reconcilePendingEmbeddings: jest.fn().mockResolvedValue(undefined) });
     services.set(SyncService, {
       scheduledSync: jest.fn().mockResolvedValue(undefined), renewAllWebSubSubscriptions: jest.fn().mockResolvedValue(undefined),
     });
@@ -44,8 +42,7 @@ describe('Cloud Run scheduled tasks', () => {
   it.each([
     ['video-push', VideoPushService, 'drainVideoPushQueue'],
     ['poll', ProductionV2WebSubService, 'pollRecovery'],
-    ['analytics', AnalyticsRollupService, 'handleHourlyRollup'],
-    ['embedding', EmbeddingService, 'reconcilePendingEmbeddings'],
+    ['analytics', AnalyticsRollupService, 'handleWeeklyRollup'],
     ['cleanup', AuthSessionService, 'cleanupExpiredSessions'],
     ['youtube-sync', SyncService, 'scheduledSync'],
     ['websub-renew', SyncService, 'renewAllWebSubSubscriptions'],
@@ -56,8 +53,14 @@ describe('Cloud Run scheduled tasks', () => {
       expect(services.get(ChannelNoticesService).pollChannelNotices).toHaveBeenCalled();
       expect(services.get(ChannelNoticesService).pollArticleNotices).toHaveBeenCalled();
       expect(services.get(LegacyUserLoginRefresh).pollVerifiedRequests).toHaveBeenCalled();
+      expect(services.get(VideoPushService).drainVideoPushQueue).toHaveBeenCalled();
     }
     if (task === 'cleanup') expect(services.get(AnalyticsRollupService).handleRetentionCleanup).toHaveBeenCalled();
+  });
+
+  it('accepts the retired embedding task without doing work', async () => {
+    await expect(runner.run('embedding')).resolves.toBeUndefined();
+    expect(services.get(VideoPushService).drainVideoPushQueue).not.toHaveBeenCalled();
   });
 
   it('rejects unknown tasks and clears failed tasks for retry', async () => {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../../core/analytics/analytics_service.dart';
+import '../../../core/services/user_sync_service.dart';
 import '../../auth/auth_service.dart';
 import '../models/audio_track.dart';
 import '../models/playback_state.dart';
@@ -44,6 +45,7 @@ class AudioPlayerController extends ChangeNotifier {
   final AudioPlaybackService _playbackService;
   final AudioStorageService _storageService;
   final AudioSyncService _syncService;
+  final UserSyncService _userSync;
 
   AudioPlayerState _state = const AudioPlayerState();
   AudioPlayerState get state => _state;
@@ -75,10 +77,13 @@ class AudioPlayerController extends ChangeNotifier {
     AudioPlaybackService? playbackService,
     AudioStorageService? storageService,
     AudioSyncService? syncService,
-  })  : _playbackService = playbackService ?? AudioPlaybackService(),
+    UserSyncService? userSyncService,
+  })  : _userSync = userSyncService ?? UserSyncService.instance,
+        _playbackService = playbackService ?? AudioPlaybackService(),
         _storageService = storageService ?? AudioStorageService(),
         _syncService = syncService ?? AudioSyncService.instance {
     _initStreams();
+    _userSync.addListener(_onUserStateChanged);
     _restoreLastPlayedTrack();
   }
 
@@ -198,7 +203,33 @@ class AudioPlayerController extends ChangeNotifier {
     // Check cloud synchronization in background across devices
     final updatedAt = stored?.updatedAt ?? await _storageService.getLastTrackUpdatedAt();
     if (requestId != _currentPlayRequestId) return;
-    _pullRemotePlayback(localUpdatedAt: updatedAt);
+    if (_userSync.hasFreshRemoteState) {
+      unawaited(_applySyncedPlayback(updatedAt));
+    }
+  }
+
+  void _onUserStateChanged() {
+    if (!_userSync.hasFreshRemoteState) return;
+    unawaited(_applySyncedPlayback());
+  }
+
+  Future<void> _applySyncedPlayback([DateTime? localUpdatedAt]) async {
+    final sync = _userSync;
+    if (!sync.hasFreshRemoteState ||
+        sync.pendingOps.containsKey('audio_playback:audio')) {
+      return;
+    }
+    final state = sync.remoteState;
+    if (state == null || !state.containsKey('audioPlayback')) return;
+    final requestId = _currentPlayRequestId;
+    final remote = AudioSyncService.parsePlayback(state['audioPlayback']);
+    if (remote == null) return;
+    localUpdatedAt ??= await _storageService.getLastTrackUpdatedAt();
+    if (!identical(state, sync.remoteState) ||
+        sync.pendingOps.containsKey('audio_playback:audio')) {
+      return;
+    }
+    await _applyRemotePlayback(remote, localUpdatedAt, requestId);
   }
 
   /// Checks the backend for newer playback progress from another device.
@@ -206,6 +237,16 @@ class AudioPlayerController extends ChangeNotifier {
     try {
       final requestId = _currentPlayRequestId;
       final remote = await _syncService.pullPlayback();
+      await _applyRemotePlayback(remote, localUpdatedAt, requestId);
+    } catch (e) {
+      debugPrint('AudioPlayerController pullRemotePlayback non-blocking error: $e');
+    }
+  }
+
+  Future<void> _applyRemotePlayback(
+    RemotePlaybackRecord? remote, DateTime? localUpdatedAt, int requestId,
+  ) async {
+    try {
       if (remote == null || requestId != _currentPlayRequestId) return;
 
       // Only update if remote state is newer than our local state,
@@ -244,6 +285,11 @@ class AudioPlayerController extends ChangeNotifier {
   /// Manually triggers a pull from the cloud (e.g. when opening the Audio Library screen or signing in).
   Future<void> syncWithCloud() async {
     if (AuthService.shared != null && !AuthService.shared!.canSync) return;
+    if (_userSync.hasFreshRemoteState &&
+        _userSync.remoteState!.containsKey('audioPlayback')) {
+      await _applySyncedPlayback();
+      return;
+    }
     final localUpdatedAt = await _storageService.getLastTrackUpdatedAt();
     await _pullRemotePlayback(localUpdatedAt: localUpdatedAt);
   }
@@ -431,7 +477,7 @@ class AudioPlayerController extends ChangeNotifier {
       updatedAt: now,
     );
 
-    _syncService.pushPlayback(
+    await _syncService.pushPlayback(
       track: track,
       positionSeconds: pos,
       durationSeconds: track.durationSeconds,
@@ -868,6 +914,7 @@ class AudioPlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _userSync.removeListener(_onUserStateChanged);
     _posSub?.cancel();
     _durSub?.cancel();
     _bufSub?.cancel();

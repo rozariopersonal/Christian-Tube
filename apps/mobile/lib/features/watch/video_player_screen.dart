@@ -13,6 +13,7 @@ import '../../core/layout/content_width.dart';
 import '../../core/link/deep_link_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/legacy_api_fallback.dart';
 import '../../core/services/ai_search_launcher.dart';
 import '../../core/services/user_preference_service.dart';
 import '../../core/services/user_sync_service.dart';
@@ -520,12 +521,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
     final shouldLoadRecommendations = _video == null;
     try {
-      dynamic response;
-      try {
-        response = await _apiClient.dio.get('/api/videos/$requestedVideoId');
-      } catch (_) {
-        response = await _apiClient.dio.get('/videos/$requestedVideoId');
-      }
+      final response = await getWithLegacyFallback(
+        _apiClient.dio, '/api/videos/$requestedVideoId', '/videos/$requestedVideoId',
+      );
 
       if (response.statusCode == 200 && response.data != null) {
         final loaded = Video.fromJson(response.data as Map<String, dynamic>);
@@ -590,14 +588,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         if (_relatedCursorBeforeId != null) 'beforeId': _relatedCursorBeforeId,
       };
 
-      dynamic response;
-      try {
-        response = await _apiClient.dio
-            .get('/api/videos', queryParameters: queryParams);
-      } catch (_) {
-        response =
-            await _apiClient.dio.get('/videos', queryParameters: queryParams);
-      }
+      final response = await getWithLegacyFallback(
+        _apiClient.dio, '/api/videos', '/videos', queryParameters: queryParams,
+      );
 
       if (response.statusCode == 200 && response.data != null) {
         final dynamic raw = response.data;

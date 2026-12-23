@@ -94,12 +94,21 @@ class ChannelService extends ChangeNotifier {
   }
 
   void attachToAuth(AuthService? authService) {
+    if (identical(_authService, authService)) return;
+    _authService?.removeListener(_onAuthChanged);
     _authService = authService;
     authService?.addListener(_onAuthChanged);
+    _onAuthChanged();
   }
 
   void _onAuthChanged() {
-    loadSubscriptions();
+    final user = _authService?.currentUser?.id;
+    if (!_isAuthenticated || user == null) {
+      _subscriptionsAttemptedUser = null;
+      _subscriptionMutationVersion++;
+      return;
+    }
+    if (_authService?.canSync == true) unawaited(loadSubscriptions());
   }
 
   bool get _isAuthenticated => _authService?.isAuthenticated ?? false;
@@ -113,10 +122,12 @@ class ChannelService extends ChangeNotifier {
   Set<String> _subscribedIds = {};
   final Map<String, String> _channelNamesById = {};
   int _subscriptionMutationVersion = 0;
+  String? _subscriptionsAttemptedUser;
+  String? _subscriptionsInFlightUser;
   Future<void>? _inFlightSubscriptionsSync;
   Future<void>? _inFlightChannels;
   DateTime? _channelsFetchedAt;
-  static const _channelsCacheDuration = Duration(minutes: 1);
+  static const _channelsCacheDuration = Duration(minutes: 10);
 
   List<Channel> get channels => _channels;
   List<Channel> get shortsChannels =>
@@ -176,26 +187,47 @@ class ChannelService extends ChangeNotifier {
     _channelNamesById[id] = clean;
   }
 
+  /// Explicit refresh bypasses the session snapshot.
+  Future<void> refreshSubscriptions() {
+    _subscriptionsAttemptedUser = null;
+    return loadSubscriptions();
+  }
+
+  /// The account is loaded once on sign-in or startup. Screens reuse the
+  /// snapshot, including after local follow changes.
   Future<void> loadSubscriptions() async {
-    if (_inFlightSubscriptionsSync != null) {
-      return _inFlightSubscriptionsSync!;
+    if (_isAuthenticated && _authService?.canSync != true) return;
+    final user = _authService?.currentUser?.id;
+    final pending = _inFlightSubscriptionsSync;
+    if (pending != null && _subscriptionsInFlightUser == user) return pending;
+    if (_isAuthenticated && user != null && _subscriptionsAttemptedUser == user) {
+      return;
     }
+    if (_isAuthenticated) _subscriptionsAttemptedUser = user;
     final future = _performLoadSubscriptions();
     _inFlightSubscriptionsSync = future;
+    _subscriptionsInFlightUser = user;
     try {
       await future;
     } finally {
       if (identical(_inFlightSubscriptionsSync, future)) {
         _inFlightSubscriptionsSync = null;
+        _subscriptionsInFlightUser = null;
+        if (user != null && _isAuthenticated &&
+            user == _authService?.currentUser?.id && _subscriptionsAttemptedUser == null) {
+          unawaited(loadSubscriptions());
+        }
       }
     }
   }
 
   Future<void> _performLoadSubscriptions() async {
     if (_isAuthenticated) {
+      final user = _authService?.currentUser?.id;
       if (_subscribedIds.isEmpty) {
         await _loadFromPrefs();
       }
+      if (!_isAuthenticated || user != _authService?.currentUser?.id) return;
       await _loadFromBackend();
     } else {
       await _loadFromPrefs();
@@ -215,6 +247,9 @@ class ChannelService extends ChangeNotifier {
       if (versionBefore != _subscriptionMutationVersion ||
           acknowledgementVersion != _syncService.acknowledgementVersion ||
           userId != _authService?.currentUser?.id) {
+        if (userId == _authService?.currentUser?.id) {
+          _subscriptionsAttemptedUser = null;
+        }
         return;
       }
 

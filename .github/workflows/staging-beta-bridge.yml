@@ -1,0 +1,99 @@
+name: Deploy Beta to Cloud Run before the next main promotion
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["CI/CD Release Pipeline (Alpha / Beta / Production)"]
+    types: [requested]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: ct-cloud-run-beta
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: |
+      vars.STAGING_BACKENDS_SUSPENDED != 'true' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: infra
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || 'refs/heads/main' }}
+          path: source
+      - name: Check whether main already deploys Cloud Run
+        id: bridge
+        run: |
+          if grep -q '3A. Publish Backend (Cloud Run)' source/.github/workflows/release.yml; then
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+            mkdir -p source/deployment/cloud-run/staging
+            cp infra/apps/backend/src/staging-cloud-run-bootstrap.ts source/apps/backend/src/
+            cp infra/apps/backend/scripts/staging-cloud-run-migrate.cjs source/apps/backend/scripts/
+            cp infra/apps/backend/src/modules/cloud-run-tasks/staging-task-clock.ts source/apps/backend/src/modules/cloud-run-tasks/
+            cp infra/apps/backend/src/modules/cloud-run-tasks/cloud-run-tasks.service.spec.ts source/apps/backend/src/modules/cloud-run-tasks/
+            node infra/deployment/cloud-run/staging/patch-beta-source.cjs source infra
+            cp infra/deployment/cloud-run/staging/{Dockerfile,release.cjs} source/deployment/cloud-run/staging/
+          fi
+      - name: Wait for the main backend quality check
+        id: gate
+        if: steps.bridge.outputs.needed == 'true' && github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 75); do
+            job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name == "2A. Build & Test Backend") | [.status, .conclusion] | @tsv')
+            if [[ "$job" == completed* ]]; then
+              case "$job" in
+                *success) echo 'deploy=true' >> "$GITHUB_OUTPUT"; exit 0 ;;
+                *skipped) echo 'deploy=false' >> "$GITHUB_OUTPUT"; exit 0 ;;
+                *) echo 'Backend quality check did not pass'; exit 1 ;;
+              esac
+            fi
+            sleep 20
+          done
+          echo 'Timed out waiting for backend quality check'
+          exit 1
+      - name: Authorize a manual Beta deployment
+        id: manual
+        if: steps.bridge.outputs.needed == 'true' && github.event_name == 'workflow_dispatch'
+        run: echo 'deploy=true' >> "$GITHUB_OUTPUT"
+      - uses: google-github-actions/auth@v3
+        if: steps.gate.outputs.deploy == 'true' || steps.manual.outputs.deploy == 'true'
+        with:
+          workload_identity_provider: projects/222713921006/locations/global/workloadIdentityPools/ct-github-staging/providers/github
+          service_account: ct-beta-deployer@christianapp-518600.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+        if: steps.gate.outputs.deploy == 'true' || steps.manual.outputs.deploy == 'true'
+      - name: Build and deploy the main commit to Beta
+        if: steps.gate.outputs.deploy == 'true' || steps.manual.outputs.deploy == 'true'
+        working-directory: source
+        run: |
+          set -euo pipefail
+          RELEASE_SHA=$(git rev-parse HEAD)
+          REGISTRY=us-west1-docker.pkg.dev
+          IMAGE=$REGISTRY/christianapp-518600/ct-staging/backend
+          gcloud auth configure-docker "$REGISTRY" --quiet
+          docker build --platform=linux/amd64 -f deployment/cloud-run/staging/Dockerfile -t "$IMAGE:$RELEASE_SHA" .
+          docker push "$IMAGE:$RELEASE_SHA"
+          docker build --platform=linux/amd64 --target=migrator -f deployment/cloud-run/staging/Dockerfile -t "$IMAGE-migrate:$RELEASE_SHA" .
+          docker run --rm --entrypoint npm "$IMAGE-migrate:$RELEASE_SHA" test -- --runInBand
+          docker push "$IMAGE-migrate:$RELEASE_SHA"
+          node deployment/cloud-run/staging/release.cjs beta "$RELEASE_SHA"

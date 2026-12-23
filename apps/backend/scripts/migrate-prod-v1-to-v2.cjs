@@ -14,7 +14,6 @@ const specs = [
   { table: 'VideoPipelineStatus', keys: ['videoId'] },
   { table: 'Transcription', keys: ['videoId'] },
   { table: 'VideoIdea', keys: ['id'] },
-  { table: 'VideoSentence', keys: ['id'] },
   { table: 'VideoChunk', keys: ['videoId', 'seq'], cursor: ['id'], exclude: ['id'] },
   { table: 'OnlineBibleChapter', keys: ['versionId', 'bookNumber', 'chapter'], cursor: ['id'], exclude: ['id'] },
   { table: 'MicroFeedItem', keys: ['id'], microfeed: true },
@@ -41,6 +40,8 @@ const userScope = new Set([
 ]);
 
 const excludedTables = new Set([
+  // Derived sentence rows are superseded by timestamped transcripts and Upstash chunks.
+  'VideoSentence',
   '_prisma_migrations', 'UserSession', 'WebSession', 'UserDeviceToken',
   'local_dirty_videos', 'local_deleted_audio_tracks', 'processor_sync_state',
 ]);

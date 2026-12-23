@@ -49,7 +49,7 @@ class _LanguageBibleContentState extends State<LanguageBibleContent> {
     final outcome = await result;
     if (!mounted || outcome == PreferenceSaveResult.unchanged) return;
     final message = switch (outcome) {
-      PreferenceSaveResult.saved => 'Preferences saved & synchronized!',
+      PreferenceSaveResult.saved => 'Preferences saved on this device',
       PreferenceSaveResult.lastLanguage => 'At least one language is required',
       PreferenceSaveResult.failed =>
         'Could not save preferences. Please try again.',

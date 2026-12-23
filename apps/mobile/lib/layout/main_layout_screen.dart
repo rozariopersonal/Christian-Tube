@@ -10,7 +10,9 @@ import '../core/layout/shell_back_handler.dart';
 import '../core/services/bottom_bar_visibility_service.dart';
 import '../core/services/user_sync_service.dart';
 import '../features/user_items/services/user_item_sync_service.dart';
+import '../features/articles/services/article_collections.dart';
 import '../core/theme/app_tokens.dart';
+import '../core/utils/app_version.dart';
 import '../features/auth/auth_service.dart';
 import '../features/shorts/players/shorts_player.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -66,22 +68,35 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.detached) {
+    if (state == AppLifecycleState.inactive) {
       AudioPlayerController.instance.flushPlayback();
     } else if (state == AppLifecycleState.resumed) {
       unawaited(
         widget.authService.proactiveRefreshIfNearExpiry().then((_) {
-          AudioPlayerController.instance.syncWithCloud();
-          unawaited(UserSyncService.instance.pullAndFlush());
-          unawaited(UserItemSyncService.instance.pullAndPush());
+          unawaited(UserSyncService.instance.pullOnResume());
+          unawaited(UserItemSyncService.instance.pullOnResume());
         }),
       );
     }
-    if (state == AppLifecycleState.paused) {
-      AnalyticsService.instance.onAppPaused();
-    } else if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      ArticleCollections.onBackground();
+      AnalyticsService.instance.onAppPaused(deferFlush: true);
+      unawaited(() async {
+        try {
+          await AudioPlayerController.instance.flushPlayback();
+        } finally {
+          try {
+            await UserSyncService.instance.flushOutbox(includeDeferred: true);
+          } finally {
+            await AnalyticsService.instance.flush();
+          }
+        }
+      }());
+    }
+    if (state == AppLifecycleState.resumed) {
+      ArticleCollections.onResume();
       AnalyticsService.instance.onAppResumed();
     }
   }
@@ -95,7 +110,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     if (!kIsWeb) {
       try {
         final updateData = await UpdateService.checkForUpdate();
-        if (updateData != null) {
+        if (updateData != null && updateData['mandatory'] != true) {
           final skipped = await UpdatePreferences.isSkipped(updateData['latestVersion'] as String);
           if (!skipped && mounted) {
             showedUpdateDialog = true;
@@ -117,18 +132,20 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
       final info = await PackageInfo.fromPlatform();
       final prefs = await SharedPreferences.getInstance();
       final wnPrefs = WhatsNewPreferences(prefs);
-      final release = await WhatsNewService(prefs).fetchRelease(
-        version: info.version,
-      );
-      if (release == null ||
-          !wnPrefs.shouldShowForUpdate(
-            currentVersion: info.version,
-            showOnUpdate: release.showOnUpdate,
-          )) {
+      final previous = wnPrefs.lastSeenVersion;
+      final current = AppVersion.parse(info.version);
+      final last = AppVersion.parse(previous);
+      if (current == null) return;
+      if (last == null) {
+        await wnPrefs.markSeen(info.version);
         return;
       }
-      await wnPrefs.markSeen(info.version);
-      if (!mounted) return;
+      if (current.compareTo(last) <= 0) return;
+      final release = await WhatsNewService(prefs).fetchUpdates(
+        previousVersion: previous!,
+        currentVersion: info.version,
+      );
+      if (release == null || !mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => WhatsNewScreen(
@@ -141,6 +158,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           ),
         ),
       );
+      await wnPrefs.markSeen(info.version);
     } catch (_) {
       // Non-fatal: What's New must never block app startup.
     }

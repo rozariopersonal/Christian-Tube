@@ -1,23 +1,14 @@
-# Local development stack for the ChristianApp backend.
-#
-# Provides:
-#   - `db`:      PostgreSQL (the same image/port the backend's Prisma client targets).
-#   - `backend`: the NestJS API built from deployment/prod/Dockerfile.backend.
-#
-# The Parakeet transcriber and transcript chunker connect to the same local
-# PostgreSQL service as the YouTube processor. Transcript vectors go to Upstash.
-#
-# Usage:
-#   docker compose up -d db            # start only Postgres (fastest for transcription testing)
-#   docker compose up -d               # start Postgres + the backend API
-#   docker compose down -v             # stop and delete volumes
-#
-# Daemon containers connect to Postgres via `db:5432`; host tools use localhost.
+name: christianapp
+
+x-app-env: &app-env
+  - path: ${CHRISTIANAPP_COMMON_ENV_FILE:-envs/common.env}
+    required: true
+  - path: ${CHRISTIANAPP_APP_ENV_FILE:-envs/neon.env}
+    required: true
 
 services:
   db:
-    image: pgvector/pgvector:pg16
-    container_name: christianapp-db
+    image: ${CHRISTIANAPP_DB_IMAGE:-christianapp-postgres:local}
     restart: always
     environment:
       POSTGRES_USER: postgres
@@ -27,110 +18,149 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks:
+      default:
+        aliases: [christianapp-db]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d christiantube"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  # Optional: the full API, wired to the Postgres above.
   backend:
+    image: christianapp-backend:local
     build:
       context: .
       dockerfile: deployment/prod/Dockerfile.backend
-    container_name: christianapp-backend
     restart: always
+    command: ["node", "dist/main.js"]
     depends_on:
       db:
         condition: service_healthy
-    env_file:
-      - envs/common.env
-      - ${ENV_FILE:-envs/neon.env}
+    env_file: *app-env
     ports:
       - "3000:3000"
+    networks:
+      default:
+        aliases: [christianapp-backend]
 
   youtube-processor:
+    image: christianapp-youtube-processor:production
     build:
       context: ./services/youtube-processor
-    container_name: christianapp-youtube-processor
-    restart: always
-    depends_on:
-      db:
-        condition: service_healthy
-    env_file:
-      - envs/common.env
-      - ${ENV_FILE:-envs/neon.env}
+    restart: unless-stopped
     environment:
-      LOCAL_DATABASE_URL: postgresql://postgres:postgres@db:5432/christiantube?schema=public
+      PROCESSOR_DATABASE_MODE: production-v2
+      PRODUCTION_V2_DATABASE_URL: ${PRODUCTION_DATABASE_URL:?Production database required}
+      PROD_V2_DATABASE_USER: ${PRODUCTION_DATABASE_USER:?Production database user required}
+      PROCESSOR_PUBLISHED_AFTER: ${PROCESSOR_PUBLISHED_AFTER:?Processing start time required}
+      AUDIO_COM_TOKEN: ${PRODUCTION_AUDIO_TOKEN:?Audio token required}
+      UPSTASH_REDIS_REST_URL: ${PRODUCTION_REDIS_URL:?Redis URL required}
+      UPSTASH_REDIS_REST_TOKEN: ${PRODUCTION_REDIS_TOKEN:?Redis token required}
+      INSTANCE_ID: christian_tube_prod_v2
+      CACHE_PREFIX: ct:christian_tube_prod_v2
     volumes:
       - processor-work:/work
-      - ./services/youtube-processor/worker.py:/app/worker.py
-      - ./services/youtube-processor/eligible_videos.sql:/app/eligible_videos.sql:ro
 
   transcriber:
+    image: christianapp-transcriber:production
     build:
       context: .
       dockerfile: tools/transcriber/Dockerfile
-    container_name: christianapp-transcriber
-    restart: always
+    restart: unless-stopped
+    command: ["node", "--import", "tsx", "src/cli.ts"]
+    stop_grace_period: 15m
     depends_on:
       db:
         condition: service_healthy
-    env_file:
-      - envs/common.env
-      - ${ENV_FILE:-envs/neon.env}
     environment:
-      LOCAL_DATABASE_URL: postgresql://postgres:postgres@db:5432/christiantube
-      TRANSCRIPTION_CHANNEL_IDS: UCpZG4Vl2tqg5cIfGMocI2Ag,UCL8wQnv6qB7rZtEYfY3vPtw,UCPPkrC9R5ED2R2JRTaQgETw
-      MIN_TRANSCRIPTION_DURATION_SECONDS: "1800"
-      POLL_INTERVAL: "60"
+      TRANSCRIBER_DATABASE_MODE: production-local
+      TRANSCRIBER_LOCAL_DATABASE_URL: ${LOCAL_PIPELINE_DATABASE_URL:-postgresql://postgres:postgres@db:5432/christiantube}
+      PRODUCTION_V2_DATABASE_URL: ${PRODUCTION_DATABASE_URL:?Production database required}
+      PROD_V2_DATABASE_USER: ${PRODUCTION_DATABASE_USER:?Production database user required}
+      AUDIO_COM_TOKEN: ${PRODUCTION_AUDIO_TOKEN:?Audio token required}
       TRANSCRIPT_NEON_SYNC_ENABLED: "false"
-      ASR_DEVICE: xpu
-      LD_LIBRARY_PATH: /usr/lib/wsl/lib
-    devices:
-      - /dev/dxg:/dev/dxg
+      UPSTASH_REDIS_REST_URL: ${PRODUCTION_REDIS_URL:?Redis URL required}
+      UPSTASH_REDIS_REST_TOKEN: ${PRODUCTION_REDIS_TOKEN:?Redis token required}
+      CACHE_PREFIX: ct:christian_tube_prod_v2
+      ASR_DEVICE: ${ASR_DEVICE:-cpu}
+      MIN_TRANSCRIPTION_DURATION_SECONDS: "1800"
+      LOG_SENTENCES: "false"
+      POLL_INTERVAL: "300"
     volumes:
-      - /usr/lib/wsl:/usr/lib/wsl:ro
       - content-work:/work
-      - ./tools/transcriber/src:/app/src
 
   transcript-chunker:
+    image: christianapp-transcript-chunker:production
     build:
       context: .
       dockerfile: services/transcript-chunker/Dockerfile
-    container_name: christianapp-transcript-chunker
-    restart: always
-    depends_on:
-      db:
-        condition: service_healthy
-    env_file:
-      - envs/common.env
-      - ${ENV_FILE:-envs/neon.env}
+    restart: unless-stopped
     environment:
-      LOCAL_DATABASE_URL: postgresql://postgres:postgres@db:5432/christiantube
-    command: ["python", "-u", "worker.py"]
+      CHUNKER_DATABASE_MODE: production-v2
+      PROD_V2_DATABASE_USER: ${PRODUCTION_DATABASE_USER:?Production database user required}
+      LOCAL_DATABASE_URL: ${PRODUCTION_DATABASE_URL:?Production database required}
+      UPSTASH_RAG_VECTOR_REST_URL: ${PRODUCTION_VECTOR_URL:?Vector URL required}
+      UPSTASH_RAG_VECTOR_REST_TOKEN: ${PRODUCTION_VECTOR_TOKEN:?Vector token required}
+      UPSTASH_REDIS_REST_URL: ${PRODUCTION_REDIS_URL:?Redis URL required}
+      UPSTASH_REDIS_REST_TOKEN: ${PRODUCTION_REDIS_TOKEN:?Redis token required}
+      CHUNKER_VIDEO_BATCH_SIZE: "100"
+      CHUNKER_POLL_SECONDS: "300"
+      UPSTASH_RAG_NAMESPACE: christian_tube_prod_v2
+      UPSTASH_DAILY_VECTOR_BUDGET: "5000"
 
-  shorts-processor:
+  pipeline-dashboard:
+    image: christianapp-pipeline-dashboard:local
     build:
-      context: ./services/shorts-processor
-    container_name: christianapp-shorts-processor
-    restart: always
+      context: .
+      dockerfile: deployment/prod/Dockerfile.backend
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
-    env_file:
-      - envs/common.env
-      - ${ENV_FILE:-envs/neon.env}
+    env_file: *app-env
     environment:
-      SHORTS_WORK_DIR: /work
-    volumes:
-      - shorts-work:/work
-      - ./services/shorts-processor/worker.py:/app/worker.py
+      PORT: 3000
+      PIPELINE_DASHBOARD_READ_ONLY: "true"
+      PIPELINE_DASHBOARD_LOCAL_ONLY: "true"
+      LOCAL_DATABASE_URL: postgresql://postgres:postgres@db:5432/christiantube?schema=public
+      TRANSCRIPTION_CHANNEL_IDS: ${TRANSCRIPTION_CHANNEL_IDS:-UCpZG4Vl2tqg5cIfGMocI2Ag,UCL8wQnv6qB7rZtEYfY3vPtw,UCPPkrC9R5ED2R2JRTaQgETw}
+      MIN_TRANSCRIPTION_DURATION_SECONDS: "1800"
+      MAX_RETRIES: "3"
+    command: ["node", "dist/pipeline-dashboard.main.js"]
+    ports:
+      - "127.0.0.1:3001:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  pipeline-dashboard-web:
+    image: christianapp-pipeline-dashboard-web:local
+    build:
+      context: ./apps/pipeline-dashboard
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      pipeline-dashboard:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4200:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
 
 volumes:
   pgdata:
-  processor-work:
+    external: true
+    name: ${CHRISTIANAPP_DB_VOLUME:-christian-tube_pgdata}
   content-work:
-  shorts-work:
-
-
+    external: true
+    name: ${CHRISTIANAPP_CONTENT_VOLUME:-christian-tube_content-work}
+  processor-work:
+    external: true
+    name: ${CHRISTIANAPP_PROCESSOR_VOLUME:-christian-tube-processor-work}

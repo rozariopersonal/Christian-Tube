@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import '../../../core/api/api_client.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/services/refresh_window.dart';
 import '../../auth/auth_service.dart';
 import 'notification_inbox_store.dart';
 import 'content_notice.dart';
@@ -132,7 +133,8 @@ class NotificationsFeedService extends ChangeNotifier
   factory NotificationsFeedService() => instance;
 
   NotificationsFeedService._internal()
-      : _dioOverride = null,
+      : _resumeWindow = RefreshWindow(maxAge: const Duration(minutes: 5)),
+        _dioOverride = null,
         _authOverride = null,
         _store = NotificationInboxStore.local();
 
@@ -140,8 +142,10 @@ class NotificationsFeedService extends ChangeNotifier
   NotificationsFeedService.forTesting({
     Dio? dio,
     AuthService? authService,
+    DateTime Function()? clock,
     required NotificationInboxStore store,
-  })  : _dioOverride = dio,
+  })  : _resumeWindow = RefreshWindow(maxAge: const Duration(minutes: 5), clock: clock),
+        _dioOverride = dio,
         _authOverride = authService,
         _store = store;
 
@@ -169,6 +173,8 @@ class NotificationsFeedService extends ChangeNotifier
   bool Function()? _inboxVisible;
   bool _watching = false;
   Timer? _foregroundRefresh;
+  final RefreshWindow _resumeWindow;
+  Future<void>? _automaticRefresh;
 
   List<UserNotificationItem> get items => _activeScope == _scope
       ? List.unmodifiable(_feed.map(
@@ -222,14 +228,22 @@ class NotificationsFeedService extends ChangeNotifier
     if (state != AppLifecycleState.resumed) return;
     _refreshWhileForeground();
     _foregroundRefresh = Timer.periodic(
-      const Duration(minutes: 2),
+      const Duration(minutes: 15),
       (_) => _refreshWhileForeground(),
     );
   }
 
   void _refreshWhileForeground() {
     // A scheduled check must not supersede a pull-to-refresh or an open inbox.
-    if (_activeScope != null && !_isLoading) unawaited(refresh());
+    if (_activeScope == null || _isLoading || _automaticRefresh != null ||
+        !_resumeWindow.canRefresh) {
+      return;
+    }
+    final request = refresh();
+    _automaticRefresh = request;
+    unawaited(request.whenComplete(() {
+      if (identical(_automaticRefresh, request)) _automaticRefresh = null;
+    }));
   }
 
   void _observeAccount() {
@@ -247,6 +261,8 @@ class NotificationsFeedService extends ChangeNotifier
     if (scope == _scope) return false;
     _scope = scope;
     _session++;
+    _resumeWindow.reset();
+    _automaticRefresh = null;
     _hydrated = false;
     _receivedFeed = false;
     _feed = [];
@@ -373,6 +389,7 @@ class NotificationsFeedService extends ChangeNotifier
     final session = _session;
     final request = ++_fetch;
     if (scope == null) return;
+    _resumeWindow.startAttempt();
 
     bool isCurrentFetch() => _isCurrent(scope, session) && request == _fetch;
 
@@ -420,6 +437,7 @@ class NotificationsFeedService extends ChangeNotifier
         throw const FormatException('Invalid notifications response');
       }
       final incoming = _decodeItems(data['items']);
+      _resumeWindow.markSuccess();
       await _enqueue(() async {
         if (!isCurrentFetch()) return;
         final canSave = await _hydrate(scope, session);

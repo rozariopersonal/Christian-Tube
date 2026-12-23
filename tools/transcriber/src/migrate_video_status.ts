@@ -193,6 +193,8 @@ async function main() {
   //    embeddingError only exists where the legacy indexer wrote it, so include it
   //    per-table only if the column is present.
   const resetChildEmbedding = async (table: 'VideoChunk' | 'VideoSentence') => {
+    const exists = await pool.query('SELECT to_regclass($1) AS name', ['"' + table + '"']);
+    if (!exists.rows[0]?.name) return 0;
     const errCol = await pool.query(
       `SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = 'embeddingError'`,
       [table]

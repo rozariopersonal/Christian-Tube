@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:mobile/core/models/channel.dart';
+import 'package:mobile/core/models/user.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/channel_request.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
@@ -49,6 +50,24 @@ class StubAuth extends AuthService {
 
   @override
   bool get isAuthenticated => _authenticated;
+}
+
+class _SubscriptionAuth extends StubAuth {
+  _SubscriptionAuth() : super(true);
+
+  User? user = const User(id: 'u1', email: 'u@example.com', displayName: 'User');
+  bool ready = true;
+
+  @override
+  bool get canSync => ready;
+
+  @override
+  User? get currentUser => user;
+
+  void changeUser(User? next) {
+    user = next;
+    notifyListeners();
+  }
 }
 
 void main() {
@@ -299,6 +318,83 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('subscribed_channel_ids'), containsAll(['c1', 'c2']));
     expect(prefs.getString('subscribed_channel_names'), contains('Channel One'));
+  });
+
+  test('reuses a successful subscription read until explicitly refreshed', () async {
+    final adapter = StubAdapter(onFetch: (_) => ResponseBody.fromString(
+      jsonEncode({'channelIds': ['c1'], 'channels': []}), 200,
+      headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+    ));
+    final service = ChannelService.forTesting(dio: testDio(adapter), authService: _SubscriptionAuth());
+    addTearDown(service.dispose);
+    await service.loadSubscriptions();
+    await service.loadSubscriptions();
+    expect(adapter.requests, hasLength(1));
+    await service.refreshSubscriptions();
+    expect(adapter.requests, hasLength(2));
+  });
+
+  test('loads at startup and reuses subscriptions until account change or refresh', () async {
+    final auth = _SubscriptionAuth();
+    final adapter = StubAdapter(onFetch: (_) => ResponseBody.fromString(
+      jsonEncode({'channelIds': ['c1']}), 200,
+      headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+    ));
+    final dio = testDio(adapter);
+    final service = ChannelService.forTesting(
+      dio: dio, authService: auth, syncService: UserSyncService.forTesting(dio: dio),
+    );
+    addTearDown(service.dispose);
+
+    await service.loadSubscriptions();
+    expect(adapter.requests, hasLength(1));
+    service.seedSubscribedIds({'c2'});
+    await service.loadSubscriptions();
+    expect(service.subscribedChannelIds, containsAll(['c1', 'c2']));
+    expect(adapter.requests, hasLength(1));
+
+    await service.refreshSubscriptions();
+    expect(adapter.requests, hasLength(2));
+    auth.changeUser(const User(id: 'u2', email: 'u2@example.com', displayName: 'User 2'));
+    await service.loadSubscriptions();
+    expect(adapter.requests, hasLength(3));
+    auth.changeUser(null);
+    auth.changeUser(const User(id: 'u2', email: 'u2@example.com', displayName: 'User 2'));
+    await service.loadSubscriptions();
+    expect(adapter.requests, hasLength(4));
+  });
+
+  test('waits for a usable session before fetching subscriptions', () async {
+    final auth = _SubscriptionAuth()..ready = false;
+    final adapter = StubAdapter(onFetch: (_) => ResponseBody.fromString(
+      jsonEncode({'channelIds': ['c1']}), 200,
+      headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+    ));
+    final service = ChannelService.forTesting(dio: testDio(adapter), authService: auth);
+    addTearDown(service.dispose);
+    await service.loadSubscriptions();
+    expect(adapter.requests, isEmpty);
+    auth.ready = true;
+    auth.changeUser(auth.currentUser);
+    await service.loadSubscriptions();
+    expect(adapter.requests, hasLength(1));
+  });
+
+  test('a failed startup fetch waits for explicit refresh', () async {
+    final adapter = StubAdapter(fail: true);
+    final service = ChannelService.forTesting(dio: testDio(adapter), authService: _SubscriptionAuth());
+    addTearDown(service.dispose);
+    await service.loadSubscriptions();
+    await service.loadSubscriptions();
+    expect(adapter.requests, hasLength(1));
+    adapter.fail = false;
+    adapter.onFetch = (_) => ResponseBody.fromString(
+      jsonEncode({'channelIds': ['c1']}), 200,
+      headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+    );
+    await service.refreshSubscriptions();
+    expect(adapter.requests, hasLength(2));
+    expect(service.subscribedChannelIds, {'c1'});
   });
 
   test('signed-out loadSubscriptions falls back to local preferences', () async {

@@ -586,6 +586,16 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
   });
 
   describe('AnalyticsRollupService', () => {
+    it('rolls up the previous week and current day, and propagates failures for retry', async () => {
+      const rollup = jest.spyOn(rollupService, 'runRollup')
+        .mockResolvedValueOnce({ daysProcessed: 8, rowsUpserted: 4 })
+        .mockRejectedValueOnce(new Error('database unavailable'));
+      await expect(rollupService.handleWeeklyRollup()).resolves.toBeUndefined();
+      expect(rollup).toHaveBeenCalledWith(8);
+      await expect(rollupService.handleWeeklyRollup()).rejects.toThrow('database unavailable');
+      rollup.mockRestore();
+    });
+
     it('upserts per-platform and all rows with accurate repeat7dActors', async () => {
       jest.useFakeTimers().setSystemTime(new Date('2026-12-14T15:00:00.000Z'));
 

@@ -340,6 +340,20 @@ describe('UsageTrendsPanelComponent', () => {
     fixture = TestBed.createComponent(UsageTrendsPanelComponent);
   });
 
+  it('shows every active installation version, including low-adoption versions', () => {
+    const data = buildMockTrends();
+    data.versionAdoption = Array.from({ length: 10 }, (_, index) => ({
+      ...data.versionAdoption[0],
+      appVersion: `v1.${index}.0`,
+      activeActors: 10 - index,
+    }));
+    fixture.componentRef.setInput('data', data);
+    fixture.detectChanges();
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('.ut-version-row');
+    expect(rows).toHaveLength(10);
+    expect(rows[9].textContent).toContain('v1.9.0');
+  });
+
   afterEach(() => {
     TestBed.resetTestingModule();
   });

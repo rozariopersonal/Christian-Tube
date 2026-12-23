@@ -23,6 +23,8 @@ describe('ChannelService (requests & YouTube search)', () => {
     delete: ReturnType<typeof vi.fn>;
   };
   let isAdminSig: ReturnType<typeof signal<boolean>>;
+  let authenticated: ReturnType<typeof signal<boolean>>;
+  let canSync: ReturnType<typeof signal<boolean>>;
   let currentUserSig: ReturnType<typeof signal<{ id: string; email: string } | null>>;
   let preferredLanguages: ReturnType<typeof signal<string[]>>;
   let history: ReturnType<typeof signal<{ video: { id: string; channelId: string } }[]>>;
@@ -35,6 +37,8 @@ describe('ChannelService (requests & YouTube search)', () => {
       delete: vi.fn().mockReturnValue(of({})),
     };
     isAdminSig = signal(false);
+    authenticated = signal(false);
+    canSync = signal(false);
     currentUserSig = signal<{ id: string; email: string } | null>(null);
     preferredLanguages = signal<string[]>([]);
     history = signal<{ video: { id: string; channelId: string } }[]>([]);
@@ -50,8 +54,8 @@ describe('ChannelService (requests & YouTube search)', () => {
           useValue: {
             currentUser: currentUserSig,
             sessionNeedsSignIn: signal(false),
-            isAuthenticated: signal(false),
-            canSync: signal(false),
+            isAuthenticated: authenticated,
+            canSync,
             isAdmin: isAdminSig,
             markSessionRejected: vi.fn(),
           },
@@ -84,6 +88,71 @@ describe('ChannelService (requests & YouTube search)', () => {
     apiMock.get.mockReturnValue(of([]));
     await service.fetchChannels(true);
     expect(apiMock.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads subscriptions on sign-in and reuses them until explicit refresh or account change', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      currentUserSig.set({ id: 'u1', email: 'u@example.com' });
+      authenticated.set(true); canSync.set(true);
+      apiMock.get.mockReturnValue(of({ channelIds: ['c1'] }));
+      TestBed.flushEffects();
+      await service.loadSubscriptions();
+      expect(apiMock.get).toHaveBeenCalledTimes(1);
+
+      now.mockReturnValue(1_120_000);
+      await service.toggleSubscribe('c2');
+      await service.loadSubscriptions();
+      expect(service.subscribedIds()).toEqual(['c1', 'c2']);
+      expect(apiMock.get).toHaveBeenCalledTimes(1);
+
+      await service.loadSubscriptions(true);
+      expect(apiMock.get).toHaveBeenCalledTimes(2);
+      currentUserSig.set({ id: 'u2', email: 'u2@example.com' });
+      TestBed.flushEffects();
+      await service.loadSubscriptions();
+      expect(apiMock.get).toHaveBeenCalledTimes(3);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('loads after a previously expired session becomes available', async () => {
+    currentUserSig.set({ id: 'u1', email: 'u@example.com' });
+    authenticated.set(true);
+    TestBed.flushEffects();
+    expect(apiMock.get).not.toHaveBeenCalled();
+    canSync.set(true);
+    TestBed.flushEffects();
+    await service.loadSubscriptions();
+    expect(apiMock.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed startup only on explicit refresh', async () => {
+    currentUserSig.set({ id: 'u1', email: 'u@example.com' });
+    authenticated.set(true); canSync.set(true);
+    apiMock.get.mockReturnValueOnce(throwError(() => new Error('offline')))
+      .mockReturnValue(of({ channelIds: ['c1'] }));
+    await service.loadSubscriptions();
+    await service.loadSubscriptions();
+    expect(apiMock.get).toHaveBeenCalledTimes(1);
+    await service.loadSubscriptions(true);
+    expect(apiMock.get).toHaveBeenCalledTimes(2);
+    expect(service.subscribedIds()).toEqual(['c1']);
+  });
+
+  it('retries a snapshot invalidated by a concurrent follow change', async () => {
+    currentUserSig.set({ id: 'u1', email: 'u@example.com' });
+    authenticated.set(true); canSync.set(true);
+    const response = new Subject<unknown>();
+    apiMock.get.mockReturnValueOnce(response).mockReturnValue(of({ channelIds: ['c1'] }));
+    const loading = service.loadSubscriptions();
+    await service.toggleSubscribe('c2');
+    response.next({ channelIds: ['stale'] });
+    await loading;
+    await service.loadSubscriptions();
+    expect(apiMock.get).toHaveBeenCalledTimes(2);
+    expect(service.subscribedIds()).toEqual(['c1']);
   });
 
   it('retries public channels after a failed request', async () => {

@@ -3,7 +3,7 @@ param(
     [ValidateSet("processor", "chunker", "stack", "run", "status", "stop-retired-transcriber")]
     [string]$Command,
     [Parameter(Position = 1)]
-    [ValidateSet("start", "stop", "status", "up", "down", "logs", "restart", "build", "sync")]
+    [ValidateSet("start", "stop", "status", "up", "down", "logs", "restart", "build")]
     [string]$Action = "status",
     [string]$VideoId,
     [switch]$Redo
@@ -27,7 +27,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent $PSScriptRoot
-$Compose = Join-Path $RootDir "docker-compose.yml"
+$ComposeScript = Join-Path $RootDir "scripts/compose.ps1"
+$ProcessorContainer = "christianapp-youtube-processor-1"
+$ChunkerContainer = "christianapp-transcript-chunker-1"
 
 function Resolve-Docker {
     $candidates = @(
@@ -42,13 +44,12 @@ function Invoke-Processor {
     $docker = Resolve-Docker
     if (-not $docker) { Write-Error "docker.exe not found." }
     switch ($Action) {
-        "up"      { & $docker compose -f $Compose up -d --remove-orphans youtube-processor; break }
-        "down"    { & $docker compose -f $Compose stop youtube-processor; break }
-        "restart" { & $docker compose -f $Compose restart youtube-processor; break }
-        "build"   { & $docker compose -f $Compose build youtube-processor; break }
-        "logs"    { & $docker compose -f $Compose logs -f --tail=200 youtube-processor; break }
-        "sync"    { & $docker compose -f $Compose exec -T youtube-processor python -u worker.py --sync-now; break }
-        default   { Write-Error "processor action must be up|down|restart|build|logs|sync" }
+        "up"      { & $ComposeScript up -d --no-deps youtube-processor; break }
+        "down"    { & $docker stop --time 600 $ProcessorContainer; break }
+        "restart" { & $docker restart --time 600 $ProcessorContainer; break }
+        "build"   { & $ComposeScript build youtube-processor; break }
+        "logs"    { & $docker logs --follow --tail 200 $ProcessorContainer; break }
+        default   { Write-Error "processor action must be up|down|restart|build|logs" }
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
@@ -57,11 +58,11 @@ function Invoke-Chunker {
     $docker = Resolve-Docker
     if (-not $docker) { Write-Error "docker.exe not found." }
     switch ($Action) {
-        "up"      { & $docker compose -f $Compose up -d --remove-orphans transcript-chunker; break }
-        "down"    { & $docker compose -f $Compose stop transcript-chunker; break }
-        "restart" { & $docker compose -f $Compose restart transcript-chunker; break }
-        "build"   { & $docker compose -f $Compose build transcript-chunker; break }
-        "logs"    { & $docker compose -f $Compose logs -f --tail=200 transcript-chunker; break }
+        "up"      { & $ComposeScript up -d --no-deps transcript-chunker; break }
+        "down"    { & $docker stop --time 180 $ChunkerContainer; break }
+        "restart" { & $docker restart --time 180 $ChunkerContainer; break }
+        "build"   { & $ComposeScript build transcript-chunker; break }
+        "logs"    { & $docker logs --follow --tail 200 $ChunkerContainer; break }
         default   { Write-Error "chunker action must be up|down|restart|build|logs" }
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -71,10 +72,9 @@ function Invoke-Run {
     if (-not $VideoId) { Write-Error "run requires -VideoId <YouTubeID>" }
     $docker = Resolve-Docker
     if (-not $docker) { Write-Error "docker.exe not found." }
-    $args = @("compose", "-f", $Compose, "exec", "-T", "youtube-processor",
-              "python", "-u", "worker.py", "--video-id", $VideoId)
-    if ($Redo) { $args += "--redo" }
-    & $docker @args
+    $dockerArguments = @("exec", $ProcessorContainer, "python", "-u", "worker.py", "--video-id", $VideoId)
+    if ($Redo) { $dockerArguments += "--redo" }
+    & $docker @dockerArguments
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
@@ -98,11 +98,11 @@ function Show-Status {
     Write-Host "== ChristianApp Local Database ==" -ForegroundColor Cyan
     $docker = Resolve-Docker
     if ($docker) {
-        & $docker compose -f $Compose ps db
-        Write-Host "`n== ChristianApp YouTube Video Processor ==" -ForegroundColor Cyan
-        & $docker compose -f $Compose ps youtube-processor
-        Write-Host "`n== ChristianApp Transcript Chunker ==" -ForegroundColor Cyan
-        & $docker compose -f $Compose ps transcript-chunker
+        & $docker ps -a --filter 'name=christianapp-db-1' --format '{{.Names}} {{.Status}}'
+        Write-Host "`n== YouTube Processor ==" -ForegroundColor Cyan
+        & $docker ps -a --filter "name=$ProcessorContainer" --format '{{.Names}} {{.Status}}'
+        Write-Host "`n== Transcript Chunker ==" -ForegroundColor Cyan
+        & $docker ps -a --filter "name=$ChunkerContainer" --format '{{.Names}} {{.Status}}'
     } else {
         Write-Host "  docker not found"
     }

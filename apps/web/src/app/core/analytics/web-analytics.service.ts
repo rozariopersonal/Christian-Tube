@@ -16,7 +16,8 @@ export const ANALYTICS_QUEUE_STORAGE_KEY = 'ct_web_analytics_queue_v1';
 const MAX_QUEUE_SIZE = 500;
 const MAX_BATCH_SIZE = 50;
 const MAX_DWELL_MS = 14_400_000;
-const FLUSH_INTERVAL_MS = 30_000;
+const FLUSH_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const LAST_SYNC_KEY = 'ct_web_analytics_last_sync_v1';
 
 function generateSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -60,6 +61,12 @@ function enrichMetadata(
   return cloned;
 }
 
+export interface AnalyticsSyncBatch {
+  payload: AnalyticsBatchPayload;
+  events: QueuedAnalyticsEvent[];
+  remaining: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class WebAnalyticsService implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
@@ -71,10 +78,12 @@ export class WebAnalyticsService implements OnDestroy {
   private queue: QueuedAnalyticsEvent[] = this.readQueue();
   private initialized = false;
   private flushing = false;
+  private lastSyncAt = 0;
+  private syncPreferences?: () => Promise<void>;
   private activeRoute: string | null = null;
   private activeRouteStartedAt: number | null = null;
   private routerSub: Subscription | null = null;
-  private flushTimer: ReturnType<typeof setInterval> | null = null;
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private visibilityListener: (() => void) | null = null;
   private pagehideListener: (() => void) | null = null;
 
@@ -114,6 +123,7 @@ export class WebAnalyticsService implements OnDestroy {
           if (this.activeRoute !== null) {
             this.activeRouteStartedAt = Date.now();
           }
+          void this.flushWithPreferences();
         }
       };
       this.doc.addEventListener('visibilitychange', this.visibilityListener);
@@ -127,14 +137,13 @@ export class WebAnalyticsService implements OnDestroy {
       window.addEventListener('pagehide', this.pagehideListener);
     }
 
-    this.flushTimer = setInterval(() => {
-      if (this.queue.length > 0) {
-        this.flush();
-      }
-    }, FLUSH_INTERVAL_MS);
+    if (this.queue.length && this.syncDue()) void this.flushWithPreferences();
+    this.scheduleFlush();
+
   }
 
   ngOnDestroy(): void {
+    this.initialized = false;
     this.routerSub?.unsubscribe();
     this.routerSub = null;
 
@@ -153,7 +162,7 @@ export class WebAnalyticsService implements OnDestroy {
     }
 
     if (this.flushTimer !== null) {
-      clearInterval(this.flushTimer);
+      clearTimeout(this.flushTimer);
       this.flushTimer = null;
     }
   }
@@ -220,34 +229,111 @@ export class WebAnalyticsService implements OnDestroy {
     });
   }
 
-  flush(): void {
-    if (this.flushing || this.queue.length === 0 || !this.api) return;
+  setPreferenceSync(sync: () => Promise<void>): void {
+    this.syncPreferences = sync;
+  }
 
-    const batch = this.queue
-      .slice(0, MAX_BATCH_SIZE)
-      .map((event) => this.withTzOffset(event));
+  private lastSyncTime(): number {
+    try {
+      const stored = Number(localStorage.getItem(LAST_SYNC_KEY) || 0);
+      return Number.isFinite(stored) ? Math.max(this.lastSyncAt, stored) : this.lastSyncAt;
+    } catch {
+      return this.lastSyncAt;
+    }
+  }
+
+  private syncDue(): boolean {
+    const last = this.lastSyncTime();
+    return !last || Date.now() - last >= FLUSH_INTERVAL_MS;
+  }
+
+  private scheduleFlush(): void {
+    if (this.flushTimer !== null) clearTimeout(this.flushTimer);
+    const elapsed = Date.now() - this.lastSyncTime();
+    const delay = this.lastSyncTime() && elapsed >= 0 && elapsed < FLUSH_INTERVAL_MS
+      ? FLUSH_INTERVAL_MS - elapsed : FLUSH_INTERVAL_MS;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      void this.flushWithPreferences().finally(() => {
+        if (this.initialized && this.flushTimer === null) this.scheduleFlush();
+      });
+    }, delay);
+  }
+
+  private recordSync(): void {
+    this.lastSyncAt = Date.now();
+    if (this.initialized) this.scheduleFlush();
+    try { localStorage.setItem(LAST_SYNC_KEY, String(this.lastSyncAt)); } catch { /* storage unavailable */ }
+  }
+
+  private async flushWithPreferences(): Promise<void> {
+    if (!this.syncDue() || !this.queue.length) return;
+    try { await this.syncPreferences?.(); } catch { /* retry on the next sync */ }
+    this.flush();
+  }
+
+  /** Reserves a batch until the preference request has completed. */
+  reserveForPreferenceSync(): AnalyticsSyncBatch | null {
+    if (this.flushing || !this.queue.length || !this.syncDue()) return null;
+    return this.makeBatch(MAX_BATCH_SIZE);
+  }
+
+  private makeBatch(maxCount: number): AnalyticsSyncBatch | null {
+    const events: QueuedAnalyticsEvent[] = [];
+    // Leave room for preference fields within browser keepalive limits.
+    let bytes = 0;
+    const encoder = new TextEncoder();
+    for (const event of this.queue.slice(0, Math.min(maxCount, MAX_BATCH_SIZE))) {
+      const size = encoder.encode(JSON.stringify(event)).length;
+      if (events.length && bytes + size > 48_000) break;
+      events.push(event);
+      bytes += size;
+    }
+    if (!events.length) return null;
     const payload: AnalyticsBatchPayload = {
       deviceId: this.tokenStore.getDeviceId(),
       platform: 'web',
       appVersion: this.resolveAppVersion(),
-      events: batch,
+      events: events.map(event => this.withTzOffset(event)),
     };
-
     this.flushing = true;
+    return { payload, events, remaining: this.queue.length - events.length };
+  }
+
+  finishPreferenceSync(batch: AnalyticsSyncBatch, accepted: boolean): void {
+    if (accepted) {
+      this.recordSync();
+      const sent = new Set(batch.events);
+      this.queue = this.queue.filter(event => !sent.has(event));
+      this.persistQueue();
+    }
+    this.flushing = false;
+    if (accepted && batch.remaining > 0) this.drain(batch.remaining);
+  }
+
+  private drain(remaining: number): void {
+    if (!this.api || this.flushing || remaining <= 0) return;
+    const batch = this.makeBatch(remaining);
+    if (!batch) return;
     try {
-      this.api.post<unknown>('/api/analytics/events', payload).subscribe({
+      this.api.post<unknown>('/api/analytics/events', batch.payload).subscribe({
         next: () => {
-          this.queue = this.queue.slice(batch.length);
+          this.recordSync();
+          const sent = new Set(batch.events);
+          this.queue = this.queue.filter(event => !sent.has(event));
           this.persistQueue();
           this.flushing = false;
+          this.drain(remaining - batch.events.length);
         },
-        error: () => {
-          this.flushing = false;
-        },
+        error: () => { this.flushing = false; },
       });
     } catch {
       this.flushing = false;
     }
+  }
+
+  flush(): void {
+    if (this.syncDue()) this.drain(this.queue.length);
   }
 
   queuedCount(): number {

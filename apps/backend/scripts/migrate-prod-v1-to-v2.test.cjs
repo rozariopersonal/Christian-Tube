@@ -1,13 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  validateEndpoints, validateIdentities, planFields, insertSql, matchSql,
+  specs, validateEndpoints, validateIdentities, planFields, insertSql, matchSql,
 } = require('./migrate-prod-v1-to-v2.cjs');
 const { preferenceConflict, microfeedCountersSql } = require('./migration-conflicts.cjs');
 
 const column = (column_name, extra = {}) => ({
   column_name, is_nullable: 'NO', column_default: null,
   is_generated: 'NEVER', is_identity: 'NO', ...extra,
+});
+
+test('does not migrate obsolete sentence rows to production V2', () => {
+  assert.equal(specs.some(spec => spec.table === 'VideoSentence'), false);
 });
 
 test('requires distinct, explicitly approved database hosts', () => {

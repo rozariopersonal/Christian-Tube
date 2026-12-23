@@ -54,6 +54,27 @@ describe('UserItemsSyncService & BookHighlightsService', () => {
     await Promise.resolve();
   }
 
+  it('avoids repeated saved-item pulls when the tab becomes visible', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      await signInAndFlushInitial();
+      window.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+      httpMock.expectNone(r => r.url.endsWith('/api/user/items') && r.method === 'GET');
+      vi.advanceTimersByTime(5 * 60_000);
+      window.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+      httpMock.expectOne(r => r.url.endsWith('/api/user/items') && r.method === 'GET')
+        .flush({ serverTime: Date.now(), items: [] });
+      await Promise.resolve();
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('enqueues and flushes free-form text_range highlights for books and articles', async () => {
     await signInAndFlushInitial();
 

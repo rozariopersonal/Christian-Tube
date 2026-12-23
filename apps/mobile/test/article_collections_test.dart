@@ -58,6 +58,32 @@ void main() {
     collections.dispose();
   });
 
+  test('coalesces reading progress and avoids reloading the entire collection', () async {
+    SharedPreferences.setMockInitialValues({});
+    final requests = <RequestOptions>[];
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost'))
+      ..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+        requests.add(options);
+        final event = options.data as Map?;
+        handler.resolve(Response(requestOptions: options, data: options.method == 'GET'
+            ? []
+            : {'key': event!['key'], 'state': {'progress': event['value']}}));
+      }));
+    final collections = ArticleCollections.forTesting(userId: () => 'account', dio: dio);
+    await collections.ready;
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    collections.start('en:a');
+    collections.position('en:a', 20, 2);
+    collections.position('en:a', 60, 6);
+    expect(requests.where((r) => r.method == 'POST'), isEmpty);
+    await collections.sync();
+    expect(requests.where((r) => r.method == 'GET'), hasLength(1));
+    final posts = requests.where((r) => r.method == 'POST').toList();
+    expect(posts, hasLength(1));
+    expect(posts.single.data['value']['percent'], 60);
+    collections.dispose();
+  });
+
   test('retains pending changes when the server is unavailable', () async {
     SharedPreferences.setMockInitialValues({});
     final dio = Dio(BaseOptions(baseUrl: 'http://localhost'))

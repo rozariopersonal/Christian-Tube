@@ -61,6 +61,13 @@ describe('SubscriptionsComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  it('refreshes subscriptions before reloading the followed feed on request', async () => {
+    const refresh = vi.spyOn(channels, 'loadSubscriptions').mockResolvedValue();
+    createComponent();
+    await fixture.componentInstance.refreshFollowing();
+    expect(refresh).toHaveBeenCalledWith(true);
+  });
+
   it('shows shared empty state when not following any channels', () => {
     channels.subscribedIds.set([]);
     createComponent();

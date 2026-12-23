@@ -69,12 +69,14 @@ test('production writes commit together and roll back on failure', async () => {
     release: () => { released++; },
   };
   const pool = { connect: async () => client } as any;
-  const item = { videoId: 'one', transcript: 'text', detail: {}, contentVersion: 1 };
+  const item = { videoId: 'one', transcript: 'text', detail: {}, contentVersion: 1,
+    segments: [{ start: 0, end: 1, text: 'text' }] };
   await saveProductionBatch(pool, []);
   assert.equal(queries.length, 0);
   await saveProductionBatch(pool, [item]);
   assert.equal(queries[0], 'BEGIN');
   assert.equal(queries.at(-1), 'COMMIT');
+  assert.ok(!queries.some(sql => sql.includes('VideoSentence')));
   fail = true;
   await assert.rejects(saveProductionBatch(pool, [item]), /write failed/);
   assert.equal(queries.at(-1), 'ROLLBACK');

@@ -532,6 +532,15 @@ class AuthService extends ChangeNotifier {
     bool preserveLoading = false,
   }) async {
     if (invalidatePendingSignIn) _authOperationVersion++;
+    if (canSync) {
+      try {
+        await UserSyncService.instance
+            .flushOutbox(includeDeferred: true)
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {
+        // Sign-out must still complete when the network is unavailable.
+      }
+    }
     _currentUser = null;
     _isAdmin = false;
     _sessionExpired = false;

@@ -69,6 +69,8 @@ jobs:
               - 'tools/transcriber/**'
       - name: Validate What's New JSON
         run: node scripts/validate-whats-new.mjs
+      - name: Test versioned highlights and update policy
+        run: node --test scripts/whats-new-history.test.mjs
       - name: Test manual web deployment validation
         run: node --test scripts/validate-web-run.test.mjs
       - name: Test content rebuild tools
@@ -131,7 +133,7 @@ jobs:
         run: node --test apps/backend/scripts/migrate-prod-v1-to-v2.test.cjs apps/backend/scripts/migrate-prod-v2-vectors.test.cjs apps/backend/scripts/cutover-prod-v2-video-vectors.test.cjs deployment/prod-v2/start.test.cjs
 
       - name: Cloud Run release tests
-        run: node --test deployment/cloud-run/prod-v2/release.test.cjs apps/backend/scripts/cloud-run-migrate.test.cjs scripts/production-target.test.cjs
+        run: node --test deployment/cloud-run/staging/release.test.cjs deployment/cloud-run/prod-v2/release.test.cjs deployment/cloud-run/prod-v2/configure-scheduler.test.cjs apps/backend/scripts/cloud-run-migrate.test.cjs scripts/production-target.test.cjs
 
       - name: Backend Diff Coverage (>= 80%)
         run: node scripts/check-diff-coverage.mjs --lcov apps/backend/coverage/lcov.info --prefix apps/backend/ --min 80 --base "origin/${{ github.base_ref }}"

@@ -36,7 +36,7 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
             aria-label="Refresh following feed"
             title="Refresh"
             [disabled]="loading()"
-            (click)="loadMore(true)"
+            (click)="refreshFollowing()"
           >
             <span class="material-symbols-rounded" [class.spinning]="loading()" aria-hidden="true">refresh</span>
           </button>
@@ -608,6 +608,11 @@ export class SubscriptionsComponent implements OnInit {
   selectChannel(channelId: string | null): void {
     this.selectedChannelId.set(channelId);
     void this.loadMore(true);
+  }
+
+  async refreshFollowing(): Promise<void> {
+    await this.channels.loadSubscriptions(true);
+    await this.loadMore(true);
   }
 
   async loadMore(refresh = false): Promise<void> {
