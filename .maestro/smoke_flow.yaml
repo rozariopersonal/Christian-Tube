@@ -90,6 +90,18 @@ appId: org.rozario.christiantube.mobile
     commands:
       - pressKey: Back
 
+# Review the version-specific highlights from the account screen.
+- scrollUntilVisible:
+    element:
+      text: "What’s New"
+    direction: DOWN
+- tapOn: "What’s New"
+- extendedWaitUntil:
+    visible: "What’s New in This Update"
+    timeout: 45000
+- takeScreenshot: "05b_whats_new"
+- tapOn: "Continue to App"
+
 # 7. Return to Feed
 - pressKey: Back
 - tapOn:

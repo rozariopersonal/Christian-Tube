@@ -122,20 +122,32 @@ function main() {
 
   // Check if a dedicated RELEASE_NOTES.md exists in repo root
   let customNotes = '';
+  const historyPath = path.resolve('apps/mobile/assets/whats_new_history.json');
+  let versionNotes = null;
+  if (fs.existsSync(historyPath)) {
+    const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
+    versionNotes = require('./release-highlight-notes.cjs').formatReleaseHighlights(history, tag);
+  }
   const customNotesPath = path.resolve(process.cwd(), 'RELEASE_NOTES.md');
-  if (fs.existsSync(customNotesPath)) {
+  if (versionNotes) {
+    customNotes = versionNotes;
+  } else if (fs.existsSync(customNotesPath)) {
     customNotes = fs.readFileSync(customNotesPath, 'utf8').trim();
     console.log(`Found custom RELEASE_NOTES.md`);
   }
 
   const rawCommits = getGitCommits();
-  const parsed = parseCommits(rawCommits);
+  const parsed = parseCommits(versionNotes ? [] : rawCommits);
 
   let body = `### 🚀 What's New in ${appName} ${tag}\n\n`;
 
   if (isBeta) {
     body += `> ⚠️ **BETA RELEASE**: Staged for integration testing. Install side-by-side with production.\n\n`;
   }
+
+  const { requiredUpdateMarker } = require('./mobile-update-policy.cjs');
+  const marker = requiredUpdateMarker(channel, tag);
+  if (marker) body += marker + '\n\n';
 
   if (customNotes) {
     body += `${customNotes}\n\n`;

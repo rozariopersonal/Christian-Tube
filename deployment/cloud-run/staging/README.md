@@ -57,3 +57,21 @@ WebSub subscription requests, and the generated env-config.js on each web
 project. Staging WebSub processing completes before acknowledging a push so
 Cloud Run can suspend CPU safely. Invalid payloads receive 400 and transient
 processing failures receive 503 for retry.
+
+## Pausing staging backends
+
+Set the repository variable `STAGING_BACKENDS_SUSPENDED` to `true` to
+prevent release workflows from redeploying Alpha and Beta backends. Production
+promotion remains available. The staging database reset schedule remains
+independent.
+
+After the production release is verified, pause the `ct-alpha-staging` and
+`ct-beta-staging` Cloud Tasks queues, then disable `ct-alpha-api`,
+`ct-alpha-worker`, `ct-beta-api`, and `ct-beta-worker` using Cloud Run
+manual scaling with a count of zero. Check that no tagged revisions remain
+reachable. Keep the migration jobs and secrets for restoration.
+
+To restore staging, clear the repository variable, set those services back to
+automatic scaling with `--scaling=auto`, resume both queues, and verify API
+health and worker delivery. Seed each channel's clock if its scheduled task
+has expired.

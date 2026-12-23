@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
+import { compareWhatsNewVersions } from '../models/whats-new-versions';
 import {
   formatWhatsNewVersion,
   parseWhatsNewPayload,
@@ -123,5 +124,24 @@ describe('WhatsNewService', () => {
     expect(service.shouldShowForUpdate('2.4.0', true)).toBe(true);
     expect(service.shouldShowForUpdate('2.4.0', false)).toBe(false);
     expect(service.shouldShowForUpdate('2.3.0', true)).toBe(false);
+  });
+
+  it('shows only releases between the last seen and current versions', async () => {
+    vi.spyOn(releasesApi, 'getJson').mockResolvedValue({
+      releases: [
+        { version: '2.10.0', showOnUpdate: true, items: [] },
+        { version: '2.9.0', showOnUpdate: true, items: [] },
+        { version: '2.8.0', showOnUpdate: false, items: [] },
+        { version: '2.7.0', showOnUpdate: true, items: [] },
+      ],
+    });
+    service.markSeen('2.7.0');
+    await service.load();
+    expect(service.recentReleases().map((r) => r.version)).toEqual(['2.10.0', '2.9.0']);
+    expect(service.shouldShowForUpdate('2.6.0', true)).toBe(false);
+    service.markSeen('2.10.0');
+    expect(service.recentReleases().map((r) => r.version)).toEqual(['2.10.0']);
+    expect(compareWhatsNewVersions('2.10.0-alpha-10', '2.10.0-alpha-2')).toBe(1);
+    expect(compareWhatsNewVersions('bad', '2.10.0')).toBeNull();
   });
 });

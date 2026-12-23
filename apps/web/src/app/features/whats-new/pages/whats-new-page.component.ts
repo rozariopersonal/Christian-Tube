@@ -20,7 +20,7 @@ import { WhatsNewService } from '../services/whats-new.service';
       <header class="page-head">
         <div class="head-copy">
           <h1 class="font-display">What&rsquo;s New</h1>
-          <p class="subtitle">Highlights from recent ChristianApp updates.</p>
+          <p class="subtitle">Highlights from your ChristianApp updates.</p>
         </div>
 
         @if (service.latestRelease(); as latest) {
@@ -69,11 +69,11 @@ import { WhatsNewService } from '../services/whats-new.service';
         </div>
       } @else {
         <div class="releases-stack">
-          @for (release of service.releases(); track release.version) {
+          @for (release of (showHistory() ? service.releases() : service.recentReleases()); track release.version) {
             <section class="release-group" [attr.aria-label]="'Version ' + formatVersion(release.version)">
               <div class="release-head">
                 <span class="version-pill">{{ formatVersion(release.version) }}</span>
-                @if (!service.isVersionSeen(release.version)) {
+                @if (service.isUnseenVersion(release.version)) {
                   <span class="unseen-dot" aria-label="Unseen update">New</span>
                 }
               </div>
@@ -90,8 +90,9 @@ import { WhatsNewService } from '../services/whats-new.service';
                       <button
                         type="button"
                         class="feature-trigger"
-                        [attr.aria-expanded]="expandedKey() === itemKey(release.version, item.id)"
-                        [attr.aria-controls]="'page-item-detail-' + itemKey(release.version, item.id)"
+                        [disabled]="!hasDetails(item)"
+                        [attr.aria-expanded]="hasDetails(item) ? expandedKey() === itemKey(release.version, item.id) : null"
+                        [attr.aria-controls]="hasDetails(item) ? 'page-item-detail-' + itemKey(release.version, item.id) : null"
                         (click)="toggle(release.version, item.id)"
                       >
                         <div class="feature-head">
@@ -99,13 +100,15 @@ import { WhatsNewService } from '../services/whats-new.service';
                           <span class="badge-pill" [attr.data-badge]="item.badge">
                             {{ badgeLabel(item.badge) }}
                           </span>
-                          <span class="material-symbols-rounded chevron" aria-hidden="true">
-                            {{
-                              expandedKey() === itemKey(release.version, item.id)
-                                ? 'keyboard_arrow_up'
-                                : 'keyboard_arrow_down'
-                            }}
-                          </span>
+                          @if (hasDetails(item)) {
+                            <span class="material-symbols-rounded chevron" aria-hidden="true">
+                              {{
+                                expandedKey() === itemKey(release.version, item.id)
+                                  ? 'keyboard_arrow_up'
+                                  : 'keyboard_arrow_down'
+                              }}
+                            </span>
+                          }
                         </div>
                         @if (item.summary) {
                           <p class="feature-summary">{{ item.summary }}</p>
@@ -161,6 +164,11 @@ import { WhatsNewService } from '../services/whats-new.service';
                 </div>
               }
             </section>
+          }
+          @if (service.releases().length > 1) {
+            <button type="button" class="mark-seen-btn" (click)="showHistory.set(!showHistory())">
+              {{ showHistory() ? 'Show recent updates' : 'Show release history' }}
+            </button>
           }
         </div>
       }
@@ -370,6 +378,11 @@ import { WhatsNewService } from '../services/whats-new.service';
         background: var(--surface-hover);
       }
 
+        .feature-trigger:disabled {
+          cursor: default;
+          opacity: 1;
+        }
+
       .feature-trigger:focus-visible,
       .action-btn:focus-visible,
       .mark-seen-btn:focus-visible,
@@ -507,6 +520,7 @@ export class WhatsNewPageComponent implements OnInit {
   private readonly router = inject(Router);
   readonly service = inject(WhatsNewService);
   readonly expandedKey = signal<string | null>(null);
+  readonly showHistory = signal(false);
 
   ngOnInit(): void {
     void this.reload();
@@ -514,13 +528,18 @@ export class WhatsNewPageComponent implements OnInit {
 
   async reload(): Promise<void> {
     const latest = await this.service.load();
-    if (latest && latest.items.length > 0 && !this.expandedKey()) {
-      this.expandedKey.set(this.itemKey(latest.version, latest.items[0].id));
+    const first = latest?.items.find((item) => this.hasDetails(item));
+    if (latest && first && !this.expandedKey()) {
+      this.expandedKey.set(this.itemKey(latest.version, first.id));
     }
   }
 
   itemKey(version: string, id: string): string {
     return `${version}::${id}`;
+  }
+
+  hasDetails(item: { detail: string; action?: WhatsNewAction | null }): boolean {
+    return Boolean(item.detail || item.action);
   }
 
   toggle(version: string, id: string): void {
