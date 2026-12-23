@@ -318,6 +318,16 @@ export class AuthService implements OnDestroy {
     const epochAtSignOut = ++this.sessionEpoch;
     this.resolveAccountSwitch(false);
 
+    // Allow user-scoped services to dispatch pending writes before credentials
+    // are removed and the session is revoked.
+    for (const cleanup of this.signOutCleanups) {
+      try {
+        cleanup();
+      } catch {
+        // Isolate failing cleanup handlers so sign-out still completes.
+      }
+    }
+
     const accessToken = this.tokenStore.getAccessToken();
     const sessionId = this.tokenStore.getSessionId();
     if (accessToken && sessionId) {
@@ -335,13 +345,6 @@ export class AuthService implements OnDestroy {
       window.google?.accounts?.id?.cancel?.();
     } catch {
       // ignore
-    }
-    for (const cleanup of this.signOutCleanups) {
-      try {
-        cleanup();
-      } catch {
-        // isolate failing cleanup handlers so session wipe always completes
-      }
     }
     this.tokenStore.wipeAllKeepingDeviceId();
     void this.idbCache.clear();

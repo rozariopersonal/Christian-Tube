@@ -165,7 +165,7 @@ class UserPreferenceService extends ChangeNotifier {
     return _preferences;
   }
 
-  /// Saves preferences locally and synchronizes them to the backend.
+  /// Saves preferences locally and queues changes for the next cloud sync.
   Future<void> savePreferences(
     UserPreference newPreferences, {
     AuthService? auth,

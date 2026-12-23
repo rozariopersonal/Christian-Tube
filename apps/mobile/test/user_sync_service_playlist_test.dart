@@ -272,7 +272,7 @@ void main() {
       'videoCompletedIds': ['previously-finished', 'marked-unwatched'],
       'videoCompletionTombstones': {'just-finished': 100},
     });
-    await online.flushOutbox();
+    await online.flushOutbox(includeDeferred: true);
 
     expect(adapter.calls, ['POST /api/user/watch-items/batch']);
     expect(posted.map((item) => item['itemType']), [
@@ -369,7 +369,7 @@ void main() {
       'playlists': <dynamic>[],
       'playlistTombstones': <String, dynamic>{},
     });
-    await flushingSync.flushOutbox();
+    await flushingSync.flushOutbox(includeDeferred: true);
 
     final history = flushingSync.remoteState!['videoHistory'] as List;
     final historyRow = history.single as Map;
@@ -415,7 +415,7 @@ void main() {
     flushingSync.setRemoteStateForTesting({
       'preferences': {'themeMode': 'system'},
     });
-    final flush = flushingSync.flushOutbox();
+    final flush = flushingSync.flushOutbox(includeDeferred: true);
     await adapter.patchStarted.future;
 
     await queuedSync.enqueuePreference('themeMode', 'dark');

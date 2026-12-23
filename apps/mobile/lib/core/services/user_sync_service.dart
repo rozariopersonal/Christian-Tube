@@ -111,6 +111,7 @@ class UserSyncService extends ChangeNotifier {
 
   static const String _keyClockOffset = 'mobile_clock_offset_v1';
   static const String _keyPendingPrefix = 'mobile_sync_pending_v2_';
+  static const Duration deferredSyncInterval = Duration(hours: 1);
 
   int _clockOffsetMs = 0;
   String? _activeUserId;
@@ -118,6 +119,8 @@ class UserSyncService extends ChangeNotifier {
   DateTime? _lastPullAt;
   Future<void>? _inFlightSync;
   Timer? _retryTimer;
+  Timer? _deferredTimer;
+  bool _retryDeferred = false;
   int _retryDelayMs = 2000;
 
   Map<String, dynamic>? _remoteState;
@@ -278,6 +281,9 @@ class UserSyncService extends ChangeNotifier {
       _pendingOps = {};
       _retryTimer?.cancel();
       _retryTimer = null;
+      _deferredTimer?.cancel();
+      _deferredTimer = null;
+      _retryDeferred = false;
       notifyListeners();
       return;
     }
@@ -287,10 +293,13 @@ class UserSyncService extends ChangeNotifier {
     _authPaused = false;
 
     if (changed) {
+      _deferredTimer?.cancel();
+      _deferredTimer = null;
       final prefs = await SharedPreferences.getInstance();
       _pendingOps = _readPendingMap(prefs, userId);
       _remoteState = null;
       notifyListeners();
+      unawaited(flushOutbox(includeDeferred: true));
       unawaited(pullAndFlush(force: true));
     }
   }
@@ -347,7 +356,7 @@ class UserSyncService extends ChangeNotifier {
       );
     }
     await _writePendingMap(prefs, userId, pending);
-    unawaited(flushOutbox());
+    _scheduleDeferredFlush();
   }
 
   Future<void> enqueueWatchItem({
@@ -357,12 +366,13 @@ class UserSyncService extends ChangeNotifier {
     int durationSeconds = 0,
     String? payloadJson,
     bool isDeleted = false,
+    int? clientUpdatedAt,
   }) async {
     final userId = _activeUserId;
     if (userId == null || userId.isEmpty || itemId.isEmpty) return;
     final key = '$itemType:$itemId';
     final op = SyncOp(
-      opId: '$key:${DateTime.now().millisecondsSinceEpoch}',
+      opId: '$key:${DateTime.now().microsecondsSinceEpoch}:${_operationSequence++}',
       userId: userId,
       kind: 'watch_item',
       itemType: itemType,
@@ -371,10 +381,14 @@ class UserSyncService extends ChangeNotifier {
       durationSeconds: durationSeconds,
       payloadJson: payloadJson,
       isDeleted: isDeleted,
-      clientUpdatedAt: nowServerAligned(),
+      clientUpdatedAt: clientUpdatedAt ?? nowServerAligned(),
     );
     await _saveOp(userId, key, op);
-    unawaited(flushOutbox());
+    if (_isDeferred(op)) {
+      _scheduleDeferredFlush();
+    } else {
+      unawaited(flushOutbox());
+    }
   }
 
   /// Returns true if there is at least one pending `playlist_op` targeting [playlistId].
@@ -459,24 +473,42 @@ class UserSyncService extends ChangeNotifier {
     return future;
   }
 
-  Future<void> flushOutbox() {
+  bool _isDeferred(SyncOp op) =>
+      op.kind == 'preference' ||
+      (op.kind == 'watch_item' && !op.isDeleted &&
+          const {'video_playhead', 'video_history', 'audio_playback'}
+              .contains(op.itemType));
+
+  void _scheduleDeferredFlush() {
+    if (_deferredTimer != null || _activeUserId == null) return;
+    _deferredTimer = Timer(deferredSyncInterval, () {
+      _deferredTimer = null;
+      unawaited(flushOutbox(includeDeferred: true));
+    });
+  }
+
+  Future<void> flushOutbox({bool includeDeferred = false}) {
     final userId = _activeUserId;
     if (userId == null || userId.isEmpty || _authPaused || !_canSync) {
       return Future.value();
     }
+    if (includeDeferred) {
+      _deferredTimer?.cancel();
+      _deferredTimer = null;
+    }
     _outboxFlush = _outboxFlush.then((_) async {
       if (_activeUserId != userId || _authPaused || !_canSync) return;
       try {
-        await _flushOutbox(userId);
+        await _flushOutbox(userId, includeDeferred: includeDeferred);
       } catch (error) {
         debugPrint('UserSyncService outbox warning: $error');
-        _scheduleRetry();
+        _scheduleRetry(includeDeferred: includeDeferred);
       }
     });
     return _outboxFlush;
   }
 
-  Future<void> _flushOutbox(String userId) async {
+  Future<void> _flushOutbox(String userId, {required bool includeDeferred}) async {
     final prefs = await SharedPreferences.getInstance();
     final currentMap = _readPendingMap(prefs, userId);
     if (currentMap.isEmpty) return;
@@ -488,6 +520,7 @@ class UserSyncService extends ChangeNotifier {
 
     for (final entry in currentMap.entries) {
       if (entry.value.userId != userId) continue;
+      if (!includeDeferred && _isDeferred(entry.value)) continue;
       if (entry.value.kind == 'watch_item') watchOps.add(entry);
       if (entry.value.kind == 'preference') prefOps.add(entry);
       if (entry.value.kind == 'subscription') subOps.add(entry);
@@ -504,21 +537,11 @@ class UserSyncService extends ChangeNotifier {
     var shouldRetry = false;
     var needsRemoteRefresh = false;
 
-    if (watchOps.isNotEmpty) {
+    for (final batch in _watchBatches(watchOps)) {
+      if (_activeUserId != userId || !_canSync) return;
       try {
         final res = await _dio.post('/api/user/watch-items/batch', data: {
-          'items': watchOps
-              .map((e) => {
-                    'opId': e.value.opId,
-                    'itemType': e.value.itemType,
-                    'itemId': e.value.itemId,
-                    'positionSeconds': e.value.positionSeconds ?? 0,
-                    'durationSeconds': e.value.durationSeconds ?? 0,
-                    'payloadJson': e.value.payloadJson,
-                    'isDeleted': e.value.isDeleted,
-                    'clientUpdatedAt': e.value.clientUpdatedAt,
-                  })
-              .toList(),
+          'items': batch.map((e) => _watchItemPayload(e.value)).toList(),
         });
         final results = (res.data is Map ? res.data['results'] : null) as List?;
         final statusByOpId = <String, String>{};
@@ -529,7 +552,7 @@ class UserSyncService extends ChangeNotifier {
             if (id != null && st != null) statusByOpId[id] = st;
           }
         }
-        for (final entry in watchOps) {
+        for (final entry in batch) {
           final st = statusByOpId[entry.value.opId];
           if (st == 'ok') {
             acknowledgedWatchOps.add(entry.value);
@@ -550,7 +573,7 @@ class UserSyncService extends ChangeNotifier {
         }
         if (_isPermanentClientError(e.response?.statusCode)) {
           needsRemoteRefresh = true;
-          for (final entry in watchOps) {
+          for (final entry in batch) {
             keysToRemove.add(entry.key);
           }
         } else {
@@ -559,7 +582,7 @@ class UserSyncService extends ChangeNotifier {
       }
     }
 
-    if (_activeUserId != userId) return;
+    if (_activeUserId != userId || !_canSync) return;
     if (prefOps.isNotEmpty) {
       final body = <String, dynamic>{};
       final fieldTimestamps = <String, int>{};
@@ -750,11 +773,40 @@ class UserSyncService extends ChangeNotifier {
     }
 
     if (shouldRetry) {
-      _scheduleRetry();
+      _scheduleRetry(includeDeferred: includeDeferred);
     }
     if (needsRemoteRefresh && _activeUserId == userId && !_authPaused) {
       _scheduleRemoteRefresh(userId);
     }
+  }
+
+  Map<String, dynamic> _watchItemPayload(SyncOp op) => {
+        'opId': op.opId,
+        'itemType': op.itemType,
+        'itemId': op.itemId,
+        'positionSeconds': op.positionSeconds ?? 0,
+        'durationSeconds': op.durationSeconds ?? 0,
+        'payloadJson': op.payloadJson,
+        'isDeleted': op.isDeleted,
+        'clientUpdatedAt': op.clientUpdatedAt,
+      };
+
+  Iterable<List<MapEntry<String, SyncOp>>> _watchBatches(
+    List<MapEntry<String, SyncOp>> entries,
+  ) sync* {
+    var batch = <MapEntry<String, SyncOp>>[];
+    var bytes = 16;
+    for (final entry in entries) {
+      final size = utf8.encode(jsonEncode(_watchItemPayload(entry.value))).length + 1;
+      if (batch.isNotEmpty && (batch.length == 100 || bytes + size > 48 * 1024)) {
+        yield batch;
+        batch = [];
+        bytes = 16;
+      }
+      batch.add(entry);
+      bytes += size;
+    }
+    if (batch.isNotEmpty) yield batch;
   }
 
   bool _needsPlaylistSnapshotRefresh(SyncOp op) {
@@ -788,14 +840,24 @@ class UserSyncService extends ChangeNotifier {
     await _writePendingMap(prefs, userId, map);
   }
 
-  void _scheduleRetry() {
+  void _scheduleRetry({bool includeDeferred = false}) {
+    _retryDeferred = _retryDeferred || includeDeferred;
     if (_retryTimer != null || _authPaused) return;
     final delay = _retryDelayMs;
     _retryDelayMs = (_retryDelayMs * 2).clamp(2000, 60000);
     _retryTimer = Timer(Duration(milliseconds: delay), () {
       _retryTimer = null;
-      unawaited(flushOutbox());
+      final includeDeferred = _retryDeferred;
+      _retryDeferred = false;
+      unawaited(flushOutbox(includeDeferred: includeDeferred));
     });
+  }
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    _deferredTimer?.cancel();
+    super.dispose();
   }
 
   bool _isPermanentClientError(int? status) =>
