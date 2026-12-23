@@ -20,7 +20,6 @@ import {
 
 export const SPARKLINE_DAYS = 14;
 const MAX_FEATURE_TRENDS = 6;
-const MAX_VERSION_ROWS = 8;
 const BASE_PLATFORMS = ['android'] as const;
 
 export interface DayBucket {
@@ -352,7 +351,6 @@ export function buildVersionAdoption(
         b.events - a.events ||
         a.appVersion.localeCompare(b.appVersion),
     )
-    .slice(0, MAX_VERSION_ROWS)
     .map((acc) => ({
       appVersion: acc.appVersion,
       platform: acc.platform,

@@ -1,0 +1,10 @@
+{
+  "jobs": [
+    { "name": "poll", "schedule": "*/5 * * * *", "zone": "UTC", "deadline": "600s" },
+    { "name": "analytics", "schedule": "0 0 * * 1", "zone": "UTC", "deadline": "600s" },
+    { "name": "cleanup", "schedule": "0 3 * * *", "zone": "UTC", "deadline": "600s" },
+    { "name": "youtube-sync", "schedule": "0 12 * * *", "zone": "Asia/Kolkata", "deadline": "1800s" },
+    { "name": "websub-renew", "schedule": "0 0 * * *", "zone": "UTC", "deadline": "1800s" }
+  ],
+  "retired": ["video-push", "embedding"]
+}
