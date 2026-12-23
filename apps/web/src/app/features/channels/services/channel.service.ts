@@ -45,8 +45,8 @@ export class ChannelService {
   private channelsFetchedAt = 0;
   private readonly channelsCacheMs = 60_000;
   private subscriptionMutationVersion = 0;
-  private subscriptionsFetchedAt = 0;
-  private subscriptionsFetchedUser?: string;
+  private subscriptionsAttemptedUser?: string;
+  private subscriptionsInFlightUser?: string;
 
   private readonly library = inject(VideoLibraryService);
   private readonly prefs = inject(ContentPreferencesService);
@@ -66,6 +66,7 @@ export class ChannelService {
     effect(() => {
       const user = this.auth.currentUser();
       const needsSignIn = this.auth.sessionNeedsSignIn();
+      const canSync = this.auth.canSync();
       const nextFavKey = this.favouritesStorageKey();
       if (nextFavKey !== this.syncedFavKey) {
         this.syncedFavKey = nextFavKey;
@@ -82,11 +83,11 @@ export class ChannelService {
             if (!this.areSameIdSets(localIds, this.subscribedIds())) {
               this.setLocalSubscriptions(localIds);
             }
-            if (!needsSignIn) void this.loadSubscriptions();
             if (!needsSignIn && this.auth.isAdmin()) {
               void this.refreshPendingRequestsSummary();
             }
           } else {
+            this.subscriptionsAttemptedUser = undefined;
             this.channelRequests.set([]);
             this.pendingRequestsSummary.set({
               channelRequests: 0,
@@ -101,6 +102,9 @@ export class ChannelService {
             );
           }
         });
+      }
+      if (user && !needsSignIn && canSync) {
+        untracked(() => void this.loadSubscriptions());
       }
     });
 
@@ -184,15 +188,16 @@ export class ChannelService {
 
   async loadSubscriptions(force = false): Promise<void> {
     const user = this.auth.currentUser()?.id;
-    if (!force && user && user === this.subscriptionsFetchedUser &&
-        Date.now() - this.subscriptionsFetchedAt < 60_000) return;
     if (!this.auth.isAuthenticated() || !this.auth.canSync()) {
       return;
     }
-    if (this.inFlightSubscriptionsSync) {
+    if (this.inFlightSubscriptionsSync && this.subscriptionsInFlightUser === user) {
       return this.inFlightSubscriptionsSync;
     }
+    if (!force && user && user === this.subscriptionsAttemptedUser) return;
 
+    this.subscriptionsAttemptedUser = user;
+    this.subscriptionsInFlightUser = user;
     const versionBefore = this.subscriptionMutationVersion;
     const acknowledgementVersion = this.userSync.acknowledgementVersion;
     const userId = this.auth.currentUser()?.id;
@@ -204,12 +209,11 @@ export class ChannelService {
         if (versionBefore !== this.subscriptionMutationVersion ||
             acknowledgementVersion !== this.userSync.acknowledgementVersion ||
             userId !== this.auth.currentUser()?.id) {
+          if (userId === this.auth.currentUser()?.id) this.subscriptionsAttemptedUser = undefined;
           return;
         }
         const ids = this.extractSubscriptionIds(res);
         if (ids !== null) {
-          this.subscriptionsFetchedAt = Date.now();
-          this.subscriptionsFetchedUser = userId;
           const projected = this.projectSubscriptions(ids);
           if (!this.areSameIdSets(projected, this.subscribedIds())) {
             this.setLocalSubscriptions(projected);
@@ -218,16 +222,24 @@ export class ChannelService {
       } catch (error) {
         if (error instanceof HttpErrorResponse && error.status === 401) this.auth.markSessionRejected();
         // fallback to local storage
-      } finally {
-        this.inFlightSubscriptionsSync = null;
       }
     })();
 
-    return this.inFlightSubscriptionsSync;
+    const request = this.inFlightSubscriptionsSync;
+    try {
+      await request;
+    } finally {
+      if (this.inFlightSubscriptionsSync === request) {
+        this.inFlightSubscriptionsSync = null;
+        this.subscriptionsInFlightUser = undefined;
+        if (user && user === this.auth.currentUser()?.id && !this.subscriptionsAttemptedUser) {
+          void this.loadSubscriptions();
+        }
+      }
+    }
   }
 
   async toggleSubscribe(channelId: string): Promise<void> {
-    this.subscriptionsFetchedAt = 0;
     this.subscriptionMutationVersion++;
     const current = new Set(this.subscribedIds());
     const wasSubscribed = current.has(channelId);
@@ -247,7 +259,6 @@ export class ChannelService {
   }
 
   saveChannelSelections(selected: ReadonlySet<string>): void {
-    this.subscriptionsFetchedAt = 0;
     this.subscriptionMutationVersion++;
     const previous = new Set(this.subscribedIds());
     this.setLocalSubscriptions([...selected]);
@@ -261,7 +272,6 @@ export class ChannelService {
   }
 
   async subscribeMany(channelIds: string[]): Promise<void> {
-    this.subscriptionsFetchedAt = 0;
     this.subscriptionMutationVersion++;
     const merged = Array.from(
       new Set([...this.subscribedIds(), ...channelIds]),
