@@ -1,10 +1,10 @@
 name: christianapp
 
 x-app-env: &app-env
-  - path: ${CHRISTIAN_TUBE_COMMON_ENV_FILE:-envs/common.env}
-    required: false
-  - path: ${CHRISTIAN_TUBE_APP_ENV_FILE:-envs/neon.env}
-    required: false
+  - path: ${CHRISTIANAPP_COMMON_ENV_FILE:-envs/common.env}
+    required: true
+  - path: ${CHRISTIANAPP_APP_ENV_FILE:-envs/neon.env}
+    required: true
 
 services:
   db:
