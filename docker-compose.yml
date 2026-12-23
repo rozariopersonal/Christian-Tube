@@ -33,6 +33,7 @@ services:
       context: .
       dockerfile: deployment/prod/Dockerfile.backend
     restart: always
+    command: ["node", "dist/main.js"]
     depends_on:
       db:
         condition: service_healthy
