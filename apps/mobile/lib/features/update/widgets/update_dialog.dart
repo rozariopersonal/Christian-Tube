@@ -24,7 +24,11 @@ class UpdateDialog extends StatefulWidget {
     if (kIsWeb) return Future.value();
     return showDialog<void>(
       context: context,
-      builder: (_) => UpdateDialog(updateData: data),
+      barrierDismissible: data['mandatory'] != true,
+      builder: (_) => PopScope(
+        canPop: data['mandatory'] != true,
+        child: UpdateDialog(updateData: data),
+      ),
     );
   }
 
@@ -52,9 +56,10 @@ class _UpdateDialogState extends State<UpdateDialog> {
     final tokens = context.tokens;
     final colorScheme = theme.colorScheme;
     final version = widget.updateData['latestVersion'] as String? ?? '';
-    final notes = releaseHighlights(
-      widget.updateData['releaseNotes'] as String? ?? '',
-    );
+    final highlights = widget.updateData['highlights'];
+    final notes = highlights is List && highlights.isNotEmpty
+        ? highlights.whereType<String>().toList()
+        : releaseHighlights(widget.updateData['releaseNotes'] as String? ?? '');
     final size = widget.updateData['sizeBytes'] as int? ?? 0;
     final url = widget.updateData['downloadUrl'] as String? ?? '';
 
@@ -112,7 +117,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
       subtitle = withDetail('Connection interrupted');
       icon = Icons.error_outline_rounded;
     } else {
-      title = 'Update Available';
+      title = widget.updateData['mandatory'] == true
+          ? 'Update Required'
+          : 'Update Available';
       subtitle = size > 0 ? withDetail('${_formatMb(size)} MB') : versionLabel;
       icon = Icons.cloud_download_rounded;
     }
@@ -261,11 +268,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Later'),
-            ),
-            const SizedBox(width: 8),
+            if (widget.updateData['mandatory'] != true) ...[
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Later'),
+              ),
+              const SizedBox(width: 8),
+            ],
             FilledButton(
               onPressed: () => UpdateService.launchApkInstaller(state.path!, url),
               child: const Text('Install Now'),
@@ -380,7 +389,17 @@ class _UpdateDialogState extends State<UpdateDialog> {
           ),
           const SizedBox(height: 14),
         ],
-        Wrap(
+        if (widget.updateData['mandatory'] == true) ...[
+          Text(
+            'Install this update to continue using the app.',
+            style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: url.isEmpty ? null : () => _download.start(url, size),
+            child: const Text('Update Now'),
+          ),
+        ] else Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,

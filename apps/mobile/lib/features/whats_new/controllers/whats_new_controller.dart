@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../models/whats_new_models.dart';
 import '../services/whats_new_service.dart';
@@ -7,6 +8,7 @@ import '../services/whats_new_service.dart';
 class WhatsNewController {
   Future<WhatsNewRelease?> loadLatest() async {
     final prefs = await SharedPreferences.getInstance();
-    return WhatsNewService(prefs).fetchRelease();
+    final info = await PackageInfo.fromPlatform();
+    return WhatsNewService(prefs).fetchRelease(version: info.version);
   }
 }

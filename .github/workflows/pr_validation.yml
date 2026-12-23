@@ -69,6 +69,8 @@ jobs:
               - 'tools/transcriber/**'
       - name: Validate What's New JSON
         run: node scripts/validate-whats-new.mjs
+      - name: Test versioned highlights and update policy
+        run: node --test scripts/whats-new-history.test.mjs
       - name: Test manual web deployment validation
         run: node --test scripts/validate-web-run.test.mjs
       - name: Test content rebuild tools

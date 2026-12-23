@@ -105,7 +105,9 @@ class _WhatsNewScreenState extends State<WhatsNewScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Tap any item below to learn more and jump straight to it.',
+                          widget.release.previousVersion == null
+                              ? 'Highlights from this update.'
+                              : 'Highlights since ${Formatters.formatAppVersion(widget.release.previousVersion!)}.',
                           style: TextStyle(
                             color: tokens.onSurfaceMuted,
                             fontSize: 14,
@@ -214,7 +216,7 @@ class _FeatureCard extends StatelessWidget {
         ),
       ),
       child: InkWell(
-        onTap: onTap,
+        onTap: item.detail.isEmpty && item.action == null ? null : onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -227,7 +229,7 @@ class _FeatureCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       item.title,
-                      maxLines: 1,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: tokens.onSurface,
@@ -255,32 +257,36 @@ class _FeatureCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    isExpanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 20,
-                    color: isExpanded ? accent : tokens.onSurfaceMuted,
-                  ),
+                  if (item.detail.isNotEmpty || item.action != null) ...[
+                    const SizedBox(width: 6),
+                    Icon(
+                      isExpanded
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: isExpanded ? accent : tokens.onSurfaceMuted,
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 5),
-              Text(
-                item.summary,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: tokens.onSurfaceMuted,
-                  fontSize: 13,
-                  height: 1.45,
+              if (item.summary.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(
+                  item.summary,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: tokens.onSurfaceMuted,
+                    fontSize: 13,
+                    height: 1.45,
+                  ),
                 ),
-              ),
-              if (isExpanded) ...[
+              ],
+              if (isExpanded && (item.detail.isNotEmpty || item.action != null)) ...[
                 const SizedBox(height: 12),
                 Divider(height: 1, color: tokens.surfaceBorder),
                 const SizedBox(height: 12),
-                MarkdownBody(
+                if (item.detail.isNotEmpty) MarkdownBody(
                   data: item.detail,
                   shrinkWrap: true,
                   styleSheet: MarkdownStyleSheet(

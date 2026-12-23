@@ -1,0 +1,42 @@
+{
+  "3819e5eb": {
+    "id": "local-progress",
+    "badge": "improved",
+    "important": true,
+    "title": "Smoother progress saving",
+    "summary": "Your reading and playback progress stays on your device as you use the app.",
+    "detail": "Changes are saved locally first. Your progress and preferences can be shared across devices when you leave the app or after a longer interval."
+  },
+  "71ceadaf": {
+    "id": "subscription-refresh",
+    "badge": "improved",
+    "important": true,
+    "title": "Quicker channel subscriptions",
+    "summary": "Your subscribed channels are ready when you start using the app.",
+    "detail": "Your subscriptions are loaded once per signed-in session. You can still refresh them whenever you need to."
+  },
+  "b768976d": {
+    "id": "smoother-browsing",
+    "badge": "improved",
+    "important": true,
+    "title": "Smoother video browsing",
+    "summary": "Returning to videos and your library takes fewer repeated lookups.",
+    "detail": "The app reuses recent information when you return to a screen. Fresh information is still fetched when needed."
+  },
+  "e11710bb": {
+    "id": "audio-lookup",
+    "badge": "fix",
+    "important": false,
+    "title": "Find saved audio reliably",
+    "summary": "Audio can still be found on your device when an online lookup has no match.",
+    "detail": "The audio library checks your saved information if the online search does not find a match."
+  },
+  "f980d16b": {
+    "id": "all-app-versions",
+    "badge": "new",
+    "important": false,
+    "title": "See all active versions",
+    "summary": "The analytics dashboard includes every active app version.",
+    "detail": "Administrators can review usage across all active versions in the analytics dashboard."
+  }
+}

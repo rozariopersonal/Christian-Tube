@@ -20,7 +20,7 @@ import { WhatsNewService } from '../services/whats-new.service';
       <header class="page-head">
         <div class="head-copy">
           <h1 class="font-display">What&rsquo;s New</h1>
-          <p class="subtitle">Highlights from recent ChristianApp updates.</p>
+          <p class="subtitle">Highlights from your ChristianApp updates.</p>
         </div>
 
         @if (service.latestRelease(); as latest) {
@@ -69,11 +69,11 @@ import { WhatsNewService } from '../services/whats-new.service';
         </div>
       } @else {
         <div class="releases-stack">
-          @for (release of service.releases(); track release.version) {
+          @for (release of (showHistory() ? service.releases() : service.recentReleases()); track release.version) {
             <section class="release-group" [attr.aria-label]="'Version ' + formatVersion(release.version)">
               <div class="release-head">
                 <span class="version-pill">{{ formatVersion(release.version) }}</span>
-                @if (!service.isVersionSeen(release.version)) {
+                @if (service.isUnseenVersion(release.version)) {
                   <span class="unseen-dot" aria-label="Unseen update">New</span>
                 }
               </div>
@@ -161,6 +161,11 @@ import { WhatsNewService } from '../services/whats-new.service';
                 </div>
               }
             </section>
+          }
+          @if (service.releases().length > 1) {
+            <button type="button" class="mark-seen-btn" (click)="showHistory.set(!showHistory())">
+              {{ showHistory() ? 'Show recent updates' : 'Show release history' }}
+            </button>
           }
         </div>
       }
@@ -507,6 +512,7 @@ export class WhatsNewPageComponent implements OnInit {
   private readonly router = inject(Router);
   readonly service = inject(WhatsNewService);
   readonly expandedKey = signal<string | null>(null);
+  readonly showHistory = signal(false);
 
   ngOnInit(): void {
     void this.reload();

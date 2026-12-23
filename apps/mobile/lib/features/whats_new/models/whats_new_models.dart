@@ -101,11 +101,13 @@ class WhatsNewItem {
 /// Release payload for a single app version in `whats_new.json`.
 class WhatsNewRelease {
   final String version;
+  final String? previousVersion;
   final bool showOnUpdate;
   final List<WhatsNewItem> items;
 
   const WhatsNewRelease({
     required this.version,
+    this.previousVersion,
     required this.showOnUpdate,
     required this.items,
   });
