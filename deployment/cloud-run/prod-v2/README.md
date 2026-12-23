@@ -1,13 +1,19 @@
 # ChristianApp production V2 on Cloud Run
 
-The API is public and the worker requires Cloud Run IAM authentication. Cloud Scheduler invokes the worker using its dedicated service account. The local YouTube processor remains on its existing host.
+The public API and private worker run in `christianapp-518600`, region `us-west1`. Cloud Scheduler invokes the worker with a dedicated service account. The YouTube processor stays on its existing local host.
 
-Build and push the image from the repository root to the production V2 Artifact Registry repository. Use an immutable commit tag or image digest.
+## Releases
 
-The runtime identity needs access to the `ct-prod-v2-config` secret. The scheduler identity needs the Cloud Run Invoker role on the worker. Import configuration from the existing Render V2 service with `import-render-config.py`. The script copies values directly to Secret Manager and validates the database URLs.
+The approved Production job in `.github/workflows/release.yml` selects Cloud Run for v2 and retains Render for v1. GitHub authenticates through the `ct-github-prod` workload identity pool. Its provider restricts access to this repository, the release workflow on main or hotfix branches, and the Production environment. The deployer can update the two services and migration job, write to the `ct-prod-v2` registry, and use the runtime identity.
 
-Run `deploy.ps1 -Project PROJECT_ID -Image IMAGE` to stage both services privately. Verify health, a database-backed read, and the worker authorization before running the same command with `-Activate`. Activation publishes the API, configures the WebSub origin and enables scheduled tasks. It does not update mobile or web client URLs.
+The release builds images from the checked-out commit, pins their digests, and runs the migration job before staging both services. It checks the staged API and a database read before switching traffic to the worker and API. Failed promotion or live checks restore the previous service revisions. Database migrations are not rolled back by service traffic rollback. Keep migrations compatible with the currently running revisions.
 
-The Cloud Run entry point skips database migrations. Apply approved migrations separately before deploying a schema change. The configuration secret is pinned to version 1 in the deployment script.
+The production v2 client origin lives in `instances/christian_tube/config.json`. Existing installed apps retain their embedded URL until an updated app is published. A production URL override in GitHub or Vercel must also match the Cloud Run origin.
 
-The public API rejects the worker task route. Background work is delivered at least once by Cloud Scheduler. Monitor worker failures and the WebSub delivery queue after activation.
+## Operations
+
+The runtime identity accesses version 1 of `ct-prod-v2-config` in Secret Manager. The config is imported with `import-render-config.py`, which validates the database URLs and avoids printing values. To rotate it, add a secret version and update the service and job references deliberately.
+
+`deploy.ps1` stages the API and worker. Run it with `-Activate` to configure public API access, the WebSub origin, and scheduler jobs. Provision `ct-prod-v2-migrate` with the Dockerfile's `migrator` target, the same runtime identity and secret, one task, zero retries, and a 30-minute timeout. Grant the deployer Cloud Run Developer on the job. Set `CLOUD_RUN_MIGRATION_CHECK_ONLY=true` for a status-only execution when verifying setup, then remove it before releases.
+
+The API rejects worker task routes. Scheduler delivery is at least once. Monitor worker errors, WebSub delivery, and the project-scoped billing budget. Budget alerts do not cap spending.
