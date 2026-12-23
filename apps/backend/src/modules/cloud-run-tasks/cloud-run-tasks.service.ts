@@ -1,4 +1,4 @@
-import { ConflictException, Controller, HttpCode, Injectable, NotFoundException, Param, Post } from '@nestjs/common';
+import { Body, ConflictException, Controller, HttpCode, Injectable, NotFoundException, Param, Post } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { AnalyticsRollupService } from '../analytics/analytics-rollup.service';
 import { AuthSessionService } from '../auth/auth-session.service';
@@ -7,6 +7,7 @@ import { ChannelNoticesService } from '../notifications/channel-notices.service'
 import { VideoPushService } from '../notifications/video-push.service';
 import { ProductionV2WebSubService } from '../sync/production-v2-websub.service';
 import { SyncService } from '../sync/sync.service';
+import { dispatchStagingTick } from './staging-task-clock';
 
 @Injectable()
 export class CloudRunTasksService {
@@ -18,11 +19,14 @@ export class CloudRunTasksService {
     return this.modules.get(type, { strict: false });
   }
 
-  async run(task: string): Promise<void> {
+  async run(task: string, body?: unknown): Promise<void> {
     if (this.running.has(task)) throw new ConflictException('Task is already running');
     this.running.add(task);
     try {
       switch (task) {
+        case 'tick':
+          await dispatchStagingTick(body);
+          break;
         case 'video-push':
           await this.get(VideoPushService).drainVideoPushQueue();
           break;
@@ -68,12 +72,12 @@ export class CloudRunTasksController {
 
   @Post(':task')
   @HttpCode(200)
-  async run(@Param('task') task: string): Promise<{ completed: true }> {
+  async run(@Param('task') task: string, @Body() body?: unknown): Promise<{ completed: true }> {
     // The worker service is private in Cloud Run IAM. The public API rejects this route.
     if (process.env.CLOUD_RUN_SCHEDULED_TASKS !== 'true' || process.env.CLOUD_RUN_TASK_ROLE !== 'worker') {
       throw new NotFoundException();
     }
-    await this.tasks.run(task);
+    await this.tasks.run(task, body);
     return { completed: true };
   }
 }

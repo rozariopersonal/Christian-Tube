@@ -18,9 +18,9 @@ PROD_TARGET_URL="$(node "$ROOT_DIR/scripts/production-target.cjs" apiBaseUrl "$I
 EFFECTIVE_API_URL="${API_BASE_URL:-}"
 if [ -z "$EFFECTIVE_API_URL" ]; then
   if [ "${DEPLOY_ENV:-}" = "alpha" ] || { [ -z "${DEPLOY_ENV:-}" ] && [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; }; then
-    EFFECTIVE_API_URL="${ALPHA_API_BASE_URL:-https://christianapp-alpha.onrender.com}"
+    EFFECTIVE_API_URL="${ALPHA_API_BASE_URL:-https://ct-alpha-api-duvmfihbna-uw.a.run.app}"
   elif [ "${DEPLOY_ENV:-}" = "beta" ] || [ "${DEPLOY_ENV:-}" = "staging" ] || { [ -z "${DEPLOY_ENV:-}" ] && [ "${VERCEL_ENV:-}" != "production" ]; }; then
-    EFFECTIVE_API_URL="${BETA_API_BASE_URL:-${STAGING_API_BASE_URL:-https://christianapp-beta.onrender.com}}"
+    EFFECTIVE_API_URL="${BETA_API_BASE_URL:-${STAGING_API_BASE_URL:-https://ct-beta-api-duvmfihbna-uw.a.run.app}}"
   fi
 fi
 
@@ -90,8 +90,8 @@ WEB_ENV="$WEB_ENV" EFFECTIVE_API_URL="$EFFECTIVE_API_URL" PROD_TARGET_URL="$PROD
     environment: env.WEB_ENV,
     apiBaseUrl: env.EFFECTIVE_API_URL || undefined,
     apiBaseUrls: {
-      alpha: (env.WEB_ENV === 'alpha' && env.EFFECTIVE_API_URL) || env.ALPHA_API_BASE_URL || 'https://christianapp-alpha.onrender.com',
-      beta: (env.WEB_ENV === 'beta' && env.EFFECTIVE_API_URL) || env.BETA_API_BASE_URL || env.STAGING_API_BASE_URL || 'https://christianapp-beta.onrender.com',
+      alpha: (env.WEB_ENV === 'alpha' && env.EFFECTIVE_API_URL) || env.ALPHA_API_BASE_URL || 'https://ct-alpha-api-duvmfihbna-uw.a.run.app',
+      beta: (env.WEB_ENV === 'beta' && env.EFFECTIVE_API_URL) || env.BETA_API_BASE_URL || env.STAGING_API_BASE_URL || 'https://ct-beta-api-duvmfihbna-uw.a.run.app',
       prod: (env.WEB_ENV === 'prod' && env.EFFECTIVE_API_URL) || env.PROD_API_BASE_URL || env.PROD_TARGET_URL
     }
   };

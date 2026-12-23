@@ -111,7 +111,9 @@ export class VideosService implements OnModuleInit {
 
   async onModuleInit() {
     if (process.env.NODE_ENV === "test") return;
-    // V2 installs search indexes and the trigger through Prisma migrations.
+    // Staging and V2 install search indexes through verified migrations.
+    if (process.env.STAGING_SCHEMA_READY === "true" &&
+        (process.env.STAGING_CHANNEL === "alpha" || process.env.STAGING_CHANNEL === "beta")) return;
     if (process.env.PRODUCTION_GENERATION === "v2" && process.env.PROD_V2_MIGRATIONS_READY === "true") return;
     // Install searchVector trigger idempotently and backfill NULL rows in 1k batches without blocking boot.
     setTimeout(() => {
