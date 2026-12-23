@@ -113,6 +113,8 @@ class ChannelService extends ChangeNotifier {
   Set<String> _subscribedIds = {};
   final Map<String, String> _channelNamesById = {};
   int _subscriptionMutationVersion = 0;
+  DateTime? _subscriptionsFetchedAt;
+  String? _subscriptionsFetchedUser;
   Future<void>? _inFlightSubscriptionsSync;
   Future<void>? _inFlightChannels;
   DateTime? _channelsFetchedAt;
@@ -153,6 +155,7 @@ class ChannelService extends ChangeNotifier {
   /// Seeds initial followed channel IDs (e.g. from onboarding).
   void seedSubscribedIds(Set<String> ids) {
     if (ids.isEmpty) return;
+    _subscriptionsFetchedAt = null;
     _subscriptionMutationVersion++;
     final newIds = ids.difference(_subscribedIds);
     final merged = {..._subscribedIds, ...ids};
@@ -176,7 +179,18 @@ class ChannelService extends ChangeNotifier {
     _channelNamesById[id] = clean;
   }
 
+  Future<void> refreshSubscriptions() {
+    _subscriptionsFetchedAt = null;
+    return loadSubscriptions();
+  }
+
   Future<void> loadSubscriptions() async {
+    final user = _authService?.currentUser?.id;
+    if (_isAuthenticated && user != null &&
+        user == _subscriptionsFetchedUser && _subscriptionsFetchedAt != null &&
+        DateTime.now().difference(_subscriptionsFetchedAt!) < const Duration(minutes: 1)) {
+      return;
+    }
     if (_inFlightSubscriptionsSync != null) {
       return _inFlightSubscriptionsSync!;
     }
@@ -223,6 +237,8 @@ class ChannelService extends ChangeNotifier {
                 ?.whereType<String>()
                 .toSet() ??
             const <String>{};
+        _subscriptionsFetchedAt = DateTime.now();
+        _subscriptionsFetchedUser = userId;
         _subscribedIds = _projectWithPendingOps(channelIds);
 
         final subscribedChannels = response.data['channels'];
@@ -631,6 +647,7 @@ class ChannelService extends ChangeNotifier {
   }
 
   void toggleSubscribe(String channelId) {
+    _subscriptionsFetchedAt = null;
     _subscriptionMutationVersion++;
     final wasSubscribed = _subscribedIds.contains(channelId);
     final willSubscribe = !wasSubscribed;
@@ -682,6 +699,7 @@ class ChannelService extends ChangeNotifier {
       for (final id in selected.difference(previous)) id: true,
     };
     if (changes.isEmpty) return;
+    _subscriptionsFetchedAt = null;
     _subscriptionMutationVersion++;
     for (final change in changes.entries) {
       _applySubscriptionState(change.key, change.value);

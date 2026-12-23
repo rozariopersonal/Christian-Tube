@@ -61,6 +61,17 @@ describe('WebAnalyticsService & catalog', () => {
     vi.restoreAllMocks();
   });
 
+  it('retains failed preference batches and removes only the reserved events', () => {
+    analytics.trackFeatureAction('articles', 'open');
+    const failed = analytics.reserveForPreferenceSync()!;
+    expect(analytics.reserveForPreferenceSync()).toBeNull();
+    analytics.finishPreferenceSync(failed, false);
+    const batch = analytics.reserveForPreferenceSync()!;
+    for (let i = 0; i < 500; i++) analytics.trackFeatureAction('articles', 'next');
+    analytics.finishPreferenceSync(batch, true);
+    expect(analytics.queuedCount()).toBe(500);
+  });
+
   it('maps all canonical routes via featureKeyForRoute and defines 16 SETTING_DEFAULTS', () => {
     expect(Object.keys(SETTING_DEFAULTS)).toHaveLength(16);
     expect(featureKeyForRoute('/feed')).toBe('video_feed');
@@ -195,7 +206,11 @@ describe('WebAnalyticsService & catalog', () => {
     expect(okReq.request.body.events).toHaveLength(50);
     okReq.flush({ accepted: 50 });
 
-    expect(analytics.queuedCount()).toBe(450);
+    for (let i = 0; i < 9; i++) {
+      const next = httpMock.expectOne(r => r.url.endsWith('/api/analytics/events'));
+      next.flush({ accepted: 50 });
+    }
+    expect(analytics.queuedCount()).toBe(0);
   });
 
   it('flushes active dwell on visibilitychange hidden and tracks nudge events', async () => {

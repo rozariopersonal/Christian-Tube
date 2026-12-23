@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api_client.dart';
+import '../analytics/analytics_service.dart';
 import '../../features/auth/auth_service.dart';
 
 class SyncOp {
@@ -80,10 +81,17 @@ class UserSyncService extends ChangeNotifier {
 
   final Dio _dio;
   final bool Function()? _canSyncOverride;
+  final AnalyticsService? _analytics;
 
   UserSyncService._internal({Dio? dio})
       : _dio = dio ?? ApiClient().dio,
-        _canSyncOverride = null {
+        _canSyncOverride = null,
+        _analytics = AnalyticsService.instance {
+    AnalyticsService.instance.setPreferenceSync(() async {
+      if (_pendingOps.values.any((op) => op.kind == 'preference')) {
+        await flushOutbox(includeDeferred: true);
+      }
+    });
     _loadClockOffset();
   }
 
@@ -91,8 +99,10 @@ class UserSyncService extends ChangeNotifier {
   UserSyncService.forTesting({
     Dio? dio,
     bool Function()? canSyncCheck,
+    AnalyticsService? analytics,
   })  : _dio = dio ?? ApiClient().dio,
-        _canSyncOverride = canSyncCheck;
+        _canSyncOverride = canSyncCheck,
+        _analytics = analytics;
 
   bool get _canSync =>
       _canSyncOverride?.call() ?? (AuthService.shared?.canSync ?? true);
@@ -595,12 +605,19 @@ class UserSyncService extends ChangeNotifier {
       }
       body['fieldTimestamps'] = fieldTimestamps;
 
+      final batch = await _analytics?.reserveForPreferenceSync();
+      if (batch != null) body['analytics'] = batch.payload;
+      var analyticsAccepted = false;
       try {
+        if (_activeUserId != userId || !_canSync) return;
         final response = await _dio.patch('/api/user/preferences', data: body);
+        analyticsAccepted = batch != null && response.data is Map &&
+            response.data['analyticsAccepted'] == batch.events.length;
         acknowledgedPreferenceWrite = true;
         if (response.data is Map) {
           acknowledgedPreferences =
-              Map<String, dynamic>.from(response.data as Map);
+              Map<String, dynamic>.from(response.data as Map)
+                ..remove('analyticsAccepted');
         } else {
           needsRemoteRefresh = true;
         }
@@ -619,6 +636,10 @@ class UserSyncService extends ChangeNotifier {
           }
         } else {
           shouldRetry = true;
+        }
+      } finally {
+        if (batch != null) {
+          await _analytics!.finishPreferenceSync(batch, accepted: analyticsAccepted);
         }
       }
     }

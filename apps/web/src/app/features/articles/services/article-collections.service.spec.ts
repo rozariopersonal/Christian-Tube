@@ -24,6 +24,23 @@ describe('ArticleCollectionsService', () => {
   });
   afterEach(() => { TestBed.resetTestingModule(); localStorage.clear(); });
 
+  it('coalesces progress and uses the mutation response without reloading all rows', async () => {
+    api.post.mockImplementation((...args: unknown[]) => {
+      const event = args[1] as { key: string; value: unknown };
+      return of({ key: event.key, state: { progress: event.value } });
+    });
+    user.set({ id: 'one' }); TestBed.flushEffects();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const key = collections.key('en', 'a');
+    collections.start(key); collections.position(key, 20, 2); collections.position(key, 60, 6);
+    expect(api.post).not.toHaveBeenCalled();
+    await collections.sync();
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(collections.get(key).progress?.percent).toBe(60);
+    api.post.mockReset(); api.post.mockReturnValue(of({}));
+  });
+
   it('keeps flags independent and retains completion during a reread', () => {
     const key = collections.key('EN', '2026_11_29');
     expect(key).toBe('en:2026_11_29');

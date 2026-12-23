@@ -3,6 +3,7 @@ import { Injectable, OnDestroy, effect, inject, signal, untracked } from '@angul
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../api/api.service';
 import { AuthService } from '../auth/auth.service';
+import { WebAnalyticsService } from '../analytics/web-analytics.service';
 
 export type SyncWatchItemType =
   | 'watch_later'
@@ -88,6 +89,7 @@ export const DEFERRED_SYNC_INTERVAL_MS = 60 * 60 * 1000;
 export class UserSyncService implements OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly analytics = inject(WebAnalyticsService, { optional: true });
 
   readonly remoteState = signal<RemoteSyncState | null>(null);
   readonly pendingOps = signal<Record<string, SyncOp>>({});
@@ -136,6 +138,11 @@ export class UserSyncService implements OnDestroy {
   };
 
   constructor() {
+    this.analytics?.setPreferenceSync?.(async () => {
+      if (Object.values(this.pendingOps()).some(op => op.kind === 'preference')) {
+        await this.flushOutbox(true);
+      }
+    });
     this.unregisterSignOut = this.auth.registerSignOutCleanup?.(() => {
       void this.flushOutbox(true, true);
     });
@@ -454,6 +461,24 @@ export class UserSyncService implements OnDestroy {
     return this.inFlightSync;
   }
 
+  private async patchPreferences(
+    body: Record<string, unknown>, keepalive = false,
+  ): Promise<RemoteSyncState['preferences']> {
+    const batch = this.analytics?.reserveForPreferenceSync?.() ?? null;
+    let accepted = false;
+    try {
+      const response = await firstValueFrom(this.api.patch<
+        NonNullable<RemoteSyncState['preferences']> & { analyticsAccepted?: number }
+      >('/api/user/preferences', batch ? { ...body, analytics: batch.payload } : body, keepalive));
+      accepted = !!batch && response?.analyticsAccepted === batch.events.length;
+      if (!response) return undefined;
+      const { analyticsAccepted: _acknowledgement, ...preferences } = response;
+      return preferences;
+    } finally {
+      if (batch) this.analytics?.finishPreferenceSync?.(batch, accepted);
+    }
+  }
+
   async flushOutbox(includeDeferred = false, keepalive = false): Promise<void> {
     const userId = this.auth.currentUser()?.id;
     if (!userId || this.authPaused || !this.auth.canSync()) return;
@@ -496,9 +521,7 @@ export class UserSyncService implements OnDestroy {
     preferenceBody['fieldTimestamps'] = fieldTimestamps;
     // Start both requests before the browser can suspend the page.
     const backgroundPreferences = keepalive && prefOps.length > 0
-      ? firstValueFrom(this.api.patch<RemoteSyncState['preferences']>(
-          '/api/user/preferences', preferenceBody, true,
-        ))
+      ? this.patchPreferences(preferenceBody, true)
       : null;
     if (backgroundPreferences) void backgroundPreferences.catch(() => undefined);
 
@@ -546,9 +569,7 @@ export class UserSyncService implements OnDestroy {
     if (this.auth.currentUser()?.id !== userId) return;
     if (prefOps.length > 0) {
       try {
-        acknowledgedPreferences = await (backgroundPreferences ?? firstValueFrom(
-          this.api.patch<RemoteSyncState['preferences']>('/api/user/preferences', preferenceBody),
-        ));
+        acknowledgedPreferences = await (backgroundPreferences ?? this.patchPreferences(preferenceBody));
         acknowledgedPreferenceWrite = true;
         if (!acknowledgedPreferences) needsRemoteRefresh = true;
         for (const [key] of prefOps) keysToRemove.add(key);

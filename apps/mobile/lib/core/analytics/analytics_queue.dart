@@ -91,6 +91,17 @@ class AnalyticsQueue {
     });
   }
 
+  /// Removes only the events that were actually sent, even if the ring buffer
+  /// evicted older events while the request was in flight.
+  Future<void> acknowledgeEvents(List<AnalyticsEvent> events) {
+    final sent = Set<AnalyticsEvent>.identity()..addAll(events);
+    _events.removeWhere(sent.contains);
+    return _serialized(() async {
+      await _loadInternal();
+      await _persist();
+    });
+  }
+
   Future<void> clear() {
     return _serialized(() async {
       _loaded = true;

@@ -72,6 +72,31 @@ void main() {
     });
   });
 
+  test('preference reservations retain failed batches and acknowledge only sent events', () async {
+    final queue = AnalyticsQueue();
+    final service = AnalyticsService.forTesting(
+      queue: queue,
+      deviceIdProvider: () async => 'device-123',
+      platformOverride: 'android',
+      appVersionOverride: '2.0.0',
+    );
+    await service.initialize();
+    service.trackFeatureAction('articles', 'open');
+    final failed = (await service.reserveForPreferenceSync())!;
+    expect(failed.payload['events'], hasLength(1));
+    expect(await service.reserveForPreferenceSync(), isNull);
+    await service.finishPreferenceSync(failed, accepted: false);
+    expect(service.queuedCount, 1);
+
+    final sent = (await service.reserveForPreferenceSync())!;
+    for (var i = 0; i < AnalyticsQueue.maxEvents; i++) {
+      service.trackFeatureAction('articles', 'new');
+    }
+    await service.finishPreferenceSync(sent, accepted: true);
+    expect(service.queuedCount, AnalyticsQueue.maxEvents);
+    service.dispose();
+  });
+
   group('AnalyticsService route & dwell tracking', () {
     test('records screen_view with accurate durationMs on route transitions', () async {
       var now = DateTime.utc(2026, 1, 1, 12, 0, 0);

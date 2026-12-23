@@ -16,7 +16,7 @@ export const ANALYTICS_QUEUE_STORAGE_KEY = 'ct_web_analytics_queue_v1';
 const MAX_QUEUE_SIZE = 500;
 const MAX_BATCH_SIZE = 50;
 const MAX_DWELL_MS = 14_400_000;
-const FLUSH_INTERVAL_MS = 30_000;
+const FLUSH_INTERVAL_MS = 60 * 60 * 1000;
 
 function generateSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -60,6 +60,11 @@ function enrichMetadata(
   return cloned;
 }
 
+export interface AnalyticsSyncBatch {
+  payload: AnalyticsBatchPayload;
+  events: QueuedAnalyticsEvent[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class WebAnalyticsService implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
@@ -71,6 +76,8 @@ export class WebAnalyticsService implements OnDestroy {
   private queue: QueuedAnalyticsEvent[] = this.readQueue();
   private initialized = false;
   private flushing = false;
+  private syncPreferences?: () => Promise<void>;
+  private lastFlushAttempt = 0;
   private activeRoute: string | null = null;
   private activeRouteStartedAt: number | null = null;
   private routerSub: Subscription | null = null;
@@ -129,7 +136,7 @@ export class WebAnalyticsService implements OnDestroy {
 
     this.flushTimer = setInterval(() => {
       if (this.queue.length > 0) {
-        this.flush();
+        void this.flushWithPreferences();
       }
     }, FLUSH_INTERVAL_MS);
   }
@@ -220,33 +227,62 @@ export class WebAnalyticsService implements OnDestroy {
     });
   }
 
-  flush(): void {
-    if (this.flushing || this.queue.length === 0 || !this.api) return;
+  setPreferenceSync(sync: () => Promise<void>): void {
+    this.syncPreferences = sync;
+  }
 
-    const batch = this.queue
-      .slice(0, MAX_BATCH_SIZE)
-      .map((event) => this.withTzOffset(event));
+  private async flushWithPreferences(): Promise<void> {
+    try { await this.syncPreferences?.(); } catch { /* retry on the next flush */ }
+    this.flush();
+  }
+
+  /** Reserves a batch until the preference request has completed. */
+  reserveForPreferenceSync(): AnalyticsSyncBatch | null {
+    if (this.flushing || !this.queue.length) return null;
+    const events: QueuedAnalyticsEvent[] = [];
+    // Leave room for preference fields within browser keepalive limits.
+    let bytes = 0;
+    const encoder = new TextEncoder();
+    for (const event of this.queue.slice(0, MAX_BATCH_SIZE)) {
+      const size = encoder.encode(JSON.stringify(event)).length;
+      if (events.length && bytes + size > 48_000) break;
+      events.push(event);
+      bytes += size;
+    }
     const payload: AnalyticsBatchPayload = {
       deviceId: this.tokenStore.getDeviceId(),
       platform: 'web',
       appVersion: this.resolveAppVersion(),
-      events: batch,
+      events: events.map(event => this.withTzOffset(event)),
     };
-
     this.flushing = true;
+    this.lastFlushAttempt = Date.now();
+    return { payload, events };
+  }
+
+  finishPreferenceSync(batch: AnalyticsSyncBatch, accepted: boolean): void {
+    if (accepted) {
+      const sent = new Set(batch.events);
+      this.queue = this.queue.filter(event => !sent.has(event));
+      this.persistQueue();
+    }
+    this.flushing = false;
+  }
+
+  flush(): void {
+    if (!this.api) return;
+    const batch = this.reserveForPreferenceSync();
+    if (!batch) return;
     try {
-      this.api.post<unknown>('/api/analytics/events', payload).subscribe({
+      this.api.post<unknown>('/api/analytics/events', batch.payload).subscribe({
         next: () => {
-          this.queue = this.queue.slice(batch.length);
-          this.persistQueue();
-          this.flushing = false;
+          this.finishPreferenceSync(batch, true);
+          if (this.queue.length) this.flush();
         },
-        error: () => {
-          this.flushing = false;
-        },
+        error: () => this.finishPreferenceSync(batch, false),
       });
     } catch {
-      this.flushing = false;
+      this.finishPreferenceSync(batch, false);
     }
   }
 
@@ -300,6 +336,10 @@ export class WebAnalyticsService implements OnDestroy {
       this.queue = this.queue.slice(this.queue.length - MAX_QUEUE_SIZE);
     }
     this.persistQueue();
+    if (this.initialized && this.queue.length >= MAX_QUEUE_SIZE && !this.flushing &&
+        Date.now() - this.lastFlushAttempt >= 300_000) {
+      void this.flushWithPreferences();
+    }
   }
 
   private readQueue(): QueuedAnalyticsEvent[] {

@@ -10,6 +10,7 @@ import '../core/layout/shell_back_handler.dart';
 import '../core/services/bottom_bar_visibility_service.dart';
 import '../core/services/user_sync_service.dart';
 import '../features/user_items/services/user_item_sync_service.dart';
+import '../features/articles/services/article_collections.dart';
 import '../core/theme/app_tokens.dart';
 import '../features/auth/auth_service.dart';
 import '../features/shorts/players/shorts_player.dart';
@@ -80,17 +81,22 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      ArticleCollections.onBackground();
+      AnalyticsService.instance.onAppPaused(deferFlush: true);
       unawaited(() async {
         try {
           await AudioPlayerController.instance.flushPlayback();
         } finally {
-          await UserSyncService.instance.flushOutbox(includeDeferred: true);
+          try {
+            await UserSyncService.instance.flushOutbox(includeDeferred: true);
+          } finally {
+            await AnalyticsService.instance.flush();
+          }
         }
       }());
     }
-    if (state == AppLifecycleState.paused) {
-      AnalyticsService.instance.onAppPaused();
-    } else if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed) {
+      ArticleCollections.onResume();
       AnalyticsService.instance.onAppResumed();
     }
   }

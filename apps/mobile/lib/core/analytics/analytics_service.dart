@@ -60,12 +60,19 @@ String _classifyQueryType(String query) {
   return wordCount <= 2 ? 'short_keyword' : 'phrase';
 }
 
+class AnalyticsSyncBatch {
+  final List<AnalyticsEvent> events;
+  final Map<String, dynamic> payload;
+
+  const AnalyticsSyncBatch(this.events, this.payload);
+}
+
 /// Offline-first, batched telemetry service that buffers events locally and
 /// flushes them periodically and on lifecycle pauses.
 class AnalyticsService {
   static const int _maxDwellMs = 14400000; // 4 hours
   static const int _batchSize = 50;
-  static const Duration _defaultFlushInterval = Duration(seconds: 30);
+  static const Duration _defaultFlushInterval = Duration(hours: 1);
 
   static final AnalyticsService instance = AnalyticsService._internal();
 
@@ -89,6 +96,8 @@ class AnalyticsService {
   bool _initialized = false;
   Future<void>? _initFuture;
   bool _isFlushing = false;
+  Future<void> Function()? _syncPreferences;
+  DateTime? _lastFlushAttempt;
   ApiClient? _apiClient;
 
   AnalyticsService._internal()
@@ -174,10 +183,24 @@ class AnalyticsService {
     } catch (_) {}
   }
 
+  /// Allows the periodic flush to include pending account preferences.
+  void setPreferenceSync(Future<void> Function() sync) {
+    _syncPreferences = sync;
+  }
+
+  Future<void> _flushWithPreferences() async {
+    try {
+      await _syncPreferences?.call();
+    } catch (e) {
+      debugPrint('Analytics preference sync warning: $e');
+    }
+    await flush();
+  }
+
   void _startTimer() {
     _flushTimer?.cancel();
     _flushTimer = Timer.periodic(_flushInterval, (_) {
-      unawaited(flush());
+      unawaited(_flushWithPreferences());
     });
   }
 
@@ -203,14 +226,14 @@ class AnalyticsService {
 
   /// Emits dwell time for the active screen, pauses the flush timer, and
   /// flushes queued events to the backend.
-  void onAppPaused() {
+  void onAppPaused({bool deferFlush = false}) {
     final now = _clock();
     if (_activeRoute != null && _activeRouteStartedAt != null) {
       _enqueueScreenView(_activeRoute!, _activeRouteStartedAt!, now);
       _activeRouteStartedAt = null;
     }
     _stopTimer();
-    unawaited(flush());
+    if (!deferFlush) unawaited(flush());
   }
 
   /// Resets the dwell timer for the active screen and resumes periodic flushing.
@@ -471,6 +494,48 @@ class AnalyticsService {
         debugPrint('AnalyticsService enqueue error: $e');
       }),
     );
+    final lastAttempt = _lastFlushAttempt;
+    if (_enableTimer && _queue.length >= AnalyticsQueue.maxEvents && !_isFlushing &&
+        (lastAttempt == null || _clock().difference(lastAttempt) >= const Duration(minutes: 5))) {
+      unawaited(_flushWithPreferences());
+    }
+  }
+
+  Future<AnalyticsSyncBatch?> _makeBatch() async {
+    final events = _queue.peekBatch(_batchSize);
+    if (events.isEmpty) return null;
+    final deviceId = await _resolveDeviceId();
+    return AnalyticsSyncBatch(events, <String, dynamic>{
+      'deviceId': deviceId,
+      'platform': _resolvePlatform(),
+      'appVersion': _resolveAppVersion(),
+      'events': events.map((e) => _withEnrichedMetadata(e).toJson()).toList(growable: false),
+    });
+  }
+
+  /// Reserves one batch for the next preference request. The caller must
+  /// always finish the reservation, including when the request fails.
+  Future<AnalyticsSyncBatch?> reserveForPreferenceSync() async {
+    if (_isFlushing) return null;
+    _isFlushing = true;
+    try {
+      await _queue.load();
+      final batch = await _makeBatch();
+      if (batch != null) return batch;
+    } catch (e) {
+      debugPrint('AnalyticsService reservation warning: $e');
+    }
+    _isFlushing = false;
+    return null;
+  }
+
+  Future<void> finishPreferenceSync(AnalyticsSyncBatch batch,
+      {required bool accepted}) async {
+    try {
+      if (accepted) await _queue.acknowledgeEvents(batch.events);
+    } finally {
+      _isFlushing = false;
+    }
   }
 
   /// Flushes queued events in batches of up to 50. Safe to call repeatedly and
@@ -478,23 +543,15 @@ class AnalyticsService {
   Future<void> flush() async {
     if (_isFlushing) return;
     _isFlushing = true;
+    _lastFlushAttempt = _clock();
     try {
       await _queue.load();
       while (_queue.length > 0) {
-        final batch = _queue.peekBatch(_batchSize);
-        if (batch.isEmpty) break;
-        final deviceId = await _resolveDeviceId();
-        final payload = <String, dynamic>{
-          'deviceId': deviceId,
-          'platform': _resolvePlatform(),
-          'appVersion': _resolveAppVersion(),
-          'events': batch
-              .map((e) => _withEnrichedMetadata(e).toJson())
-              .toList(growable: false),
-        };
+        final batch = await _makeBatch();
+        if (batch == null) break;
         final sender = _sender;
-        await (sender != null ? sender(payload) : _defaultSender(payload));
-        await _queue.acknowledge(batch.length);
+        await (sender != null ? sender(batch.payload) : _defaultSender(batch.payload));
+        await _queue.acknowledgeEvents(batch.events);
       }
     } catch (e) {
       debugPrint('AnalyticsService flush warning: $e');
