@@ -151,7 +151,7 @@ export async function fetchEligibleVideos(
             ELSE 0
           END >= $2
       AND v.type = 'VIDEO'::"VideoType"
-      AND v."mediaKind" <> 'SONG'::"VideoKind"
+      AND COALESCE(v."mediaKind"::text, 'VIDEO') <> 'SONG'
       AND COALESCE(s.ingest->>'status', 'pending') = 'completed'
       AND v."audioUrl" IS NOT NULL
       AND COALESCE(s.transcription->>'status', 'pending') IN ('pending', 'failed')
@@ -552,18 +552,18 @@ export async function batchMarkSkipped(
   return items.length;
 }
 
-/** Save a transcript, its timestamped sentences, status, and Neon outbox atomically. */
+/** Save locally, optionally omitting legacy sentence rows and the Neon outbox. */
 export async function saveCompletedLocally(
   pool: pg.Pool,
   item: BatchCompletedItem,
-  directProductionV2 = false,
+  transcriptOnly = false,
 ): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await batchSaveSentences(client, [item]);
+    if (!transcriptOnly) await batchSaveSentences(client, [item]);
     await batchMarkCompleted(client, [item]);
-    if (directProductionV2) {
+    if (transcriptOnly) {
       await client.query('COMMIT');
       return;
     }
@@ -593,7 +593,7 @@ export async function saveProductionBatch(pool: pg.Pool, items: BatchCompletedIt
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await batchSaveSentences(client, items);
+    // Production uses timestamped Transcription.content for Upstash indexing.
     await batchMarkCompleted(client, items);
     await client.query('COMMIT');
   } catch (error) {

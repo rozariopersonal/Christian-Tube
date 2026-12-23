@@ -156,7 +156,7 @@ describe('fetchEligibleVideos', () => {
     assert.match(sql, /v\."audioUrl" IS NOT NULL/);
     assert.ok(sql.includes('v.id NOT IN (SELECT t."videoId" FROM "Transcription"'));
     assert.match(sql, /v\.type = 'VIDEO'::"VideoType"/);
-    assert.match(sql, /v\."mediaKind" <> 'SONG'::"VideoKind"/);
+    assert.match(sql, /COALESCE\(v\."mediaKind"::text, 'VIDEO'\) <> 'SONG'/);
     assert.ok(sql.includes("t.content <> ''"));
     assert.ok(!sql.includes('length(t.content)'));
     assert.deepEqual(params, [['cfc', 'rlcf', 'nccf'], 1800, 3, ['cfc', 'rlcf', 'nccf'], 5]);
@@ -179,6 +179,7 @@ describe('transcript outbox persistence', () => {
       contentVersion: 3, segments: [{ start: 0, end: 1, text: 'hello' }],
     }, true);
     assert.ok(calls.some((call) => call.sql.includes('INSERT INTO "Transcription"')));
+    assert.ok(!calls.some((call) => call.sql.includes('VideoSentence')));
     assert.ok(!calls.some((call) => /TranscriptionNeonOutbox|local_dirty_videos/.test(call.sql)));
     assert.equal(calls.at(-2).sql, 'COMMIT');
     assert.equal(calls.at(-1).sql, 'RELEASE');

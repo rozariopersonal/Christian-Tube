@@ -29,6 +29,10 @@ import { processVideo, LanguageDecisionError } from './transcriber.js';
 import { checkTitleLanguageHint } from './language_filter.js';
 import { ProductionTranscriptBatch, progressReporter, invalidateVideoCache } from './production_batch.js';
 import { approvedV2Url } from './database_identity.js';
+import {
+  classifyExports, discoverExports, ensureExportQueue, exportFullBatches,
+  localPipelineUrl, prismaDestinationUrl,
+} from './prisma_export.js';
 
 dotenv.config();
 
@@ -128,7 +132,7 @@ async function runOneVideo(
       await batch.stage(item);
       console.log(`[Transcriber] Staged ${video.id} for the production batch.`);
     } else {
-      await saveCompletedLocally(localPool, item);
+      await saveCompletedLocally(localPool, item, process.env.TRANSCRIBER_DATABASE_MODE === 'production-local');
       console.log(`[Transcriber] Saved ${video.id} to the configured database.`);
     }
     if (cfg.neonSyncEnabled && neonPool) {
@@ -196,6 +200,11 @@ async function main() {
 
   const options = program.opts();
   const cfg = loadConfig();
+  if (process.env.TRANSCRIBER_DATABASE_MODE === 'production-local' &&
+      (!localPipelineUrl(cfg.dbUrl) || cfg.neonSyncEnabled ||
+       !prismaDestinationUrl(process.env.PRODUCTION_V2_DATABASE_URL || '', process.env.PROD_V2_DATABASE_USER || ''))) {
+    throw new Error('Production local transcription requires the local database, approved Prisma destination, and legacy sync disabled.');
+  }
   if (process.env.TRANSCRIBER_DATABASE_MODE === 'production-v2') {
     if (!approvedV2Url(cfg.dbUrl) || cfg.neonSyncEnabled) {
       throw new Error('Production V2 transcription requires its approved database with Neon sync disabled.');
@@ -210,12 +219,17 @@ async function main() {
   if (cfg.neonSyncEnabled && !cfg.neonDbUrl) {
     throw new Error('DATABASE_URL (Neon) is required when transcript Neon sync is enabled');
   }
+  if (cfg.neonSyncEnabled && /(^|\.)db\.prisma\.io$/i.test(new URL(cfg.neonDbUrl).hostname)) {
+    throw new Error('Prisma exports must use the transcript-only production path.');
+  }
   if (cfg.neonSyncEnabled && cfg.dbUrl === cfg.neonDbUrl) {
     throw new Error('Local transcription storage and Neon transcript destination must use different databases.');
   }
 
   const localPool = createDbPool(cfg.dbUrl);
   const neonPool = cfg.neonSyncEnabled ? createDbPool(cfg.neonDbUrl) : null;
+  const prismaPool = process.env.TRANSCRIBER_DATABASE_MODE === 'production-local'
+    ? createDbPool(process.env.PRODUCTION_V2_DATABASE_URL!) : null;
   const batch = process.env.TRANSCRIBER_DATABASE_MODE === 'production-v2'
     ? new ProductionTranscriptBatch(path.join(cfg.workDir, 'production-transcript-outbox'), async items => {
         await saveProductionBatch(localPool, items);
@@ -227,6 +241,33 @@ async function main() {
   // Production schema is managed by Prisma migrations.
   if (process.env.TRANSCRIBER_DATABASE_MODE !== 'production-v2') await ensureSchema(localPool);
   await verifyLocalSchema(localPool);
+  const workerLock = process.env.TRANSCRIBER_DATABASE_MODE === 'production-local' ? await localPool.connect() : null;
+  if (workerLock) {
+    try {
+      const result = await workerLock.query('SELECT pg_try_advisory_lock(761984204) AS acquired');
+      if (!result.rows[0]?.acquired) throw new Error('Another local transcriber holds the pipeline lock.');
+    } catch (error) {
+      workerLock.release();
+      await Promise.all([localPool.end(), neonPool?.end(), prismaPool?.end()]);
+      throw error;
+    }
+  }
+  let lastExport = 0;
+  const syncPrismaIfDue = async (force = false) => {
+    if (!prismaPool || (!force && Date.now() - lastExport < 300_000)) return;
+    lastExport = Date.now();
+    try {
+      await discoverExports(localPool);
+      await classifyExports(localPool, prismaPool);
+      const count = await exportFullBatches(localPool, prismaPool);
+      if (count) {
+        console.log(`[Transcriber] Exported ${count} transcripts to Prisma in batches of 100.`);
+        if (!(await invalidateVideoCache())) console.warn('[Transcriber] Cache invalidation unavailable.');
+      }
+    } catch (error) {
+      console.error('[Transcriber] Prisma export retained for retry.', (error as { code?: string }).code || '');
+    }
+  };
   if (batch) await batch.flush(true);
   await releaseStaleProcessing(localPool);
   const asr = new AsrClient(cfg.pythonBin, path.join(__dirname, 'asr_runner.py'));
@@ -236,12 +277,15 @@ async function main() {
   process.on('SIGINT', stop);
 
   try {
+    if (prismaPool) await ensureExportQueue(localPool);
+    await syncPrismaIfDue();
     if (neonPool) await syncFullNeonBatches(localPool, neonPool, cfg.neonBatchSize);
     if (options.video) {
       const video = await fetchOneVideo(localPool, options.video, cfg);
       if (!video) throw new Error(`Video ${options.video} is not eligible (must be one of the three channels, ≥30 minutes, audio-ingested, and pending).`);
       await runOneVideo(video, cfg, localPool, neonPool, asr, batch);
       if (batch) await batch.flush(true);
+      await syncPrismaIfDue(true);
       return;
     }
 
@@ -249,6 +293,7 @@ async function main() {
       const rows = await fetchEligibleVideos(localPool, cfg);
       if (rows.length === 0) {
         if (batch) await batch.flush(true);
+        await syncPrismaIfDue();
         if (options.once) break;
         if (neonPool) await syncFullNeonBatches(localPool, neonPool, cfg.neonBatchSize);
         console.log(`[Transcriber] No eligible videos. Polling again in ${cfg.pollIntervalSec}s.`);
@@ -260,9 +305,13 @@ async function main() {
         if (stopping) break;
         await runOneVideo(video, cfg, localPool, neonPool, asr, batch);
         if (batch) await batch.flush();
+        await syncPrismaIfDue();
       }
       if (neonPool) await syncFullNeonBatches(localPool, neonPool, cfg.neonBatchSize);
-      if (options.once) break;
+      if (options.once) {
+        await syncPrismaIfDue(true);
+        break;
+      }
     } while (!stopping);
   } finally {
     if (batch) {
@@ -271,7 +320,12 @@ async function main() {
       }
     }
     asr.close();
-    await Promise.all([localPool.end(), neonPool?.end()]);
+    if (workerLock) {
+      try { await workerLock.query('SELECT pg_advisory_unlock(761984204)'); }
+      catch { console.warn('[Transcriber] Local worker lock connection closed.'); }
+      finally { workerLock.release(); }
+    }
+    await Promise.all([localPool.end(), neonPool?.end(), prismaPool?.end()]);
   }
 }
 
