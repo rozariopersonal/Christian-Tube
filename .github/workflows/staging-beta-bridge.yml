@@ -45,6 +45,7 @@ jobs:
             cp infra/apps/backend/src/staging-cloud-run-bootstrap.ts source/apps/backend/src/
             cp infra/apps/backend/scripts/staging-cloud-run-migrate.cjs source/apps/backend/scripts/
             cp infra/apps/backend/src/modules/cloud-run-tasks/staging-task-clock.ts source/apps/backend/src/modules/cloud-run-tasks/
+            cp infra/apps/backend/src/modules/cloud-run-tasks/cloud-run-tasks.service.spec.ts source/apps/backend/src/modules/cloud-run-tasks/
             node infra/deployment/cloud-run/staging/patch-beta-source.cjs source infra
             cp infra/deployment/cloud-run/staging/{Dockerfile,release.cjs} source/deployment/cloud-run/staging/
           fi
