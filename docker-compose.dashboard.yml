@@ -12,7 +12,7 @@ services:
       PORT: 3000
       PIPELINE_DASHBOARD_READ_ONLY: "true"
       PIPELINE_DASHBOARD_LOCAL_ONLY: "true"
-      LOCAL_DATABASE_URL: postgresql://postgres:postgres@christianapp-db:5432/christiantube?schema=public
+      LOCAL_DATABASE_URL: postgresql://postgres:postgres@db:5432/christiantube?schema=public
       TRANSCRIPTION_CHANNEL_IDS: ${TRANSCRIPTION_CHANNEL_IDS:-UCpZG4Vl2tqg5cIfGMocI2Ag,UCL8wQnv6qB7rZtEYfY3vPtw,UCPPkrC9R5ED2R2JRTaQgETw}
       MIN_TRANSCRIPTION_DURATION_SECONDS: ${MIN_TRANSCRIPTION_DURATION_SECONDS:-1800}
       MAX_RETRIES: ${MAX_RETRIES:-3}

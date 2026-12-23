@@ -17,7 +17,7 @@
 services:
   db:
     image: pgvector/pgvector:pg16
-    container_name: christianapp-db
+    container_name: christian-tube-local-db-1
     restart: always
     environment:
       POSTGRES_USER: postgres
@@ -27,6 +27,9 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks:
+      default:
+        aliases: [christianapp-db]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d christiantube"]
       interval: 5s
@@ -38,7 +41,7 @@ services:
     build:
       context: .
       dockerfile: deployment/prod/Dockerfile.backend
-    container_name: christianapp-backend
+    container_name: christian-tube-local-backend-1
     restart: always
     depends_on:
       db:
@@ -48,11 +51,15 @@ services:
       - ${ENV_FILE:-envs/neon.env}
     ports:
       - "3000:3000"
+    networks:
+      default:
+        aliases: [christianapp-backend]
 
   youtube-processor:
+    profiles: ["legacy-production"]
     build:
       context: ./services/youtube-processor
-    container_name: christianapp-youtube-processor
+    container_name: christian-tube-prod-v1-youtube-processor-1
     restart: always
     depends_on:
       db:
@@ -68,6 +75,7 @@ services:
       - ./services/youtube-processor/eligible_videos.sql:/app/eligible_videos.sql:ro
 
   transcriber:
+    profiles: ["local-workers"]
     build:
       context: .
       dockerfile: tools/transcriber/Dockerfile
@@ -95,6 +103,7 @@ services:
       - ./tools/transcriber/src:/app/src
 
   transcript-chunker:
+    profiles: ["local-workers"]
     build:
       context: .
       dockerfile: services/transcript-chunker/Dockerfile
@@ -111,6 +120,7 @@ services:
     command: ["python", "-u", "worker.py"]
 
   shorts-processor:
+    profiles: ["local-workers"]
     build:
       context: ./services/shorts-processor
     container_name: christianapp-shorts-processor
