@@ -38,9 +38,9 @@ A completion receipt prevents later V1 changes from overwriting V2. A failed mig
 
 V2 creates separate Audio.com collections prefixed with `[Prod V2]` so its processor does not modify the legacy collections. New V2 uploads do not reuse title matches from the shared Audio.com account. The account still supplies the upload credentials, and previously migrated tracks retain their existing audio URLs.
 
-Build the processor and chunker images using their repository Dockerfiles. Build the transcriber image using `tools/transcriber/Dockerfile` or tag the existing compatible image as `christian-tube-transcriber:prod-v2`. The production Compose file uses the source baked into the transcriber image. Supply `V2_DATABASE_URL`, `V2_DATABASE_USER`, `LOCAL_PIPELINE_DATABASE_URL`, `V2_AUDIO_COM_TOKEN`, `V2_REDIS_URL`, `V2_REDIS_TOKEN`, `V2_VECTOR_URL`, `V2_VECTOR_TOKEN` and an ISO 8601 `V2_PROCESSOR_PUBLISHED_AFTER` with a timezone through the host secret store. Use `deployment/prod-v2/compose.xpu.yml` for the existing Intel XPU host. The default is CPU.
+Build the worker images using the root Compose file. The transcriber uses the source baked into its image. Supply the production settings described in [Docker services](docker-services.md) through the host secret store. Use `docker-compose.xpu.yml` on the Intel XPU host. The default is CPU.
 
-Run Compose with the project file `deployment/prod-v2/compose.yml`. The V2 workers have separate work volumes and do not use the V1 database. The transcriber retains the existing three-channel English and duration eligibility rules. The chunker has a daily vector budget and retries pending work.
+Run the workers in the root `christianapp` Compose project. They use separate work volumes and their configured production destinations. The transcriber retains the existing three-channel English and duration eligibility rules. The chunker has a daily vector budget and retries pending work.
 
 ## Monitoring and recovery
 
