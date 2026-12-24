@@ -317,7 +317,7 @@ describe('VideoPushService', () => {
       channelId: 'UC123',
       expiresAt: Date.now() + 3_600_000,
       attempt: 0,
-      payload: { type: 'new_video', videoId: 'vid123' },
+      payload: { type: 'new_video', videoId: 'vid123', route: '/watch/vid123' },
       recipients: rows.map((row) => ({
         id: row.id, userId: row.id === 'id-changed' ? 'old-owner' : row.userId,
       })),
