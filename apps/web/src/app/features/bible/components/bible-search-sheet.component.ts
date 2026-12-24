@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -123,7 +124,7 @@ export interface BibleSearchHit {
         </div>
         <div class="results-meta">
           <span class="results-count" role="status">
-            {{ results().length }} {{ results().length === 1 ? 'result' : 'results' }} for â€œ{{ lastQuery() }}â€
+            {{ results().length }} {{ results().length === 1 ? 'result' : 'results' }} for “{{ lastQuery() }}”
           </span>
           @if (translating()) {
             <span class="translating-badge" role="status" aria-busy="true" aria-label="Updating version">
@@ -455,7 +456,7 @@ export class BibleSearchSheetComponent {
   private readonly aiSearch = inject(AiSearchLauncherService);
   private readonly router = inject(Router);
   private readonly parser = inject(ScriptureRefParserService);
-readonly version = input.required<string>();
+  readonly version = input.required<string>();
   readonly currentBook = input.required<BibleBook>();
   readonly jumpTo = output<{ bookNumber: number; chapter: number; verse: number }>();
   readonly closed = output<void>();
@@ -518,7 +519,13 @@ readonly version = input.required<string>();
     this.session.searchRunId = v;
   }
 
-clearSearch(): void {
+  constructor() {
+    effect(() => {
+      if (!this.activeVersion()) this.activeVersion.set(this.version().trim().toLowerCase());
+    });
+  }
+
+  clearSearch(): void {
     this.searchRunId++;
     this.query.set('');
     this.lastQuery.set('');
@@ -679,7 +686,7 @@ clearSearch(): void {
       this.rawResults = mapped;
       const localized = await this.bible.resolveSearchHitsInVersion(
         mapped,
-        this.bible.version(),
+        this.activeVersion() || this.version(),
       );
       if (runId !== this.searchRunId) return;
       this.allResults.set(localized);

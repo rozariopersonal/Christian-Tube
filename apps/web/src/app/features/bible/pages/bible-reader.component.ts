@@ -47,6 +47,8 @@ import {
   BibleSelectionTarget,
 } from '../components/bible-book-chapter-sheet.component';
 import { BibleBookmarksSheetComponent } from '../components/bible-bookmarks-sheet.component';
+import { BibleSearchSheetComponent } from '../components/bible-search-sheet.component';
+import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import {
   BibleVersionPickerComponent,
   BibleVersionSelectionEvent,
@@ -72,6 +74,7 @@ import {
 } from '../models/bible.model';
 import { BibleReaderStateService } from '../services/bible-reader-state.service';
 import { BibleService } from '../services/bible.service';
+import { BibleSearchSession } from '../services/bible-search-session.service';
 
 interface AppendedBibleChapter {
   bookNumber: number;
@@ -95,6 +98,8 @@ interface AppendedBibleChapter {
     TextSelectionPopoverComponent,
     BibleAppearanceSheetComponent,
     BibleBookmarksSheetComponent,
+    BibleSearchSheetComponent,
+    SearchInputComponent,
     BibleCopyrightFooterComponent,
     BibleCrossRefsSheetComponent,
     BibleStudySheetComponent,
@@ -145,6 +150,16 @@ interface AppendedBibleChapter {
             +
           </button>
         </div>
+        <form class="tb-search-form" role="search" aria-label="Search Bible" (ngSubmit)="submitTopbarSearch(topbarSearchQuery())">
+          <app-search-input
+            label="Search Bible"
+            placeholder="Search Bible verses or references"
+            [value]="topbarSearchQuery()"
+            [submitButton]="true"
+            [inlineSubmitIcon]="true"
+            (valueChange)="topbarSearchQuery.set($event)"
+          />
+        </form>
         <div class="tb-actions-pill">
           <button
             type="button"
@@ -925,6 +940,15 @@ interface AppendedBibleChapter {
         <app-bible-appearance-sheet (closed)="showAppearance.set(false)" />
       }
 
+      @if (showSearch()) {
+        <app-bible-search-sheet
+          [version]="bible.version()"
+          [currentBook]="bible.currentBook()"
+          (jumpTo)="jumpFromSearch($event)"
+          (closed)="showSearch.set(false)"
+        />
+      }
+
       @if (showCompare() && state.singleVerse(); as selected) {
         <app-bible-compare-sheet
           [bookNumber]="selected.bookNumber"
@@ -1058,11 +1082,15 @@ interface AppendedBibleChapter {
       }
 
       .tb-search-form {
-        flex: 1;
-        min-width: 180px;
-        height: 40px;
-        display: flex;
-        align-items: center;
+        flex: 0 1 240px;
+        width: min(240px, 22vw);
+        min-width: 150px;
+      }
+
+      .tb-search-form app-search-input { --search-control-height: 40px; }
+
+      @media (max-width: 599px) {
+        .tb-search-form { display: none; }
       }
 
       .tb-search-wrap {
@@ -1994,6 +2022,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly analytics = inject(WebAnalyticsService);
   private readonly aiSearch = inject(AiSearchLauncherService);
+  private readonly bibleSearchSession = inject(BibleSearchSession);
 
   @ViewChild('topbarCenter') topbarCenterRef?: TemplateRef<unknown>;
   @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;
@@ -2416,12 +2445,10 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
 
   submitTopbarSearch(raw?: string): void {
     const q = (raw ?? this.topbarSearchQuery()).trim();
-    const queryParams: Record<string, string> = {
-      version: this.bible.version(),
-      book: String(this.displayBookNumber()),
-    };
-    if (q) queryParams['q'] = q;
-    void this.router.navigate(['/bible/search'], { queryParams });
+    this.topbarSearchQuery.set(q);
+    if (raw !== undefined || q) this.bibleSearchSession.query.set(q);
+    this.menuOpen.set(false);
+    this.showSearch.set(true);
   }
 
   versionLabel(id: string): string {
