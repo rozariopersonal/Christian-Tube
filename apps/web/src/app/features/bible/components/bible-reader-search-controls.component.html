@@ -1,0 +1,31 @@
+@if (buttonOnly()) {
+  <button
+    type="button"
+    class="icon-btn"
+    aria-label="Search Bible"
+    title="Search Bible"
+    (click)="openSearch()"
+  >
+    <span class="material-symbols-rounded" aria-hidden="true">search</span>
+  </button>
+} @else {
+  <form class="reader-search-form" role="search" aria-label="Search Bible" (ngSubmit)="openSearch(query())">
+    <app-search-input
+      label="Search Bible"
+      placeholder="Search Bible verses or references"
+      [value]="query()"
+      [submitButton]="true"
+      [inlineSubmitIcon]="true"
+      (valueChange)="query.set($event)"
+    />
+  </form>
+}
+
+@if (popupOpen()) {
+  <app-bible-search-sheet
+    [version]="version()"
+    [currentBook]="currentBook()"
+    (jumpTo)="onJumpTo($event)"
+    (closed)="closeSearch()"
+  />
+}

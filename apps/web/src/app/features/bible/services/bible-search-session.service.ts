@@ -1,11 +1,9 @@
 ﻿import { Injectable, signal } from '@angular/core';
 import type { BibleSearchHit } from '../components/bible-search-sheet.component';
 
-export type BibleSearchScope = 'all' | 'ot' | 'nt' | 'book';
-
 /**
  * Session-wide Bible search state. The search popup is destroyed whenever it
- * is closed, so its query, results, scope and version override live here and
+ * is closed, so its query, results and version override live here and
  * are restored when the popup is reopened. In-memory only; reset on reload.
  */
 @Injectable({ providedIn: 'root' })
@@ -20,8 +18,16 @@ export class BibleSearchSession {
   readonly searchError = signal<string>('');
   readonly results = signal<BibleSearchHit[]>([]);
   readonly activeVersion = signal<string>('');
-  readonly scope = signal<BibleSearchScope>('all');
-
+  readonly popupOpen = signal(false);
   rawResults: BibleSearchHit[] = [];
   searchRunId = 0;
+
+  open(query?: string): void {
+    if (query !== undefined) this.query.set(query.trim());
+    this.popupOpen.set(true);
+  }
+
+  close(): void {
+    this.popupOpen.set(false);
+  }
 }

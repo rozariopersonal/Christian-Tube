@@ -196,42 +196,6 @@ describe('BibleSearchSheetComponent', () => {
     expect((second.nativeElement as HTMLElement).querySelectorAll('.result-row')).toHaveLength(1);
   });
 
-  it('filters cached results by scope without querying again', async () => {
-    searchSemantic.mockResolvedValue({
-      results: [
-        { bookNumber: 43, bookName: 'John', chapter: 3, verse: 16, text: 'NT verse' },
-        { bookNumber: 19, bookName: 'Psalms', chapter: 23, verse: 1, text: 'OT verse' },
-      ],
-    });
-    const fixture = setup();
-    fixture.componentInstance.query.set('verse');
-    await fixture.componentInstance.runSearch(new Event('submit', { cancelable: true }));
-    expect(fixture.componentInstance.results()).toHaveLength(2);
-
-    fixture.componentInstance.scope.set('ot');
-    expect(fixture.componentInstance.results().map((r) => r.bookNumber)).toEqual([19]);
-    fixture.componentInstance.scope.set('book');
-    expect(fixture.componentInstance.results().map((r) => r.bookNumber)).toEqual([43]);
-    expect(searchSemantic).toHaveBeenCalledTimes(1);
-  });
-
-  it('updates the visible scope controls without rerunning a search', async () => {
-    searchSemantic.mockResolvedValue({ results: [] });
-    const fixture = setup();
-    const root = fixture.nativeElement as HTMLElement;
-    const currentBookScope = [...root.querySelectorAll<HTMLButtonElement>('.scope-row button')]
-      .find((button) => button.textContent?.trim() === 'John')!;
-
-    expect(root.querySelector('[aria-label="Search scope"]')).toBeTruthy();
-    expect(currentBookScope.getAttribute('aria-pressed')).toBe('false');
-    currentBookScope.click();
-    fixture.detectChanges();
-
-    expect(currentBookScope.getAttribute('aria-pressed')).toBe('true');
-    expect(currentBookScope.classList.contains('active')).toBe(true);
-    expect(searchSemantic).not.toHaveBeenCalled();
-  });
-
   it('translates cached semantic results after switching the search version', async () => {
     searchSemantic.mockResolvedValue({
       results: [{ bookNumber: 43, bookName: 'John', chapter: 3, verse: 16, text: 'Found verse' }],

@@ -18,7 +18,7 @@ import { SearchRecentsComponent } from '../../../shared/ui/search-recents.compon
 import { ScriptureRefParserService } from '../../books/services/scripture-ref-parser.service';
 import { BibleBook, BibleVerse } from '../models/bible.model';
 import { BibleService } from '../services/bible.service';
-import { BibleSearchScope, BibleSearchSession } from '../services/bible-search-session.service';
+import { BibleSearchSession } from '../services/bible-search-session.service';
 
 const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
 const MAX_RECENTS = 20;
@@ -72,20 +72,6 @@ export interface BibleSearchHit {
         />
         <button type="submit" class="pill-chip active">Search</button>
       </form>
-
-      <div class="scope-row" role="group" aria-label="Search scope">
-        @for (s of scopes; track s.id) {
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="scope() === s.id"
-            [attr.aria-pressed]="scope() === s.id"
-            (click)="scope.set(s.id)"
-          >
-            {{ s.id === 'book' ? currentBook().name : s.label }}
-          </button>
-        }
-      </div>
 
       @if (showsRecents()) {
         <app-search-recents
@@ -164,18 +150,6 @@ export interface BibleSearchHit {
   `,
   styles: [
     `
-      .scope-row {
-        display: flex;
-        gap: 8px;
-        overflow-x: auto;
-        flex-shrink: 0;
-      }
-
-      .scope-row .pill-chip {
-        white-space: nowrap;
-        flex-shrink: 0;
-      }
-
       .search-form {
         display: flex;
         flex-wrap: wrap;
@@ -472,25 +446,7 @@ export class BibleSearchSheetComponent {
   readonly searchError = this.session.searchError;
   readonly allResults = this.session.results;
   readonly activeVersion = this.session.activeVersion;
-  readonly scope = this.session.scope;
-
-  readonly scopes: readonly { id: BibleSearchScope; label: string }[] = [
-    { id: 'all', label: 'Entire Bible' },
-    { id: 'ot', label: 'Old Testament' },
-    { id: 'nt', label: 'New Testament' },
-    { id: 'book', label: 'Current Book' },
-  ];
-
-  /** Hits for the selected scope; scope changes never re-query the backend. */
-  readonly results = computed(() => {
-    const sc = this.scope();
-    const hits = this.allResults();
-    if (sc === 'all') return hits;
-    const current = this.currentBook().bookNumber;
-    return hits.filter((h) =>
-      sc === 'ot' ? h.bookNumber <= 39 : sc === 'nt' ? h.bookNumber >= 40 : h.bookNumber === current,
-    );
-  });
+  readonly results = this.allResults;
   readonly isTyping = computed(() => this.query().trim().length > 0);
   private readonly recents = signal<string[]>(this.readRecents());
   readonly matchingRecents = computed(() => {
