@@ -64,6 +64,66 @@ void main() {
     verifyZeroInteractions(notifier);
   });
 
+  test('background data-only video push is rendered locally with its thumbnail', () async {
+    final prior = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = prior);
+    SharedPreferences.setMockInitialValues({
+      AuthTokenStore.keyUser: jsonEncode({
+        'id': 'push-reader',
+        'email': 'push@example.test',
+        'displayName': 'Reader',
+      }),
+    });
+
+    const thumbnail = 'https://img.youtube.com/vi/video1/hqdefault.jpg';
+    final dio = _MockDio();
+    when(() => dio.get<List<int>>(
+      thumbnail,
+      options: any(named: 'options'),
+      cancelToken: any(named: 'cancelToken'),
+    )).thenAnswer((_) async => Response(
+      data: [1, 2, 3, 4],
+      statusCode: 200,
+      requestOptions: RequestOptions(path: thumbnail),
+    ));
+    final notifier = _MockNotificationService();
+    when(() => notifier.showNewVideoNotification(
+      id: any(named: 'id'),
+      title: any(named: 'title'),
+      body: any(named: 'body'),
+      payload: any(named: 'payload'),
+      subText: any(named: 'subText'),
+      thumbnailBytes: any(named: 'thumbnailBytes'),
+      avatarBytes: any(named: 'avatarBytes'),
+    )).thenAnswer((_) async {});
+
+    await UserPushService.instance.handleIncomingPushMessage(
+      const RemoteMessage(data: {
+        'type': 'new_video',
+        'videoId': 'video1',
+        'channelName': 'Grace Church',
+        'title': 'Sunday Sermon',
+        'duration': '42:10',
+        'thumbnail': thumbnail,
+        'route': '/watch/video1',
+      }),
+      isBackground: true,
+      notificationService: notifier,
+      imageDio: dio,
+    );
+
+    verify(() => notifier.showNewVideoNotification(
+      id: UserPushService.notificationIdForVideo('video1'),
+      title: 'Grace Church',
+      body: 'Sunday Sermon',
+      payload: any(named: 'payload', that: contains('"notificationOwner":"push-reader"')),
+      subText: '42:10',
+      thumbnailBytes: Uint8List.fromList([1, 2, 3, 4]),
+      avatarBytes: null,
+    )).called(1);
+  });
+
   test(
     'background channel notice posts a generic tray card and replays once',
     () async {

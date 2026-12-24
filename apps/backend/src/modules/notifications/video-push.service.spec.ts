@@ -78,20 +78,17 @@ describe('VideoPushService', () => {
     mediaKind: 'VIDEO',
   };
 
-  it('sends a native Android tray notification with rich routing metadata', async () => {
+  it('sends data-only high-priority video pushes for rich app notifications', async () => {
     const { service, sendEachForMulticast } = makeVideoPushService();
     await service.notifyNewVideoIfEligible(baseVideo);
 
     expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
     const msg = sendEachForMulticast.mock.calls[0][0];
     expect(msg.tokens).toEqual(['fcm-tok-1']);
-    expect(msg.notification).toEqual({ title: 'Grace Church', body: 'Sunday Sermon' });
-    expect(msg.android.notification).toEqual({
-      title: 'Grace Church', body: 'Sunday Sermon',
-      channelId: 'christian_tube_new_videos_channel', icon: 'ic_stat_christianapp',
-      tag: 'video:vid123',
-    });
-    expect(msg.data.trayRenderer).toBe('android');
+    expect(msg.notification).toBeUndefined();
+    expect(msg.android.notification).toBeUndefined();
+    expect(msg.data.trayRenderer).toBeUndefined();
+    expect(msg.android.priority).toBe('high');
     expect(msg.data.type).toBe('new_video');
     expect(msg.data.channelName).toBe('Grace Church');
     expect(msg.data.title).toBe('Sunday Sermon');
@@ -102,18 +99,18 @@ describe('VideoPushService', () => {
     expect(msg.android.priority).toBe('high');
   });
 
-  it('keeps older clients data-only and sends native notifications only to opted-in devices', async () => {
+  it('uses the same rich-renderer data payload for old and opted-in devices', async () => {
     const { service, sendEachForMulticast } = makeVideoPushService({
       tokens: [{ token: 'old' }, { token: 'new', supportsNativeVideoTray: true }],
     });
     await service.notifyNewVideoIfEligible(baseVideo);
-    const [legacy, native] = sendEachForMulticast.mock.calls.map(([message]) => message);
-    expect(legacy.tokens).toEqual(['old']);
-    expect(legacy.notification).toBeUndefined();
-    expect(legacy.data.trayRenderer).toBeUndefined();
-    expect(native.tokens).toEqual(['new']);
-    expect(native.notification).toEqual({ title: 'Grace Church', body: 'Sunday Sermon' });
-    expect(native.data.trayRenderer).toBe('android');
+    expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
+    const message = sendEachForMulticast.mock.calls[0][0];
+    expect(message.tokens).toEqual(['old', 'new']);
+    expect(message.notification).toBeUndefined();
+    expect(message.android.notification).toBeUndefined();
+    expect(message.data.trayRenderer).toBeUndefined();
+    expect(message.data.thumbnail).toBe(baseVideo.thumbnail);
   });
 
   it('requires the Redis queue for a relayed push instead of falling back to direct Firebase', async () => {
@@ -377,7 +374,7 @@ describe('VideoPushService', () => {
       });
     });
 
-    it('preserves native tray capability when delivering an older queued job', async () => {
+    it('uses rich-renderer data delivery for queued recipients regardless of tray capability', async () => {
       const { service, cache, prisma, sendEachForMulticast } = makeVideoPushService();
       cache.isEnabled.mockReturnValue(true);
       cache.evalQueueScript.mockResolvedValueOnce(['vid123:0'])
@@ -387,10 +384,13 @@ describe('VideoPushService', () => {
         rows[0], { ...rows[1], supportsNativeVideoTray: true },
       ]);
       await service.drainVideoPushQueue();
-      const [legacy, native] = sendEachForMulticast.mock.calls.map(([message]) => message);
-      expect(legacy.notification).toBeUndefined();
-      expect(native.data.trayRenderer).toBe('android');
-      expect(native.notification).toBeDefined();
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
+      const message = sendEachForMulticast.mock.calls[0][0];
+      expect(message.tokens).toHaveLength(2);
+      expect(message.data.trayRenderer).toBeUndefined();
+      expect(message.notification).toBeUndefined();
+      expect(message.data.type).toBe('new_video');
+      expect(message.data.videoId).toBe('vid123');
     });
 
     it('settles a fully accepted batch without keeping a retry payload', async () => {
