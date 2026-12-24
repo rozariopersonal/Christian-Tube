@@ -21,13 +21,11 @@ import {
   signal,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { FormsModule } from '@angular/forms';
 import { combineLatest } from 'rxjs';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { DictionaryService } from '../../../core/services/dictionary.service';
-import { HeaderSearchService } from '../../../core/services/header-search.service';
 import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { ReaderFullscreenService } from '../../../core/services/reader-fullscreen.service';
@@ -47,6 +45,7 @@ import {
   BibleSelectionTarget,
 } from '../components/bible-book-chapter-sheet.component';
 import { BibleBookmarksSheetComponent } from '../components/bible-bookmarks-sheet.component';
+import { BibleReaderSearchControlsComponent } from '../components/bible-reader-search-controls.component';
 import {
   BibleVersionPickerComponent,
   BibleVersionSelectionEvent,
@@ -86,7 +85,6 @@ interface AppendedBibleChapter {
   standalone: true,
   imports: [
     NgTemplateOutlet,
-    FormsModule,
     InfiniteScrollTriggerDirective,
     ReaderSpreadFooterComponent,
     BibleVersionPickerComponent,
@@ -95,6 +93,7 @@ interface AppendedBibleChapter {
     TextSelectionPopoverComponent,
     BibleAppearanceSheetComponent,
     BibleBookmarksSheetComponent,
+    BibleReaderSearchControlsComponent,
     BibleCopyrightFooterComponent,
     BibleCrossRefsSheetComponent,
     BibleStudySheetComponent,
@@ -124,6 +123,7 @@ interface AppendedBibleChapter {
       </ng-template>
 
       <ng-template #topbarRight>
+        <app-bible-reader-search-controls [version]="bible.version()" [currentBook]="bible.currentBook()" (jumpTo)="jumpFromSearch($event)" />
         <div class="tb-font-stepper" aria-label="Font size">
           <button
             type="button"
@@ -171,10 +171,6 @@ interface AppendedBibleChapter {
                   <span class="material-symbols-rounded">menu_book</span>
                   Books &amp; Chapters
                 </button>
-                <button type="button" class="menu-item" (click)="submitTopbarSearch()">
-                  <span class="material-symbols-rounded">search</span>
-                  Search Bible
-                </button>
                 <button type="button" class="menu-item" (click)="showBookmarks.set(true)">
                   <span class="material-symbols-rounded">bookmarks</span>
                   Bookmarks
@@ -205,15 +201,8 @@ interface AppendedBibleChapter {
             </div>
 
             <div class="bar-right">
+              <app-bible-reader-search-controls [buttonOnly]="true" [version]="bible.version()" [currentBook]="bible.currentBook()" (jumpTo)="jumpFromSearch($event)" />
               @if (!screen.collapseAppBarActions()) {
-                <button
-                  type="button"
-                  class="icon-btn"
-                  title="Search Bible"
-                  (click)="submitTopbarSearch()"
-                >
-                  <span class="material-symbols-rounded">search</span>
-                </button>
                 <button
                   type="button"
                   class="icon-btn aa-btn"
@@ -246,10 +235,6 @@ interface AppendedBibleChapter {
                   @if (menuOpen()) {
                     <div class="overflow-menu" (click)="menuOpen.set(false)">
                       @if (screen.collapseAppBarActions()) {
-                        <button type="button" class="menu-item" (click)="submitTopbarSearch()">
-                          <span class="material-symbols-rounded">search</span>
-                          Search Bible
-                        </button>
                         <button type="button" class="menu-item" (click)="showAppearance.set(true)">
                           <span class="material-symbols-rounded">text_fields</span>
                           Appearance (Aa)
@@ -1055,14 +1040,6 @@ interface AppendedBibleChapter {
           font-size: 13px;
           padding: 0 4px;
         }
-      }
-
-      .tb-search-form {
-        flex: 1;
-        min-width: 180px;
-        height: 40px;
-        display: flex;
-        align-items: center;
       }
 
       .tb-search-wrap {
@@ -1990,7 +1967,6 @@ interface AppendedBibleChapter {
 })
 export class BibleReaderComponent implements OnInit, AfterViewInit {
   private readonly headerSlot = inject(HeaderSlotService);
-  private readonly headerSearch = inject(HeaderSearchService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly analytics = inject(WebAnalyticsService);
   private readonly aiSearch = inject(AiSearchLauncherService);
@@ -2011,7 +1987,6 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     }
   }
   private readonly viewInitialized = signal<boolean>(false);
-  readonly topbarSearchQuery = signal<string>('');
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly screen = inject(ScreenClassService);
@@ -2038,7 +2013,6 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
 
   readonly showBookPicker = signal<boolean>(false);
   readonly bookPickerTab = signal<BiblePickerTab>('books');
-  readonly showSearch = signal<boolean>(false);
   readonly showAppearance = signal<boolean>(false);
   readonly showCrossRefs = signal<boolean>(false);
   readonly showStudy = signal<boolean>(false);
@@ -2263,7 +2237,6 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     if (event.key === 'Escape') {
       this.state.clearSelection();
       this.showBookPicker.set(false);
-      this.showSearch.set(false);
       this.showAppearance.set(false);
       this.showCrossRefs.set(false);
       this.showStudy.set(false);
@@ -2284,7 +2257,6 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     }
     if (
       this.showBookPicker() ||
-      this.showSearch() ||
       this.showAppearance() ||
       this.showCrossRefs() ||
       this.showStudy() ||
@@ -2348,13 +2320,6 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
         setTimeout(() => this.refreshSpreadMetrics(), 0);
       }
     });
-    const unregisterSearch = this.headerSearch.register({
-      placeholder: 'Search Bible verses or ref (e.g. John 3:16)...',
-      onChange: (q) => this.topbarSearchQuery.set(q),
-      onSubmit: (q) => this.submitTopbarSearch(q),
-    });
-    this.destroyRef.onDestroy(unregisterSearch);
-
     effect(() => {
       if (!this.viewInitialized()) return;
       if (this.screen.isMediumOrExpanded() && !this.immersive()) {
@@ -2412,16 +2377,6 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit(): void {
     this.viewInitialized.set(true);
-  }
-
-  submitTopbarSearch(raw?: string): void {
-    const q = (raw ?? this.topbarSearchQuery()).trim();
-    const queryParams: Record<string, string> = {
-      version: this.bible.version(),
-      book: String(this.displayBookNumber()),
-    };
-    if (q) queryParams['q'] = q;
-    void this.router.navigate(['/bible/search'], { queryParams });
   }
 
   versionLabel(id: string): string {
@@ -3013,7 +2968,6 @@ ${url}`
     chapter: number;
     verse?: number;
   }): Promise<void> {
-    this.showSearch.set(false);
     this.routeVerse.set(target.verse);
     this.resetInfiniteChapters();
     await this.bible.loadChapter(target.bookNumber, target.chapter);
