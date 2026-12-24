@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   computed,
   inject,
   input,
@@ -18,6 +17,7 @@ import { SearchRecentsComponent } from '../../../shared/ui/search-recents.compon
 import { ScriptureRefParserService } from '../../books/services/scripture-ref-parser.service';
 import { BibleBook, BibleVerse } from '../models/bible.model';
 import { BibleService } from '../services/bible.service';
+import { BibleSearchScope, BibleSearchSession } from '../services/bible-search-session.service';
 
 const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
 const MAX_RECENTS = 20;
@@ -72,6 +72,20 @@ export interface BibleSearchHit {
         <button type="submit" class="pill-chip active">Search</button>
       </form>
 
+      <div class="scope-row" role="group" aria-label="Search scope">
+        @for (s of scopes; track s.id) {
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="scope() === s.id"
+            [attr.aria-pressed]="scope() === s.id"
+            (click)="scope.set(s.id)"
+          >
+            {{ s.id === 'book' ? currentBook().name : s.label }}
+          </button>
+        }
+      </div>
+
       @if (showsRecents()) {
         <app-search-recents
           [terms]="matchingRecents()"
@@ -109,7 +123,7 @@ export interface BibleSearchHit {
         </div>
         <div class="results-meta">
           <span class="results-count" role="status">
-            {{ results().length }} {{ results().length === 1 ? 'result' : 'results' }} for “{{ lastQuery() }}”
+            {{ results().length }} {{ results().length === 1 ? 'result' : 'results' }} for â€œ{{ lastQuery() }}â€
           </span>
           @if (translating()) {
             <span class="translating-badge" role="status" aria-busy="true" aria-label="Updating version">
@@ -149,6 +163,18 @@ export interface BibleSearchHit {
   `,
   styles: [
     `
+      .scope-row {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        flex-shrink: 0;
+      }
+
+      .scope-row .pill-chip {
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
       .search-form {
         display: flex;
         flex-wrap: wrap;
@@ -429,24 +455,41 @@ export class BibleSearchSheetComponent {
   private readonly aiSearch = inject(AiSearchLauncherService);
   private readonly router = inject(Router);
   private readonly parser = inject(ScriptureRefParserService);
-  private readonly destroyRef = inject(DestroyRef);
-
-  readonly version = input.required<string>();
+readonly version = input.required<string>();
   readonly currentBook = input.required<BibleBook>();
   readonly jumpTo = output<{ bookNumber: number; chapter: number; verse: number }>();
   readonly closed = output<void>();
 
-  readonly query = signal<string>('');
-  readonly lastQuery = signal<string>('');
-  readonly hintMessage = signal<string>('');
-  readonly searching = signal<boolean>(false);
-  readonly translating = signal<boolean>(false);
-  readonly searched = signal<boolean>(false);
-  readonly offlineFallback = signal<boolean>(false);
-  readonly searchError = signal<string>('');
-  readonly results = signal<BibleSearchHit[]>([]);
+  private readonly session = inject(BibleSearchSession);
+  readonly query = this.session.query;
+  readonly lastQuery = this.session.lastQuery;
+  readonly hintMessage = this.session.hintMessage;
+  readonly searching = this.session.searching;
+  readonly translating = this.session.translating;
+  readonly searched = this.session.searched;
+  readonly offlineFallback = this.session.offlineFallback;
+  readonly searchError = this.session.searchError;
+  readonly allResults = this.session.results;
+  readonly activeVersion = this.session.activeVersion;
+  readonly scope = this.session.scope;
 
-  readonly activeVersion = signal<string>('');
+  readonly scopes: readonly { id: BibleSearchScope; label: string }[] = [
+    { id: 'all', label: 'Entire Bible' },
+    { id: 'ot', label: 'Old Testament' },
+    { id: 'nt', label: 'New Testament' },
+    { id: 'book', label: 'Current Book' },
+  ];
+
+  /** Hits for the selected scope; scope changes never re-query the backend. */
+  readonly results = computed(() => {
+    const sc = this.scope();
+    const hits = this.allResults();
+    if (sc === 'all') return hits;
+    const current = this.currentBook().bookNumber;
+    return hits.filter((h) =>
+      sc === 'ot' ? h.bookNumber <= 39 : sc === 'nt' ? h.bookNumber >= 40 : h.bookNumber === current,
+    );
+  });
   readonly isTyping = computed(() => this.query().trim().length > 0);
   private readonly recents = signal<string[]>(this.readRecents());
   readonly matchingRecents = computed(() => {
@@ -462,16 +505,20 @@ export class BibleSearchSheetComponent {
       (!this.searched() || this.query().trim() !== this.lastQuery()),
   );
 
-  private rawResults: BibleSearchHit[] = [];
-  private searchRunId = 0;
-
-  constructor() {
-    this.destroyRef.onDestroy(() => {
-      this.searchRunId++;
-    });
+  private get rawResults(): BibleSearchHit[] {
+    return this.session.rawResults;
+  }
+  private set rawResults(v: BibleSearchHit[]) {
+    this.session.rawResults = v;
+  }
+  private get searchRunId(): number {
+    return this.session.searchRunId;
+  }
+  private set searchRunId(v: number) {
+    this.session.searchRunId = v;
   }
 
-  clearSearch(): void {
+clearSearch(): void {
     this.searchRunId++;
     this.query.set('');
     this.lastQuery.set('');
@@ -482,7 +529,7 @@ export class BibleSearchSheetComponent {
     this.offlineFallback.set(false);
     this.searchError.set('');
     this.rawResults = [];
-    this.results.set([]);
+    this.allResults.set([]);
   }
 
   async onVersionChange(versionId: string): Promise<void> {
@@ -500,7 +547,7 @@ export class BibleSearchSheetComponent {
           clean,
         );
         if (runId === this.searchRunId) {
-          this.results.set(resolved);
+          this.allResults.set(resolved);
         }
       }
     } catch {
@@ -606,7 +653,7 @@ export class BibleSearchSheetComponent {
     this.lastQuery.set(raw);
     this.searching.set(true);
     this.searched.set(true);
-    this.results.set([]);
+    this.allResults.set([]);
     this.rawResults = [];
 
     // 2. Semantic + hybrid passage search via backend
@@ -635,7 +682,7 @@ export class BibleSearchSheetComponent {
         this.bible.version(),
       );
       if (runId !== this.searchRunId) return;
-      this.results.set(localized);
+      this.allResults.set(localized);
       this.searching.set(false);
       return;
     } catch {
@@ -678,7 +725,7 @@ export class BibleSearchSheetComponent {
       this.searchError.set('Unable to search right now. Check your connection and try again.');
     } else {
       this.offlineFallback.set(true);
-      this.results.set(hits);
+      this.allResults.set(hits);
     }
     this.searching.set(false);
   }

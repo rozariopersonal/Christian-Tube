@@ -178,4 +178,39 @@ describe('BibleSearchSheetComponent', () => {
     await Promise.resolve();
     expect(searchSemantic).toHaveBeenCalledWith('grace', 25);
   });
-});
+
+  it('restores query and results after the popup is closed and reopened', async () => {
+    searchSemantic.mockResolvedValue({
+      results: [{ bookNumber: 43, bookName: 'John', chapter: 3, verse: 16, text: 'Found verse' }],
+    });
+    const first = setup();
+    first.componentInstance.query.set('found');
+    await first.componentInstance.runSearch(new Event('submit', { cancelable: true }));
+    first.destroy();
+
+    const second = TestBed.createComponent(BibleSearchSheetComponent);
+    second.componentRef.setInput('version', 'kjv');
+    second.componentRef.setInput('currentBook', { bookNumber: 43, name: 'John', chapters: 2 });
+    second.detectChanges();
+    expect(second.componentInstance.query()).toBe('found');
+    expect((second.nativeElement as HTMLElement).querySelectorAll('.result-row')).toHaveLength(1);
+  });
+
+  it('filters cached results by scope without querying again', async () => {
+    searchSemantic.mockResolvedValue({
+      results: [
+        { bookNumber: 43, bookName: 'John', chapter: 3, verse: 16, text: 'NT verse' },
+        { bookNumber: 19, bookName: 'Psalms', chapter: 23, verse: 1, text: 'OT verse' },
+      ],
+    });
+    const fixture = setup();
+    fixture.componentInstance.query.set('verse');
+    await fixture.componentInstance.runSearch(new Event('submit', { cancelable: true }));
+    expect(fixture.componentInstance.results()).toHaveLength(2);
+
+    fixture.componentInstance.scope.set('ot');
+    expect(fixture.componentInstance.results().map((r) => r.bookNumber)).toEqual([19]);
+    fixture.componentInstance.scope.set('book');
+    expect(fixture.componentInstance.results().map((r) => r.bookNumber)).toEqual([43]);
+    expect(searchSemantic).toHaveBeenCalledTimes(1);
+  });});
