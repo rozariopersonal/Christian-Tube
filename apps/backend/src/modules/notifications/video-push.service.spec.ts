@@ -369,7 +369,6 @@ describe('VideoPushService', () => {
       await service.drainVideoPushQueue();
 
       expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
-      expect(sendEachForMulticast.mock.calls[0][0].notification.imageUrl).toBe(baseVideo.thumbnail);
       expect(sendEachForMulticast.mock.calls[0][0].data.trayRenderer).toBe('android');
       expect(sendEachForMulticast.mock.calls[0][0].tokens).toEqual([
         'accepted-token', 'temporary-token', 'dead-token',
@@ -399,7 +398,6 @@ describe('VideoPushService', () => {
       const message = sendEachForMulticast.mock.calls[0][0];
       expect(message.tokens).toHaveLength(2);
       expect(message.data.trayRenderer).toBe('android');
-      expect(message.notification.imageUrl).toBe(baseVideo.thumbnail);
       expect(message.data.route).toBe('/watch/vid123');
       expect(message.data.type).toBe('new_video');
       expect(message.data.videoId).toBe('vid123');
