@@ -733,7 +733,13 @@ void main() {
 
       openedController.add(
         const RemoteMessage(
-          data: {'type': 'new_video', 'videoId': 'vBg', 'route': '/watch/vBg'},
+          notification: RemoteNotification(title: 'Grace Church', body: 'Sunday Sermon'),
+          data: {
+            'type': 'new_video',
+            'trayRenderer': 'android',
+            'videoId': 'vBg',
+            'route': '/watch/vBg',
+          },
         ),
       );
       openedController.add(contentMessage);

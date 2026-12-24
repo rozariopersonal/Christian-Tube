@@ -299,9 +299,29 @@ export class VideoPushService {
   }
 
   private videoMessage(data: Record<string, string>, ttl: number) {
-    // Data-only delivery lets Flutter's foreground/background handlers post
-    // the same local notification with its downloaded thumbnail and actions.
-    return { data, android: { priority: 'high' as const, ttl } };
+    // Android displays background pushes itself. The data payload carries the
+    // custom route for when the user taps; foreground messages still use the
+    // app's richer local notification renderer.
+    const instanceId = this.getInstanceId();
+    const notification = {
+      title: data.channelName || 'New Video',
+      body: data.title || 'Watch now',
+      ...(data.thumbnail ? { imageUrl: data.thumbnail } : {}),
+    };
+    return {
+      data: { ...data, trayRenderer: 'android' },
+      notification,
+      android: {
+        priority: 'high' as const,
+        ttl,
+        notification: {
+          ...notification,
+          channelId: `${instanceId}_new_videos_channel`,
+          ...(instanceId === 'christian_tube' ? { icon: 'ic_stat_christianapp' } : {}),
+          tag: `video:${data.videoId}`,
+        },
+      },
+    };
   }
 
   private eligibleRecipients(channelId: string, ids?: string[]) {
