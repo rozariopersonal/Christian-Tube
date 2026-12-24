@@ -122,14 +122,8 @@ interface AppendedBibleChapter {
         </div>
       </ng-template>
 
-      <ng-template #compactTopbarCenter></ng-template>
-
       <ng-template #topbarRight>
-        <app-bible-reader-search-controls
-          [version]="bible.version()"
-          [currentBook]="bible.currentBook()"
-          (jumpTo)="jumpFromSearch($event)"
-        />
+        <app-bible-reader-search-controls [version]="bible.version()" [currentBook]="bible.currentBook()" (jumpTo)="jumpFromSearch($event)" />
         <div class="tb-font-stepper" aria-label="Font size">
           <button
             type="button"
@@ -207,12 +201,7 @@ interface AppendedBibleChapter {
             </div>
 
             <div class="bar-right">
-              <app-bible-reader-search-controls
-                [buttonOnly]="true"
-                [version]="bible.version()"
-                [currentBook]="bible.currentBook()"
-                (jumpTo)="jumpFromSearch($event)"
-              />
+              <app-bible-reader-search-controls [buttonOnly]="true" [version]="bible.version()" [currentBook]="bible.currentBook()" (jumpTo)="jumpFromSearch($event)" />
               @if (!screen.collapseAppBarActions()) {
                 <button
                   type="button"
@@ -1983,7 +1972,6 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   private readonly aiSearch = inject(AiSearchLauncherService);
 
   @ViewChild('topbarCenter') topbarCenterRef?: TemplateRef<unknown>;
-  @ViewChild('compactTopbarCenter') compactTopbarCenterRef?: TemplateRef<unknown>;
   @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;
   private spreadViewportRef?: ElementRef<HTMLElement>;
   private spreadResizeObserver?: ResizeObserver;
@@ -2336,8 +2324,6 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       if (!this.viewInitialized()) return;
       if (this.screen.isMediumOrExpanded() && !this.immersive()) {
         this.headerSlot.setTemplates(this.topbarCenterRef ?? null, this.topbarRightRef ?? null);
-      } else if (this.screen.isCompact() && !this.immersive()) {
-        this.headerSlot.setTemplates(this.compactTopbarCenterRef ?? null, null);
       } else {
         this.headerSlot.clear();
       }

@@ -79,6 +79,10 @@ describe('BibleReaderSearchControlsComponent', () => {
     expect(session.popupOpen()).toBe(false);
     expect(session.query()).toBe('mercy');
     expect(jump).toHaveBeenCalledWith({ bookNumber: 43, chapter: 3, verse: 16 });
+
+    fixture.componentInstance.openSearch();
+    fixture.componentInstance.closeSearch();
+    expect(session.popupOpen()).toBe(false);
   });
 
   it('renders the shared search input on wider layouts and opens with its submitted query', () => {
