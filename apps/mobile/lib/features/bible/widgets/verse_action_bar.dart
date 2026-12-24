@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/dimens.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/highlight_palette.dart';
 import '../../../shared/services/highlight_usage_service.dart';
@@ -79,8 +80,9 @@ class _VerseActionBarState extends State<VerseActionBar> {
   @override
   void initState() {
     super.initState();
-    _orderedColors =
-        HighlightUsageService.instance.topColors(HighlightPalette.count);
+    _orderedColors = HighlightUsageService.instance.topColors(
+      HighlightPalette.count,
+    );
     _noteController = TextEditingController(text: widget.initialNoteText ?? '');
     _scheduleScrollToSelected(animate: false);
   }
@@ -95,8 +97,9 @@ class _VerseActionBarState extends State<VerseActionBar> {
     final refChanged =
         oldWidget.verseReferenceLabel != widget.verseReferenceLabel;
     if (refChanged) {
-      _orderedColors =
-          HighlightUsageService.instance.topColors(HighlightPalette.count);
+      _orderedColors = HighlightUsageService.instance.topColors(
+        HighlightPalette.count,
+      );
     }
     if (refChanged ||
         oldWidget.hasHighlight != widget.hasHighlight ||
@@ -121,10 +124,12 @@ class _VerseActionBarState extends State<VerseActionBar> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_colorScrollController.hasClients) return;
       final position = _colorScrollController.position;
-      const itemExtent = 44.0; // 34px dot + 10px spacing
-      final itemCenter = listIndex * itemExtent + 17.0;
-      final target = (itemCenter - position.viewportDimension / 2)
-          .clamp(0.0, position.maxScrollExtent);
+      const itemExtent = 50.0; // 48px touch target + 2px spacing
+      final itemCenter = listIndex * itemExtent + AppDimens.minTouchTarget / 2;
+      final target = (itemCenter - position.viewportDimension / 2).clamp(
+        0.0,
+        position.maxScrollExtent,
+      );
       if (animate) {
         _colorScrollController.animateTo(
           target,
@@ -168,80 +173,128 @@ class _VerseActionBarState extends State<VerseActionBar> {
 
     return Center(
       heightFactor: 1.0,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: Material(
-          color: tokens.surface,
-          elevation: 8,
-          shadowColor: tokens.scrim.withValues(alpha: 0.16),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          child: SafeArea(
-            top: false,
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onVerticalDragEnd: (details) {
-                        final v = details.primaryVelocity ?? 0;
-                        if (v > 150) {
-                          if (_editingNote) {
-                            _closeNoteEditor();
-                          } else {
-                            widget.onClear?.call();
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppDimens.md),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Material(
+            color: tokens.surface,
+            elevation: 10,
+            shadowColor: tokens.scrim.withValues(alpha: 0.18),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+              side: BorderSide(color: tokens.surfaceBorder),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
+              top: false,
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onVerticalDragEnd: (details) {
+                          final v = details.primaryVelocity ?? 0;
+                          if (v > 150) {
+                            if (_editingNote) {
+                              _closeNoteEditor();
+                            } else {
+                              widget.onClear?.call();
+                            }
                           }
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Center(
-                          child: Container(
-                            width: 36,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: tokens.surfaceBorder,
-                              borderRadius: BorderRadius.circular(2),
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Center(
+                            child: Container(
+                              width: 36,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: tokens.surfaceBorder,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2, bottom: 12),
-                      child: Text(
-                        headerText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: tokens.onSurface,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 0, 2, 12),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: tokens.accent.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                Icons.auto_awesome_rounded,
+                                size: 19,
+                                color: tokens.accentText,
+                              ),
                             ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    widget.selectedCount == 1
+                                        ? 'Selected verse'
+                                        : 'Selected verses',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelLarge
+                                        ?.copyWith(
+                                          color: tokens.onSurface,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    headerText,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: tokens.onSurfaceMuted,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      child: _editingNote
-                          ? _buildNoteEditor(context, tokens)
-                          : Column(
-                              key: const ValueKey('verse_bar_actions_view'),
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _buildColorRow(tokens),
-                                const SizedBox(height: 14),
-                                _buildActionsRow(context, tokens),
-                              ],
-                            ),
-                    ),
-                  ],
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: _editingNote
+                            ? _buildNoteEditor(context, tokens)
+                            : Column(
+                                key: const ValueKey('verse_bar_actions_view'),
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _buildColorRow(tokens),
+                                  const SizedBox(height: 14),
+                                  _buildActionsRow(context, tokens),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -255,7 +308,7 @@ class _VerseActionBarState extends State<VerseActionBar> {
     final showClear = widget.hasHighlight && widget.onRemoveHighlight != null;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
           if (showClear) ...[
@@ -266,23 +319,54 @@ class _VerseActionBarState extends State<VerseActionBar> {
             const SizedBox(width: 10),
           ],
           Expanded(
-            child: SingleChildScrollView(
-              key: VerseActionBar.colorScrollKey,
-              controller: _colorScrollController,
-              scrollDirection: Axis.horizontal,
+            child: Container(
+              height: 48,
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant.withValues(alpha: 0.58),
+                border: Border.all(color: tokens.surfaceBorder),
+                borderRadius: BorderRadius.circular(16),
+              ),
               child: Row(
                 children: [
-                  for (int i = 0; i < _orderedColors.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    _ColorDot(
-                      key: VerseActionBar.colorDotKey(_orderedColors[i]),
-                      color: HighlightPalette.colorFor(_orderedColors[i]),
-                      isActive: widget.hasHighlight &&
-                          widget.currentColorIndex == _orderedColors[i],
-                      onTap: () => widget.onHighlightColor(_orderedColors[i]),
-                      accentColor: tokens.accent,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(
+                      Icons.palette_outlined,
+                      size: 18,
+                      color: tokens.onSurfaceMuted,
                     ),
-                  ],
+                  ),
+                  Container(width: 1, height: 24, color: tokens.surfaceBorder),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: VerseActionBar.colorScrollKey,
+                      controller: _colorScrollController,
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (int i = 0; i < _orderedColors.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 2),
+                            _ColorDot(
+                              key: VerseActionBar.colorDotKey(
+                                _orderedColors[i],
+                              ),
+                              color: HighlightPalette.colorFor(
+                                _orderedColors[i],
+                              ),
+                              isActive: widget.hasHighlight &&
+                                  widget.currentColorIndex == _orderedColors[i],
+                              onTap: () =>
+                                  widget.onHighlightColor(_orderedColors[i]),
+                              accentColor: tokens.accent,
+                              onColor: HighlightPalette.onColorFor(
+                                _orderedColors[i],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -458,24 +542,41 @@ class _ColorDot extends StatelessWidget {
     required this.isActive,
     required this.onTap,
     required this.accentColor,
+    required this.onColor,
   });
 
   final Color color;
   final bool isActive;
   final VoidCallback onTap;
   final Color accentColor;
+  final Color onColor;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: isActive ? Border.all(color: accentColor, width: 2.5) : null,
+      child: SizedBox(
+        width: AppDimens.minTouchTarget,
+        height: AppDimens.minTouchTarget,
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width: isActive ? 27 : 24,
+            height: isActive ? 27 : 24,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: isActive
+                    ? accentColor
+                    : accentColor.withValues(alpha: 0.24),
+                width: isActive ? 2 : 1,
+              ),
+            ),
+            child: isActive
+                ? Icon(Icons.check_rounded, size: 15, color: onColor)
+                : null,
+          ),
         ),
       ),
     );
@@ -483,10 +584,7 @@ class _ColorDot extends StatelessWidget {
 }
 
 class _ClearSwatchButton extends StatelessWidget {
-  const _ClearSwatchButton({
-    required this.onTap,
-    required this.tokens,
-  });
+  const _ClearSwatchButton({required this.onTap, required this.tokens});
 
   final VoidCallback onTap;
   final AppTokens tokens;
@@ -495,17 +593,19 @@ class _ClearSwatchButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: tokens.surfaceVariant,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          Icons.close_rounded,
-          size: 18,
-          color: tokens.onSurface,
+      child: SizedBox(
+        width: AppDimens.minTouchTarget,
+        height: AppDimens.minTouchTarget,
+        child: Center(
+          child: Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: tokens.surfaceVariant,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.close_rounded, size: 18, color: tokens.onSurface),
+          ),
         ),
       ),
     );
@@ -532,25 +632,26 @@ class _ActionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = isActive ? tokens.accent : tokens.onSurface;
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(15),
       onTap: onTap,
       child: SizedBox(
-        width: 58,
+        width: 60,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 48,
-              height: 48,
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
                 color: isActive
                     ? tokens.accent.withValues(alpha: 0.14)
-                    : tokens.surfaceVariant,
-                borderRadius: BorderRadius.circular(14),
+                    : tokens.surfaceVariant.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(icon, size: 22, color: fg),
+              child: Icon(icon, size: 20, color: fg),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             Text(
               label,
               maxLines: 1,
@@ -567,5 +668,3 @@ class _ActionCard extends StatelessWidget {
     );
   }
 }
-
-
