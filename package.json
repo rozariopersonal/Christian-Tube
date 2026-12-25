@@ -1,6 +1,6 @@
 {
   "name": "christianapp-monorepo",
-  "version": "2.0.0",
+  "version": "2.4.13",
   "private": true,
   "description": "ChristianApp - Unified Multi-Instance White-Label Video & AI Platform",
   "scripts": {
