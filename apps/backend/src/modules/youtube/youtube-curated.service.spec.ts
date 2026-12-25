@@ -146,6 +146,44 @@ describe('YoutubeService — curation URL parsing, resolving, and search', () =>
       });
     });
 
+    it('uses liveStreamingDetails.actualStartTime as publishedAt for completed premieres and livestreams', async () => {
+      const svc = makeService();
+      jest.spyOn(svc, 'verifyVideosVisibility').mockResolvedValueOnce(
+        new Map([
+          [
+            'dQw4w9WgXcQ',
+            {
+              videoId: 'dQw4w9WgXcQ',
+              status: 'eligible',
+              item: {
+                snippet: {
+                  title: 'Sunday Premiere',
+                  description: 'Desc',
+                  channelId: 'UCtest1',
+                  channelTitle: 'Church Channel',
+                  publishedAt: '2026-12-23T09:00:00Z',
+                  liveBroadcastContent: 'none',
+                  thumbnails: { high: { url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg' } },
+                },
+                liveStreamingDetails: {
+                  actualStartTime: '2026-12-25T10:00:00Z',
+                },
+                contentDetails: { duration: 'PT45M' },
+                statistics: { viewCount: '100' },
+                status: { embeddable: true },
+              },
+            },
+          ],
+        ]),
+      );
+      jest
+        .spyOn(svc, 'fetchChannelThumbnails')
+        .mockResolvedValueOnce(new Map([['UCtest1', 'https://yt3.ggpht.com/ch1.jpg']]));
+
+      const resolved = await svc.resolveVideoForCuration('https://youtu.be/dQw4w9WgXcQ');
+      expect(resolved.publishedAt).toEqual(new Date('2026-12-25T10:00:00Z'));
+    });
+
     it('falls back to oEmbed + watch-page duration when API key is missing/throttled', async () => {
       const svc = makeService();
       jest.spyOn(svc, 'verifyVideosVisibility').mockResolvedValueOnce(new Map());

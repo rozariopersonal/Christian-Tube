@@ -238,4 +238,10 @@ describe('SettingsComponent', () => {
     fixture.detectChanges();
     expect(prefs.defaultPage()).toBe('library');
   });
+
+  it('renders all 13 accent color swatches', () => {
+    fixture.detectChanges();
+    const swatches = (fixture.nativeElement as HTMLElement).querySelectorAll('.swatch-row .swatch');
+    expect(swatches.length).toBe(13);
+  });
 });

@@ -663,7 +663,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         height: 34px;
         border-radius: var(--radius-pill);
         border: 2px solid transparent;
-        box-shadow: var(--shadow-1);
+        box-shadow: inset 0 0 0 1px var(--surface-border), var(--shadow-1);
         transition:
           transform var(--dur-fast) var(--ease-standard),
           border-color var(--dur-fast) var(--ease-standard);
