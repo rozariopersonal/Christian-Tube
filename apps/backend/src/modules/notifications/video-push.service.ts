@@ -298,17 +298,25 @@ export class VideoPushService {
     };
   }
 
-  private videoMessage(data: Record<string, string>, ttl: number, native: boolean) {
-    if (!native) return { data, android: { priority: 'high' as const, ttl } };
+  private videoMessage(data: Record<string, string>, ttl: number) {
+    // Android displays background pushes itself. The data payload carries the
+    // custom route for when the user taps; foreground messages still use the
+    // app's richer local notification renderer.
     const instanceId = this.getInstanceId();
-    const notification = { title: data.channelName || 'New Video', body: data.title || 'Watch now' };
+    const notification = {
+      title: data.channelName || 'New Video',
+      body: data.title || 'Watch now',
+      ...(data.thumbnail ? { imageUrl: data.thumbnail } : {}),
+    };
     return {
       data: { ...data, trayRenderer: 'android' },
       notification,
       android: {
-        priority: 'high' as const, ttl,
+        priority: 'high' as const,
+        ttl,
         notification: {
-          ...notification, channelId: `${instanceId}_new_videos_channel`,
+          ...notification,
+          channelId: `${instanceId}_new_videos_channel`,
           ...(instanceId === 'christian_tube' ? { icon: 'ic_stat_christianapp' } : {}),
           tag: `video:${data.videoId}`,
         },
@@ -327,7 +335,7 @@ export class VideoPushService {
           subscriptions: { some: { channelId, isActive: true } },
         },
       },
-      select: { id: true, token: true, userId: true, supportsNativeVideoTray: true },
+      select: { id: true, token: true, userId: true },
     });
   }
 
@@ -397,32 +405,28 @@ export class VideoPushService {
     const dead: { id: string; token: string; userId: string }[] = [];
     let accepted = 0;
     let failed = 0;
-    for (const native of [false, true]) {
-      const group = recipients.filter(row => Boolean(row.supportsNativeVideoTray) === native);
-      if (!group.length) continue;
-      try {
-        const response = await messaging.sendEachForMulticast({
-          tokens: group.map((row) => row.token),
-          ...this.videoMessage(job.payload, Math.max(0, job.expiresAt - Date.now()), native),
-        });
-        for (const [i, row] of group.entries()) {
-          const result = response.responses[i];
-          const code = getFcmErrorCode(result?.error);
-          if (result?.success) accepted++;
-          else if (QUEUE_RETRYABLE_CODES.has(code)) retry.push({ id: row.id, userId: row.userId });
-          else {
-            failed++;
-            if (FCM_INVALID_TOKEN_CODES.has(code)) dead.push(row);
-          }
+    try {
+      const response = await messaging.sendEachForMulticast({
+        tokens: recipients.map((row) => row.token),
+        ...this.videoMessage(job.payload, Math.max(0, job.expiresAt - Date.now())),
+      });
+      for (const [i, row] of recipients.entries()) {
+        const result = response.responses[i];
+        const code = getFcmErrorCode(result?.error);
+        if (result?.success) accepted++;
+        else if (QUEUE_RETRYABLE_CODES.has(code)) retry.push({ id: row.id, userId: row.userId });
+        else {
+          failed++;
+          if (FCM_INVALID_TOKEN_CODES.has(code)) dead.push(row);
         }
-      } catch (error: unknown) {
-        const code = getFcmErrorCode(error);
-        if (QUEUE_RETRYABLE_CODES.has(code)) {
-          retry.push(...group.map(({ id, userId }) => ({ id, userId })));
-        } else {
-          failed += group.length;
-          this.logger.warn(`Non-retryable FCM send error for ${job.videoId}: ${code || 'unclassified'}`);
-        }
+      }
+    } catch (error: unknown) {
+      const code = getFcmErrorCode(error);
+      if (QUEUE_RETRYABLE_CODES.has(code)) {
+        retry.push(...recipients.map(({ id, userId }) => ({ id, userId })));
+      } else {
+        failed += recipients.length;
+        this.logger.warn(`Non-retryable FCM send error for ${job.videoId}: ${code || 'unclassified'}`);
       }
     }
 
@@ -553,11 +557,16 @@ export class VideoPushService {
           },
         },
       },
-      select: { token: true, supportsNativeVideoTray: true },
+      select: { token: true },
     });
 
-    const nativeTokens = new Set(tokenRows.filter(row => row.supportsNativeVideoTray).map(row => row.token));
-    const tokens = Array.from(new Set(tokenRows.map((r) => r.token).filter(Boolean)));
+    const tokens: string[] = Array.from(
+      new Set<string>(
+        tokenRows
+          .map((row) => row.token as string)
+          .filter((token) => Boolean(token)),
+      ),
+    );
     if (tokens.length === 0) {
       this.logger.log(
         `Skipping push for ${video.id} (channel ${video.channelId}, instance ${instanceId}): 0 matching subscribed Android tokens`,
@@ -575,7 +584,7 @@ export class VideoPushService {
     const sendBatch = async (batch: string[], canRetry: boolean) => {
       try {
         const response = await messaging.sendEachForMulticast({
-          ...this.videoMessage(data, QUEUE_LIFETIME_MS, nativeTokens.has(batch[0])),
+          ...this.videoMessage(data, QUEUE_LIFETIME_MS),
           tokens: batch,
         });
 
@@ -604,15 +613,12 @@ export class VideoPushService {
       }
     };
 
-    const sendGroups = async (items: string[], canRetry: boolean) => {
-      for (const native of [false, true]) {
-        const group = items.filter(token => nativeTokens.has(token) === native);
-        for (let offset = 0; offset < group.length; offset += FCM_BATCH_SIZE) {
-          await sendBatch(group.slice(offset, offset + FCM_BATCH_SIZE), canRetry);
-        }
+    const sendBatches = async (items: string[], canRetry: boolean) => {
+      for (let offset = 0; offset < items.length; offset += FCM_BATCH_SIZE) {
+        await sendBatch(items.slice(offset, offset + FCM_BATCH_SIZE), canRetry);
       }
     };
-    await sendGroups(tokens, true);
+    await sendBatches(tokens, true);
 
     if (retryTokens.length > 0) {
       this.logger.log(
@@ -620,7 +626,7 @@ export class VideoPushService {
       );
       const delay = FCM_RETRY_MIN_MS + Math.floor(Math.random() * FCM_RETRY_JITTER_MS);
       await new Promise<void>((resolve) => setTimeout(resolve, delay));
-      await sendGroups(retryTokens, false);
+      await sendBatches(retryTokens, false);
     }
 
     this.logger.log(
