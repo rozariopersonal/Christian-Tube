@@ -33,6 +33,7 @@ import '../profile/user_service.dart';
 import '../../core/config/app_config.dart';
 import 'controllers/video_queue_controller.dart';
 import 'controllers/video_mini_player_controller.dart';
+import 'controllers/video_mini_player_policy.dart';
 import 'widgets/youtube_playlist_widget.dart';
 import 'players/universal_video_player.dart';
 import 'package:go_router/go_router.dart';
@@ -1116,7 +1117,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             ),
           ),
         ),
-        if (kIsWeb) SliverToBoxAdapter(child: _buildMinimizeButton()),
+        if (isVideoMiniPlayerEnabled(isWeb: kIsWeb))
+          SliverToBoxAdapter(child: _buildMinimizeButton()),
               SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1213,7 +1215,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       ),
                     ),
                   ),
-                  if (kIsWeb) _buildMinimizeButton(),
+                  if (isVideoMiniPlayerEnabled(isWeb: kIsWeb))
+                    _buildMinimizeButton(),
                   const SizedBox(height: 14),
                   _buildTitle(context, fontSize: 20),
                   const SizedBox(height: 8),

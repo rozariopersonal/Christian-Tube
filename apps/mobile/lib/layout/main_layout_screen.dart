@@ -27,6 +27,7 @@ import '../features/audio/widgets/mini_audio_player.dart';
 import '../features/feedback/widgets/floating_feedback_button.dart';
 import '../features/watch/controllers/video_queue_controller.dart';
 import '../features/watch/controllers/video_mini_player_controller.dart';
+import '../features/watch/controllers/video_mini_player_policy.dart';
 import '../features/watch/widgets/video_mini_player.dart';
 import '../features/watch/widgets/video_queue_mini_bar.dart';
 import '../shared/ui/sync_avatar_button.dart';
@@ -310,7 +311,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           );
 
           final videoWatch = currentPath.startsWith('/watch/');
-          final miniVisible = kIsWeb &&
+          final miniVisible = isVideoMiniPlayerEnabled(isWeb: kIsWeb) &&
               !videoWatch && !service.isShortPlaying &&
               !service.isReaderFullscreen && !service.isExplicitlyHidden;
           final hasMini = miniVisible && VideoMiniPlayerController.instance.session != null;

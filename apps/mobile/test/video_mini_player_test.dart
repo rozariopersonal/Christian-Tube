@@ -6,6 +6,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
 import 'package:mobile/features/audio/models/playback_state.dart';
 import 'package:mobile/features/watch/controllers/video_mini_player_controller.dart';
+import 'package:mobile/features/watch/controllers/video_mini_player_policy.dart';
 import 'package:mobile/features/watch/video_player_screen.dart';
 import 'package:mobile/features/watch/widgets/video_mini_player.dart';
 
@@ -19,6 +20,11 @@ final sampleVideo = Video(
 );
 
 void main() {
+  test('video mini-player availability is limited to Flutter web', () {
+    expect(isVideoMiniPlayerEnabled(isWeb: false), isFalse);
+    expect(isVideoMiniPlayerEnabled(isWeb: true), isTrue);
+  });
+
   test('retains playback, ignores stale events and protects playlist', () {
     final controller = VideoMiniPlayerController();
     addTearDown(controller.dispose);
