@@ -1222,10 +1222,11 @@ interface NavGroup {
         width: 24px;
         height: 24px;
         border-radius: 50%;
+        box-shadow: inset 0 0 0 1px var(--surface-border);
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        color: var(--on-accent);
+        color: #ffffff;
         transition: transform var(--dur-fast) var(--ease-standard);
       }
       .swatch-dot:hover {

@@ -721,6 +721,7 @@ const DEFAULT_START_PAGE_OPTIONS = [
         height: 30px;
         border-radius: var(--radius-pill);
         border: var(--border-focus) solid transparent;
+        box-shadow: inset 0 0 0 1px var(--surface-border);
         display: inline-flex;
         align-items: center;
         justify-content: center;
