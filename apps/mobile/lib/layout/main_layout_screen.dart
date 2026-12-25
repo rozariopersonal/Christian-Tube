@@ -36,11 +36,13 @@ class MainLayoutScreen extends StatefulWidget {
   final Widget child;
   final AuthService authService;
   final VideoQueueController? videoQueueController;
+  final bool? isWebOverride;
   const MainLayoutScreen({
     super.key,
     required this.child,
     required this.authService,
     this.videoQueueController,
+    this.isWebOverride,
   });
 
   @override
@@ -311,7 +313,9 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           );
 
           final videoWatch = currentPath.startsWith('/watch/');
-          final miniVisible = isVideoMiniPlayerEnabled(isWeb: kIsWeb) &&
+          final miniVisible = isVideoMiniPlayerEnabled(
+                isWeb: widget.isWebOverride ?? kIsWeb,
+              ) &&
               !videoWatch && !service.isShortPlaying &&
               !service.isReaderFullscreen && !service.isExplicitlyHidden;
           final hasMini = miniVisible && VideoMiniPlayerController.instance.session != null;

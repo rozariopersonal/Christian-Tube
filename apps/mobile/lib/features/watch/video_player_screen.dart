@@ -51,6 +51,7 @@ import '../audio/widgets/full_audio_player_sheet.dart';
 class VideoPlayerScreen extends StatefulWidget {
   final String videoId;
   final Video? initialVideo;
+  final bool? isWebOverride;
   final List<Video>? playlist;
   final String? playlistTitle;
   final int initialPlaylistIndex;
@@ -69,6 +70,7 @@ class VideoPlayerScreen extends StatefulWidget {
     super.key,
     required this.videoId,
     this.initialVideo,
+    this.isWebOverride,
     this.playlist,
     this.playlistTitle,
     this.initialPlaylistIndex = 0,
@@ -1117,7 +1119,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             ),
           ),
         ),
-        if (isVideoMiniPlayerEnabled(isWeb: kIsWeb))
+        if (isVideoMiniPlayerEnabled(
+          isWeb: widget.isWebOverride ?? kIsWeb,
+        ))
           SliverToBoxAdapter(child: _buildMinimizeButton()),
               SliverToBoxAdapter(
                 child: Column(
@@ -1215,7 +1219,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       ),
                     ),
                   ),
-                  if (isVideoMiniPlayerEnabled(isWeb: kIsWeb))
+                  if (isVideoMiniPlayerEnabled(
+                    isWeb: widget.isWebOverride ?? kIsWeb,
+                  ))
                     _buildMinimizeButton(),
                   const SizedBox(height: 14),
                   _buildTitle(context, fontSize: 20),

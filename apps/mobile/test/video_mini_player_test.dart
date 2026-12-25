@@ -344,6 +344,53 @@ void main() {
       expect(VideoMiniPlayerController.instance.session, isNull);
     });
   }
+
+  for (final width in [320.0, 840.0]) {
+    testWidgets('web watch page keeps video mini-player at ${width.toInt()}dp',
+        (tester) async {
+      resetSharedMiniPlayer();
+      addTearDown(resetSharedMiniPlayer);
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final router = GoRouter(
+        initialLocation: '/watch/first',
+        routes: [
+          GoRoute(
+            path: '/feed',
+            builder: (context, state) => const Scaffold(body: Text('Feed')),
+          ),
+          GoRoute(
+            path: '/watch/:id',
+            builder: (context, state) => VideoPlayerScreen(
+              videoId: 'first',
+              initialVideo: sampleVideo,
+              initialRelatedVideos: const [],
+              startSeconds: 12,
+              isWebOverride: true,
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: ThemeData(extensions: const [AppTokens.light]),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final minimize = find.text('Minimize player');
+      await tester.ensureVisible(minimize);
+      await tester.tap(minimize);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Feed'), findsOneWidget);
+      expect(VideoMiniPlayerController.instance.session!.videoId, 'first');
+    });
+  }
 }
 
 void resetSharedMiniPlayer() => VideoMiniPlayerController.instance.dismiss();

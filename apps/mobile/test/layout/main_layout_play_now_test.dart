@@ -47,6 +47,7 @@ Future<GoRouter> _pumpShell(
   required VideoQueueController queueController,
   String initialLocation = '/feed',
   bool isAdmin = false,
+  bool? isWebOverride,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -65,6 +66,7 @@ Future<GoRouter> _pumpShell(
         builder: (context, state, child) => MainLayoutScreen(
           authService: mockAuth,
           videoQueueController: queueController,
+          isWebOverride: isWebOverride,
           child: child,
         ),
         routes: [
@@ -126,6 +128,27 @@ void main() {
 
       expect(find.text('FEED_PAGE'), findsOneWidget);
       expect(find.byType(VideoMiniPlayerDock), findsNothing);
+    });
+
+    testWidgets('docks the video mini-player when web support is enabled',
+        (tester) async {
+      final controller = VideoQueueController();
+      VideoMiniPlayerController.instance.minimize(
+        videoId: 'v1',
+        video: _makeVideo('v1', 'Grace Abounds Sermon'),
+        position: 30,
+        isPlaying: true,
+      );
+      addTearDown(VideoMiniPlayerController.instance.dismiss);
+
+      await _pumpShell(
+        tester,
+        size: const Size(400, 800),
+        queueController: controller,
+        isWebOverride: true,
+      );
+
+      expect(find.byType(VideoMiniPlayerDock), findsOneWidget);
     });
 
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
