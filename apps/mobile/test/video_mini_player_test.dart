@@ -6,6 +6,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
 import 'package:mobile/features/audio/models/playback_state.dart';
 import 'package:mobile/features/watch/controllers/video_mini_player_controller.dart';
+import 'package:mobile/features/watch/controllers/video_mini_player_policy.dart';
 import 'package:mobile/features/watch/video_player_screen.dart';
 import 'package:mobile/features/watch/widgets/video_mini_player.dart';
 
@@ -19,6 +20,11 @@ final sampleVideo = Video(
 );
 
 void main() {
+  test('video mini-player availability is limited to Flutter web', () {
+    expect(isVideoMiniPlayerEnabled(isWeb: false), isFalse);
+    expect(isVideoMiniPlayerEnabled(isWeb: true), isTrue);
+  });
+
   test('retains playback, ignores stale events and protects playlist', () {
     final controller = VideoMiniPlayerController();
     addTearDown(controller.dispose);
@@ -298,7 +304,7 @@ void main() {
   });
 
   for (final direct in [false, true]) {
-    testWidgets('watch page minimizes to ${direct ? 'feed' : 'previous page'}',
+    testWidgets('mobile watch page does not expose video mini-player',
         (tester) async {
       resetSharedMiniPlayer();
       addTearDown(resetSharedMiniPlayer);
@@ -332,13 +338,57 @@ void main() {
         await tester.pumpAndSettle();
       }
       await tester.pumpAndSettle();
+      expect(find.text('Minimize player'), findsNothing);
+      expect(find.byKey(const ValueKey('minimize-video')), findsNothing);
+      expect(router.state.uri.path, '/watch/first');
+      expect(VideoMiniPlayerController.instance.session, isNull);
+    });
+  }
+
+  for (final width in [320.0, 840.0]) {
+    testWidgets('web watch page keeps video mini-player at ${width.toInt()}dp',
+        (tester) async {
+      resetSharedMiniPlayer();
+      addTearDown(resetSharedMiniPlayer);
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final router = GoRouter(
+        initialLocation: '/watch/first',
+        routes: [
+          GoRoute(
+            path: '/feed',
+            builder: (context, state) => const Scaffold(body: Text('Feed')),
+          ),
+          GoRoute(
+            path: '/watch/:id',
+            builder: (context, state) => VideoPlayerScreen(
+              videoId: 'first',
+              initialVideo: sampleVideo,
+              initialRelatedVideos: const [],
+              startSeconds: 12,
+              isWebOverride: true,
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: ThemeData(extensions: const [AppTokens.light]),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
       final minimize = find.text('Minimize player');
       await tester.ensureVisible(minimize);
       await tester.tap(minimize);
       await tester.pumpAndSettle();
+
       expect(find.text('Feed'), findsOneWidget);
       expect(VideoMiniPlayerController.instance.session!.videoId, 'first');
-      expect(VideoMiniPlayerController.instance.session!.video, sampleVideo);
     });
   }
 }
