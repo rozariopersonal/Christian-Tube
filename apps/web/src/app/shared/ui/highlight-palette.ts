@@ -9,7 +9,21 @@ export interface HighlightSwatch {
 }
 
 export const SHADES_PER_ACCENT = 4;
-export const ACCENT_COUNT = APP_COLOR_THEMES.length; // 7
+// Highlight indices are persisted. Keep their original order independent
+// of additional interface themes.
+const HIGHLIGHT_ACCENT_IDS: readonly AppColorTheme['id'][] = [
+  'blue',
+  'red',
+  'green',
+  'purple',
+  'amber',
+  'pink',
+  'teal',
+];
+const HIGHLIGHT_ACCENTS: readonly AppColorTheme[] = HIGHLIGHT_ACCENT_IDS.map(
+  (id) => APP_COLOR_THEMES.find((t) => t.id === id)!,
+);
+export const ACCENT_COUNT = HIGHLIGHT_ACCENTS.length; // 7
 export const HIGHLIGHT_PALETTE_COUNT = SHADES_PER_ACCENT * ACCENT_COUNT; // 28
 
 /**
@@ -60,7 +74,7 @@ export const HIGHLIGHT_PALETTE: readonly HighlightSwatch[] = (() => {
   const list: HighlightSwatch[] = [];
   for (let shade = 0 as 0 | 1 | 2 | 3; shade < SHADES_PER_ACCENT; shade = (shade + 1) as 0 | 1 | 2 | 3) {
     const suffix = SHADE_LABELS[shade];
-    for (const theme of APP_COLOR_THEMES) {
+    for (const theme of HIGHLIGHT_ACCENTS) {
       list.push({
         index: list.length,
         hex: shadeHex(theme.color, shade),

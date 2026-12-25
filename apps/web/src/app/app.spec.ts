@@ -74,9 +74,9 @@ describe('App & Phase 1 Core Services', () => {
     expect(screen.isDesktop()).toBe(true);
   });
 
-  it('should apply light, dark, amoled, and 7 accent themes to documentElement', () => {
+  it('should apply light, dark, amoled, and all 13 accent themes to documentElement', () => {
     const theme = TestBed.inject(ThemeService);
-    expect(APP_COLOR_THEMES.length).toBe(7);
+    expect(APP_COLOR_THEMES.length).toBe(13);
 
     theme.setThemeMode('dark');
     theme.setAmoled(true);
@@ -87,6 +87,27 @@ describe('App & Phase 1 Core Services', () => {
     expect(root.getAttribute('data-theme')).toBe('dark');
     expect(root.getAttribute('data-amoled')).toBe('true');
     expect(root.style.getPropertyValue('--accent')).toBe('#DC2626');
+
+    theme.setColorTheme('midnightBlue');
+    TestBed.flushEffects();
+    expect(root.getAttribute('data-accent')).toBe('midnightBlue');
+    expect(root.style.getPropertyValue('--accent')).toBe('#1E40AF');
+    expect(root.style.getPropertyValue('--on-accent')).toBe('#FFFFFF');
+
+    // YouTube Black uses a light foreground accent in dark/AMOLED mode
+    theme.setColorTheme('youtubeBlack');
+    TestBed.flushEffects();
+    expect(root.style.getPropertyValue('--accent')).toBe('#FFFFFF');
+    expect(root.style.getPropertyValue('--on-accent')).toBe('#0F172A');
+
+    theme.setAmoled(false);
+    TestBed.flushEffects();
+    expect(root.style.getPropertyValue('--accent')).toBe('#F8FAFC');
+
+    theme.setThemeMode('light');
+    TestBed.flushEffects();
+    expect(root.style.getPropertyValue('--accent')).toBe('#000000');
+    expect(root.style.getPropertyValue('--on-accent')).toBe('#FFFFFF');
   });
 
   it('should build jsDelivr + raw GitHub fallback URLs with revision cache-busting', () => {

@@ -6,8 +6,23 @@ import { UserSyncService } from '../services/user-sync.service';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
+export type AppColorThemeId =
+  | 'blue'
+  | 'red'
+  | 'green'
+  | 'purple'
+  | 'amber'
+  | 'pink'
+  | 'teal'
+  | 'youtubeBlack'
+  | 'midnightBlue'
+  | 'forestGreen'
+  | 'deepTeal'
+  | 'plum'
+  | 'burgundy';
+
 export interface AppColorTheme {
-  id: 'blue' | 'red' | 'green' | 'purple' | 'amber' | 'pink' | 'teal';
+  id: AppColorThemeId;
   name: string;
   color: string;
 }
@@ -20,6 +35,12 @@ export const APP_COLOR_THEMES: readonly AppColorTheme[] = [
   { id: 'amber', name: 'Warm Amber', color: '#F59E0B' },
   { id: 'pink', name: 'Rose Pink', color: '#EC4899' },
   { id: 'teal', name: 'Cyan Teal', color: '#06B6D4' },
+  { id: 'youtubeBlack', name: 'YouTube Black', color: '#000000' },
+  { id: 'midnightBlue', name: 'Midnight Blue', color: '#1E40AF' },
+  { id: 'forestGreen', name: 'Forest Green', color: '#166534' },
+  { id: 'deepTeal', name: 'Deep Teal', color: '#115E59' },
+  { id: 'plum', name: 'Deep Plum', color: '#6B21A8' },
+  { id: 'burgundy', name: 'Burgundy', color: '#9F1239' },
 ];
 
 export const APP_FONT_FAMILIES = [
@@ -143,12 +164,21 @@ export class ThemeService {
       const accent = this.colorTheme();
       const font = this.appFont();
 
+      // Black needs a light foreground accent on dark surfaces. The swatch
+      // retains its original color in the picker.
+      const effectiveAccent =
+        accent.id === 'youtubeBlack' && dark
+          ? amoled
+            ? '#FFFFFF'
+            : '#F8FAFC'
+          : accent.color;
+
       root.setAttribute('data-theme', dark ? 'dark' : 'light');
       root.setAttribute('data-amoled', dark && amoled ? 'true' : 'false');
       root.setAttribute('data-accent', accent.id);
-      root.style.setProperty('--accent', accent.color);
-      root.style.setProperty('--accent-text', computeAccentText(accent.color, dark, amoled));
-      root.style.setProperty('--on-accent', contrastOnColor(accent.color));
+      root.style.setProperty('--accent', effectiveAccent);
+      root.style.setProperty('--accent-text', computeAccentText(effectiveAccent, dark, amoled));
+      root.style.setProperty('--on-accent', contrastOnColor(effectiveAccent));
 
       this.ensureFontLoaded(font);
       this.doc.body.style.fontFamily = `'${font}', system-ui, -apple-system, sans-serif`;
