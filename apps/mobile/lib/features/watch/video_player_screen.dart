@@ -33,6 +33,7 @@ import '../profile/user_service.dart';
 import '../../core/config/app_config.dart';
 import 'controllers/video_queue_controller.dart';
 import 'controllers/video_mini_player_controller.dart';
+import 'controllers/video_mini_player_policy.dart';
 import 'widgets/youtube_playlist_widget.dart';
 import 'players/universal_video_player.dart';
 import 'package:go_router/go_router.dart';
@@ -50,6 +51,7 @@ import '../audio/widgets/full_audio_player_sheet.dart';
 class VideoPlayerScreen extends StatefulWidget {
   final String videoId;
   final Video? initialVideo;
+  final bool? isWebOverride;
   final List<Video>? playlist;
   final String? playlistTitle;
   final int initialPlaylistIndex;
@@ -68,6 +70,7 @@ class VideoPlayerScreen extends StatefulWidget {
     super.key,
     required this.videoId,
     this.initialVideo,
+    this.isWebOverride,
     this.playlist,
     this.playlistTitle,
     this.initialPlaylistIndex = 0,
@@ -1116,7 +1119,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             ),
           ),
         ),
-        SliverToBoxAdapter(child: _buildMinimizeButton()),
+        if (isVideoMiniPlayerEnabled(
+          isWeb: widget.isWebOverride ?? kIsWeb,
+        ))
+          SliverToBoxAdapter(child: _buildMinimizeButton()),
               SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1213,7 +1219,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       ),
                     ),
                   ),
-                  _buildMinimizeButton(),
+                  if (isVideoMiniPlayerEnabled(
+                    isWeb: widget.isWebOverride ?? kIsWeb,
+                  ))
+                    _buildMinimizeButton(),
                   const SizedBox(height: 14),
                   _buildTitle(context, fontSize: 20),
                   const SizedBox(height: 8),
