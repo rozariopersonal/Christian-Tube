@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/link/deep_link_service.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../bible/services/bible_audio_service.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/playback_state.dart';
 import 'full_player_bible_cta.dart';
@@ -94,10 +95,9 @@ class _FullAudioPlayerSheetState extends State<FullAudioPlayerSheet> {
           );
         }
 
-        final hasPrevious =
-            state.queueIndex > 0 || state.position.inSeconds > 5;
-        final hasNext = state.queueIndex >= 0 &&
-            state.queueIndex < state.queue.length - 1;
+        final isBibleTrack = BibleAudioService.isBibleAudioTrack(track);
+        final hasPrevious = AudioPlayerController.instance.canSkipPrevious;
+        final hasNext = AudioPlayerController.instance.canSkipNext;
 
         return Scaffold(
           backgroundColor: tokens.background,
@@ -140,9 +140,16 @@ class _FullAudioPlayerSheetState extends State<FullAudioPlayerSheet> {
                   }
                 },
                 itemBuilder: (ctx) => [
-                  _menuItem(ctx, tokens, Icons.share_outlined, 'Share Sermon', 'share'),
+                  _menuItem(
+                    ctx,
+                    tokens,
+                    Icons.share_outlined,
+                    isBibleTrack ? 'Share Chapter' : 'Share Sermon',
+                    'share',
+                  ),
                   _menuItem(ctx, tokens, Icons.bedtime_outlined, 'Sleep Timer', 'sleep_timer'),
-                  _menuItem(ctx, tokens, Icons.folder_open_outlined, 'View Series', 'view_series'),
+                  if (!isBibleTrack)
+                    _menuItem(ctx, tokens, Icons.folder_open_outlined, 'View Series', 'view_series'),
                 ],
               ),
             ],
