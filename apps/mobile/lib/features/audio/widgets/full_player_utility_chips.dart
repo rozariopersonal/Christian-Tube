@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../bible/controllers/bible_audio_controller.dart';
+import '../../bible/services/bible_audio_service.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/playback_state.dart';
 
@@ -36,18 +39,117 @@ class FullPlayerUtilityChips extends StatelessWidget {
                 ? '${(state.sleepTimerRemainingSeconds! / 60).ceil()}m'
                 : 'Sleep Timer');
 
+        final isBibleTrack =
+            BibleAudioService.isBibleAudioTrack(state.currentTrack);
         final hasVideo = state.currentTrack?.youtubeVideoId != null &&
             state.currentTrack!.youtubeVideoId!.isNotEmpty;
         final accent = context.accent;
 
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 10,
-              runSpacing: 8,
+        return ListenableBuilder(
+          listenable: BibleAudioController.instance,
+          builder: (context, _) {
+            final bibleAudioState = BibleAudioController.instance.state;
+            final narrators = bibleAudioState.activeNarrators;
+            final activeNarrator = bibleAudioState.activeNarrator ??
+                (narrators.isNotEmpty ? narrators.first : null);
+            final autoAdvance = bibleAudioState.autoAdvanceChapter;
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    if (isBibleTrack && activeNarrator != null)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: narrators.length > 1
+                            ? () => _showNarratorPicker(
+                                  context,
+                                  narrators,
+                                  activeNarrator,
+                                )
+                            : null,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.surfaceVariant,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.record_voice_over_outlined,
+                                size: 15,
+                                color: tokens.onSurfaceMuted,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Narrator: ${BibleAudioService.formatNarratorName(activeNarrator)}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.onSurface,
+                                ),
+                              ),
+                              if (narrators.length > 1) ...[
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.arrow_drop_down,
+                                  size: 16,
+                                  color: tokens.onSurfaceMuted,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (isBibleTrack)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () =>
+                            BibleAudioController.instance.toggleAutoAdvance(),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: autoAdvance
+                                ? theme.colorScheme.primary
+                                    .withValues(alpha: 0.15)
+                                : tokens.surfaceVariant,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.autorenew,
+                                size: 15,
+                                color: autoAdvance
+                                    ? theme.colorScheme.primary
+                                    : tokens.onSurfaceMuted,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Auto-next: ${autoAdvance ? "ON" : "OFF"}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: autoAdvance
+                                      ? theme.colorScheme.primary
+                                      : tokens.onSurfaceMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
 
             // Speed Chip
             InkWell(
@@ -107,7 +209,7 @@ class FullPlayerUtilityChips extends StatelessWidget {
             ),
 
         // Queue / Up Next Chip
-        if (state.queue.isNotEmpty)
+        if (state.queue.isNotEmpty && !isBibleTrack)
           InkWell(
             borderRadius: BorderRadius.circular(20),
             onTap: onQueue,
@@ -192,5 +294,69 @@ class FullPlayerUtilityChips extends StatelessWidget {
             ],
           ],
         );
+      },
+    );
+  }
+
+  Future<void> _showNarratorPicker(
+    BuildContext context,
+    List<String> narrators,
+    String activeNarrator,
+  ) {
+    final theme = Theme.of(context);
+    final tokens = context.tokens;
+    return showAdaptiveBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                'Choose Narrator',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: tokens.onSurface,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final n in narrators)
+                    ListTile(
+                      leading: Icon(
+                        n == activeNarrator
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        color: n == activeNarrator
+                            ? theme.colorScheme.primary
+                            : tokens.onSurfaceMuted,
+                      ),
+                      title: Text(
+                        BibleAudioService.formatNarratorName(n),
+                        style: TextStyle(
+                          color: tokens.onSurface,
+                          fontWeight: n == activeNarrator
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        if (n != activeNarrator) {
+                          BibleAudioController.instance.switchNarrator(n);
+                        }
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -50,6 +50,33 @@ class AudioPlayerController extends ChangeNotifier {
   AudioPlayerState _state = const AudioPlayerState();
   AudioPlayerState get state => _state;
 
+  /// Optional external hooks (used by `BibleAudioController`) so chapter-based
+  /// streams can handle next/previous/completion without preloading 1,189 tracks.
+  Future<bool> Function(AudioTrack completedTrack)? onTrackCompletedOverride;
+  Future<bool> Function(AudioTrack currentTrack)? onSkipNextOverride;
+  Future<bool> Function(AudioTrack currentTrack)? onSkipPreviousOverride;
+  bool? Function(AudioTrack currentTrack)? hasNextOverride;
+  bool? Function(AudioTrack currentTrack)? hasPreviousOverride;
+
+  bool get canSkipNext {
+    final track = _state.currentTrack;
+    if (track != null && hasNextOverride != null) {
+      final override = hasNextOverride!(track);
+      if (override != null) return override;
+    }
+    return _state.queueIndex >= 0 &&
+        _state.queueIndex < _state.queue.length - 1;
+  }
+
+  bool get canSkipPrevious {
+    final track = _state.currentTrack;
+    if (track != null && hasPreviousOverride != null) {
+      final override = hasPreviousOverride!(track);
+      if (override != null) return override;
+    }
+    return _state.queueIndex > 0 || _state.position.inSeconds > 5;
+  }
+
   @visibleForTesting
   void setStateForTesting(AudioPlayerState newState) {
     _state = newState;
@@ -565,6 +592,10 @@ class AudioPlayerController extends ChangeNotifier {
 
   /// Advances to next track in queue.
   Future<void> skipNext() async {
+    final track = _state.currentTrack;
+    if (track != null && onSkipNextOverride != null) {
+      if (await onSkipNextOverride!(track)) return;
+    }
     if (_state.queue.isEmpty) return;
     final nextIdx = _state.queueIndex + 1;
     if (nextIdx < _state.queue.length) {
@@ -581,6 +612,10 @@ class AudioPlayerController extends ChangeNotifier {
     if (_state.position.inSeconds > 5) {
       await seek(Duration.zero);
       return;
+    }
+    final track = _state.currentTrack;
+    if (track != null && onSkipPreviousOverride != null) {
+      if (await onSkipPreviousOverride!(track)) return;
     }
     final prevIdx = _state.queueIndex - 1;
     if (prevIdx >= 0 && prevIdx < _state.queue.length) {
@@ -886,6 +921,20 @@ class AudioPlayerController extends ChangeNotifier {
       _state = _state.copyWith(stopAtEndOfTrack: false);
       notifyListeners();
       unawaited(_playbackService.pause().then((_) => flushPlayback()));
+      return;
+    }
+
+    final track = _state.currentTrack;
+    if (track != null && onTrackCompletedOverride != null) {
+      unawaited(
+        onTrackCompletedOverride!(track).then((handled) {
+          if (!handled &&
+              _state.queue.isNotEmpty &&
+              _state.queueIndex < _state.queue.length - 1) {
+            skipNext();
+          }
+        }),
+      );
       return;
     }
 
