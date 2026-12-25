@@ -298,7 +298,7 @@ void main() {
   });
 
   for (final direct in [false, true]) {
-    testWidgets('watch page minimizes to ${direct ? 'feed' : 'previous page'}',
+    testWidgets('mobile watch page does not expose video mini-player',
         (tester) async {
       resetSharedMiniPlayer();
       addTearDown(resetSharedMiniPlayer);
@@ -332,13 +332,10 @@ void main() {
         await tester.pumpAndSettle();
       }
       await tester.pumpAndSettle();
-      final minimize = find.text('Minimize player');
-      await tester.ensureVisible(minimize);
-      await tester.tap(minimize);
-      await tester.pumpAndSettle();
-      expect(find.text('Feed'), findsOneWidget);
-      expect(VideoMiniPlayerController.instance.session!.videoId, 'first');
-      expect(VideoMiniPlayerController.instance.session!.video, sampleVideo);
+      expect(find.text('Minimize player'), findsNothing);
+      expect(find.byKey(const ValueKey('minimize-video')), findsNothing);
+      expect(router.state.uri.path, '/watch/first');
+      expect(VideoMiniPlayerController.instance.session, isNull);
     });
   }
 }

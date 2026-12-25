@@ -11,6 +11,8 @@ import 'package:mobile/features/audio/models/playback_state.dart';
 import 'package:mobile/features/audio/widgets/mini_audio_player.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/watch/controllers/video_queue_controller.dart';
+import 'package:mobile/features/watch/controllers/video_mini_player_controller.dart';
+import 'package:mobile/features/watch/widgets/video_mini_player.dart';
 import 'package:mobile/features/watch/widgets/video_queue_mini_bar.dart';
 import 'package:mobile/layout/main_layout_screen.dart';
 import 'package:mocktail/mocktail.dart';
@@ -106,6 +108,26 @@ Future<GoRouter> _pumpShell(
 
 void main() {
   group('MainLayoutScreen VideoQueueMiniBar integration', () {
+    testWidgets('does not dock the video mini-player on mobile', (tester) async {
+      final controller = VideoQueueController();
+      VideoMiniPlayerController.instance.minimize(
+        videoId: 'v1',
+        video: _makeVideo('v1', 'Grace Abounds Sermon'),
+        position: 30,
+        isPlaying: true,
+      );
+      addTearDown(VideoMiniPlayerController.instance.dismiss);
+
+      await _pumpShell(
+        tester,
+        size: const Size(400, 800),
+        queueController: controller,
+      );
+
+      expect(find.text('FEED_PAGE'), findsOneWidget);
+      expect(find.byType(VideoMiniPlayerDock), findsNothing);
+    });
+
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
       testWidgets(
         'shows VideoQueueMiniBar on /feed at ${width.toInt()}dp without overflow when visible',

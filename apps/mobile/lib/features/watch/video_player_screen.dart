@@ -1116,7 +1116,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             ),
           ),
         ),
-        SliverToBoxAdapter(child: _buildMinimizeButton()),
+        if (kIsWeb) SliverToBoxAdapter(child: _buildMinimizeButton()),
               SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1213,7 +1213,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       ),
                     ),
                   ),
-                  _buildMinimizeButton(),
+                  if (kIsWeb) _buildMinimizeButton(),
                   const SizedBox(height: 14),
                   _buildTitle(context, fontSize: 20),
                   const SizedBox(height: 8),

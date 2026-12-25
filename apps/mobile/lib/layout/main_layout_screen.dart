@@ -310,7 +310,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           );
 
           final videoWatch = currentPath.startsWith('/watch/');
-          final miniVisible = !videoWatch && !service.isShortPlaying &&
+          final miniVisible = kIsWeb &&
+              !videoWatch && !service.isShortPlaying &&
               !service.isReaderFullscreen && !service.isExplicitlyHidden;
           final hasMini = miniVisible && VideoMiniPlayerController.instance.session != null;
 
