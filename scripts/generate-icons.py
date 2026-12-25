@@ -86,10 +86,22 @@ def _apply_channel_badge(img, channel):
 
 def _write_web_assets(img, web_dir):
     os.makedirs(web_dir, exist_ok=True)
-    img.save(os.path.join(web_dir, 'logo.png'), 'PNG')
+    img.save(os.path.join(web_dir, 'logo.png'), 'PNG', optimize=True)
     fav_png = img.resize((64, 64), Image.Resampling.LANCZOS)
-    fav_png.save(os.path.join(web_dir, 'favicon.png'), 'PNG')
+    fav_png.save(os.path.join(web_dir, 'favicon.png'), 'PNG', optimize=True)
     img.save(os.path.join(web_dir, 'favicon.ico'), format='ICO', sizes=[(16, 16), (32, 32), (48, 48)])
+
+
+def _write_mobile_web_assets(img, web_dir):
+    """Generate Flutter web PWA icons from the production logo source."""
+    icon_dir = os.path.join(web_dir, 'icons')
+    os.makedirs(icon_dir, exist_ok=True)
+    for size in (192, 512):
+        resized = img.resize((size, size), Image.Resampling.LANCZOS)
+        resized.save(os.path.join(icon_dir, f'Icon-{size}.png'), 'PNG', optimize=True)
+        resized.save(os.path.join(icon_dir, f'Icon-maskable-{size}.png'), 'PNG', optimize=True)
+    img.resize((64, 64), Image.Resampling.LANCZOS).save(
+        os.path.join(web_dir, 'favicon.png'), 'PNG', optimize=True)
 
 
 def _overlay_icon_on_qr(qr_path, icon_img, out_path):
@@ -149,6 +161,22 @@ def main():
         _write_web_assets(img, web_dir)
         return
 
+    if '--mobile-web-dir' in sys.argv:
+        # Usage: python generate-icons.py <src_icon> <channel> --mobile-web-dir <web_dir>
+        idx = sys.argv.index('--mobile-web-dir')
+        if len(sys.argv) < 5 or idx + 1 >= len(sys.argv):
+            print("Usage: python generate-icons.py <src_icon> <channel> --mobile-web-dir <web_dir>")
+            sys.exit(1)
+        src = sys.argv[1]
+        raw_channel = sys.argv[2].strip().lower()
+        web_dir = sys.argv[idx + 1]
+        channel = 'beta' if raw_channel == 'true' else ('prod' if raw_channel in ('false', 'prod', 'production', '') else raw_channel)
+        img = Image.open(src).convert('RGBA')
+        if channel in ('alpha', 'beta'):
+            img = _apply_channel_badge(img, channel)
+        _write_mobile_web_assets(img, web_dir)
+        return
+
     if len(sys.argv) < 5:
         print("Usage: python generate-icons.py <src_icon> <res_dir> <logo_dst> <channel_or_is_beta>")
         sys.exit(1)
@@ -171,7 +199,7 @@ def main():
 
     # Save to mobile assets logo.png
     os.makedirs(os.path.dirname(logo_dst), exist_ok=True)
-    img.save(logo_dst, 'PNG')
+    img.save(logo_dst, 'PNG', optimize=True)
 
     # Generate Android mipmaps
     sizes = {
@@ -189,7 +217,7 @@ def main():
         resized = img.resize((nw, nh), Image.Resampling.LANCZOS)
         canvas = Image.new('RGBA', (sz, sz), (0, 0, 0, 0))
         canvas.paste(resized, ((sz - nw) // 2, (sz - nh) // 2), resized)
-        canvas.save(os.path.join(target_dir, 'ic_launcher.png'), 'PNG')
+        canvas.save(os.path.join(target_dir, 'ic_launcher.png'), 'PNG', optimize=True)
 
 if __name__ == '__main__':
     main()
