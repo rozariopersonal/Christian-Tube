@@ -5,18 +5,7 @@ import { BibleBook } from '../models/bible.model';
 import { BibleSearchSession } from '../services/bible-search-session.service';
 import { BibleReaderSearchControlsComponent } from './bible-reader-search-controls.component';
 import { BibleSearchHit } from './bible-search-sheet.component';
-import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { BibleSearchSheetComponent } from './bible-search-sheet.component';
-
-@Component({ selector: 'app-search-input', standalone: true, template: '' })
-class SearchInputStub {
-  readonly label = input('');
-  readonly placeholder = input('');
-  readonly value = input('');
-  readonly submitButton = input(false);
-  readonly inlineSubmitIcon = input(false);
-  readonly valueChange = output<string>();
-}
 
 @Component({ selector: 'app-bible-search-sheet', standalone: true, template: '' })
 class BibleSearchSheetStub {
@@ -34,8 +23,8 @@ describe('BibleReaderSearchControlsComponent', () => {
       providers: [{ provide: BibleSearchSession, useValue: session }],
     });
     TestBed.overrideComponent(BibleReaderSearchControlsComponent, {
-      remove: { imports: [SearchInputComponent, BibleSearchSheetComponent] },
-      add: { imports: [SearchInputStub, BibleSearchSheetStub] },
+      remove: { imports: [BibleSearchSheetComponent] },
+      add: { imports: [BibleSearchSheetStub] },
     });
 
     const fixture = TestBed.createComponent(BibleReaderSearchControlsComponent);
@@ -85,11 +74,12 @@ describe('BibleReaderSearchControlsComponent', () => {
     expect(session.popupOpen()).toBe(false);
   });
 
-  it('renders the shared search input on wider layouts and opens with its submitted query', () => {
+  it('renders the video-style search form on wider layouts and opens with its submitted query', () => {
     const { fixture, session } = setup(false);
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(root.querySelector('app-search-input')).toBeTruthy();
+    expect(root.querySelector('form.reader-search-form input.search-input')).toBeTruthy();
+    expect(root.querySelector('form.reader-search-form button.search-submit-btn')).toBeTruthy();
     expect(root.querySelector('button[aria-label="Search Bible"]')).toBeNull();
 
     fixture.componentInstance.openSearch('  grace  ');
