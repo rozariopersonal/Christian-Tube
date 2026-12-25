@@ -23,7 +23,9 @@ import '../features/whats_new/services/whats_new_preferences.dart';
 import '../features/whats_new/services/whats_new_service.dart';
 import '../features/update/services/update_preferences.dart';
 import '../features/audio/controllers/audio_player_controller.dart';
+import '../features/audio/models/playback_state.dart';
 import '../features/audio/widgets/mini_audio_player.dart';
+import '../features/bible/services/bible_audio_service.dart';
 import '../features/feedback/widgets/floating_feedback_button.dart';
 import '../features/watch/controllers/video_queue_controller.dart';
 import '../features/watch/controllers/video_mini_player_controller.dart';
@@ -289,6 +291,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     final currentPath = GoRouterState.of(context).uri.path;
     final selectedIndex = _getSelectedIndex(currentPath);
     final isAudioPage = currentPath.startsWith('/audio');
+    final isBiblePage = currentPath.startsWith('/bible');
     final isWatchRoute = currentPath.startsWith('/watch');
 
     return ShellBackHandler(
@@ -349,6 +352,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                       isDark,
                       selectedIndex,
                       isAudioPage: isAudioPage,
+                      isBiblePage: isBiblePage,
                       isHidden: isHidden,
                     ),
                   ],
@@ -382,14 +386,17 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                             VideoQueueMiniBar(
                               controller: _videoQueueController,
                             ),
-                          if (_isAudioTabEnabled && isAudioPage)
+                          if (_isAudioTabEnabled && (isAudioPage || isBiblePage))
                             ListenableBuilder(
                               listenable: AudioPlayerController.instance,
                               builder: (context, _) {
                                 final state =
                                     AudioPlayerController.instance.state;
-                                if (state.isMiniPlayerVisible &&
-                                    state.hasTrack) {
+                                if (_shouldShowMiniAudio(
+                                  state,
+                                  isAudioPage: isAudioPage,
+                                  isBiblePage: isBiblePage,
+                                )) {
                                   return MiniAudioPlayer(state: state);
                                 }
                                 return const SizedBox.shrink();
@@ -403,7 +410,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
               ));
             case AppNavMode.hidden:
               final showHiddenAudioMini = _isAudioTabEnabled &&
-                  isAudioPage &&
+                  (isAudioPage || isBiblePage) &&
                   !service.isShortPlaying &&
                   !service.isReaderFullscreen &&
                   !service.isExplicitlyHidden;
@@ -420,7 +427,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                               listenable: AudioPlayerController.instance,
                               builder: (context, _) {
                                 final state = AudioPlayerController.instance.state;
-                                if (state.isMiniPlayerVisible && state.hasTrack) {
+                                if (_shouldShowMiniAudio(
+                                  state,
+                                  isAudioPage: isAudioPage,
+                                  isBiblePage: isBiblePage,
+                                )) {
                                   return SafeArea(
                                     top: false,
                                     child: MiniAudioPlayer(state: state),
@@ -439,10 +450,26 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     );
   }
 
+  bool _shouldShowMiniAudio(
+    AudioPlayerState state, {
+    required bool isAudioPage,
+    required bool isBiblePage,
+  }) {
+    if (!_isAudioTabEnabled || !state.isMiniPlayerVisible || !state.hasTrack) {
+      return false;
+    }
+    if (isAudioPage) return true;
+    if (isBiblePage && BibleAudioService.isBibleAudioTrack(state.currentTrack)) {
+      return true;
+    }
+    return false;
+  }
+
   Widget _buildBottomBar(
     bool isDark,
     int selectedIndex, {
     bool isAudioPage = false,
+    bool isBiblePage = false,
     bool isHidden = false,
   }) {
     final tokens = Theme.of(context).extension<AppTokens>() ??
@@ -451,10 +478,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
       listenable: AudioPlayerController.instance,
       builder: (context, _) {
         final state = AudioPlayerController.instance.state;
-        final hasMiniAudio = _isAudioTabEnabled &&
-            isAudioPage &&
-            state.isMiniPlayerVisible &&
-            state.hasTrack;
+        final hasMiniAudio = _shouldShowMiniAudio(
+          state,
+          isAudioPage: isAudioPage,
+          isBiblePage: isBiblePage,
+        );
 
         final bottomPadding = MediaQuery.paddingOf(context).bottom;
         final barHeight = 60.0 +

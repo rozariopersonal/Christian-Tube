@@ -10,6 +10,7 @@ import '../../../shared/ui/bible_version_picker_sheet.dart';
 import '../models/bible_verse.dart';
 import '../services/bible_chapter_stream.dart';
 import '../widgets/verse_item.dart';
+import '../controllers/bible_audio_controller.dart';
 import '../controllers/bible_controller.dart';
 import '../../../shared/services/reader_appearance.dart';
 import '../../../core/services/bottom_bar_visibility_service.dart';
@@ -361,39 +362,56 @@ class _VerseRow extends StatelessWidget {
     final isVerseSelected = s.selection.containsKey(target);
     final isActionAnchor = target == s.selectionAnchor;
 
-    final item = VerseItem(
-      verse: verse,
-      isSelected: isVerseSelected,
-      isHighlighted: isCurrentCh && s.highlightedVerse == verse.number,
-      highlightColorIndex: s.verseHighlights[highlightKey],
-      hasNote: s.verseNotes.contains(highlightKey),
-      appearance: controller.appearance,
-      onVerseTap: () => onVerseTap(verse.number, book: book, chapter: chapter),
-      crossReferences: crossRefs,
-      backgroundNotes: backgrounds,
-      resolvedTexts: isCurrentCh ? s.crossRefTexts : const {},
-      selectedCount: s.selection.length,
-      onCopy: onCopy,
-      onShare: onShare,
-      onBookmark: onBookmark,
-      onClear: onClear,
-      onOpenStudyPage: (initialTab) =>
-          onOpenStudyPage(verse.number, initialTab: initialTab, book: book, chapter: chapter),
-      bookNumber: bn,
-      chapter: chapter,
-      dropCapChapterNumber: verse.number == 1 ? chapter : null,
-    );
+    return ListenableBuilder(
+      listenable: BibleAudioController.instance,
+      builder: (context, _) {
+        final audioState = BibleAudioController.instance.state;
+        final isAudioHighlighted = audioState.activeVerseNumber == verse.number &&
+            audioState.activeBookNumber == bn &&
+            audioState.activeChapter == chapter;
 
-    if (isActionAnchor && anchorLink != null) {
-      return CompositedTransformTarget(
-        link: anchorLink!,
-        child: KeyedSubtree(
-          key: anchorKey,
-          child: item,
-        ),
-      );
-    }
-    return item;
+        final item = VerseItem(
+          verse: verse,
+          isSelected: isVerseSelected,
+          isHighlighted:
+              (isCurrentCh && s.highlightedVerse == verse.number) ||
+                  isAudioHighlighted,
+          highlightColorIndex: s.verseHighlights[highlightKey],
+          hasNote: s.verseNotes.contains(highlightKey),
+          appearance: controller.appearance,
+          onVerseTap: () =>
+              onVerseTap(verse.number, book: book, chapter: chapter),
+          crossReferences: crossRefs,
+          backgroundNotes: backgrounds,
+          resolvedTexts: isCurrentCh ? s.crossRefTexts : const {},
+          selectedCount: s.selection.length,
+          onCopy: onCopy,
+          onShare: onShare,
+          onBookmark: onBookmark,
+          onClear: onClear,
+          onOpenStudyPage: (initialTab) => onOpenStudyPage(
+            verse.number,
+            initialTab: initialTab,
+            book: book,
+            chapter: chapter,
+          ),
+          bookNumber: bn,
+          chapter: chapter,
+          dropCapChapterNumber: verse.number == 1 ? chapter : null,
+        );
+
+        if (isActionAnchor && anchorLink != null) {
+          return CompositedTransformTarget(
+            link: anchorLink!,
+            child: KeyedSubtree(
+              key: anchorKey,
+              child: item,
+            ),
+          );
+        }
+        return item;
+      },
+    );
   }
 }
 

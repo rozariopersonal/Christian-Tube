@@ -16,7 +16,10 @@ import '../models/bible_book.dart';
 import '../models/bible_reference.dart';
 import '../screens/verse_study_screen.dart';
 import '../../books/services/book_service.dart';
+import '../controllers/bible_audio_controller.dart';
 import '../controllers/bible_controller.dart';
+import '../../audio/controllers/audio_player_controller.dart';
+import '../../audio/widgets/full_audio_player_sheet.dart';
 import '../services/bible_chapter_stream.dart';
 import '../services/bible_passage_navigator.dart';
 import '../widgets/bible_app_bar.dart';
@@ -86,6 +89,7 @@ class _BibleScreenState extends State<BibleScreen> {
     _itemPositionsListener.itemPositions.addListener(_onItemPositionsChanged);
     _controller.addListener(_onControllerUpdate);
     _controller.appearance.addListener(_onAppearanceChanged);
+    BibleAudioController.instance.onNavigateReader = _onAudioNavigateReader;
   }
 
   @override
@@ -126,8 +130,44 @@ class _BibleScreenState extends State<BibleScreen> {
     _controller.removeListener(_onControllerUpdate);
     _controller.appearance.removeListener(_onAppearanceChanged);
     if (widget.controller == null) _controller.dispose();
+    if (BibleAudioController.instance.onNavigateReader == _onAudioNavigateReader) {
+      BibleAudioController.instance.onNavigateReader = null;
+    }
     BiblePassageNavigator.instance.detach(context, _moveToReference);
     super.dispose();
+  }
+
+  void _onAudioNavigateReader(String bookName, int chapter) {
+    if (!mounted) return;
+    _moveToReference(BibleReference.fromBookName(bookName, chapter));
+  }
+
+  Future<void> _onPlayChapterAudio() async {
+    final audioCtrl = BibleAudioController.instance;
+    final playerCtrl = AudioPlayerController.instance;
+    if (audioCtrl.isPlayingCurrentReaderChapter && playerCtrl.state.hasTrack) {
+      await FullAudioPlayerSheet.show(context);
+      return;
+    }
+    final v = _controller.state.selectedVersion;
+    final ok = await audioCtrl.playChapter(
+      versionId: v?.shortname,
+      versionName: v?.name,
+      languageCode: v?.lang,
+      bookNumber: _controller.bookNumber(_controller.currentBook),
+      chapter: _controller.currentChapter,
+    );
+    if (!ok && mounted) {
+      final msg = audioCtrl.state.errorMessage ??
+          'Audio is unavailable for this chapter.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
   }
 
   void _onAppearanceChanged() {
@@ -249,9 +289,19 @@ class _BibleScreenState extends State<BibleScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _updateAnchorPlacement());
     }
     if (s.isLoading || s.chapterEmpty) return;
-    final chapterKey = '${_controller.currentBook}:${_controller.currentChapter}';
+    final chapterKey =
+        '${s.selectedVersion?.shortname}:${_controller.currentBook}:${_controller.currentChapter}';
     if (_lastTrackedChapterKey != chapterKey) {
       _lastTrackedChapterKey = chapterKey;
+      unawaited(
+        BibleAudioController.instance.onReaderContextChanged(
+          versionId: s.selectedVersion?.shortname,
+          versionName: s.selectedVersion?.name,
+          languageCode: s.selectedVersion?.lang,
+          bookNumber: _controller.bookNumber(_controller.currentBook),
+          chapter: _controller.currentChapter,
+        ),
+      );
       AnalyticsService.instance.trackFeatureAction(
         'bible_reader',
         'bible_read',
@@ -716,6 +766,7 @@ class _BibleScreenState extends State<BibleScreen> {
                         controller: _controller,
                         onShowSearch: _showSearch,
                         onPushManager: _pushManager,
+                        onPlayAudio: _onPlayChapterAudio,
                       ),
                     ),
                   ),
