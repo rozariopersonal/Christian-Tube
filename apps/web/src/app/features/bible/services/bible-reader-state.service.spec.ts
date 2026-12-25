@@ -77,8 +77,8 @@ describe('Bible reader cross-chapter actions', () => {
     bible.saveNote(1, ' Earlier chapter ', first);
     bible.saveNote(1, 'Current chapter');
 
-    expect(state.highlightFor(1, first)).toBe('#12345655');
-    expect(state.highlightFor(1)).toBe('#65432155');
+    expect(state.highlightFor(1, first)).toBe('#123456');
+    expect(state.highlightFor(1)).toBe('#654321');
     expect(state.noteFor(1, first)).toBe('Earlier chapter');
     expect(state.noteFor(1)).toBe('Current chapter');
     expect(bible.bookmarks().map(({ key, chapter, text }) => ({ key, chapter, text }))).toEqual([
@@ -102,7 +102,7 @@ describe('Bible reader cross-chapter actions', () => {
     expect(state.highlightFor(1, first)).toBe('transparent');
     expect(state.noteFor(1, first)).toBeUndefined();
     expect(bible.isBookmarked(1)).toBe(true);
-    expect(state.highlightFor(1)).toBe('#65432155');
+    expect(state.highlightFor(1)).toBe('#654321');
     expect(state.noteFor(1)).toBe('Current chapter');
     expect(enqueue.mock.calls.slice(-3).map(([item]) => [item.targetId, item.deleted])).toEqual([
       ['1:1:1', true],

@@ -55,132 +55,136 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
           <a class="title-link" [routerLink]="['/watch', video().id]">
             <h3 class="title">{{ video().title }}</h3>
           </a>
-          <p class="sub">
-            @if (video().channelId) {
-              <a class="channel-link" [routerLink]="['/channels', video().channelId]">
-                {{ video().channelTitle }}
-              </a>
-            } @else {
-              <span>{{ video().channelTitle }}</span>
-            }
-            @if (video().groupName) {
-              <span> · {{ video().groupName }}</span>
-            }
-          </p>
-          <p class="sub stats">
-            @if (video().viewCount > 0) {
-              <span>{{ viewsLabel() }}</span>
-            }
-            @if (video().viewCount > 0 && timeLabel()) {
-              <span> · </span>
-            }
-            @if (timeLabel()) {
-              <span>{{ timeLabel() }}</span>
-            }
-            @if (isWatched()) {
-              @if (video().viewCount > 0 || timeLabel()) {
-                <span> · </span>
-              }
-              <span class="watched-status">Watched</span>
-            }
-            @if (isInProgress()) {
-              @if (video().viewCount > 0 || timeLabel() || isWatched()) {
-                <span> · </span>
-              }
-              <span class="progress-status">{{ progressPct() }}% watched</span>
-            }
-          </p>
-        </div>
+          <div class="meta-bottom">
+            <div class="meta-sub-lines">
+              <p class="sub">
+                @if (video().channelId) {
+                  <a class="channel-link" [routerLink]="['/channels', video().channelId]">
+                    {{ video().channelTitle }}
+                  </a>
+                } @else {
+                  <span>{{ video().channelTitle }}</span>
+                }
+                @if (video().groupName) {
+                  <span> · {{ video().groupName }}</span>
+                }
+              </p>
+              <p class="sub stats">
+                @if (video().viewCount > 0) {
+                  <span>{{ viewsLabel() }}</span>
+                }
+                @if (video().viewCount > 0 && timeLabel()) {
+                  <span> · </span>
+                }
+                @if (timeLabel()) {
+                  <span>{{ timeLabel() }}</span>
+                }
+                @if (isWatched()) {
+                  @if (video().viewCount > 0 || timeLabel()) {
+                    <span> · </span>
+                  }
+                  <span class="watched-status">Watched</span>
+                }
+                @if (isInProgress()) {
+                  @if (video().viewCount > 0 || timeLabel() || isWatched()) {
+                    <span> · </span>
+                  }
+                  <span class="progress-status">{{ progressPct() }}% watched</span>
+                }
+              </p>
+            </div>
 
-        @if (showActions()) {
-          <div class="card-actions">
-            <button
-              type="button"
-              class="quick-btn favourite-btn"
-              [class.active]="isFavourite()"
-              [attr.aria-pressed]="isFavourite()"
-              [attr.aria-label]="isFavourite() ? 'Remove from Favourites' : 'Save to Favourites'"
-              [title]="isFavourite() ? 'Remove from Favourites' : 'Save to Favourites'"
-              (click)="$event.stopPropagation(); toggleFavourite()"
-            >
-              <span class="material-symbols-rounded" [class.filled]="isFavourite()" aria-hidden="true">
-                {{ isFavourite() ? 'favorite' : 'favorite_border' }}
-              </span>
-            </button>
+            @if (showActions()) {
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="quick-btn favourite-btn"
+                  [class.active]="isFavourite()"
+                  [attr.aria-pressed]="isFavourite()"
+                  [attr.aria-label]="isFavourite() ? 'Remove from Favourites' : 'Save to Favourites'"
+                  [title]="isFavourite() ? 'Remove from Favourites' : 'Save to Favourites'"
+                  (click)="$event.stopPropagation(); toggleFavourite()"
+                >
+                  <span class="material-symbols-rounded" [class.filled]="isFavourite()" aria-hidden="true">
+                    {{ isFavourite() ? 'favorite' : 'favorite_border' }}
+                  </span>
+                </button>
 
-            <button
-              type="button"
-              class="quick-btn watch-later-btn"
-              [class.active]="isSaved()"
-              [attr.aria-pressed]="isSaved()"
-              [attr.aria-label]="isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later'"
-              [title]="isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later'"
-              (click)="$event.stopPropagation(); toggleWatchLater()"
-            >
-              <span class="material-symbols-rounded" [class.filled]="isSaved()" aria-hidden="true">
-                watch_later
-              </span>
-            </button>
+                <button
+                  type="button"
+                  class="quick-btn watch-later-btn"
+                  [class.active]="isSaved()"
+                  [attr.aria-pressed]="isSaved()"
+                  [attr.aria-label]="isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later'"
+                  [title]="isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later'"
+                  (click)="$event.stopPropagation(); toggleWatchLater()"
+                >
+                  <span class="material-symbols-rounded" [class.filled]="isSaved()" aria-hidden="true">
+                    watch_later
+                  </span>
+                </button>
 
-            <div class="card-menu-wrap" (keydown.escape)="closeActions($event, menuTrigger)"
-              (focusout)="dismissActionsOnFocusOut($event)">
-              <button
-                type="button"
-                #menuTrigger
-                class="more-btn"
-                aria-haspopup="menu"
-                [attr.aria-expanded]="menuOpen()"
-                aria-label="Video actions"
-                (click)="$event.stopPropagation(); menuOpen.set(!menuOpen())"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">more_vert</span>
-              </button>
+                <div class="card-menu-wrap" (keydown.escape)="closeActions($event, menuTrigger)"
+                  (focusout)="dismissActionsOnFocusOut($event)">
+                  <button
+                    type="button"
+                    #menuTrigger
+                    class="more-btn"
+                    aria-haspopup="menu"
+                    [attr.aria-expanded]="menuOpen()"
+                    aria-label="Video actions"
+                    (click)="$event.stopPropagation(); menuOpen.set(!menuOpen())"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">more_vert</span>
+                  </button>
 
-              @if (menuOpen()) {
-                <div class="card-menu" role="menu" aria-label="Video actions" (click)="$event.stopPropagation()">
-                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); playNow()">
-                    <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
-                    Play now
-                  </button>
-                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); playNext()">
-                    <span class="material-symbols-rounded" aria-hidden="true">queue_play_next</span>
-                    Play next
-                  </button>
-                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); addToQueue()">
-                    <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
-                    Add to queue
-                  </button>
-                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatchLater()">
-                    <span class="material-symbols-rounded" aria-hidden="true">
-                      {{ isSaved() ? 'bookmark_remove' : 'watch_later' }}
-                    </span>
-                    {{ isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later' }}
-                  </button>
-                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); saveToPlaylist()">
-                    <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
-                    Save to playlist
-                  </button>
-                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatched()">
-                    <span class="material-symbols-rounded" aria-hidden="true">
-                      {{ isWatched() ? 'visibility_off' : 'check_circle' }}
-                    </span>
-                    {{ isWatched() ? 'Mark as unwatched' : 'Mark as watched' }}
-                  </button>
-                  <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); share()">
-                    <span class="material-symbols-rounded" aria-hidden="true">share</span>
-                    Share
-                  </button>
-                  @if (video().channelId) {
-                    <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); goToChannel()">
-                      <span class="material-symbols-rounded" aria-hidden="true">tv</span>
-                      Go to channel
-                    </button>
+                  @if (menuOpen()) {
+                    <div class="card-menu" role="menu" aria-label="Video actions" (click)="$event.stopPropagation()">
+                      <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); playNow()">
+                        <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                        Play now
+                      </button>
+                      <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); playNext()">
+                        <span class="material-symbols-rounded" aria-hidden="true">queue_play_next</span>
+                        Play next
+                      </button>
+                      <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); addToQueue()">
+                        <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
+                        Add to queue
+                      </button>
+                      <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatchLater()">
+                        <span class="material-symbols-rounded" aria-hidden="true">
+                          {{ isSaved() ? 'bookmark_remove' : 'watch_later' }}
+                        </span>
+                        {{ isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later' }}
+                      </button>
+                      <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); saveToPlaylist()">
+                        <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
+                        Save to playlist
+                      </button>
+                      <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatched()">
+                        <span class="material-symbols-rounded" aria-hidden="true">
+                          {{ isWatched() ? 'visibility_off' : 'check_circle' }}
+                        </span>
+                        {{ isWatched() ? 'Mark as unwatched' : 'Mark as watched' }}
+                      </button>
+                      <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); share()">
+                        <span class="material-symbols-rounded" aria-hidden="true">share</span>
+                        Share
+                      </button>
+                      @if (video().channelId) {
+                        <button type="button" role="menuitem" class="card-menu-item" (click)="menuTrigger.focus(); goToChannel()">
+                          <span class="material-symbols-rounded" aria-hidden="true">tv</span>
+                          Go to channel
+                        </button>
+                      }
+                    </div>
                   }
                 </div>
-              }
-            </div>
+              </div>
+            }
           </div>
-        }
+        </div>
       </div>
     </article>
   `,
@@ -252,6 +256,18 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
       }
 
       .meta-text {
+        min-inline-size: 0;
+        flex: 1;
+      }
+
+      .meta-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .meta-sub-lines {
         min-inline-size: 0;
         flex: 1;
       }

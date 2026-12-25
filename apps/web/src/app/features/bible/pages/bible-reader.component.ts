@@ -115,15 +115,15 @@ interface AppendedBibleChapter {
     >
       <ng-template #topbarCenter>
         <div class="tb-bible-center">
-          <app-bible-version-picker
-            contextKey="bible"
-            (selectionChanged)="onVersionPickerChanged($event)"
-          />
+          <app-bible-reader-search-controls [version]="bible.version()" [currentBook]="bible.currentBook()" (jumpTo)="jumpFromSearch($event)" />
         </div>
       </ng-template>
 
       <ng-template #topbarRight>
-        <app-bible-reader-search-controls [version]="bible.version()" [currentBook]="bible.currentBook()" (jumpTo)="jumpFromSearch($event)" />
+        <app-bible-version-picker
+          contextKey="bible"
+          (selectionChanged)="onVersionPickerChanged($event)"
+        />
         <div class="tb-font-stepper" aria-label="Font size">
           <button
             type="button"
@@ -867,8 +867,7 @@ interface AppendedBibleChapter {
       @if (state.selectedVerse(); as selected) {
         <app-text-selection-popover
           [anchor]="verseToolbarAnchor() ?? defaultToolbarAnchor"
-          [stacked]="true"
-          [docked]="true"
+          [floatingSheet]="true"
           [selectedCount]="state.selection().length"
           [referenceLabel]="selectedRefLabel()"
           [activeColor]="activeSelectionColor()"
@@ -2709,15 +2708,21 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
         : null;
     if (!anchor) {
       this.verseToolbarAnchor.set({
-        top: Math.max(0, window.innerHeight - 84),
+        top: Math.max(64, window.innerHeight - 172),
         left: window.innerWidth / 2,
         placement: 'above',
+      });
+    } else if (rect && rect.top < 224 && rect.bottom + 172 <= window.innerHeight) {
+      this.verseToolbarAnchor.set({
+        left: anchor.left,
+        top: Math.max(64, rect.bottom + 8),
+        placement: 'below',
       });
     } else {
       const top =
         anchor.placement === 'below'
-          ? Math.min(anchor.top, Math.max(0, window.innerHeight - 118))
-          : Math.max(118, anchor.top);
+          ? Math.min(anchor.top, Math.max(64, window.innerHeight - 172))
+          : Math.max(224, anchor.top);
       this.verseToolbarAnchor.set({ ...anchor, top });
     }
   }
