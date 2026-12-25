@@ -34,21 +34,35 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
       aria-label="Reader actions"
       [class.stacked]="stacked()"
       [class.docked]="docked()"
+      [class.floating-sheet]="floatingSheet() && !docked()"
       [class.below]="anchor().placement === 'below'"
       [class.expanded]="paletteExpanded()"
       [style.top.px]="docked() ? null : anchor().top"
       [style.left.px]="docked() ? null : anchor().left"
-      (mousedown)="!stacked() && $event.preventDefault()"
+      (mousedown)="!stacked() && !floatingSheet() && $event.preventDefault()"
       (click)="$event.stopPropagation()"
     >
-      @if (docked()) {
-        <div class="dock-handle" aria-hidden="true"><span></span></div>
+      @if (docked() || floatingSheet()) {
+        @if (docked()) {
+          <div class="dock-handle" aria-hidden="true"><span></span></div>
+        }
         <div class="dock-heading">
           <span class="dock-heading-icon material-symbols-rounded" aria-hidden="true">auto_awesome</span>
           <span class="dock-heading-copy">
             <strong>{{ selectedCount() === 1 ? 'Selected verse' : 'Selected verses' }}</strong>
             <small>{{ referenceLabel() }}</small>
           </span>
+          @if (floatingSheet() && !docked() && showClose()) {
+            <button
+              type="button"
+              class="dock-close"
+              title="Close"
+              aria-label="Close"
+              (click)="closed.emit()"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">close</span>
+            </button>
+          }
         </div>
         <div class="dock-palette" role="group" aria-label="Highlight colours">
           <span class="dock-palette-icon material-symbols-rounded" aria-hidden="true">palette</span>
@@ -78,7 +92,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         </div>
       }
 
-      @if (!docked()) {
+      @if (!docked() && !floatingSheet()) {
       @if (!stacked() && paletteExpanded() && anchor().placement !== 'below') {
         <div class="palette-panel top" role="group" aria-label="All highlight colours">
           @for (row of paletteRows; track $index) {
@@ -408,6 +422,49 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
       .dock-action.active { color: var(--accent-text); background: var(--accent-soft); }
       .dock-action.active small { color: var(--accent-text); }
 
+      .dock-close {
+        margin-inline-start: auto;
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        flex: 0 0 28px;
+        border-radius: var(--radius-pill);
+        color: var(--on-surface-muted);
+      }
+      @media (hover: hover) {
+        .dock-close:hover {
+          background: var(--surface-hover);
+          color: var(--on-surface);
+        }
+      }
+      .dock-close .material-symbols-rounded { font-size: 16px; }
+
+      .sel-popover.floating-sheet {
+        align-items: stretch;
+        box-sizing: border-box;
+        width: min(400px, calc(100vw - 24px));
+        max-width: min(400px, calc(100vw - 24px));
+        padding: 10px;
+        border-radius: 18px;
+        box-shadow: var(--shadow-3);
+      }
+      .floating-sheet .dock-heading { gap: 8px; padding: 0 2px 8px; }
+      .floating-sheet .dock-heading-icon { width: 32px; height: 32px; flex-basis: 32px; border-radius: 10px; font-size: 17px; }
+      .floating-sheet .dock-heading-copy { flex: 1; }
+      .floating-sheet .dock-heading-copy strong { font-size: var(--text-label-md, 13px); line-height: 1.2; }
+      .floating-sheet .dock-heading-copy small { font-size: 11px; line-height: 1.2; }
+      .floating-sheet .dock-palette { height: 36px; border: none; border-radius: 0; background: transparent; }
+      .floating-sheet .dock-palette-icon { width: 28px; height: 20px; flex-basis: 28px; font-size: 16px; border-right: none; }
+      .floating-sheet .dock-clear { width: 34px; height: 34px; flex-basis: 34px; }
+      .floating-sheet .dock-swatches { gap: 2px; padding: 0 4px; }
+      .floating-sheet .dock-swatch { width: 34px; height: 34px; flex-basis: 34px; }
+      .floating-sheet .dock-swatch span { width: 22px; height: 22px; }
+      .floating-sheet .dock-actions { gap: 4px; padding-top: 8px; }
+      .floating-sheet .dock-action { min-width: 48px; height: 50px; border-radius: 12px; gap: 3px; }
+      .floating-sheet .dock-action > .material-symbols-rounded { font-size: 19px; }
+      .floating-sheet .dock-action small { font-size: 11px; }
+
       .action-row {
         display: inline-flex;
         align-items: center;
@@ -634,6 +691,7 @@ export class TextSelectionPopoverComponent {
   readonly anchor = input.required<InlineToolbarAnchor>();
   readonly stacked = input(false);
   readonly docked = input(false);
+  readonly floatingSheet = input(false);
   readonly selectedCount = input(1);
   readonly referenceLabel = input('');
   readonly showCrossRefs = input(false);
@@ -674,7 +732,7 @@ export class TextSelectionPopoverComponent {
 
   constructor() {
     effect(() => {
-      if (!this.stacked()) return;
+      if (!this.stacked() && !this.floatingSheet() && !this.docked()) return;
       const strip = this.swatchStrip()?.nativeElement;
       const active = this.activeColor();
       if (!strip || !active) return;

@@ -49,7 +49,6 @@ export interface BibleVersionSelectionEvent {
         [title]="maxSelections() > 1 ? 'Select up to ' + maxSelections() + ' Bible versions' : 'Select Bible version'"
         (click)="toggleOpen()"
       >
-        <span class="material-symbols-rounded pill-icon" aria-hidden="true">translate</span>
         <span class="trigger-label">{{ triggerLabel() }}</span>
         @if (maxSelections() > 1 && selectedCount() > 1) {
           <span class="sel-count">{{ selectedCount() }}/{{ maxSelections() }}</span>
@@ -265,20 +264,20 @@ export interface BibleVersionSelectionEvent {
         overflow: hidden;
         padding: 0 11px;
         border-radius: var(--radius-pill);
-        background-color: var(--surface-variant);
-        border: var(--border-hairline) solid var(--surface-border);
-        color: var(--on-surface);
+        background-color: var(--accent);
+        border: var(--border-hairline) solid var(--accent);
+        color: var(--on-accent);
         font-size: 12.5px;
         font-weight: 700;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
-          border-color var(--dur-fast) var(--ease-standard);
+          border-color var(--dur-fast) var(--ease-standard),
+          filter var(--dur-fast) var(--ease-standard);
       }
 
       @media (hover: hover) {
-        .version-trigger:hover {
-          background-color: var(--surface-hover);
-          border-color: var(--surface-border-strong);
+        .version-trigger:not(.glass):hover {
+          filter: brightness(1.06);
         }
       }
 
@@ -313,21 +312,16 @@ export interface BibleVersionSelectionEvent {
       .sel-count {
         padding: 1px 6px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: color-mix(in srgb, var(--on-accent) 20%, transparent);
         color: var(--on-accent);
         font-size: 10.5px;
         font-weight: 700;
         flex-shrink: 0;
       }
 
-      .pill-icon {
-        font-size: 16px;
-        flex-shrink: 0;
-      }
-
       .pill-caret {
         font-size: 16px;
-        opacity: 0.75;
+        opacity: 0.9;
         flex-shrink: 0;
       }
 

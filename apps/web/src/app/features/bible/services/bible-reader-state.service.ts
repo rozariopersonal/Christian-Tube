@@ -111,7 +111,7 @@ export class BibleReaderStateService {
 
   highlightFor(verseNum: number, location = this.bible.verseLocation()): string {
     const color = this.highlightColorFor(verseNum, location);
-    return color ? `${color}55` : 'transparent';
+    return color ?? 'transparent';
   }
 
   highlightForegroundFor(verseNum: number, location = this.bible.verseLocation()): string | null {

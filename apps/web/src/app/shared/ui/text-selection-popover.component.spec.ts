@@ -93,6 +93,26 @@ describe('TextSelectionPopoverComponent (Consolidated Inline Reader Toolbar)', (
     expect(el.querySelector('.action-row')).toBeNull();
   });
 
+  it('renders the compact inline floating mobile-style verse bar when floatingSheet is enabled', () => {
+    fixture.componentRef.setInput('floatingSheet', true);
+    fixture.componentRef.setInput('selectedCount', 1);
+    fixture.componentRef.setInput('referenceLabel', 'Micah 7:7');
+    fixture.componentRef.setInput('showAskAi', true);
+    fixture.componentRef.setInput('showBookmark', true);
+    fixture.componentRef.setInput('showNote', true);
+    fixture.componentRef.setInput('showStudy', true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.sel-popover.floating-sheet')).toBeTruthy();
+    expect(el.querySelector('.sel-popover.docked')).toBeNull();
+    expect(el.querySelector('.dock-handle')).toBeNull();
+    expect(el.querySelector('.dock-heading-copy strong')?.textContent?.trim()).toBe('Selected verse');
+    expect(el.querySelector('.dock-heading-copy small')?.textContent?.trim()).toBe('Micah 7:7');
+    expect(el.querySelector('.dock-close')).toBeTruthy();
+    expect(el.querySelectorAll('.dock-action').length).toBe(6);
+  });
+
   it('expands 28 accent-derived swatches (4x7) and collapses on pick', () => {
     const highlighted: string[] = [];
     component.highlight.subscribe((c) => highlighted.push(c));
