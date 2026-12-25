@@ -868,6 +868,9 @@ interface AppendedBibleChapter {
         <app-text-selection-popover
           [anchor]="verseToolbarAnchor() ?? defaultToolbarAnchor"
           [stacked]="true"
+          [docked]="true"
+          [selectedCount]="state.selection().length"
+          [referenceLabel]="selectedRefLabel()"
           [activeColor]="activeSelectionColor()"
           [showAskAi]="true"
           [showBookmark]="true"
@@ -877,6 +880,7 @@ interface AppendedBibleChapter {
           [showCompare]="!!state.singleVerse()"
           [showCopy]="true"
           [showShare]="true"
+          [showStudy]="true"
           [showClose]="true"
           [showCrossRefs]="state.selectedCrossRefs().length > 0"
           [studyTermCount]="state.selectedStudyTerms().length"

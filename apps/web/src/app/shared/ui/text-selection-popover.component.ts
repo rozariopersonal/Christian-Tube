@@ -33,13 +33,52 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
       role="toolbar"
       aria-label="Reader actions"
       [class.stacked]="stacked()"
+      [class.docked]="docked()"
       [class.below]="anchor().placement === 'below'"
       [class.expanded]="paletteExpanded()"
-      [style.top.px]="anchor().top"
-      [style.left.px]="anchor().left"
+      [style.top.px]="docked() ? null : anchor().top"
+      [style.left.px]="docked() ? null : anchor().left"
       (mousedown)="!stacked() && $event.preventDefault()"
       (click)="$event.stopPropagation()"
     >
+      @if (docked()) {
+        <div class="dock-handle" aria-hidden="true"><span></span></div>
+        <div class="dock-heading">
+          <span class="dock-heading-icon material-symbols-rounded" aria-hidden="true">auto_awesome</span>
+          <span class="dock-heading-copy">
+            <strong>{{ selectedCount() === 1 ? 'Selected verse' : 'Selected verses' }}</strong>
+            <small>{{ referenceLabel() }}</small>
+          </span>
+        </div>
+        <div class="dock-palette" role="group" aria-label="Highlight colours">
+          <span class="dock-palette-icon material-symbols-rounded" aria-hidden="true">palette</span>
+          @if (activeColor()) {
+            <button type="button" class="dock-clear" aria-label="Clear highlight" title="Clear highlight" (click)="onClear()">
+              <span class="material-symbols-rounded" aria-hidden="true">format_color_reset</span>
+            </button>
+          }
+          <div #swatchStrip class="dock-swatches">
+            @for (s of orderedSwatches(); track s.index) {
+              <button type="button" class="dock-swatch" [class.active]="isColorActive(s.hex)"
+                [attr.data-swatch-active]="isColorActive(s.hex) ? 'true' : null"
+                [attr.aria-pressed]="isColorActive(s.hex)" [attr.aria-label]="'Highlight ' + s.name"
+                [title]="s.name" (click)="pickSwatch(s)">
+                <span [style.background-color]="s.hex"></span>
+              </button>
+            }
+          </div>
+        </div>
+        <div class="dock-actions" role="group" aria-label="Selected verse actions">
+          @if (showAskAi()) { <button type="button" class="dock-action active" aria-label="Ask AI" title="Ask AI" (click)="askAi.emit()"><span class="material-symbols-rounded">auto_awesome</span><small>Ask AI</small></button> }
+          @if (showBookmark()) { <button type="button" class="dock-action" [class.active]="isBookmarked()" [attr.aria-pressed]="isBookmarked()" aria-label="Save" title="Save" (click)="toggleBookmark.emit()"><span class="material-symbols-rounded">{{ isBookmarked() ? 'bookmark' : 'bookmark_add' }}</span><small>{{ isBookmarked() ? 'Saved' : 'Save' }}</small></button> }
+          @if (showNote()) { <button type="button" class="dock-action" [class.active]="hasNote()" aria-label="Note" title="Note" (click)="openNote.emit()"><span class="material-symbols-rounded">edit_note</span><small>Note</small></button> }
+          @if (showCopy()) { <button type="button" class="dock-action" aria-label="Copy" title="Copy" (click)="copy.emit()"><span class="material-symbols-rounded">content_copy</span><small>Copy</small></button> }
+          @if (showShare()) { <button type="button" class="dock-action" aria-label="Share" title="Share" (click)="share.emit()"><span class="material-symbols-rounded">share</span><small>Share</small></button> }
+          @if (showStudy()) { <button type="button" class="dock-action" aria-label="Study" title="Study" (click)="openStudy.emit()"><span class="material-symbols-rounded">auto_stories</span><small>Study</small></button> }
+        </div>
+      }
+
+      @if (!docked()) {
       @if (!stacked() && paletteExpanded() && anchor().placement !== 'below') {
         <div class="palette-panel top" role="group" aria-label="All highlight colours">
           @for (row of paletteRows; track $index) {
@@ -302,6 +341,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
           }
         </div>
       }
+      }
     </div>
   `,
   styles: [
@@ -330,6 +370,43 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
       .sel-popover.below {
         transform: translate(-50%, 0);
       }
+
+      .docked {
+        position: fixed;
+        inset-inline-start: 50%;
+        inset-block-start: auto;
+        inset-block-end: calc(var(--shell-bottom-offset, 0px) + env(safe-area-inset-bottom, 0px) + 8px);
+        transform: translateX(-50%);
+        align-items: stretch;
+        box-sizing: border-box;
+        width: min(640px, calc(100vw - 32px));
+        max-width: 640px;
+        padding: 0 12px 10px;
+        border-radius: 24px;
+        box-shadow: var(--shadow-3);
+      }
+
+      .dock-handle { display: grid; place-items: center; height: 23px; flex: 0 0 23px; }
+      .dock-handle span { width: 36px; height: 4px; border-radius: var(--radius-pill); background: var(--surface-border); }
+      .dock-heading { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 6px 12px; }
+      .dock-heading-icon { display: grid; place-items: center; width: 48px; height: 48px; flex: 0 0 48px; border-radius: 14px; color: var(--accent-text); background: var(--accent-soft); font-size: 23px; }
+      .dock-heading-copy { display: grid; min-width: 0; gap: 2px; }
+      .dock-heading-copy strong { color: var(--on-surface); font-size: var(--text-label-lg); font-weight: 700; }
+      .dock-heading-copy small { overflow: hidden; color: var(--on-surface-muted); font-size: var(--text-label-sm); text-overflow: ellipsis; white-space: nowrap; }
+
+      .dock-palette { display: flex; align-items: center; min-width: 0; height: 56px; border: var(--border-hairline) solid var(--surface-border); border-radius: 18px; background: color-mix(in srgb, var(--surface-variant) 58%, transparent); }
+      .dock-palette-icon { display: grid; place-items: center; width: 48px; height: 32px; flex: 0 0 48px; color: var(--on-surface-muted); border-right: var(--border-hairline) solid var(--surface-border); font-size: 19px; }
+      .dock-clear { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; color: var(--on-surface-muted); }
+      .dock-swatches { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 0 6px; overflow-x: auto; scrollbar-width: thin; }
+      .dock-swatch { display: grid; place-items: center; width: 48px; height: 48px; flex: 0 0 48px; }
+      .dock-swatch span { width: 34px; height: 34px; border: 1.5px solid var(--surface-border-strong); border-radius: 50%; }
+      .dock-swatch.active span { box-shadow: 0 0 0 2px var(--on-surface); }
+      .dock-actions { display: flex; align-items: center; justify-content: space-around; gap: 4px; min-width: 0; padding-top: 12px; overflow-x: auto; }
+      .dock-action { display: flex; flex: 1 0 58px; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 58px; height: 76px; border-radius: 18px; color: var(--on-surface); }
+      .dock-action > .material-symbols-rounded { font-size: 24px; }
+      .dock-action small { color: var(--on-surface); font-size: var(--text-label-sm); line-height: 1.15; }
+      .dock-action.active { color: var(--accent-text); background: var(--accent-soft); }
+      .dock-action.active small { color: var(--accent-text); }
 
       .action-row {
         display: inline-flex;
@@ -556,6 +633,9 @@ export class TextSelectionPopoverComponent {
 
   readonly anchor = input.required<InlineToolbarAnchor>();
   readonly stacked = input(false);
+  readonly docked = input(false);
+  readonly selectedCount = input(1);
+  readonly referenceLabel = input('');
   readonly showCrossRefs = input(false);
   readonly allSwatches = HIGHLIGHT_PALETTE;
   readonly activeColor = input<string | null>(null);
@@ -567,6 +647,7 @@ export class TextSelectionPopoverComponent {
   readonly showCompare = input<boolean>(false);
   readonly showCopy = input<boolean>(true);
   readonly showShare = input<boolean>(true);
+  readonly showStudy = input<boolean>(false);
   readonly showClose = input<boolean>(true);
   readonly crossRefCount = input<number>(0);
   readonly studyTermCount = input<number>(0);
