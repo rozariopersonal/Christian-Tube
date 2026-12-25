@@ -4,7 +4,7 @@ import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
-import { YoutubeService, ExtractedVideo, YOUTUBE_CHANNEL_ID_RE } from '../youtube/youtube.service';
+import { YoutubeService, ExtractedVideo, YOUTUBE_CHANNEL_ID_RE, resolveYoutubePublishedAt } from '../youtube/youtube.service';
 import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
 import { extractVideoMetadata, isSongChannel } from './metadata-extractor';
@@ -585,7 +585,7 @@ export class SyncService implements OnModuleInit {
             snippet?.thumbnails?.default?.url ||
             `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
           const tags = snippet?.tags || [];
-          const publishedAt = snippet?.publishedAt ? new Date(snippet.publishedAt) : new Date();
+          const publishedAt = resolveYoutubePublishedAt(detail);
 
           const parsedMeta = isShort ? this.parseCtMeta(description) : null;
           const customChannelId = this.configService.get<string>('shorts.customChannelId');
@@ -1105,6 +1105,7 @@ export class SyncService implements OnModuleInit {
       channelTitle: snippet?.channelTitle || channelName,
     });
 
+    const resolvedPublishedAt = resolveYoutubePublishedAt(item, publishedAt);
     const upsert: Prisma.VideoUpsertArgs = {
       where: { id: videoId },
       update: {
@@ -1112,7 +1113,7 @@ export class SyncService implements OnModuleInit {
         title: snippet?.title || title,
         description: item.partialMetadata ? undefined : snippet?.description || '',
         thumbnail: thumb,
-        publishedAt: snippet?.publishedAt ? new Date(snippet.publishedAt) : publishedAt,
+        publishedAt: resolvedPublishedAt,
         duration,
         hasCaptions: youtubeCaptionAvailability({ contentDetails }),
         viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : item.partialMetadata ? undefined : 0,
@@ -1130,7 +1131,7 @@ export class SyncService implements OnModuleInit {
         channelId,
         channelName: snippet?.channelTitle || channelName,
         channelThumbnail: channelThumb,
-        publishedAt: snippet?.publishedAt ? new Date(snippet.publishedAt) : publishedAt,
+        publishedAt: resolvedPublishedAt,
         duration,
         hasCaptions: youtubeCaptionAvailability({ contentDetails }),
         viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
@@ -1307,7 +1308,7 @@ export class SyncService implements OnModuleInit {
     const channelId = snippet?.channelId || 'UCSaJppP4zb2vivjxYfTqOKw';
     const channelName = snippet?.channelTitle || 'ChristianApp';
     const isSong = isSongChannel(channelName);
-    const publishedAt = snippet?.publishedAt ? new Date(snippet.publishedAt) : new Date();
+    const publishedAt = resolveYoutubePublishedAt(item);
     const duration = this.youtubeService.parseIsoDuration(contentDetails?.duration || 'PT60S');
     const durationSeconds = this.youtubeService.parseIsoDurationSeconds(contentDetails?.duration || 'PT60S');
     const hasShortsTag = title.toLowerCase().includes('#short') || description.toLowerCase().includes('#short');
