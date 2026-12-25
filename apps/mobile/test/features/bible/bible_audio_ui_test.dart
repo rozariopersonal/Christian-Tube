@@ -81,6 +81,21 @@ void main() {
       expect(find.text('Auto-next: ON'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
+
+    // Tap Auto-next chip to toggle OFF -> ON
+    await tester.tap(find.text('Auto-next: ON'));
+    await tester.pump();
+    expect(find.text('Auto-next: OFF'), findsOneWidget);
+    await tester.tap(find.text('Auto-next: OFF'));
+    await tester.pump();
+
+    // Tap Narrator chip to open adaptive picker and select Hays
+    await tester.tap(find.text('Narrator: David'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose Narrator'), findsOneWidget);
+    await tester.tap(find.text('Hays'));
+    await tester.pumpAndSettle();
+
     tester.view.resetPhysicalSize();
     await tester.pump(const Duration(seconds: 4));
   });
@@ -108,6 +123,7 @@ void main() {
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1.0;
 
+    var tappedAudio = false;
     await tester.pumpWidget(
       wrapWithTheme(
         Scaffold(
@@ -115,7 +131,7 @@ void main() {
             controller: controller,
             onShowSearch: () {},
             onPushManager: () {},
-            onPlayAudio: () {},
+            onPlayAudio: () => tappedAudio = true,
           ),
         ),
         width: 320,
@@ -136,6 +152,9 @@ void main() {
     );
     await tester.pump();
     expect(find.byTooltip('Listen to Chapter'), findsOneWidget);
+    await tester.tap(find.byTooltip('Listen to Chapter'));
+    await tester.pump();
+    expect(tappedAudio, isTrue);
     expect(tester.takeException(), isNull);
 
     tester.view.resetPhysicalSize();

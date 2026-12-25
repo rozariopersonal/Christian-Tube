@@ -198,6 +198,16 @@ void main() {
     );
     final client = MockClient((request) async {
       final path = request.url.path;
+      if (path.endsWith('/BSB/GEN/1.json')) {
+        return http.Response(
+          jsonEncode({
+            'thisChapterAudioLinks': {
+              'david': 'https://audio.bible.helloao.org/api/BSB/GEN/1/audio/david.mp3',
+            },
+          }),
+          200,
+        );
+      }
       if (path.endsWith('/BSB/GEN/50.json')) {
         return http.Response(
           jsonEncode({
@@ -261,6 +271,50 @@ void main() {
     playback.emitCompleted();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(playback.loaded.length, countBefore);
+
+    // Manual skipPrevious & skipNext through AudioPlayerController hooks
+    expect(playerCtrl.canSkipPrevious, isTrue);
+    await playerCtrl.skipPrevious();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(playerCtrl.state.currentTrack?.title, 'Genesis 50');
+
+    expect(playerCtrl.canSkipNext, isTrue);
+    await playerCtrl.skipNext();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(playerCtrl.state.currentTrack?.title, 'Exodus 1');
+    expect(ctrl.isPlayingCurrentReaderChapter, isFalse);
+
+    // At Genesis 1, hasPreviousChapter is false when position <= 5s
+    expect(await ctrl.playChapter(bookNumber: 1, chapter: 1), isTrue);
+    expect(ctrl.hasPreviousChapter, isFalse);
+    expect(ctrl.hasNextChapter, isTrue);
+
+    ctrl.dispose();
+    playerCtrl.dispose();
+  });
+
+  test('surfaces BibleAudioFetchException message when chapter fetch fails', () async {
+    final playback = _FakePlaybackService();
+    final playerCtrl = AudioPlayerController(
+      playbackService: playback,
+      storageService: _FakeStorageService(),
+      syncService: _FakeSyncService(),
+    );
+    final client = MockClient((_) async => http.Response('Server error', 503));
+    final ctrl = BibleAudioController(
+      audioService: BibleAudioService(client: client),
+      playerController: playerCtrl,
+    );
+
+    final ok = await ctrl.playChapter(
+      versionId: 'BSB',
+      versionName: 'Berean Standard Bible',
+      languageCode: 'en',
+      bookNumber: 1,
+      chapter: 1,
+    );
+    expect(ok, isFalse);
+    expect(ctrl.state.errorMessage, contains('503'));
 
     ctrl.dispose();
     playerCtrl.dispose();
