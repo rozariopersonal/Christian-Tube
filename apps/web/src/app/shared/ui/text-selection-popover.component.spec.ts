@@ -72,6 +72,27 @@ describe('TextSelectionPopoverComponent (Consolidated Inline Reader Toolbar)', (
     expect(closed).toBe(1);
   });
 
+  it('renders the docked Bible action sheet with selection context and labeled actions', () => {
+    fixture.componentRef.setInput('stacked', true);
+    fixture.componentRef.setInput('docked', true);
+    fixture.componentRef.setInput('selectedCount', 2);
+    fixture.componentRef.setInput('referenceLabel', 'Job 2:7–8');
+    fixture.componentRef.setInput('showAskAi', true);
+    fixture.componentRef.setInput('showBookmark', true);
+    fixture.componentRef.setInput('showNote', true);
+    fixture.componentRef.setInput('showStudy', true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.sel-popover.docked')).toBeTruthy();
+    expect(el.querySelector('.dock-heading-copy strong')?.textContent?.trim()).toBe('Selected verses');
+    expect(el.querySelector('.dock-heading-copy small')?.textContent?.trim()).toBe('Job 2:7–8');
+    expect(el.querySelectorAll('.dock-swatch').length).toBe(HIGHLIGHT_PALETTE.length);
+    expect(el.querySelectorAll('.dock-action').length).toBe(6);
+    expect(el.querySelector('.dock-action[aria-label="Ask AI"] small')?.textContent?.trim()).toBe('Ask AI');
+    expect(el.querySelector('.action-row')).toBeNull();
+  });
+
   it('expands 28 accent-derived swatches (4x7) and collapses on pick', () => {
     const highlighted: string[] = [];
     component.highlight.subscribe((c) => highlighted.push(c));
