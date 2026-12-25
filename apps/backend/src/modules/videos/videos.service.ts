@@ -12,7 +12,11 @@ import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../prisma/prisma.service";
 import { EmbeddingService } from "../embedding/embedding.service";
 import { CacheService } from "../cache/cache.service";
-import { parseYoutubeVideoInput, YoutubeService } from "../youtube/youtube.service";
+import {
+  parseYoutubeVideoInput,
+  resolveYoutubePublishedAt,
+  YoutubeService,
+} from "../youtube/youtube.service";
 import { VideoCaptionStatusLookup } from "../youtube/video-caption-status";
 import { VideoSearchCandidateCache } from "./video-search-candidate-cache";
 import { HydratedVideo, videoSearchHydrationSql } from "./video-search-hydration";
@@ -1310,9 +1314,7 @@ export class VideosService implements OnModuleInit {
         snippet.thumbnails?.high?.url ||
         snippet.thumbnails?.medium?.url ||
         thumbnail;
-      publishedAt = snippet.publishedAt
-        ? new Date(snippet.publishedAt)
-        : publishedAt;
+      publishedAt = resolveYoutubePublishedAt(item, publishedAt);
       duration = item.contentDetails?.duration || duration;
 
       // Parse embedded <!-- CT_META: {...} --> from description if present

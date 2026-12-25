@@ -202,6 +202,26 @@ export function parseRelativeTimeToDate(text: string): Date | null {
   }
 }
 
+function parseValidDate(raw: unknown): Date | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/**
+ * Resolves when a YouTube video actually became publicly available.
+ * For completed Premieres and Livestreams, `liveStreamingDetails.actualStartTime`
+ * reflects when the broadcast aired rather than when it was originally uploaded
+ * or scheduled (`snippet.publishedAt`).
+ */
+export function resolveYoutubePublishedAt(item: any, fallback: Date = new Date()): Date {
+  return (
+    parseValidDate(item?.liveStreamingDetails?.actualStartTime) ??
+    parseValidDate(item?.snippet?.publishedAt) ??
+    fallback
+  );
+}
+
 export function parseViewsTextToNumber(text: string): number {
   if (!text || typeof text !== 'string') return 0;
   const clean = text
@@ -539,8 +559,8 @@ export class YoutubeService {
 
     const idsStr = videoIds.map((id) => encodeURIComponent(id)).join(',');
     const detailsUrl = accessToken
-      ? `https://www.googleapis.com/youtube/v3/videos?id=${idsStr}&part=snippet,contentDetails,statistics,status`
-      : `https://www.googleapis.com/youtube/v3/videos?key=${this.apiKey}&id=${idsStr}&part=snippet,contentDetails,statistics,status`;
+      ? `https://www.googleapis.com/youtube/v3/videos?id=${idsStr}&part=snippet,contentDetails,statistics,status,liveStreamingDetails`
+      : `https://www.googleapis.com/youtube/v3/videos?key=${this.apiKey}&id=${idsStr}&part=snippet,contentDetails,statistics,status,liveStreamingDetails`;
 
     const res = await axios.get(detailsUrl, {
       ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}),
@@ -1132,7 +1152,7 @@ export class YoutubeService {
         channelId: ytChannelId,
         channelName: snippet.channelTitle || 'YouTube',
         channelThumbnail: thumbMap.get(ytChannelId) ?? null,
-        publishedAt: snippet.publishedAt ? new Date(snippet.publishedAt) : new Date(),
+        publishedAt: resolveYoutubePublishedAt(item),
         duration,
         durationSeconds,
         viewCount: stats.viewCount ? parseInt(stats.viewCount, 10) || 0 : 0,

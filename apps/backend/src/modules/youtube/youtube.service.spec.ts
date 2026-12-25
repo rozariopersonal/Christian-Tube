@@ -1,5 +1,9 @@
 import axios from 'axios';
-import { YoutubeService, classifyVideoVisibility } from './youtube.service';
+import {
+  YoutubeService,
+  classifyVideoVisibility,
+  resolveYoutubePublishedAt,
+} from './youtube.service';
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -90,7 +94,7 @@ describe('YoutubeService visibility & batching', () => {
     expect(classifyVideoVisibility(undefined)).toBe('unavailable');
   });
 
-  it('requests part=snippet,contentDetails,statistics,status in batched videos.list calls', async () => {
+  it('requests part=snippet,contentDetails,statistics,status,liveStreamingDetails in batched videos.list calls', async () => {
     const service = makeYoutubeService({ youtubeApiKey: 'test-key' });
     mockedAxios.get.mockResolvedValueOnce({
       data: {
@@ -105,12 +109,37 @@ describe('YoutubeService visibility & batching', () => {
 
     expect(mockedAxios.get).toHaveBeenCalledTimes(1);
     expect(mockedAxios.get).toHaveBeenCalledWith(
-      expect.stringContaining('part=snippet,contentDetails,statistics,status'),
+      expect.stringContaining('part=snippet,contentDetails,statistics,status,liveStreamingDetails'),
       expect.any(Object),
     );
     expect(res.get('v1')?.status).toBe('eligible');
     expect(res.get('v2')?.status).toBe('eligible');
     expect(res.get('v3')?.status).toBe('unavailable');
+  });
+
+  it('resolveYoutubePublishedAt prefers liveStreamingDetails.actualStartTime over snippet.publishedAt', () => {
+    const fallback = new Date('2026-12-20T00:00:00Z');
+    expect(
+      resolveYoutubePublishedAt(
+        {
+          snippet: { publishedAt: '2026-12-24T08:00:00Z' },
+          liveStreamingDetails: { actualStartTime: '2026-12-25T10:00:00Z' },
+        },
+        fallback,
+      ),
+    ).toEqual(new Date('2026-12-25T10:00:00Z'));
+
+    expect(
+      resolveYoutubePublishedAt(
+        {
+          snippet: { publishedAt: '2026-12-24T08:00:00Z' },
+          liveStreamingDetails: { actualStartTime: 'not-a-date' },
+        },
+        fallback,
+      ),
+    ).toEqual(new Date('2026-12-24T08:00:00Z'));
+
+    expect(resolveYoutubePublishedAt({}, fallback)).toBe(fallback);
   });
 
   it('returns error status on network/quota failure without treating videos as private', async () => {

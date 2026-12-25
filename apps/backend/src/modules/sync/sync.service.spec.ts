@@ -672,4 +672,55 @@ describe('SyncService fault-tolerant pagination & status', () => {
     expect(videoPushService.notifyNewVideoIfEligible).toHaveBeenCalledTimes(2);
     expect(cache.invalidate).toHaveBeenCalledWith('videos', 'channels', 'video-search');
   });
+
+  it('uses liveStreamingDetails.actualStartTime for premieres and livestreams in WebSub and single-video sync', async () => {
+    const { service, prisma, youtubeService } = makeSyncService();
+    const actualStart = '2026-12-25T10:00:00.000Z';
+    const scheduledUpload = '2026-12-23T08:00:00.000Z';
+
+    youtubeService.verifyVideosVisibility.mockResolvedValue(
+      new Map([
+        [
+          'premiere_1',
+          {
+            status: 'eligible',
+            item: {
+              snippet: {
+                title: 'Christmas Premiere',
+                description: '',
+                publishedAt: scheduledUpload,
+                channelId: 'UC1',
+                channelTitle: 'Grace',
+                liveBroadcastContent: 'none',
+              },
+              liveStreamingDetails: { actualStartTime: actualStart },
+              contentDetails: { duration: 'PT30M' },
+              statistics: { viewCount: '50' },
+            },
+          },
+        ],
+      ]),
+    );
+    prisma.channel.findUnique.mockResolvedValue({ id: 'UC1', name: 'Grace', category: 'Sermons' });
+    prisma.video.findUnique.mockResolvedValue(null);
+    prisma.video.upsert.mockResolvedValue({
+      id: 'premiere_1',
+      title: 'Christmas Premiere',
+      channelId: 'UC1',
+      channelName: 'Grace',
+      thumbnail: 't.jpg',
+      publishedAt: new Date(actualStart),
+      type: 'VIDEO',
+      mediaKind: 'VIDEO',
+    });
+
+    await service.syncSingleVideo('premiere_1');
+
+    expect(prisma.video.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ publishedAt: new Date(actualStart) }),
+        update: expect.objectContaining({ publishedAt: new Date(actualStart) }),
+      }),
+    );
+  });
 });
