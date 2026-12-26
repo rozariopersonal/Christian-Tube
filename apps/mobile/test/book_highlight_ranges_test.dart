@@ -63,11 +63,11 @@ void main() {
         [referenceHighlight],
         sourceLines: lines,
         makeRecognizer: (_, __) => TapGestureRecognizer()).cast<TextSpan>();
-    final tinted = spans
-        .where((s) => s.style?.backgroundColor != null)
-        .map((s) => s.text)
-        .join();
-    expect(tinted, 'Grace John 3:16');
-    expect(spans.first.style?.backgroundColor, isNull);
+    expect(spans.map((s) => s.text).join(), 'Grace Grace John 3:16');
+    expect(
+      BookHighlightRanges.project('Grace Grace John 3:16', lines,
+          [referenceHighlight]).single.highlight.text,
+      'Grace John 3:16',
+    );
   });
 }

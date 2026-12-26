@@ -7,6 +7,7 @@ import 'package:mobile/features/books/services/book_highlight_ranges.dart';
 import 'package:mobile/features/books/services/scripture_ref_parser.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_theme_state.dart';
 import 'package:mobile/shared/services/reader_appearance.dart';
+import 'package:mobile/shared/services/reader_sentence_ranges.dart';
 
 /// Builds the `InlineSpan` tree for a single paragraph of book text.
 ///
@@ -32,10 +33,13 @@ class FormattedParagraphBuilder {
     ReaderAppearance appearance,
     List<BookHighlight> highlights, {
     required TapGestureRecognizer Function(
-            ParsedScriptureRef? parsed, String refText)
-        makeRecognizer,
+      ParsedScriptureRef? parsed,
+      String refText,
+    ) makeRecognizer,
     TapGestureRecognizer Function(BookHighlight highlight)?
         makeHighlightRecognizer,
+    TapGestureRecognizer Function(TextRange range)? makeSentenceRecognizer,
+    TextRange? selectedSentence,
     List<BookLine> sourceLines = const [],
     TextStyle? textStyle,
   }) {
@@ -45,8 +49,12 @@ class FormattedParagraphBuilder {
     );
     final textTokens = ScriptureRefParser.tokenize(pageText);
     final spans = <InlineSpan>[];
-    final ranges =
-        BookHighlightRanges.project(pageText, sourceLines, highlights);
+    final ranges = BookHighlightRanges.project(
+      pageText,
+      sourceLines,
+      highlights,
+    );
+    final sentences = ReaderSentenceRanges.inText(pageText);
     // Older highlights have no stored location; retain their original display.
     for (final highlight in highlights) {
       if (BookHighlightRanges.lineNumber(highlight) != null ||
@@ -58,7 +66,7 @@ class FormattedParagraphBuilder {
         ranges.add((
           start: start,
           end: start + highlight.text.length,
-          highlight: highlight
+          highlight: highlight,
         ));
         start = pageText.indexOf(highlight.text, start + highlight.text.length);
       }
@@ -84,6 +92,12 @@ class FormattedParagraphBuilder {
           boundaries.add(range.end.clamp(tokenStart, tokenEnd));
         }
       }
+      for (final sentence in sentences) {
+        if (sentence.start < tokenEnd && sentence.end > tokenStart) {
+          boundaries.add(sentence.start.clamp(tokenStart, tokenEnd));
+          boundaries.add(sentence.end.clamp(tokenStart, tokenEnd));
+        }
+      }
       final cuts = boundaries.toList()..sort();
       for (var i = 0; i + 1 < cuts.length; i++) {
         final start = cuts[i], end = cuts[i + 1];
@@ -102,21 +116,28 @@ class FormattedParagraphBuilder {
                 decorationColor: tokens.accent.withValues(alpha: 0.6),
               )
             : baseStyle;
-        if (highlight != null) {
+        final sentence = ReaderSentenceRanges.containing(sentences, start);
+        if (selectedSentence != null && sentence == selectedSentence) {
           style = style.copyWith(
-              backgroundColor:
-                  ReaderAppearance.highlightColorByIndex(highlight.color)
-                      .withValues(alpha: 0.38));
+            decoration: TextDecoration.underline,
+            decorationStyle: TextDecorationStyle.dotted,
+            decorationColor: tokens.accent,
+            decorationThickness: 1.5,
+          );
         }
-        spans.add(TextSpan(
+        spans.add(
+          TextSpan(
           text: token.text.substring(start - tokenStart, end - tokenStart),
           style: style,
           recognizer: highlight != null && makeHighlightRecognizer != null
               ? makeHighlightRecognizer(highlight)
               : reference
                   ? makeRecognizer(token.ref, token.text)
+                    : sentence != null && makeSentenceRecognizer != null
+                        ? makeSentenceRecognizer(sentence)
                   : null,
-        ));
+          ),
+        );
       }
       tokenStart = tokenEnd;
     }

@@ -4,6 +4,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/books/screens/book_reader_screen.dart';
 import 'package:mobile/features/books/services/book_service.dart';
 import 'package:mobile/shared/ui/floating_selection_bar.dart';
+import 'package:mobile/shared/ui/text_range_highlight_layer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -87,14 +88,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('$lineText $lineText'), findsOneWidget);
-    final paragraph = tester.widget<Text>(find.text('$lineText $lineText'));
-    final spans = (paragraph.textSpan as TextSpan).children!.cast<TextSpan>();
+    final layers = tester
+        .widgetList<TextRangeHighlightLayer>(
+            find.byType(TextRangeHighlightLayer))
+        .toList();
     expect(
-        spans
-            .where((s) => s.style?.backgroundColor != null)
-            .map((s) => s.text)
-            .join(),
-        'Grace');
-    expect(spans.first.style?.backgroundColor, isNull);
+      layers.expand((layer) => layer.ranges).any(
+            (range) => range.range.start == 132 && range.range.end == 137,
+          ),
+      isTrue,
+    );
   });
 }
