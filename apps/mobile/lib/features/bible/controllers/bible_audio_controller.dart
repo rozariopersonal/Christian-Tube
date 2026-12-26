@@ -176,8 +176,11 @@ class BibleAudioController extends ChangeNotifier {
     required int bookNumber,
     required int chapter,
   }) async {
-    final supported = BibleAudioService.isVersionSupported(versionId);
     final reqId = ++_metadataRequestId;
+    await _audioService.refreshBackendSupportedVersions();
+    if (reqId != _metadataRequestId) return;
+
+    final supported = _audioService.isSupported(versionId);
 
     if (!supported || versionId == null) {
       if (_state.versionId != versionId ||
@@ -268,7 +271,8 @@ class BibleAudioController extends ChangeNotifier {
     final lang = languageCode ?? _state.languageCode;
     final bNum = bookNumber ?? _state.readerBookNumber;
     final ch = chapter ?? _state.readerChapter;
-    if (vId == null || !BibleAudioService.isVersionSupported(vId)) {
+    await _audioService.refreshBackendSupportedVersions();
+    if (vId == null || !_audioService.isSupported(vId)) {
       return false;
     }
 

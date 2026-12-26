@@ -70,6 +70,7 @@ class _BibleScreenState extends State<BibleScreen> {
   bool _placeActionBarBelow = false;
   bool _anchorOffscreen = false;
   String? _lastTrackedChapterKey;
+  int? _lastAudioScrolledVerseKey;
 
   @override
   void initState() {
@@ -90,6 +91,7 @@ class _BibleScreenState extends State<BibleScreen> {
     _controller.addListener(_onControllerUpdate);
     _controller.appearance.addListener(_onAppearanceChanged);
     BibleAudioController.instance.onNavigateReader = _onAudioNavigateReader;
+    BibleAudioController.instance.addListener(_onBibleAudioChanged);
   }
 
   @override
@@ -130,11 +132,59 @@ class _BibleScreenState extends State<BibleScreen> {
     _controller.removeListener(_onControllerUpdate);
     _controller.appearance.removeListener(_onAppearanceChanged);
     if (widget.controller == null) _controller.dispose();
+    BibleAudioController.instance.removeListener(_onBibleAudioChanged);
     if (BibleAudioController.instance.onNavigateReader == _onAudioNavigateReader) {
       BibleAudioController.instance.onNavigateReader = null;
     }
     BiblePassageNavigator.instance.detach(context, _moveToReference);
     super.dispose();
+  }
+
+  void _onBibleAudioChanged() {
+    if (!mounted || _isProgrammaticScrolling) return;
+    final audioState = BibleAudioController.instance.state;
+    final verse = audioState.activeVerseNumber;
+    final activeBook = audioState.activeBookNumber;
+    final activeChapter = audioState.activeChapter;
+    if (verse == null || activeBook == null || activeChapter == null) return;
+
+    final currentBookNum = _controller.bookNumber(_controller.currentBook);
+    if (activeBook != currentBookNum || activeChapter != _controller.currentChapter) {
+      return;
+    }
+
+    final key = (activeBook * 1000000) + (activeChapter * 1000) + verse;
+    if (_lastAudioScrolledVerseKey == key) return;
+    _lastAudioScrolledVerseKey = key;
+
+    final row = _controller.readerRowFor(_controller.currentBook, activeChapter, verse);
+    if (row == null || !_itemScrollController.isAttached) return;
+
+    final positions = _itemPositionsListener.itemPositions.value;
+    final visible = positions.where((p) => p.index == row).firstOrNull;
+    if (visible != null &&
+        visible.itemLeadingEdge >= 0.05 &&
+        visible.itemTrailingEdge <= 0.88) {
+      return;
+    }
+
+    _isProgrammaticScrolling = true;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      _itemScrollController.jumpTo(index: row, alignment: 0.22);
+      _isProgrammaticScrolling = false;
+    } else {
+      _itemScrollController
+          .scrollTo(
+            index: row,
+            alignment: 0.22,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeInOut,
+          )
+          .whenComplete(() {
+        if (mounted) _isProgrammaticScrolling = false;
+      });
+    }
   }
 
   void _onAudioNavigateReader(String bookName, int chapter) {

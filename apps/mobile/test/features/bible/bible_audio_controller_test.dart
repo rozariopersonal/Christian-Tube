@@ -166,6 +166,7 @@ void main() {
     );
     final service = BibleAudioService(
       client: MockClient((_) async => throw StateError('Should not fetch')),
+      apiBaseUrlProvider: () => '',
     );
     final ctrl = BibleAudioController(
       audioService: service,
@@ -233,7 +234,10 @@ void main() {
     });
 
     final ctrl = BibleAudioController(
-      audioService: BibleAudioService(client: client),
+      audioService: BibleAudioService(
+        client: client,
+        apiBaseUrlProvider: () => '',
+      ),
       playerController: playerCtrl,
     );
     final navigated = <(String, int)>[];
@@ -302,7 +306,10 @@ void main() {
     );
     final client = MockClient((_) async => http.Response('Server error', 503));
     final ctrl = BibleAudioController(
-      audioService: BibleAudioService(client: client),
+      audioService: BibleAudioService(
+        client: client,
+        apiBaseUrlProvider: () => '',
+      ),
       playerController: playerCtrl,
     );
 
@@ -348,7 +355,10 @@ void main() {
     });
 
     final ctrl = BibleAudioController(
-      audioService: BibleAudioService(client: client),
+      audioService: BibleAudioService(
+        client: client,
+        apiBaseUrlProvider: () => '',
+      ),
       playerController: playerCtrl,
     );
 
