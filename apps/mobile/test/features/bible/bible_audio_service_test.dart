@@ -13,12 +13,134 @@ void main() {
       expect(BibleAudioService.helloAoIdForVersion('KJV'), 'eng_kjv');
       expect(BibleAudioService.helloAoIdForVersion('TAM_IRV'), 'tam_irv');
       expect(BibleAudioService.helloAoIdForVersion('VIETNAMESE'), 'vie_1934');
+      expect(BibleAudioService.helloAoIdForVersion('HIN_IRV'), 'HINIRV');
+      expect(BibleAudioService.helloAoIdForVersion('MAL1910'), 'mal_fbf');
+      expect(BibleAudioService.helloAoIdForVersion('KOREAN'), 'kor_old');
+      expect(BibleAudioService.helloAoIdForVersion('JAPKOUGO'), 'jpn_kou');
+      expect(BibleAudioService.helloAoIdForVersion('CUT'), 'cmn_cuv');
+      expect(BibleAudioService.helloAoIdForVersion('RIVEDUTA'), 'ita_riv');
+      expect(BibleAudioService.helloAoIdForVersion('KAROLI'), 'hun_wp');
+      expect(BibleAudioService.helloAoIdForVersion('BKR'), 'ces_bkr');
 
       expect(BibleAudioService.isVersionSupported('TAOBVSI'), isFalse);
       expect(BibleAudioService.isVersionSupported('WEB'), isFalse);
       expect(BibleAudioService.isVersionSupported('NASB'), isFalse);
       expect(BibleAudioService.isVersionSupported('NIV'), isFalse);
       expect(BibleAudioService.isVersionSupported(null), isFalse);
+    });
+
+    test('fetches backend Bible Brain audio and inline verse timings when configured', () async {
+      final client = MockClient((request) async {
+        final url = request.url.toString();
+        if (url == 'https://api.example.com/bible/audio/status') {
+          return http.Response(
+            jsonEncode({
+              'bibleBrainConfigured': true,
+              'supportedVersionIds': ['TAOBVSI', 'WEB'],
+            }),
+            200,
+          );
+        }
+        if (url == 'https://api.example.com/bible/audio/TAOBVSI/1/1') {
+          return http.Response(
+            jsonEncode({
+              'versionId': 'TAOBVSI',
+              'bookNumber': 1,
+              'chapter': 1,
+              'provider': 'biblebrain',
+              'audioLinks': {
+                'dramatized': 'https://cdn.example/tamov_gen1.mp3',
+              },
+              'timings': {
+                'dramatized': [0.0, 5.2, 11.4],
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final service = BibleAudioService(
+        client: client,
+        apiBaseUrlProvider: () => 'https://api.example.com',
+      );
+      expect(await service.refreshBackendSupportedVersions(), isTrue);
+      expect(service.isSupported('TAOBVSI'), isTrue);
+      expect(BibleAudioService.formatNarratorName('dramatized'), 'Dramatized');
+      expect(BibleAudioService.formatNarratorName('standard'), 'Standard');
+
+      final chapter = await service.fetchChapterAudio(
+        versionId: 'TAOBVSI',
+        bookNumber: 1,
+        chapter: 1,
+      );
+      expect(chapter, isNotNull);
+      expect(chapter!.providerId, 'biblebrain');
+      expect(chapter.audioLinks['dramatized'], 'https://cdn.example/tamov_gen1.mp3');
+
+      final timingsKey = chapter.timingLinks['dramatized']!;
+      final timings = await service.fetchVerseTimings(timingsKey);
+      expect(timings, [0.0, 5.2, 11.4]);
+
+      // Non-inline missing key returns null cleanly
+      expect(await service.fetchVerseTimings('inline:missing'), isNull);
+    });
+
+    test('falls back to HelloAO when backend Bible Brain returns error or empty', () async {
+      final client = MockClient((request) async {
+        final url = request.url.toString();
+        if (url == 'https://api.example.com/bible/audio/status') {
+          return http.Response(
+            jsonEncode({
+              'bibleBrainConfigured': true,
+              'supportedVersionIds': ['BSB', 'TAOBVSI'],
+            }),
+            200,
+          );
+        }
+        if (url.startsWith('https://api.example.com/bible/audio/')) {
+          return http.Response('Upstream unavailable', 503);
+        }
+        if (url == 'https://bible.helloao.org/api/BSB/GEN/1.json') {
+          return http.Response(
+            jsonEncode({
+              'thisChapterAudioLinks': {
+                'david': 'https://audio.bible.helloao.org/api/BSB/GEN/1/audio/david.mp3',
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final service = BibleAudioService(
+        client: client,
+        apiBaseUrlProvider: () => 'https://api.example.com',
+      );
+      expect(BibleAudioService.formatNarratorName('wordproject'), 'WordProject');
+      expect(BibleAudioService.formatNarratorName('wordproject_mandarin'), 'Mandarin');
+      expect(BibleAudioService.formatNarratorName('wordproject_cantonese'), 'Cantonese');
+      expect(BibleAudioService.formatNarratorName(''), 'Narrator');
+
+      final bsb = await service.fetchChapterAudio(
+        versionId: 'BSB',
+        bookNumber: 1,
+        chapter: 1,
+      );
+      expect(bsb, isNotNull);
+      expect(bsb!.providerId, 'BSB');
+
+      expect(
+        () => service.fetchChapterAudio(
+          versionId: 'TAOBVSI',
+          bookNumber: 1,
+          chapter: 1,
+          throwOnNetworkError: true,
+        ),
+        throwsA(isA<BibleAudioFetchException>()),
+      );
     });
 
     test('fetches chapter audio links, caches response, and builds track', () async {
@@ -41,7 +163,10 @@ void main() {
         );
       });
 
-      final service = BibleAudioService(client: client);
+      final service = BibleAudioService(
+        client: client,
+        apiBaseUrlProvider: () => '',
+      );
       final first = await service.fetchChapterAudio(
         versionId: 'BSB',
         bookNumber: 1,
@@ -81,7 +206,10 @@ void main() {
 
     test('handles 404 and HTTP errors gracefully', () async {
       final client404 = MockClient((_) async => http.Response('Not found', 404));
-      final service404 = BibleAudioService(client: client404);
+      final service404 = BibleAudioService(
+        client: client404,
+        apiBaseUrlProvider: () => '',
+      );
       final res404 = await service404.fetchChapterAudio(
         versionId: 'BSB',
         bookNumber: 1,
@@ -90,7 +218,10 @@ void main() {
       expect(res404?.hasAudio, isFalse);
 
       final client500 = MockClient((_) async => http.Response('Server err', 500));
-      final service500 = BibleAudioService(client: client500);
+      final service500 = BibleAudioService(
+        client: client500,
+        apiBaseUrlProvider: () => '',
+      );
       expect(
         await service500.fetchChapterAudio(
           versionId: 'BSB',

@@ -3,6 +3,8 @@ import {
   Get,
   HttpException,
   HttpStatus,
+  NotFoundException,
+  Optional,
   Param,
   ParseIntPipe,
   Query,
@@ -14,12 +16,14 @@ import {
   OnlineBibleRateLimitExceptionPayload,
   OnlineBibleService,
 } from './online-bible.service';
+import { BibleBrainAudioService } from './bible-brain-audio.service';
 
 @Controller(['bible', 'api/bible'])
 export class BibleController {
   constructor(
     private readonly bibleService: BibleService,
     private readonly onlineBibleService: OnlineBibleService,
+    @Optional() private readonly bibleBrainAudioService?: BibleBrainAudioService,
   ) {}
 
   @Get('search')
@@ -39,6 +43,33 @@ export class BibleController {
   @Get('online/status')
   getOnlineStatus() {
     return this.onlineBibleService.getOnlineStatus();
+  }
+
+  @Get('audio/status')
+  getAudioStatus() {
+    if (!this.bibleBrainAudioService) {
+      return { bibleBrainConfigured: false, supportedVersionIds: [] };
+    }
+    return this.bibleBrainAudioService.getAudioStatus();
+  }
+
+  @Get('audio/:versionId/:bookNumber/:chapter')
+  async getAudioChapter(
+    @Param('versionId') versionId: string,
+    @Param('bookNumber', ParseIntPipe) bookNumber: number,
+    @Param('chapter', ParseIntPipe) chapter: number,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (!this.bibleBrainAudioService) {
+      throw new NotFoundException('Bible Brain audio is not configured.');
+    }
+    const result = await this.bibleBrainAudioService.getChapterAudio(
+      versionId,
+      bookNumber,
+      chapter,
+    );
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return result;
   }
 
   @Get('online/:versionId/:bookNumber/:chapter')

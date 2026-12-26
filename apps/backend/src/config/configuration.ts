@@ -137,6 +137,7 @@ export default () => {
     internalJobSecret: process.env.INTERNAL_JOB_SECRET,
     youVersionAppKey: process.env.YOUVERSION_APP_KEY,
     apiBibleKey: process.env.API_BIBLE_KEY,
+    bibleBrainApiKey: process.env.BIBLE_BRAIN_API_KEY,
     githubToken: process.env.GITHUB_TOKEN || process.env.GITHUB_FEEDBACK_TOKEN,
     githubRepo: process.env.GITHUB_REPO || 'rozariopersonal/Christian-Tube',
     auth: {

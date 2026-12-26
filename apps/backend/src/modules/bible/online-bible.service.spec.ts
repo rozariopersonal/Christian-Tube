@@ -421,11 +421,35 @@ describe('OnlineBibleService', () => {
         verses: [],
       }),
     };
-    const controller = new BibleController({} as any, mockOnlineService as any);
+    const mockBibleAudioService = {
+      getAudioStatus: jest.fn().mockResolvedValue({
+        bibleBrainConfigured: true,
+        supportedVersionIds: ['TAOBVSI'],
+      }),
+      getChapterAudio: jest.fn().mockResolvedValue({
+        versionId: 'TAOBVSI',
+        bookNumber: 1,
+        chapter: 1,
+        provider: 'biblebrain',
+        audioLinks: { dramatized: 'https://cdn.example/a.mp3' },
+        timings: { dramatized: [0, 4.5] },
+      }),
+    };
+    const controller = new BibleController(
+      {} as any,
+      mockOnlineService as any,
+      mockBibleAudioService as any,
+    );
     const res = { setHeader: jest.fn() } as any;
 
     await controller.getOnlineChapter('NIV', 43, 3, res);
     expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'public, max-age=86400');
+    await controller.getAudioChapter('TAOBVSI', 1, 1, res);
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'public, max-age=300');
+    expect(await controller.getAudioStatus()).toEqual({
+      bibleBrainConfigured: true,
+      supportedVersionIds: ['TAOBVSI'],
+    });
 
     mockOnlineService.getChapter.mockRejectedValueOnce(
       new HttpException(
