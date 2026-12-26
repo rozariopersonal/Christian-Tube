@@ -68,6 +68,7 @@ class AppConfig {
   static String? googleClientId;
   static bool isBeta = false;
   static String channel = 'prod';
+  static bool get tutorialHelpEnabled => channel != 'prod';
   static bool feedbackEnabled = true;
 
   static Color primaryColor = const Color(0xFF2563EB);

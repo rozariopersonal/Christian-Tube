@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/dimens.dart';
 import '../../core/layout/adaptivity.dart';
 import '../../core/theme/app_tokens.dart';
@@ -29,6 +30,10 @@ class PopUpHelpFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!AppConfig.tutorialHelpEnabled) {
+      return const SizedBox.shrink();
+    }
+
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
