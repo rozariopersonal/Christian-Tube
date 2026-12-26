@@ -20,6 +20,9 @@ import '../widgets/book_card.dart';
 import '../widgets/book_subject_header.dart';
 import '../widgets/book_download_single_sheet.dart';
 import '../widgets/book_options_sheet.dart';
+import '../../../shared/tutorials/pop_up_help_fab.dart';
+import '../../../shared/tutorials/tutorial_clip.dart';
+import '../../../shared/tutorials/tutorial_prompt_controller.dart';
 
 /// Screen displaying the Books Library organized by subject groups with search,
 /// individual book on-demand downloading, and recent reading progress.
@@ -59,6 +62,9 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
 
   static const String _prefKeyViewBySubjects = 'books_catalog_view_by_subjects';
 
+  late final TutorialPromptController _tutorialController =
+      TutorialPromptController(clip: TutorialClip.books);
+
   @override
   void initState() {
     super.initState();
@@ -67,6 +73,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
       ..addListener(_onLanguagesChanged);
     _bookService.addListener(_onServiceUpdate);
     _loadSavedPrefs();
+    _tutorialController.initialize();
   }
 
   @override
@@ -75,6 +82,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
     _pageLanguages.dispose();
     _bookService.removeListener(_onServiceUpdate);
     _searchController.dispose();
+    _tutorialController.dispose();
     super.dispose();
   }
 
@@ -759,6 +767,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                 ),
               ),
       ),
+      floatingActionButton: PopUpHelpFab(controller: _tutorialController),
     );
   }
 }

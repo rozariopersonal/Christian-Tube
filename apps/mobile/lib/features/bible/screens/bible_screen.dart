@@ -27,6 +27,9 @@ import '../widgets/bible_content.dart';
 import '../widgets/verse_action_bar.dart';
 import '../widgets/bible_bottom_nav.dart';
 import '../../../core/services/bottom_bar_visibility_service.dart';
+import '../../../shared/tutorials/pop_up_help_fab.dart';
+import '../../../shared/tutorials/tutorial_clip.dart';
+import '../../../shared/tutorials/tutorial_prompt_controller.dart';
 
 class BibleScreen extends StatefulWidget {
   const BibleScreen({
@@ -71,6 +74,8 @@ class _BibleScreenState extends State<BibleScreen> {
   bool _anchorOffscreen = false;
   String? _lastTrackedChapterKey;
   int? _lastAudioScrolledVerseKey;
+  late final TutorialPromptController _tutorialController =
+      TutorialPromptController(clip: TutorialClip.bibleReader);
 
   @override
   void initState() {
@@ -92,6 +97,7 @@ class _BibleScreenState extends State<BibleScreen> {
     _controller.appearance.addListener(_onAppearanceChanged);
     BibleAudioController.instance.onNavigateReader = _onAudioNavigateReader;
     BibleAudioController.instance.addListener(_onBibleAudioChanged);
+    _tutorialController.initialize();
   }
 
   @override
@@ -136,6 +142,7 @@ class _BibleScreenState extends State<BibleScreen> {
     if (BibleAudioController.instance.onNavigateReader == _onAudioNavigateReader) {
       BibleAudioController.instance.onNavigateReader = null;
     }
+    _tutorialController.dispose();
     BiblePassageNavigator.instance.detach(context, _moveToReference);
     super.dispose();
   }
@@ -859,6 +866,12 @@ BibleContent(
                 ),
               ],
             ),
+            if (s.selection.isEmpty && !isNavHidden)
+              Positioned(
+                right: 16,
+                bottom: 64,
+                child: PopUpHelpFab(controller: _tutorialController),
+              ),
           ],
         ),
         ),

@@ -5,7 +5,8 @@
   "description": "ChristianApp - Unified Multi-Instance White-Label Video & AI Platform",
   "scripts": {
     "prepare:christian": "node scripts/prepare-instance.js christian_tube",
-    "build:mobile": "flutter build apk --release",
+    "build:tutorials": "node scripts/build-tutorials.mjs",
+    "build:mobile": "node scripts/build-tutorials.mjs && cd apps/mobile && flutter build apk --release",
     "build:web:christian": "INSTANCE_ID=christian_tube bash scripts/build-web.sh",
     "start:backend": "pnpm --filter @christianapp/backend start:dev",
     "build:backend": "pnpm --filter @christianapp/backend build",

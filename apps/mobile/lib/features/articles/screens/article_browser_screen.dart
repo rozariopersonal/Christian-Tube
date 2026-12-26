@@ -20,6 +20,9 @@ import '../services/wftw_index_service.dart';
 import '../widgets/article_row.dart';
 import '../widgets/article_filter_strip.dart';
 import '../services/article_collections.dart';
+import '../../../shared/tutorials/pop_up_help_fab.dart';
+import '../../../shared/tutorials/tutorial_clip.dart';
+import '../../../shared/tutorials/tutorial_prompt_controller.dart';
 
 /// Multi-language articles browser: thin assembler over
 /// [ArticleBrowserController], supporting adaptive list/grid layout,
@@ -43,6 +46,8 @@ class ArticleBrowserScreen extends StatefulWidget {
 class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
   final TextEditingController _searchController = TextEditingController();
   late final ArticleBrowserController _controller;
+  late final TutorialPromptController _tutorialController =
+      TutorialPromptController(clip: TutorialClip.articles);
 
   @override
   void initState() {
@@ -52,12 +57,14 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
       langController: widget.langController,
       offlineSearch: widget.offlineSearch,
     )..loadEntries();
+    _tutorialController.initialize();
   }
 
   @override
   void dispose() {
     _searchController.dispose();
     _controller.dispose();
+    _tutorialController.dispose();
     super.dispose();
   }
 
@@ -125,6 +132,7 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
           body: AppContentSwitcher(
             child: _buildTopLevelBody(context, state, tokens),
           ),
+          floatingActionButton: PopUpHelpFab(controller: _tutorialController),
         );
       },
     );

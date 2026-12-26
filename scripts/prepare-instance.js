@@ -78,6 +78,12 @@ fs.mkdirSync(mobileAssetsDir, { recursive: true });
 fs.writeFileSync(path.join(mobileAssetsDir, 'app_config.json'), JSON.stringify(config, null, 2), 'utf8');
 console.log(`✅ Synced app_config.json to mobile assets (${isAlpha ? 'Alpha' : isBeta ? 'Beta' : 'Production'})`);
 
+// 1b. Build minified offline tutorial assets into apps/mobile/assets/tutorials
+const buildTutorialsScript = path.join(rootDir, 'scripts', 'build-tutorials.mjs');
+if (fs.existsSync(buildTutorialsScript)) {
+  execSync(`"${process.execPath}" "${buildTutorialsScript}"`, { stdio: 'inherit' });
+}
+
 // 2. Prepare instance icons (with dynamic BETA badge overlay if in beta channel)
 const iconSrc = path.join(instanceDir, 'assets', 'icon.png');
 if (fs.existsSync(iconSrc)) {

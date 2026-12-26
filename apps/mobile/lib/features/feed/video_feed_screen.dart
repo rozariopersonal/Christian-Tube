@@ -24,6 +24,9 @@ import '../discovery/widgets/discover_feature_card.dart';
 import '../playlists/services/watch_later_service.dart';
 import '../profile/user_service.dart';
 import '../../features/notifications/services/notifications_feed_service.dart';
+import '../../shared/tutorials/pop_up_help_fab.dart';
+import '../../shared/tutorials/tutorial_clip.dart';
+import '../../shared/tutorials/tutorial_prompt_controller.dart';
 import 'video_service.dart';
 
 class VideoFeedScreen extends StatefulWidget {
@@ -73,6 +76,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   late final ScrollController _scrollController = ScrollController(
     initialScrollOffset: _savedScrollOffset,
   );
+  late final TutorialPromptController _tutorialController =
+      TutorialPromptController(clip: TutorialClip.videoSearch);
 
   @override
   void initState() {
@@ -84,6 +89,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     _loadInitialFeed();
     _discoveryController.load('feed');
     _scrollController.addListener(_onScroll);
+    _tutorialController.initialize();
   }
 
   void _onChannelsChanged() {
@@ -138,6 +144,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       _discoveryController.dispose();
     }
     _scrollController.dispose();
+    _tutorialController.dispose();
     super.dispose();
   }
 
@@ -472,6 +479,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 !_videoService.isLoading &&
                 selectedGroupIds.isEmpty,
           ),
+          floatingActionButton: PopUpHelpFab(controller: _tutorialController),
         );
       },
     );
