@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/layout/content_width.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/tutorials/pop_up_help_fab.dart';
@@ -30,6 +31,37 @@ class _TestBundle extends CachingAssetBundle {
 }
 
 void main() {
+  setUp(() => AppConfig.channel = 'beta');
+  tearDown(() => AppConfig.channel = 'prod');
+
+  testWidgets('production channel hides contextual tutorial help',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    AppConfig.channel = 'prod';
+    final controller = TutorialPromptController(
+      clip: TutorialClip.bibleReader,
+      expandDelay: const Duration(milliseconds: 10),
+      collapseDelay: const Duration(milliseconds: 10),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.initialize();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(extensions: const [AppTokens.dark]),
+        home: Scaffold(
+          body: const SizedBox.expand(),
+          floatingActionButton: PopUpHelpFab(controller: controller),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+
+    expect(find.byKey(const Key('pop_up_help_fab_pill')), findsNothing);
+    expect(find.byKey(const Key('pop_up_help_fab_mini')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('PopUpHelpFab renders without overflow at 320, 600, 840, 1400 widths',
       (tester) async {
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
