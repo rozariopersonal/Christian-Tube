@@ -65,7 +65,11 @@ void main() {
         client: client,
         apiBaseUrlProvider: () => 'https://api.example.com',
       );
-      expect(await service.refreshBackendSupportedVersions(), isTrue);
+      final results = await Future.wait([
+        service.refreshBackendSupportedVersions(),
+        service.refreshBackendSupportedVersions(),
+      ]);
+      expect(results, [true, true]);
       expect(service.isSupported('TAOBVSI'), isTrue);
       expect(BibleAudioService.formatNarratorName('dramatized'), 'Dramatized');
       expect(BibleAudioService.formatNarratorName('standard'), 'Standard');
@@ -75,9 +79,29 @@ void main() {
         bookNumber: 1,
         chapter: 1,
       );
+      final cachedChapter = await service.fetchChapterAudio(
+        versionId: 'TAOBVSI',
+        bookNumber: 1,
+        chapter: 1,
+      );
       expect(chapter, isNotNull);
+      expect(cachedChapter, same(chapter));
       expect(chapter!.providerId, 'biblebrain');
+      expect(chapter.isExpired, isFalse);
       expect(chapter.audioLinks['dramatized'], 'https://cdn.example/tamov_gen1.mp3');
+
+      final expired = BibleChapterAudio(
+        versionId: 'TAOBVSI',
+        providerId: 'biblebrain',
+        bookNumber: 1,
+        chapter: 1,
+        audioLinks: const {'dramatized': 'https://cdn.example/tamov_gen1.mp3'},
+        expiresAt: DateTime.now().subtract(const Duration(seconds: 5)),
+      );
+      expect(expired.isExpired, isTrue);
+
+      service.setBackendSupportedVersionsForTesting(['WEB']);
+      expect(service.isSupported('WEB'), isTrue);
 
       final timingsKey = chapter.timingLinks['dramatized']!;
       final timings = await service.fetchVerseTimings(timingsKey);
@@ -85,6 +109,13 @@ void main() {
 
       // Non-inline missing key returns null cleanly
       expect(await service.fetchVerseTimings('inline:missing'), isNull);
+
+      // Network failure during status refresh is non-fatal
+      final failingSvc = BibleAudioService(
+        client: MockClient((_) async => throw Exception('offline')),
+        apiBaseUrlProvider: () => 'https://api.example.com',
+      );
+      expect(await failingSvc.refreshBackendSupportedVersions(), isFalse);
     });
 
     test('falls back to HelloAO when backend Bible Brain returns error or empty', () async {
