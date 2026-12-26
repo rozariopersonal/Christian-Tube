@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -20,8 +21,11 @@ import 'package:mobile/shared/services/reader_appearance.dart';
 import 'package:mobile/shared/services/reader_fonts_service.dart';
 import 'package:mobile/shared/ui/app_staggered_entrance.dart';
 import 'package:mobile/shared/ui/double_tap_dictionary_area.dart';
+import 'package:mobile/shared/ui/floating_selection_bar.dart';
+import 'package:mobile/shared/services/reader_sentence_ranges.dart';
 import 'package:mobile/shared/ui/reader_appearance_sheet.dart';
 import 'package:mobile/shared/ui/reader_selection_line.dart';
+import 'package:mobile/shared/ui/text_range_highlight_layer.dart';
 import 'package:mobile/shared/ui/widgets/reader_appearance_action_button.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -66,7 +70,8 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   final ValueNotifier<double> _readProgress = ValueNotifier<double>(0.0);
   bool _isChromeHidden = false;
   double _lastScrollOffset = 0;
-  final Map<int, SelectedContentRange> _selectedRanges = {};
+  final Map<int, ({int startOffset, int endOffset})> _selectedRanges = {};
+  ({int lineIndex, TextRange range})? _tapSentence;
   List<BookHighlight> _articleHighlights = const [];
 
   // Memoized ScriptureRefParser tokenization per loaded ArticleData instance.
@@ -214,8 +219,11 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
         offset >= maxExtent - 2 ? 100.0 : (next * 100).clamp(0.0, 99.9);
     _positionTimer?.cancel();
     _pendingPosition = () {
-      ArticleCollections.instance
-          .position(key, percent, offset.round().clamp(0, 2147483647));
+      ArticleCollections.instance.position(
+        key,
+        percent,
+        offset.round().clamp(0, 2147483647),
+      );
     };
     _positionTimer = Timer(const Duration(milliseconds: 400), _flushPosition);
   }
@@ -267,8 +275,9 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
 
   Future<void> _loadArticleHighlights() async {
     try {
-      final highlights =
-          await BookService.instance.getHighlightsForBook(_articleScope);
+      final highlights = await BookService.instance.getHighlightsForBook(
+        _articleScope,
+      );
       if (mounted) setState(() => _articleHighlights = highlights);
     } catch (_) {
       // The reader remains usable if annotation storage is unavailable.
@@ -278,7 +287,9 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   Future<void> _saveArticleHighlight(String text, int colorIndex) async {
     final article = _controller.state.article;
     if (article == null) return;
-    final ranges = Map<int, SelectedContentRange>.of(_selectedRanges);
+    final ranges = Map<int, ({int startOffset, int endOffset})>.of(
+      _selectedRanges,
+    );
     var saved = 0;
     for (final entry in ranges.entries) {
       if (entry.key < 0 || entry.key >= article.lines.length) continue;
@@ -303,15 +314,23 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     if (saved == 0) return;
     await _loadArticleHighlights();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      setState(() {
+        _tapSentence = null;
+        _selectedRanges.clear();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
         content: Text('Highlight saved'),
         duration: Duration(seconds: 1),
-      ));
+        ),
+      );
     }
   }
 
   Future<void> _clearArticleHighlights(String text, int page) async {
-    final ranges = Map<int, SelectedContentRange>.of(_selectedRanges);
+    final ranges = Map<int, ({int startOffset, int endOffset})>.of(
+      _selectedRanges,
+    );
     for (final h in _articleHighlights) {
       if (!h.id.startsWith('article_range_')) continue;
       final range = ranges[h.pageNumber - 1];
@@ -456,6 +475,41 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                       },
                     ),
                   ),
+                if (_tapSentence != null && state.article != null)
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 12,
+                    child: Center(
+                      child: FloatingSelectionBar(
+                        onSwatch: (color) {
+                          final selected = _tapSentence;
+                          final article = _controller.state.article;
+                          if (selected == null || article == null) return;
+                          final text =
+                              article.lines[selected.lineIndex].text.substring(
+                            selected.range.start,
+                            selected.range.end,
+                          );
+                          _saveArticleHighlight(text, color);
+                        },
+                        onDismiss: () => setState(() {
+                          _tapSentence = null;
+                          _selectedRanges.clear();
+                        }),
+                        actions: [
+                          SelectionBarAction(
+                            icon: Icons.close_rounded,
+                            tooltip: 'Clear selection',
+                            onTap: () => setState(() {
+                              _tapSentence = null;
+                              _selectedRanges.clear();
+                            }),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -550,8 +604,21 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
             fontWeight: appearance.fontWeight,
             fontStyle: appearance.fontStyle,
           ),
+          child: Listener(
+            onPointerDown: (_) {
+              final previous = _tapSentence;
+              if (previous == null) return;
+              Future<void>.delayed(const Duration(milliseconds: 180), () {
+                if (!mounted || _tapSentence != previous) return;
+                setState(() {
+                  _tapSentence = null;
+                  _selectedRanges.clear();
+                });
+              });
+            },
           child: DoubleTapDictionaryArea(
-            contextMenuBuilder: (context, selectableRegionState, selectedText) {
+              contextMenuBuilder:
+                  (context, selectableRegionState, selectedText) {
               return buildReaderSelectionToolbar(
                 context,
                 selectableRegionState,
@@ -585,7 +652,9 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                 if (bodyCount == 0)
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 24, vertical: 32),
+                        horizontal: 24,
+                        vertical: 32,
+                      ),
                     sliver: SliverToBoxAdapter(
                       child: Text(
                         'No article content available.',
@@ -597,18 +666,25 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                     sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, builderIndex) {
+                        delegate: SliverChildBuilderDelegate((
+                          context,
+                          builderIndex,
+                        ) {
                           final lineIndex = skipDuplicateTitle
                               ? builderIndex + 1
                               : builderIndex;
                           final line = article.lines[lineIndex];
-                          final lineTokens =
-                              _tokensForLine(article, lineIndex, line.text);
+                          final lineTokens = _tokensForLine(
+                            article,
+                            lineIndex,
+                            line.text,
+                          );
                           final lineHighlights = _articleHighlights
-                              .where((h) =>
+                              .where(
+                                (h) =>
                                   h.id.startsWith('article_range_') &&
-                                  h.pageNumber == lineIndex + 1)
+                                    h.pageNumber == lineIndex + 1,
+                              )
                               .toList(growable: false);
 
                           final item = _ArticleLineItem(
@@ -625,12 +701,40 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                             fontFamily: fontFamily,
                             appearance: appearance,
                             onScriptureTap: _openScriptureRef,
+                            selectedSentence:
+                                _tapSentence?.lineIndex == lineIndex
+                                    ? _tapSentence?.range
+                                    : null,
+                            onSentenceTap: (range) {
+                              setState(() {
+                                if (_tapSentence?.lineIndex == lineIndex &&
+                                    _tapSentence?.range == range) {
+                                  _tapSentence = null;
+                                  _selectedRanges.clear();
+                                } else {
+                                  _tapSentence = (
+                                    lineIndex: lineIndex,
+                                    range: range,
+                                  );
+                                  _selectedRanges
+                                    ..clear()
+                                    ..[lineIndex] = (
+                                      startOffset: range.start,
+                                      endOffset: range.end,
+                                    );
+                                }
+                              });
+                            },
                             onSelection: (range) {
                               if (range == null ||
                                   range.startOffset == range.endOffset) {
+                                if (_tapSentence == null)
                                 _selectedRanges.remove(lineIndex);
-                              } else {
-                                _selectedRanges[lineIndex] = range;
+                              } else if (_tapSentence == null) {
+                                _selectedRanges[lineIndex] = (
+                                  startOffset: range.startOffset,
+                                  endOffset: range.endOffset,
+                                );
                               }
                             },
                           );
@@ -643,26 +747,20 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                             );
                           }
                           return item;
-                        },
-                        childCount: bodyCount,
-                      ),
+                        }, childCount: bodyCount),
                     ),
                   ),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 64),
                   sliver: SliverToBoxAdapter(
-                    child: _buildFooter(
-                      tokens,
-                      mutedColor,
-                      appearance,
-                      l10n,
-                    ),
+                      child: _buildFooter(tokens, mutedColor, appearance, l10n),
                   ),
                 ),
               ],
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -677,34 +775,55 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     int readingMinutes,
   ) {
     final date = formatWftwDate(article.date);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(article.title,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          article.title,
           style: TextStyle(
               color: textColor,
               fontFamily: fontFamily,
               fontSize: (appearance.fontSize * 1.45).clamp(22.0, 34.0),
               fontWeight: FontWeight.w700,
-              height: 1.25)),
+            height: 1.25,
+          ),
+        ),
       const SizedBox(height: 12),
-      Wrap(spacing: 8, runSpacing: 4, children: [
-        Text(article.author, style: TextStyle(color: mutedColor, fontSize: 13)),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Text(
+              article.author,
+              style: TextStyle(color: mutedColor, fontSize: 13),
+            ),
         if (date.isNotEmpty)
-          Text('•  $date', style: TextStyle(color: mutedColor, fontSize: 13)),
-      ]),
+              Text(
+                '•  $date',
+                style: TextStyle(color: mutedColor, fontSize: 13),
+              ),
+          ],
+        ),
       const SizedBox(height: 12),
       ArticleReaderActions(
           articleKey: _collectionKey,
-          onAsk: () => AiSearchLauncher.launchArticles(context,
+          onAsk: () => AiSearchLauncher.launchArticles(
+            context,
                   query: article.title,
                   explain: true,
                   articleUrls: [
                     GitHubDataService.languageArticlePublicUrl(
-                        widget.lang, article.id)
-                  ])),
+                widget.lang,
+                article.id,
+              ),
+            ],
+          ),
+        ),
       const SizedBox(height: 18),
       Divider(color: appearance.surfaceBorder(tokens), height: 1),
       const SizedBox(height: 22),
-    ]);
+      ],
+    );
   }
 
   Widget _buildFooter(
@@ -733,8 +852,11 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
             ),
             TextButton.icon(
               onPressed: _shareArticle,
-              icon:
-                  Icon(Icons.share_rounded, size: 16, color: tokens.accentText),
+              icon: Icon(
+                Icons.share_rounded,
+                size: 16,
+                color: tokens.accentText,
+              ),
               label: Text(
                 l10n?.share ?? 'Share',
                 style: TextStyle(
@@ -819,6 +941,8 @@ class _ArticleLineItem extends StatefulWidget {
   final String? fontFamily;
   final ReaderAppearance appearance;
   final void Function(ParsedScriptureRef parsed, String refText) onScriptureTap;
+  final TextRange? selectedSentence;
+  final ValueChanged<TextRange> onSentenceTap;
   final ValueChanged<SelectedContentRange?> onSelection;
 
   const _ArticleLineItem({
@@ -833,6 +957,8 @@ class _ArticleLineItem extends StatefulWidget {
     required this.fontFamily,
     required this.appearance,
     required this.onScriptureTap,
+    required this.selectedSentence,
+    required this.onSentenceTap,
     required this.onSelection,
   });
 
@@ -866,6 +992,13 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
     return recognizer;
   }
 
+  TapGestureRecognizer _makeSentenceRecognizer(TextRange range) {
+    final recognizer = TapGestureRecognizer()
+      ..onTap = () => widget.onSentenceTap(range);
+    _recognizers.add(recognizer);
+    return recognizer;
+  }
+
   List<InlineSpan> _buildSpans({required bool isQuote}) {
     _disposeRecognizers();
     final isHeading = widget.line.isHeading;
@@ -884,6 +1017,7 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
     );
 
     final spans = <InlineSpan>[];
+    final sentences = ReaderSentenceRanges.inText(widget.line.text);
     var offset = 0;
 
     for (final token in widget.tokens) {
@@ -896,6 +1030,12 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
           boundaries.add(h.endChar.clamp(tokenStart, tokenEnd));
         }
       }
+      for (final sentence in sentences) {
+        if (sentence.start < tokenEnd && sentence.end > tokenStart) {
+          boundaries.add(sentence.start.clamp(tokenStart, tokenEnd));
+          boundaries.add(sentence.end.clamp(tokenStart, tokenEnd));
+        }
+      }
       final cuts = boundaries.toList()..sort();
       for (var i = 0; i + 1 < cuts.length; i++) {
         final start = cuts[i], end = cuts[i + 1];
@@ -904,6 +1044,7 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
           if (h.startChar <= start && h.endChar >= end) highlight = h;
         }
         final isReference = token.isReference && token.ref != null;
+        final sentence = ReaderSentenceRanges.containing(sentences, start);
         var style = isReference
             ? baseStyle.copyWith(
                 color: widget.accentColor,
@@ -912,19 +1053,28 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
                 decorationColor: widget.accentColor.withValues(alpha: 0.6),
               )
             : baseStyle;
-        if (highlight != null) {
+        if (sentence != null && sentence == widget.selectedSentence) {
           style = style.copyWith(
-            backgroundColor:
-                ReaderAppearance.highlightColorByIndex(highlight.color)
-                    .withValues(alpha: 0.38),
+            decoration: TextDecoration.underline,
+            decorationStyle: TextDecorationStyle.dotted,
+            decorationColor: widget.accentColor,
+            decorationThickness: 1.5,
           );
         }
-        spans.add(TextSpan(
+        if (highlight != null) {
+          style = style.copyWith(backgroundColor: null);
+        }
+        spans.add(
+          TextSpan(
           text: token.text.substring(start - tokenStart, end - tokenStart),
           style: style,
-          recognizer:
-              isReference ? _makeRecognizer(token.ref!, token.text) : null,
-        ));
+            recognizer: isReference
+                ? _makeRecognizer(token.ref!, token.text)
+                : sentence != null
+                    ? _makeSentenceRecognizer(sentence)
+                    : null,
+          ),
+        );
       }
       offset = tokenEnd;
     }
@@ -949,7 +1099,22 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
 
     final selectionChild = ReaderSelectionLine(
       onSelection: widget.onSelection,
+      child: TextRangeHighlightLayer(
+        ranges: [
+          for (final highlight in widget.highlights)
+            TextRangePaint(
+              TextRange(start: highlight.startChar, end: highlight.endChar),
+              ReaderAppearance.highlightColorByIndex(highlight.color)
+                  .withValues(alpha: 0.38),
+            ),
+          if (widget.selectedSentence != null)
+            TextRangePaint(
+              widget.selectedSentence!,
+              widget.accentColor.withValues(alpha: 0.13),
+            ),
+        ],
       child: richText,
+      ),
     );
 
     if (widget.line.isHeading) {

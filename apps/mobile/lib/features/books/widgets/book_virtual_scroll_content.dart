@@ -34,6 +34,8 @@ class BookVirtualScrollContent extends StatelessWidget {
     required this.itemPositionsListener,
     required this.makeRecognizer,
     this.makeHighlightRecognizer,
+    this.makeSentenceRecognizer,
+    this.selectedSentenceForLine,
     required this.onTriggerFetch,
     required this.buildSelectionToolbar,
     this.wrapLine,
@@ -56,13 +58,20 @@ class BookVirtualScrollContent extends StatelessWidget {
   final ItemScrollController itemScrollController;
   final ItemPositionsListener itemPositionsListener;
   final TapGestureRecognizer Function(
-      ParsedScriptureRef? parsed, String refText) makeRecognizer;
+    ParsedScriptureRef? parsed,
+    String refText,
+  ) makeRecognizer;
   final TapGestureRecognizer Function(BookHighlight highlight)?
       makeHighlightRecognizer;
+  final TapGestureRecognizer Function(BookLine line, TextRange range)?
+      makeSentenceRecognizer;
+  final TextRange? Function(BookLine line)? selectedSentenceForLine;
   final void Function(int chapterIndex) onTriggerFetch;
   final Widget Function(
-      BuildContext context, SelectableRegionState selectableRegionState, String selectedText)
-      buildSelectionToolbar;
+    BuildContext context,
+    SelectableRegionState selectableRegionState,
+    String selectedText,
+  ) buildSelectionToolbar;
 
   @override
   Widget build(BuildContext context) {
@@ -110,9 +119,8 @@ class BookVirtualScrollContent extends StatelessWidget {
     }
 
     final line = lines[split.ordinal];
-    final next = split.ordinal + 1 < lines.length
-        ? lines[split.ordinal + 1]
-        : null;
+    final next =
+        split.ordinal + 1 < lines.length ? lines[split.ordinal + 1] : null;
     final item = BookLineItem(
       key: ValueKey('bl-${split.chapterIndex}-${split.ordinal}'),
       line: line,
@@ -122,15 +130,20 @@ class BookVirtualScrollContent extends StatelessWidget {
       highlightCache: highlightCache(line.pageNumber),
       makeRecognizer: makeRecognizer,
       makeHighlightRecognizer: makeHighlightRecognizer,
-      paragraphBreakAfter:
-          BookParagraphGrouper.isParagraphBreakBetween(line, next),
+      makeSentenceRecognizer: makeSentenceRecognizer == null
+          ? null
+          : (range) => makeSentenceRecognizer!(line, range),
+      selectedSentence: selectedSentenceForLine?.call(line),
+      paragraphBreakAfter: BookParagraphGrouper.isParagraphBreakBetween(
+        line,
+        next,
+      ),
     );
     return wrapLine?.call(line, item) ?? item;
   }
 
   Widget _lineSkeleton(int row) {
-    final estimatedHeight =
-        appearance.fontSize * appearance.lineHeight + 10;
+    final estimatedHeight = appearance.fontSize * appearance.lineHeight + 10;
     return KeyedSubtree(
       key: ValueKey('ph-$row'),
       child: SizedBox(
