@@ -52,6 +52,7 @@ jobs:
           filters: |
             mobile:
               - 'apps/mobile/**'
+              - 'scripts/build-tutorials.*'
               - '.maestro/**'
               - 'releases/**'
               - 'releases'
@@ -75,6 +76,8 @@ jobs:
         run: node --test scripts/validate-web-run.test.mjs
       - name: Test content rebuild tools
         run: node --test tool/test/*.test.js
+      - name: Test tutorial bundler
+        run: node --test scripts/build-tutorials.test.mjs
 
   # ============================================================================
   # GATE 1: CODE & UNIT QUALITY GATE
@@ -216,9 +219,11 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Install Dependencies
-        run: flutter pub get
-        working-directory: apps/mobile
+      - name: Build Tutorial Assets & Install Dependencies
+        run: |
+          node scripts/build-tutorials.mjs
+          cd apps/mobile
+          flutter pub get
 
       - name: Run shard and collect line coverage
         env:
@@ -262,8 +267,9 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Install Dependencies
+      - name: Build Tutorial Assets & Install Dependencies
         run: |
+          node scripts/build-tutorials.mjs
           cd apps/mobile
           flutter pub get
 

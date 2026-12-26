@@ -105,5 +105,8 @@ apps/web/playwright-report/
 apps/web/test-results/
 coverage/
 
+# Generated offline tutorial assets (built by scripts/build-tutorials.mjs from apps/mobile/tutorials)
+apps/mobile/assets/tutorials/
+
 # Google GitHub Actions temporary credentials
 gha-creds-*.json

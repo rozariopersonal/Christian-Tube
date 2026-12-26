@@ -108,3 +108,19 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'
     implementation 'androidx.browser:browser:1.8.0'
 }
+
+tasks.register("buildTutorialAssets", Exec) {
+    def repoRoot = rootProject.file("../../..")
+    def scriptFile = new File(repoRoot, "scripts/build-tutorials.mjs")
+    def tutorialsSrc = file("../../tutorials")
+    def tutorialsOut = file("../../assets/tutorials")
+    inputs.file(scriptFile)
+    inputs.dir(tutorialsSrc)
+    outputs.dir(tutorialsOut)
+    workingDir repoRoot
+    commandLine "node", scriptFile.absolutePath
+}
+
+tasks.matching { it.name == "preBuild" || it.name.startsWith("compileFlutterBuild") }.configureEach {
+    dependsOn("buildTutorialAssets")
+}

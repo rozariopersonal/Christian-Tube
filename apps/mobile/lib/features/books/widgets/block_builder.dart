@@ -5,9 +5,12 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/books/models/book_highlight.dart';
 import 'package:mobile/features/books/models/book_line.dart';
 import 'package:mobile/features/books/services/book_paragraph_grouper.dart';
+import 'package:mobile/features/books/services/book_highlight_ranges.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_theme_state.dart';
 import 'package:mobile/shared/services/reader_appearance.dart';
+import 'package:mobile/shared/ui/text_range_highlight_layer.dart';
 import 'package:mobile/features/books/services/scripture_ref_parser.dart';
+
 import 'formatted_paragraph.dart';
 import 'scanned_page_image.dart';
 
@@ -33,9 +36,14 @@ class BookBlockWidget extends StatelessWidget {
   final List<BookLine> sourceLines;
   final Key Function(int pageNum, int startLine) resolveBlockKey;
   final TapGestureRecognizer Function(
-      ParsedScriptureRef? parsed, String refText) makeRecognizer;
+    ParsedScriptureRef? parsed,
+    String refText,
+  ) makeRecognizer;
   final TapGestureRecognizer Function(BookHighlight highlight)?
       makeHighlightRecognizer;
+  final TapGestureRecognizer Function(TextRange range)? makeSentenceRecognizer;
+  final TextRange? selectedSentence;
+  final ValueChanged<TextRange>? onSentenceTap;
 
   const BookBlockWidget({
     super.key,
@@ -52,6 +60,9 @@ class BookBlockWidget extends StatelessWidget {
     required this.resolveBlockKey,
     required this.makeRecognizer,
     this.makeHighlightRecognizer,
+    this.makeSentenceRecognizer,
+    this.selectedSentence,
+    this.onSentenceTap,
   });
 
   List<InlineSpan> _format(String text, {TextStyle? textStyle}) {
@@ -63,6 +74,8 @@ class BookBlockWidget extends StatelessWidget {
       highlightCache,
       makeRecognizer: makeRecognizer,
       makeHighlightRecognizer: makeHighlightRecognizer,
+      makeSentenceRecognizer: makeSentenceRecognizer,
+      selectedSentence: selectedSentence,
       sourceLines: sourceLines,
       textStyle: textStyle,
     );
@@ -115,8 +128,10 @@ class BookBlockWidget extends StatelessWidget {
             children: [
               if (chapBadge.isNotEmpty) ...[
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: tokens.accent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(6),
@@ -166,14 +181,17 @@ class BookBlockWidget extends StatelessWidget {
           padding: const EdgeInsets.only(top: 24, bottom: 10),
           child: Text.rich(
             TextSpan(
-                children: _format(block.text,
+              children: _format(
+                block.text,
                     textStyle: TextStyle(
                       color: tokens.accent,
                       fontSize: (appearance.fontSize + 3.0).clamp(16.0, 26.0),
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.2,
                       fontFamily: fontFamily,
-                    ))),
+                ),
+              ),
+            ),
           ),
         );
         break;
@@ -183,14 +201,17 @@ class BookBlockWidget extends StatelessWidget {
           padding: const EdgeInsets.only(top: 18, bottom: 8),
           child: Text.rich(
             TextSpan(
-                children: _format(block.text,
+              children: _format(
+                block.text,
                     textStyle: TextStyle(
                       color: tokens.accent,
                       fontSize: (appearance.fontSize + 1.5).clamp(14.0, 22.0),
                       fontWeight: FontWeight.w600,
                       letterSpacing: 0.15,
                       fontFamily: fontFamily,
-                    ))),
+                ),
+              ),
+            ),
           ),
         );
         break;
@@ -203,11 +224,10 @@ class BookBlockWidget extends StatelessWidget {
             color: isHighlighted
                 ? tokens.accent.withValues(alpha: 0.14)
                 : appearance.surfaceVariant(tokens).withValues(alpha: 0.7),
-            borderRadius:
-                const BorderRadius.horizontal(right: Radius.circular(8)),
-            border: Border(
-              left: BorderSide(color: tokens.accent, width: 3.5),
+            borderRadius: const BorderRadius.horizontal(
+              right: Radius.circular(8),
             ),
+            border: Border(left: BorderSide(color: tokens.accent, width: 3.5)),
           ),
           child: Text.rich(
             TextSpan(children: _format(block.text)),
@@ -256,11 +276,29 @@ class BookBlockWidget extends StatelessWidget {
         break;
     }
 
+    final projected = BookHighlightRanges.project(
+      block.text,
+      sourceLines,
+      highlightCache,
+    );
+    final rangePaints = <TextRangePaint>[
+      for (final item in projected)
+        TextRangePaint(
+          TextRange(start: item.start, end: item.end),
+          ReaderAppearance.highlightColorByIndex(item.highlight.color)
+              .withValues(alpha: 0.38),
+        ),
+      if (selectedSentence != null)
+        TextRangePaint(
+          selectedSentence!,
+          tokens.accent.withValues(alpha: 0.13),
+        ),
+    ];
     return ListenableBuilder(
       listenable: appearance,
       builder: (context, _) => KeyedSubtree(
         key: resolveBlockKey(pageNum, block.startLine),
-        child: content,
+        child: TextRangeHighlightLayer(ranges: rangePaints, child: content),
       ),
     );
   }

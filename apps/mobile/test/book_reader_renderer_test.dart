@@ -31,7 +31,7 @@ void main() {
       expect(span.style?.backgroundColor, isNull);
     });
 
-    test('splits highlighted substrings into tinted spans', () {
+    test('splits highlighted substrings for range-band painting', () {
       const lines = [
         BookHighlight(
           id: 'h1',
@@ -53,11 +53,11 @@ void main() {
         lines,
         makeRecognizer: stubRecognizer,
       );
-      // Expect: "Grace" tinted, then " and peace to you."
+      // The range painter handles the fill; spans preserve text offsets.
       expect(spans.length, inInclusiveRange(2, 3));
-      final tinted = spans.whereType<TextSpan>().where((s) => s.style?.backgroundColor != null).toList();
-      expect(tinted, isNotEmpty);
-      expect(tinted.first.text, 'Grace');
+      expect(spans.whereType<TextSpan>().map((s) => s.text).join(),
+          'Grace and peace to you.');
+      expect(spans.whereType<TextSpan>().first.style?.backgroundColor, isNull);
     });
 
     test('detects scripture references as separate tappable spans', () {

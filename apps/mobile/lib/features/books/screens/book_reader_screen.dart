@@ -1,12 +1,13 @@
 import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:mobile/shared/ui/reader_selection_line.dart';
 import 'package:mobile/features/books/services/book_highlight_ranges.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
+
 import '../../../core/analytics/analytics_service.dart';
 import '../../../../core/layout/adaptivity.dart';
 import '../../../../core/layout/content_width.dart';
@@ -14,6 +15,7 @@ import '../../../../core/theme/app_tokens.dart';
 import '../controllers/book_reader_controller.dart';
 import '../controllers/book_reader_view_coordinator.dart';
 import '../models/book_highlight.dart';
+import '../models/book_line.dart';
 import '../services/book_service.dart';
 import '../services/book_paragraph_grouper.dart';
 import '../services/reading_position_tracker.dart';
@@ -75,12 +77,22 @@ class BookReaderScreen extends StatefulWidget {
   State<BookReaderScreen> createState() => _BookReaderScreenState();
 }
 
-class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBindingObserver {
+class _BookReaderScreenState extends State<BookReaderScreen>
+    with WidgetsBindingObserver {
   late BookReaderController _controller;
   late BookReaderViewCoordinator _coordinator;
   bool _isPopping = false;
   BookHighlight? _selectedHighlight;
-  final Map<String, ({int page, int startLine, int endLine, String text, SelectedContentRange range})> _bookSelection = {};
+  final Map<
+      String,
+      ({
+        int page,
+        int startLine,
+        int endLine,
+        String text,
+        TextRange range
+      })> _bookSelection = {};
+  ({int page, String key, String text, TextRange range})? _tapSentence;
   final Set<int> _loadingHighlightPages = {};
 
   bool get _isDualPage => ScreenClass.of(context) == ScreenClass.expanded;
@@ -229,18 +241,29 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
     showReaderAppearanceSheet(context, _controller.appearance);
   }
 
-  Future<void> _createHighlight(String text, int startChar, int pageNum, {int color = 0}) async {
+  Future<void> _createHighlight(
+    String text,
+    int startChar,
+    int pageNum, {
+    int color = 0,
+  }) async {
     final s = _controller.state;
     if (s.book == null) return;
     final selections = _bookSelection.values.toList();
     var saved = 0;
     for (final selection in selections) {
       final lines = await _controller.fetchPageLines(selection.page);
-      final source = lines.where((line) => line.lineNumber >= selection.startLine &&
-          line.lineNumber <= selection.endLine);
-      for (final span in BookHighlightRanges.lineSpans(selection.text, source)) {
-        final start = selection.range.startOffset.clamp(span.start, span.end);
-        final end = selection.range.endOffset.clamp(span.start, span.end);
+      final source = lines.where(
+        (line) =>
+            line.lineNumber >= selection.startLine &&
+            line.lineNumber <= selection.endLine,
+      );
+      for (final span in BookHighlightRanges.lineSpans(
+        selection.text,
+        source,
+      )) {
+        final start = selection.range.start.clamp(span.start, span.end);
+        final end = selection.range.end.clamp(span.start, span.end);
         if (start >= end) continue;
         final highlight = BookHighlight(
           id: 'book_range_${span.line.lineNumber}_${DateTime.now().microsecondsSinceEpoch}_$saved',
@@ -257,16 +280,31 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
         saved++;
       }
     }
+    if (saved > 0 && mounted) {
+      setState(() {
+        _tapSentence = null;
+        _bookSelection.clear();
+      });
+    }
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(saved == 0 ? 'Select book text to highlight.' : 'Highlight saved'),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            saved == 0 ? 'Select book text to highlight.' : 'Highlight saved',
+          ),
         duration: const Duration(seconds: 1),
-      ));
+        ),
+      );
     }
   }
 
-  Widget _trackBookSelection({required int page, required int startLine,
-      required int endLine, required String text, required Widget child}) {
+  Widget _trackBookSelection({
+    required int page,
+    required int startLine,
+    required int endLine,
+    required String text,
+    required Widget child,
+  }) {
     final key = '$page:$startLine:$endLine';
     return ReaderSelectionLine(
       key: ValueKey('book-selection-$key'),
@@ -274,12 +312,73 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
         if (range == null || range.startOffset == range.endOffset) {
           _bookSelection.remove(key);
         } else {
-          _bookSelection[key] = (page: page, startLine: startLine,
-              endLine: endLine, text: text, range: range);
+          _bookSelection[key] = (
+            page: page,
+            startLine: startLine,
+            endLine: endLine,
+            text: text,
+            range: TextRange(start: range.startOffset, end: range.endOffset),
+          );
         }
       },
       child: child,
     );
+  }
+
+  void _selectBookSentence({
+    required int page,
+    required String key,
+    required String text,
+    required List<BookLine> sourceLines,
+    required TextRange range,
+  }) {
+    if (_tapSentence?.key == key && _tapSentence?.range == range) {
+      setState(() {
+        _tapSentence = null;
+        _bookSelection.clear();
+      });
+      return;
+    }
+    _bookSelection.clear();
+    for (final span in BookHighlightRanges.lineSpans(text, sourceLines)) {
+      final start = range.start > span.start ? range.start : span.start;
+      final end = range.end < span.end ? range.end : span.end;
+      if (start >= end) continue;
+      final selectedText = text.substring(start, end);
+      final line = span.line;
+      final lineKey =
+          '${line.pageNumber}:${line.lineNumber}:${line.lineNumber}';
+      _bookSelection[lineKey] = (
+        page: line.pageNumber,
+        startLine: line.lineNumber,
+        endLine: line.lineNumber,
+        text: selectedText,
+        range: TextRange(start: 0, end: selectedText.length),
+      );
+    }
+    setState(() {
+      _tapSentence = (page: page, key: key, text: text, range: range);
+      _selectedHighlight = null;
+    });
+  }
+
+  TapGestureRecognizer _makeSentenceRecognizer({
+    required int page,
+    required String key,
+    required String text,
+    required List<BookLine> sourceLines,
+    required TextRange range,
+  }) {
+    final recognizer = TapGestureRecognizer()
+      ..onTap = () => _selectBookSentence(
+            page: page,
+            key: key,
+            text: text,
+            sourceLines: sourceLines,
+            range: range,
+          );
+    _coordinator.tapRecognizers.add(recognizer);
+    return recognizer;
   }
 
   List<BookHighlight> _continuousHighlights(int page) {
@@ -312,7 +411,9 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
   }
 
   Future<void> _recolorSelectedHighlight(
-      BookHighlight h, int colorIndex) async {
+    BookHighlight h,
+    int colorIndex,
+  ) async {
     final updated = BookHighlight(
       id: h.id,
       bookId: h.bookId,
@@ -335,7 +436,12 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
     if (mounted) setState(() => _selectedHighlight = null);
   }
 
-  Widget _buildSelectionToolbar(BuildContext context, SelectableRegionState selectableRegionState, int pageNum, String selectedText) {
+  Widget _buildSelectionToolbar(
+    BuildContext context,
+    SelectableRegionState selectableRegionState,
+    int pageNum,
+    String selectedText,
+  ) {
     return buildReaderSelectionToolbar(
       context,
       selectableRegionState,
@@ -399,13 +505,28 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
         itemPositionsListener: _coordinator.itemPositionsListener,
         makeRecognizer: _coordinator.createScriptureRecognizer,
         makeHighlightRecognizer: _makeHighlightRecognizer,
+        makeSentenceRecognizer: (line, range) => _makeSentenceRecognizer(
+          page: line.pageNumber,
+          key: 'line:${line.pageNumber}:${line.lineNumber}',
+          text: line.text.trim(),
+          sourceLines: [line],
+          range: range,
+        ),
+        selectedSentenceForLine: (line) {
+          final key = 'line:${line.pageNumber}:${line.lineNumber}';
+          return _tapSentence?.key == key ? _tapSentence?.range : null;
+        },
         onTriggerFetch: _controller.fetchChapter,
         wrapLine: (line, child) =>
             BookParagraphGrouper.blockFromLine(line).type == 'chapter_header'
                 ? child
                 : _trackBookSelection(
-          page: line.pageNumber, startLine: line.lineNumber,
-          endLine: line.lineNumber, text: line.text.trim(), child: child),
+                    page: line.pageNumber,
+                    startLine: line.lineNumber,
+                    endLine: line.lineNumber,
+                    text: line.text.trim(),
+                    child: child,
+                  ),
         buildSelectionToolbar: (context, state, text) =>
             _buildSelectionToolbar(context, state, s.currentPage, text),
       ),
@@ -419,7 +540,16 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
     AppTokens tokens,
   ) {
     final appearance = _controller.appearance;
-    final pageHighlights = _controller.pageLoader.highlightCache(pageNum) ?? const [];
+    final pageHighlights =
+        _controller.pageLoader.highlightCache(pageNum) ?? const [];
+    final sourceLines = (_controller.pageCache(pageNum) ?? const [])
+        .where(
+          (line) =>
+              line.lineNumber >= block.startLine &&
+              line.lineNumber <= block.endLine,
+        )
+        .toList();
+    final blockKey = 'block:$pageNum:${block.startLine}';
     final child = BookBlockWidget(
       block: block,
       pageNum: pageNum,
@@ -430,15 +560,28 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
       highlightStartLine: widget.highlightStartLine,
       highlightEndLine: widget.highlightEndLine,
       highlightCache: pageHighlights,
-      sourceLines: (_controller.pageCache(pageNum) ?? const []).where((line) =>
-          line.lineNumber >= block.startLine && line.lineNumber <= block.endLine).toList(),
+      sourceLines: sourceLines,
       resolveBlockKey: _coordinator.resolveBlockKey,
       makeRecognizer: _coordinator.createScriptureRecognizer,
       makeHighlightRecognizer: _makeHighlightRecognizer,
+      makeSentenceRecognizer: (range) => _makeSentenceRecognizer(
+        page: pageNum,
+        key: blockKey,
+        text: block.text,
+        sourceLines: sourceLines,
+        range: range,
+      ),
+      selectedSentence:
+          _tapSentence?.key == blockKey ? _tapSentence?.range : null,
     );
     if (block.type == 'chapter_header' || block.type == 'img') return child;
-    return _trackBookSelection(page: pageNum, startLine: block.startLine,
-        endLine: block.endLine, text: block.text, child: child);
+    return _trackBookSelection(
+      page: pageNum,
+      startLine: block.startLine,
+      endLine: block.endLine,
+      text: block.text,
+      child: child,
+    );
   }
 
   @override
@@ -452,7 +595,8 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
     final isDualPage = _isDualPage && !continuous;
 
     final validLeftPage = s.spreadLeftPage.clamp(1, totalPages);
-    final rightPage = validLeftPage + 1 <= totalPages ? validLeftPage + 1 : null;
+    final rightPage =
+        validLeftPage + 1 <= totalPages ? validLeftPage + 1 : null;
 
     return ListenableBuilder(
       listenable: appearance,
@@ -488,20 +632,35 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.menu_book_rounded, size: 48, color: tokens.onSurfaceMuted.withValues(alpha: 0.6)),
+                              Icon(
+                                Icons.menu_book_rounded,
+                                size: 48,
+                                color: tokens.onSurfaceMuted
+                                    .withValues(alpha: 0.6),
+                              ),
                             const SizedBox(height: 16),
                             Text(
                               'Book not found',
-                              style: TextStyle(color: tokens.onSurface, fontSize: 16, fontWeight: FontWeight.bold),
+                                style: TextStyle(
+                                  color: tokens.onSurface,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
                             ),
                             const SizedBox(height: 8),
                             Text(
                               'This book could not be located in the catalog.',
-                              style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
+                                style: TextStyle(
+                                  color: tokens.onSurfaceMuted,
+                                  fontSize: 13,
+                                ),
                             ),
                             const SizedBox(height: 16),
                             FilledButton.tonalIcon(
-                              icon: const Icon(Icons.local_library_outlined, size: 16),
+                                icon: const Icon(
+                                  Icons.local_library_outlined,
+                                  size: 16,
+                                ),
                               label: const Text('Return to Library'),
                               onPressed: () => _handleBack(null),
                             ),
@@ -515,7 +674,25 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              BookReaderZoomCanvas(
+                                Listener(
+                                  onPointerDown: (_) {
+                                    final previous = _tapSentence;
+                                    if (previous == null) return;
+                                    Future<void>.delayed(
+                                      const Duration(milliseconds: 180),
+                                      () {
+                                        if (!mounted ||
+                                            _tapSentence != previous) {
+                                          return;
+                                        }
+                                        setState(() {
+                                          _tapSentence = null;
+                                          _bookSelection.clear();
+                                        });
+                                      },
+                                    );
+                                  },
+                                  child: BookReaderZoomCanvas(
                                 controller: _coordinator.zoomController,
                                 child: continuous
                                     ? _buildContinuousContent(tokens)
@@ -523,6 +700,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                                         ? _buildDualPageSpreadView(tokens)
                                         : _buildMobilePageView(tokens),
                               ),
+                                ),
                               if (_selectedHighlight != null)
                                 Positioned(
                                   left: 0,
@@ -530,17 +708,21 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                                   bottom: 12,
                                   child: Center(
                                     child: FloatingSelectionBar(
-                                      currentColorIndex: _selectedHighlight!.color,
+                                        currentColorIndex:
+                                            _selectedHighlight!.color,
                                       hasHighlight: true,
-                                      onSwatch: (c) => _recolorSelectedHighlight(
+                                        onSwatch: (c) =>
+                                            _recolorSelectedHighlight(
                                         _selectedHighlight!,
                                         c,
                                       ),
-                                      onClearHighlight: () => _deleteSelectedHighlight(
+                                        onClearHighlight: () =>
+                                            _deleteSelectedHighlight(
                                         _selectedHighlight!,
                                       ),
-                                      onDismiss: () =>
-                                          setState(() => _selectedHighlight = null),
+                                        onDismiss: () => setState(
+                                          () => _selectedHighlight = null,
+                                        ),
                                       actions: [
                                         SelectionBarAction(
                                           icon: Icons.copy_rounded,
@@ -548,18 +730,24 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                                           onTap: () {
                                             Clipboard.setData(
                                               ClipboardData(
-                                                text: _selectedHighlight!.text,
+                                                  text:
+                                                      _selectedHighlight!.text,
                                               ),
                                             );
-                                            setState(() => _selectedHighlight = null);
+                                              setState(
+                                                () => _selectedHighlight = null,
+                                              );
                                           },
                                         ),
                                         SelectionBarAction(
                                           icon: Icons.ios_share_rounded,
                                           tooltip: 'Share',
                                           onTap: () {
-                                            final txt = _selectedHighlight!.text;
-                                            setState(() => _selectedHighlight = null);
+                                              final txt =
+                                                  _selectedHighlight!.text;
+                                              setState(
+                                                () => _selectedHighlight = null,
+                                              );
                                             Share.share(txt);
                                           },
                                         ),
@@ -567,6 +755,44 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                                     ),
                                   ),
                                 ),
+                                if (_tapSentence != null &&
+                                    _selectedHighlight == null)
+                                  Positioned(
+                                    left: 12,
+                                    right: 12,
+                                    bottom: 12,
+                                    child: Center(
+                                      child: FloatingSelectionBar(
+                                        onSwatch: (color) {
+                                          final selected = _tapSentence;
+                                          if (selected == null) return;
+                                          _createHighlight(
+                                            selected.text.substring(
+                                              selected.range.start,
+                                              selected.range.end,
+                                            ),
+                                            selected.range.start,
+                                            selected.page,
+                                            color: color,
+                                          );
+                                        },
+                                        onDismiss: () => setState(() {
+                                          _tapSentence = null;
+                                          _bookSelection.clear();
+                                        }),
+                                        actions: [
+                                          SelectionBarAction(
+                                            icon: Icons.close_rounded,
+                                            tooltip: 'Clear selection',
+                                            onTap: () => setState(() {
+                                              _tapSentence = null;
+                                              _bookSelection.clear();
+                                            }),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                             ],
                           ),
                         ),
