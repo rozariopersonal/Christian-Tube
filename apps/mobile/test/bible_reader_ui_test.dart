@@ -310,7 +310,7 @@ void main() {
     expect(controller.state.selection, isEmpty);
 
     bar = await selectBoth();
-    bar.onBookmark();
+    bar.onBookmark!();
     await tester.pumpAndSettle();
     final store = BibleBookmarkService();
     expect(await store.isBookmarked('WEB', 'John', 3, 2), isTrue);
@@ -319,7 +319,7 @@ void main() {
 
     bar = await selectBoth();
     expect(bar.isBookmarked, isTrue);
-    bar.onBookmark();
+    bar.onBookmark!();
     await tester.pumpAndSettle();
     expect(await store.loadBookmarks(), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());

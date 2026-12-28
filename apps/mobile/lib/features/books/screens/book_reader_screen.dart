@@ -1,27 +1,25 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:mobile/shared/ui/reader_selection_line.dart';
-import 'package:mobile/features/books/services/book_highlight_ranges.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/analytics/analytics_service.dart';
+import '../../../core/link/deep_link_service.dart';
 import '../../../../core/layout/adaptivity.dart';
 import '../../../../core/layout/content_width.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../bible/widgets/verse_action_bar.dart';
 import '../controllers/book_reader_controller.dart';
 import '../controllers/book_reader_view_coordinator.dart';
 import '../models/book_highlight.dart';
-import '../models/book_line.dart';
+import '../models/selected_book_sentence.dart';
 import '../services/book_service.dart';
 import '../services/book_paragraph_grouper.dart';
 import '../services/reading_position_tracker.dart';
 import '../services/scripture_ref_parser.dart';
 import '../../engines/scripture/services/book_name_service.dart';
-import '../../../../shared/ui/floating_selection_bar.dart';
 import '../../../../shared/ui/reader_appearance_sheet.dart';
 import '../widgets/book_highlights_sheet.dart';
 import '../widgets/book_toc_sheet.dart';
@@ -32,7 +30,6 @@ import '../widgets/dual_page_spread_view.dart';
 import '../widgets/mobile_page_view.dart';
 import '../widgets/reader_appbar.dart';
 import '../widgets/reader_navigation_bar.dart';
-import '../widgets/reader_selection_toolbar.dart';
 import '../widgets/scripture_verse_popup.dart';
 
 /// Adaptive reading screen featuring:
@@ -42,9 +39,8 @@ import '../widgets/scripture_verse_popup.dart';
 /// - Cross-device and cross-size exact line resumability
 /// - Persists reading position to SQLite upon app close / backgrounding and after 5 minutes of idleness
 /// - Typography controls (Serif/Sans, font size, line-height) and 4 reading themes
-/// - Text highlighting with 4 colors, persisted to SQLite
+/// - Sentence tap selection + Bible-matched action bar (28 colors, notes, copy, share, Ask AI)
 /// - Inline scripture link detection with popover previews
-/// - Integrated dictionary lookup on text selection
 ///
 /// This screen is intentionally thin: behavioral state lives in
 /// [BookReaderController], and all view-layer geometry (GlobalKeys,
@@ -81,18 +77,9 @@ class _BookReaderScreenState extends State<BookReaderScreen>
     with WidgetsBindingObserver {
   late BookReaderController _controller;
   late BookReaderViewCoordinator _coordinator;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  PersistentBottomSheetController? _selectionSheetController;
   bool _isPopping = false;
-  BookHighlight? _selectedHighlight;
-  final Map<
-      String,
-      ({
-        int page,
-        int startLine,
-        int endLine,
-        String text,
-        TextRange range
-      })> _bookSelection = {};
-  ({int page, String key, String text, TextRange range})? _tapSentence;
   final Set<int> _loadingHighlightPages = {};
 
   bool get _isDualPage => ScreenClass.of(context) == ScreenClass.expanded;
@@ -157,17 +144,53 @@ class _BookReaderScreenState extends State<BookReaderScreen>
 
   void _onControllerChanged() {
     if (!mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() {});
-    });
+    _syncSelectionSheet(_controller.state);
+    setState(() {});
     _coordinator.schedulePendingResumeIfReady();
   }
 
+  void _syncSelectionSheet(BookReaderState s) {
+    if (s.selection.isNotEmpty && _selectionSheetController == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _selectionSheetController != null) return;
+        if (_controller.state.selection.isEmpty) return;
+        final sheet = _scaffoldKey.currentState?.showBottomSheet(
+          (ctx) => ListenableBuilder(
+            listenable: _controller,
+            builder: (ctx, _) {
+              final state = _controller.state;
+              if (state.selection.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return _buildSelectionBar(state);
+            },
+          ),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+        );
+        _selectionSheetController = sheet;
+        sheet?.closed.whenComplete(() {
+          if (_selectionSheetController != sheet) return;
+          _selectionSheetController = null;
+          if (mounted) _controller.clearSelection();
+        });
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    } else if (s.selection.isEmpty && _selectionSheetController != null) {
+      final sheet = _selectionSheetController;
+      _selectionSheetController = null;
+      sheet?.close();
+    }
+  }
+
   /// Single back path for the reader (system back, AppBar chevron and the
-  /// "Go Back" error action funnel here): persist the reading position first,
-  /// then always pop so a failing flush can never strand the user on the
-  /// reader page.
+  /// "Go Back" error action funnel here): dismiss active selection or restore
+  /// chrome first, then persist reading position and pop cleanly.
   Future<void> _handleBack(Object? result) async {
+    if (_controller.state.selection.isNotEmpty) {
+      _controller.clearSelection();
+      return;
+    }
     if (!_controller.state.showChrome) {
       _controller.toggleChrome();
       return;
@@ -226,159 +249,26 @@ class _BookReaderScreenState extends State<BookReaderScreen>
     final s = _controller.state;
     if (s.book == null) return;
 
-    await _controller.loadHighlightsForPage(s.currentPage);
+    if (_controller.highlightCache(s.currentPage) == null) {
+      await _controller.loadHighlightsForPage(s.currentPage);
+      if (!mounted) return;
+    }
 
-    BookHighlightsSheet.show(
+    await BookHighlightsSheet.show(
       context,
       controller: _controller,
       bookId: s.book!.id,
       bookTitle: s.book!.title,
       onSelectPage: _coordinator.jumpToPage,
     );
+    if (!mounted) return;
+    await _controller.loadHighlightsForPage(_controller.state.currentPage);
+    await _controller.loadBookNotes();
+    if (mounted) setState(() {});
   }
 
   void _showAppearanceSheet(BuildContext context) {
     showReaderAppearanceSheet(context, _controller.appearance);
-  }
-
-  Future<void> _createHighlight(
-    String text,
-    int startChar,
-    int pageNum, {
-    int color = 0,
-  }) async {
-    final s = _controller.state;
-    if (s.book == null) return;
-    final selections = _bookSelection.values.toList();
-    var saved = 0;
-    for (final selection in selections) {
-      final lines = await _controller.fetchPageLines(selection.page);
-      final source = lines.where(
-        (line) =>
-            line.lineNumber >= selection.startLine &&
-            line.lineNumber <= selection.endLine,
-      );
-      for (final span in BookHighlightRanges.lineSpans(
-        selection.text,
-        source,
-      )) {
-        final start = selection.range.start.clamp(span.start, span.end);
-        final end = selection.range.end.clamp(span.start, span.end);
-        if (start >= end) continue;
-        final highlight = BookHighlight(
-          id: 'book_range_${span.line.lineNumber}_${DateTime.now().microsecondsSinceEpoch}_$saved',
-          bookId: s.book!.id,
-          chapterIndex: span.line.chapterIndex,
-          pageNumber: selection.page,
-          startChar: start - span.start,
-          endChar: end - span.start,
-          text: selection.text.substring(start, end),
-          color: color,
-          createdAt: DateTime.now().toIso8601String(),
-        );
-        await _controller.saveHighlight(highlight);
-        saved++;
-      }
-    }
-    if (saved > 0 && mounted) {
-      setState(() {
-        _tapSentence = null;
-        _bookSelection.clear();
-      });
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            saved == 0 ? 'Select book text to highlight.' : 'Highlight saved',
-          ),
-        duration: const Duration(seconds: 1),
-        ),
-      );
-    }
-  }
-
-  Widget _trackBookSelection({
-    required int page,
-    required int startLine,
-    required int endLine,
-    required String text,
-    required Widget child,
-  }) {
-    final key = '$page:$startLine:$endLine';
-    return ReaderSelectionLine(
-      key: ValueKey('book-selection-$key'),
-      onSelection: (range) {
-        if (range == null || range.startOffset == range.endOffset) {
-          _bookSelection.remove(key);
-        } else {
-          _bookSelection[key] = (
-            page: page,
-            startLine: startLine,
-            endLine: endLine,
-            text: text,
-            range: TextRange(start: range.startOffset, end: range.endOffset),
-          );
-        }
-      },
-      child: child,
-    );
-  }
-
-  void _selectBookSentence({
-    required int page,
-    required String key,
-    required String text,
-    required List<BookLine> sourceLines,
-    required TextRange range,
-  }) {
-    if (_tapSentence?.key == key && _tapSentence?.range == range) {
-      setState(() {
-        _tapSentence = null;
-        _bookSelection.clear();
-      });
-      return;
-    }
-    _bookSelection.clear();
-    for (final span in BookHighlightRanges.lineSpans(text, sourceLines)) {
-      final start = range.start > span.start ? range.start : span.start;
-      final end = range.end < span.end ? range.end : span.end;
-      if (start >= end) continue;
-      final selectedText = text.substring(start, end);
-      final line = span.line;
-      final lineKey =
-          '${line.pageNumber}:${line.lineNumber}:${line.lineNumber}';
-      _bookSelection[lineKey] = (
-        page: line.pageNumber,
-        startLine: line.lineNumber,
-        endLine: line.lineNumber,
-        text: selectedText,
-        range: TextRange(start: 0, end: selectedText.length),
-      );
-    }
-    setState(() {
-      _tapSentence = (page: page, key: key, text: text, range: range);
-      _selectedHighlight = null;
-    });
-  }
-
-  TapGestureRecognizer _makeSentenceRecognizer({
-    required int page,
-    required String key,
-    required String text,
-    required List<BookLine> sourceLines,
-    required TextRange range,
-  }) {
-    final recognizer = TapGestureRecognizer()
-      ..onTap = () => _selectBookSentence(
-            page: page,
-            key: key,
-            text: text,
-            sourceLines: sourceLines,
-            range: range,
-          );
-    _coordinator.tapRecognizers.add(recognizer);
-    return recognizer;
   }
 
   List<BookHighlight> _continuousHighlights(int page) {
@@ -397,59 +287,96 @@ class _BookReaderScreenState extends State<BookReaderScreen>
     return const [];
   }
 
-  TapGestureRecognizer _makeHighlightRecognizer(BookHighlight highlight) {
-    final r = TapGestureRecognizer()
-      ..onTap = () {
-        if (!mounted) return;
-        setState(() {
-          _selectedHighlight =
-              _selectedHighlight?.id == highlight.id ? null : highlight;
-        });
-      };
-    _coordinator.tapRecognizers.add(r);
-    return r;
+  void _copySelectedSentences() {
+    final s = _controller.state;
+    if (s.selection.isEmpty) return;
+    final count = s.selection.length;
+    final text = s.selectedText();
+    Clipboard.setData(ClipboardData(text: text)).then((_) {
+      if (!mounted) return;
+      _controller.clearSelection();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            count == 1
+                ? 'Sentence copied to clipboard'
+                : '$count sentences copied to clipboard',
+          ),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    });
   }
 
-  Future<void> _recolorSelectedHighlight(
-    BookHighlight h,
-    int colorIndex,
-  ) async {
-    final updated = BookHighlight(
-      id: h.id,
-      bookId: h.bookId,
-      chapterIndex: h.chapterIndex,
-      pageNumber: h.pageNumber,
-      startChar: h.startChar,
-      endChar: h.endChar,
-      text: h.text,
-      color: colorIndex,
-      createdAt: h.createdAt,
+  void _shareSelectedSentences() {
+    final s = _controller.state;
+    if (s.selection.isEmpty) return;
+    final book = s.book;
+    final first = s.orderedSelection.first;
+    final text = s.selectedText();
+    final title = book?.title.trim() ?? '';
+    final link = DeepLinkService.book(
+      book?.id ?? widget.bookId,
+      page: first.pageNumber,
     );
-    await _controller.saveHighlight(updated);
-    await _controller.loadHighlightsForPage(h.pageNumber);
-    if (mounted) setState(() => _selectedHighlight = null);
+    final header = title.isNotEmpty
+        ? '$title (Page ${first.pageNumber})'
+        : 'Page ${first.pageNumber}';
+    final shareBody = text.isEmpty
+        ? '$header\n\n$link'
+        : '$header\n"$text"\n\n— ChristianApp Library\n$link';
+    Share.share(shareBody);
+    _controller.clearSelection();
   }
 
-  Future<void> _deleteSelectedHighlight(BookHighlight h) async {
-    await _controller.deleteHighlight(h.id);
-    await _controller.loadHighlightsForPage(h.pageNumber);
-    if (mounted) setState(() => _selectedHighlight = null);
+  Future<void> _saveNoteForSelection(
+    SelectedBookSentence anchor,
+    String text,
+  ) async {
+    try {
+      await _controller.saveNoteForSentence(anchor, text);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              text.trim().isEmpty ? 'Note deleted' : 'Note saved',
+            ),
+            duration: const Duration(seconds: 1),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Note could not be saved: $e'),
+            duration: const Duration(seconds: 3),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
-  Widget _buildSelectionToolbar(
-    BuildContext context,
-    SelectableRegionState selectableRegionState,
-    int pageNum,
-    String selectedText,
-  ) {
-    return buildReaderSelectionToolbar(
-      context,
-      selectableRegionState,
-      pageNum,
-      selectedText: selectedText,
-      onHighlight: (text, page) => _createHighlight(text, 0, page, color: 0),
-      onHighlightWithColor: (text, page, colorIndex) =>
-          _createHighlight(text, 0, page, color: colorIndex),
+  Widget _buildSelectionBar(BookReaderState s) {
+    final first = s.orderedSelection.first;
+    return VerseActionBar(
+      key: ValueKey((s.book?.id, first.key)),
+      selectedCount: s.selection.length,
+      selectionUnitLabel: 'sentence',
+      verseReferenceLabel: s.selectionReferenceLabel(),
+      initialNoteText: s.selectedNoteText,
+      onCopy: _copySelectedSentences,
+      onShare: _shareSelectedSentences,
+      onNote: () {},
+      onSaveNote: (text) => _saveNoteForSelection(first, text),
+      onHighlightColor: _controller.applyHighlight,
+      onRemoveHighlight: _controller.removeHighlight,
+      currentColorIndex: s.highlightColorForSelection,
+      hasHighlight: s.selectionHasHighlight,
+      onClear: _controller.clearSelection,
     );
   }
 
@@ -462,7 +389,6 @@ class _BookReaderScreenState extends State<BookReaderScreen>
       onToggleChrome: _controller.toggleChrome,
       onTriggerFetch: _coordinator.fetchPageLines,
       onRetry: _coordinator.invalidateAndRetry,
-      buildSelectionToolbar: _buildSelectionToolbar,
       buildBlock: _buildBlockWidget,
       onPageChanged: _coordinator.handlePageChanged,
     );
@@ -477,7 +403,6 @@ class _BookReaderScreenState extends State<BookReaderScreen>
       onToggleChrome: _controller.toggleChrome,
       onTriggerFetch: _coordinator.fetchPageLines,
       onRetry: _coordinator.invalidateAndRetry,
-      buildSelectionToolbar: _buildSelectionToolbar,
       buildBlock: _buildBlockWidget,
     );
   }
@@ -504,31 +429,12 @@ class _BookReaderScreenState extends State<BookReaderScreen>
         itemScrollController: _coordinator.itemScrollController,
         itemPositionsListener: _coordinator.itemPositionsListener,
         makeRecognizer: _coordinator.createScriptureRecognizer,
-        makeHighlightRecognizer: _makeHighlightRecognizer,
-        makeSentenceRecognizer: (line, range) => _makeSentenceRecognizer(
-          page: line.pageNumber,
-          key: 'line:${line.pageNumber}:${line.lineNumber}',
-          text: line.text.trim(),
-          sourceLines: [line],
-          range: range,
-        ),
-        selectedSentenceForLine: (line) {
-          final key = 'line:${line.pageNumber}:${line.lineNumber}';
-          return _tapSentence?.key == key ? _tapSentence?.range : null;
-        },
         onTriggerFetch: _controller.fetchChapter,
-        wrapLine: (line, child) =>
-            BookParagraphGrouper.blockFromLine(line).type == 'chapter_header'
-                ? child
-                : _trackBookSelection(
-                    page: line.pageNumber,
-                    startLine: line.lineNumber,
-                    endLine: line.lineNumber,
-                    text: line.text.trim(),
-                    child: child,
-                  ),
-        buildSelectionToolbar: (context, state, text) =>
-            _buildSelectionToolbar(context, state, s.currentPage, text),
+        selectedSentencesForLine: s.selectedRangesForLine,
+        onSentenceTap: _controller.toggleSentenceSelection,
+        onClearSelection:
+            s.selection.isNotEmpty ? _controller.clearSelection : null,
+        hasNoteOnLine: _controller.hasNoteOnLine,
       ),
     );
   }
@@ -540,6 +446,7 @@ class _BookReaderScreenState extends State<BookReaderScreen>
     AppTokens tokens,
   ) {
     final appearance = _controller.appearance;
+    final s = _controller.state;
     final pageHighlights =
         _controller.pageLoader.highlightCache(pageNum) ?? const [];
     final sourceLines = (_controller.pageCache(pageNum) ?? const [])
@@ -549,11 +456,14 @@ class _BookReaderScreenState extends State<BookReaderScreen>
               line.lineNumber <= block.endLine,
         )
         .toList();
-    final blockKey = 'block:$pageNum:${block.startLine}';
-    final child = BookBlockWidget(
+    final hasNote = List.generate(
+      block.endLine - block.startLine + 1,
+      (i) => block.startLine + i,
+    ).any(_controller.hasNoteOnLine);
+    return BookBlockWidget(
       block: block,
       pageNum: pageNum,
-      bookId: _controller.state.book?.id ?? '',
+      bookId: s.book?.id ?? '',
       textColor: textColor,
       tokens: tokens,
       appearance: appearance,
@@ -563,24 +473,10 @@ class _BookReaderScreenState extends State<BookReaderScreen>
       sourceLines: sourceLines,
       resolveBlockKey: _coordinator.resolveBlockKey,
       makeRecognizer: _coordinator.createScriptureRecognizer,
-      makeHighlightRecognizer: _makeHighlightRecognizer,
-      makeSentenceRecognizer: (range) => _makeSentenceRecognizer(
-        page: pageNum,
-        key: blockKey,
-        text: block.text,
-        sourceLines: sourceLines,
-        range: range,
-      ),
-      selectedSentence:
-          _tapSentence?.key == blockKey ? _tapSentence?.range : null,
-    );
-    if (block.type == 'chapter_header' || block.type == 'img') return child;
-    return _trackBookSelection(
-      page: pageNum,
-      startLine: block.startLine,
-      endLine: block.endLine,
-      text: block.text,
-      child: child,
+      selectedSentences:
+          s.selectedRangesForBlock(block.text, pageNum, sourceLines),
+      onSentenceTap: _controller.toggleSentenceSelection,
+      hasNote: hasNote,
     );
   }
 
@@ -602,229 +498,114 @@ class _BookReaderScreenState extends State<BookReaderScreen>
       listenable: appearance,
       builder: (context, _) {
         return PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, result) {
-          if (didPop) return;
-          _handleBack(result);
-        },
-        child: Scaffold(
-          backgroundColor: bgColor,
-          appBar: s.showChrome
-              ? BookReaderAppBar(
-                  controller: _controller,
-                  tokens: tokens,
-                  bgColor: bgColor,
-                  isDualPage: isDualPage,
-                  validLeftPage: validLeftPage,
-                  rightPage: rightPage,
-                  totalPages: totalPages,
-                  onOpenToc: () => _openToc(isDualPage),
-                  onOpenHighlights: _openHighlights,
-                  onShowAppearance: () => _showAppearanceSheet(context),
-                )
-              : null,
-          body: s.isLoading
-              ? Center(child: CircularProgressIndicator(color: tokens.accent))
-              : s.book == null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) {
+            if (didPop) return;
+            _handleBack(result);
+          },
+          child: Scaffold(
+            key: _scaffoldKey,
+            backgroundColor: bgColor,
+            appBar: s.showChrome
+                ? BookReaderAppBar(
+                    controller: _controller,
+                    tokens: tokens,
+                    bgColor: bgColor,
+                    isDualPage: isDualPage,
+                    validLeftPage: validLeftPage,
+                    rightPage: rightPage,
+                    totalPages: totalPages,
+                    onOpenToc: () => _openToc(isDualPage),
+                    onOpenHighlights: _openHighlights,
+                    onShowAppearance: () => _showAppearanceSheet(context),
+                  )
+                : null,
+            body: s.isLoading
+                ? Center(child: CircularProgressIndicator(color: tokens.accent))
+                : s.book == null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
                               Icon(
                                 Icons.menu_book_rounded,
                                 size: 48,
                                 color: tokens.onSurfaceMuted
                                     .withValues(alpha: 0.6),
                               ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'Book not found',
+                              const SizedBox(height: 16),
+                              Text(
+                                'Book not found',
                                 style: TextStyle(
                                   color: tokens.onSurface,
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
                                 ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'This book could not be located in the catalog.',
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'This book could not be located in the catalog.',
                                 style: TextStyle(
                                   color: tokens.onSurfaceMuted,
                                   fontSize: 13,
                                 ),
-                            ),
-                            const SizedBox(height: 16),
-                            FilledButton.tonalIcon(
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton.tonalIcon(
                                 icon: const Icon(
                                   Icons.local_library_outlined,
                                   size: 16,
                                 ),
-                              label: const Text('Return to Library'),
-                              onPressed: () => _handleBack(null),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  : Column(
-                      children: [
-                        Expanded(
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                                Listener(
-                                  onPointerDown: (_) {
-                                    final previous = _tapSentence;
-                                    if (previous == null) return;
-                                    Future<void>.delayed(
-                                      const Duration(milliseconds: 180),
-                                      () {
-                                        if (!mounted ||
-                                            _tapSentence != previous) {
-                                          return;
-                                        }
-                                        setState(() {
-                                          _tapSentence = null;
-                                          _bookSelection.clear();
-                                        });
-                                      },
-                                    );
-                                  },
-                                  child: BookReaderZoomCanvas(
-                                controller: _coordinator.zoomController,
-                                child: continuous
-                                    ? _buildContinuousContent(tokens)
-                                    : isDualPage
-                                        ? _buildDualPageSpreadView(tokens)
-                                        : _buildMobilePageView(tokens),
+                                label: const Text('Return to Library'),
+                                onPressed: () => _handleBack(null),
                               ),
-                                ),
-                              if (_selectedHighlight != null)
-                                Positioned(
-                                  left: 0,
-                                  right: 0,
-                                  bottom: 12,
-                                  child: Center(
-                                    child: FloatingSelectionBar(
-                                        currentColorIndex:
-                                            _selectedHighlight!.color,
-                                      hasHighlight: true,
-                                        onSwatch: (c) =>
-                                            _recolorSelectedHighlight(
-                                        _selectedHighlight!,
-                                        c,
-                                      ),
-                                        onClearHighlight: () =>
-                                            _deleteSelectedHighlight(
-                                        _selectedHighlight!,
-                                      ),
-                                        onDismiss: () => setState(
-                                          () => _selectedHighlight = null,
-                                        ),
-                                      actions: [
-                                        SelectionBarAction(
-                                          icon: Icons.copy_rounded,
-                                          tooltip: 'Copy',
-                                          onTap: () {
-                                            Clipboard.setData(
-                                              ClipboardData(
-                                                  text:
-                                                      _selectedHighlight!.text,
-                                              ),
-                                            );
-                                              setState(
-                                                () => _selectedHighlight = null,
-                                              );
-                                          },
-                                        ),
-                                        SelectionBarAction(
-                                          icon: Icons.ios_share_rounded,
-                                          tooltip: 'Share',
-                                          onTap: () {
-                                              final txt =
-                                                  _selectedHighlight!.text;
-                                              setState(
-                                                () => _selectedHighlight = null,
-                                              );
-                                            Share.share(txt);
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                if (_tapSentence != null &&
-                                    _selectedHighlight == null)
-                                  Positioned(
-                                    left: 12,
-                                    right: 12,
-                                    bottom: 12,
-                                    child: Center(
-                                      child: FloatingSelectionBar(
-                                        onSwatch: (color) {
-                                          final selected = _tapSentence;
-                                          if (selected == null) return;
-                                          _createHighlight(
-                                            selected.text.substring(
-                                              selected.range.start,
-                                              selected.range.end,
-                                            ),
-                                            selected.range.start,
-                                            selected.page,
-                                            color: color,
-                                          );
-                                        },
-                                        onDismiss: () => setState(() {
-                                          _tapSentence = null;
-                                          _bookSelection.clear();
-                                        }),
-                                        actions: [
-                                          SelectionBarAction(
-                                            icon: Icons.close_rounded,
-                                            tooltip: 'Clear selection',
-                                            onTap: () => setState(() {
-                                              _tapSentence = null;
-                                              _bookSelection.clear();
-                                            }),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
-          bottomNavigationBar: s.showChrome && s.book != null
-              ? ReaderNavigationBar(
-                  controller: _controller,
-                  tokens: tokens,
-                  bgColor: bgColor,
-                  isDualPage: isDualPage,
-                  totalPages: totalPages,
-                  validLeftPage: validLeftPage,
-                  rightPage: rightPage,
-                  onPrevious: () {
-                    if (isDualPage) {
-                      _coordinator.turnSpread(-2);
-                    } else if (s.currentPage > 1) {
-                      _coordinator.jumpToPage(s.currentPage - 1);
-                    }
-                  },
-                  onNext: () {
-                    if (isDualPage) {
-                      _coordinator.turnSpread(2);
-                    } else if (s.currentPage < totalPages) {
-                      _coordinator.jumpToPage(s.currentPage + 1);
-                    }
-                  },
-                )
-              : null,
-        ),
-      );
+                      )
+                    : Column(
+                        children: [
+                          Expanded(
+                            child: BookReaderZoomCanvas(
+                              controller: _coordinator.zoomController,
+                              child: continuous
+                                  ? _buildContinuousContent(tokens)
+                                  : isDualPage
+                                      ? _buildDualPageSpreadView(tokens)
+                                      : _buildMobilePageView(tokens),
+                            ),
+                          ),
+                        ],
+                      ),
+            bottomNavigationBar: s.showChrome && s.book != null
+                ? ReaderNavigationBar(
+                    controller: _controller,
+                    tokens: tokens,
+                    bgColor: bgColor,
+                    isDualPage: isDualPage,
+                    totalPages: totalPages,
+                    validLeftPage: validLeftPage,
+                    rightPage: rightPage,
+                    onPrevious: () {
+                      if (isDualPage) {
+                        _coordinator.turnSpread(-2);
+                      } else if (s.currentPage > 1) {
+                        _coordinator.jumpToPage(s.currentPage - 1);
+                      }
+                    },
+                    onNext: () {
+                      if (isDualPage) {
+                        _coordinator.turnSpread(2);
+                      } else if (s.currentPage < totalPages) {
+                        _coordinator.jumpToPage(s.currentPage + 1);
+                      }
+                    },
+                  )
+                : null,
+          ),
+        );
       },
     );
   }

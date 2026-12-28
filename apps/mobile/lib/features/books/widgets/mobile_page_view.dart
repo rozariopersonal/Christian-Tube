@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:mobile/shared/ui/double_tap_dictionary_area.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/books/controllers/book_reader_controller.dart';
 import 'package:mobile/features/books/services/book_paragraph_grouper.dart';
@@ -18,7 +17,7 @@ class MobilePageView extends StatefulWidget {
   final VoidCallback onToggleChrome;
   final void Function(int pageNum) onTriggerFetch;
   final void Function(int pageNum) onRetry;
-  final Widget Function(BuildContext context, SelectableRegionState state, int pageNum, String selectedText) buildSelectionToolbar;
+  final Widget Function(BuildContext context, SelectableRegionState state, int pageNum, String selectedText)? buildSelectionToolbar;
   final Widget Function(BookRenderBlock block, int pageNum, Color textColor, AppTokens tokens) buildBlock;
   final void Function(int pageNum) onPageChanged;
 
@@ -31,7 +30,7 @@ class MobilePageView extends StatefulWidget {
     required this.onToggleChrome,
     required this.onTriggerFetch,
     required this.onRetry,
-    required this.buildSelectionToolbar,
+    this.buildSelectionToolbar,
     required this.buildBlock,
     required this.onPageChanged,
   });
@@ -48,7 +47,13 @@ class _MobilePageViewState extends State<MobilePageView> {
     final textColor = widget.appearance.textColor(context.tokens);
 
     return GestureDetector(
-      onTap: widget.onToggleChrome,
+      onTap: () {
+        if (widget.controller.state.selection.isNotEmpty) {
+          widget.controller.clearSelection();
+          return;
+        }
+        widget.onToggleChrome();
+      },
       behavior: HitTestBehavior.opaque,
       child: PageView.builder(
         controller: widget.pageController,
@@ -134,10 +139,7 @@ class _MobilePageViewState extends State<MobilePageView> {
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 60),
-      child: DoubleTapDictionaryArea(
-        contextMenuBuilder: (context, state, text) => widget.buildSelectionToolbar(context, state, pageNum, text),
-        child: content,
-      ),
+      child: content,
     );
   }
 }

@@ -1,12 +1,21 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+import 'package:uuid/uuid.dart';
 import '../models/book.dart';
 import '../models/book_chapter.dart';
 import '../models/book_highlight.dart';
 import '../models/book_line.dart';
+import '../models/selected_book_sentence.dart';
+import '../../../core/theme/highlight_palette.dart';
+import '../../../shared/annotations/user_item.dart';
+import '../../../shared/models/note.dart';
+import '../../../shared/services/highlight_usage_service.dart';
+import '../../../shared/services/note_service.dart';
 import '../../../shared/services/reader_appearance.dart';
 import '../../../shared/services/reader_fonts_service.dart';
 import '../services/book_chapter_stream.dart';
+import '../services/book_highlight_ranges.dart';
 import '../services/book_line_index.dart';
 import '../services/book_service.dart';
 import '../services/page_loader.dart';
@@ -40,6 +49,14 @@ class BookReaderState {
   /// Global row to restore after load in continuous mode.
   final int resumeRow;
 
+  /// Active tap-selected sentences keyed by [SelectedBookSentence.key].
+  final Map<String, SelectedBookSentence> selection;
+  final int? highlightColorForSelection;
+  final bool selectionHasHighlight;
+
+  /// Saved notes for this book keyed by canonical [Note.targetId].
+  final Map<String, String> bookNotes;
+
   const BookReaderState({
     required this.isLoading,
     required this.book,
@@ -55,7 +72,88 @@ class BookReaderState {
     required this.nextPages,
     this.useContinuous = false,
     this.resumeRow = 0,
+    this.selection = const {},
+    this.highlightColorForSelection,
+    this.selectionHasHighlight = false,
+    this.bookNotes = const {},
   });
+
+  List<SelectedBookSentence> get orderedSelection {
+    final list = selection.values.toList();
+    list.sort((a, b) {
+      final lineCmp = a.startLine.compareTo(b.startLine);
+      if (lineCmp != 0) return lineCmp;
+      final aStart = a.slices.isNotEmpty ? a.slices.first.startChar : 0;
+      final bStart = b.slices.isNotEmpty ? b.slices.first.startChar : 0;
+      return aStart.compareTo(bStart);
+    });
+    return list;
+  }
+
+  Set<String> get selectedSentenceKeys => selection.keys.toSet();
+
+  String selectedText() => orderedSelection.map((s) => s.text).join(' ');
+
+  String selectionReferenceLabel() {
+    final ordered = orderedSelection;
+    if (ordered.isEmpty) return '';
+    var minPage = ordered.first.pageNumber;
+    var maxPage = ordered.first.pageNumber;
+    for (final s in ordered) {
+      if (s.pageNumber < minPage) minPage = s.pageNumber;
+      if (s.pageNumber > maxPage) maxPage = s.pageNumber;
+    }
+    final pagePart = minPage == maxPage ? 'Page $minPage' : 'Pages $minPage–$maxPage';
+    final title = book?.title.trim() ?? '';
+    return title.isNotEmpty ? '$title · $pagePart' : pagePart;
+  }
+
+  String? get selectedNoteText {
+    final currentBook = book;
+    final first = orderedSelection.firstOrNull;
+    if (currentBook == null || first == null) return null;
+    return bookNotes[first.noteTargetId(currentBook.id)];
+  }
+
+  List<TextRange> selectedRangesForLine(BookLine line) {
+    if (selection.isEmpty) return const [];
+    final ranges = <TextRange>[];
+    for (final selected in selection.values) {
+      for (final slice in selected.slices) {
+        if (slice.lineNumber == line.lineNumber &&
+            slice.pageNumber == line.pageNumber &&
+            slice.startChar < slice.endChar) {
+          ranges.add(TextRange(start: slice.startChar, end: slice.endChar));
+        }
+      }
+    }
+    return ranges;
+  }
+
+  List<TextRange> selectedRangesForBlock(
+    String blockText,
+    int pageNum,
+    List<BookLine> sourceLines,
+  ) {
+    if (selection.isEmpty) return const [];
+    final lineSpans =
+        BookHighlightRanges.lineSpans(blockText, sourceLines).toList();
+    final ranges = <TextRange>[];
+    for (final selected in selection.values) {
+      if (selected.pageNumber != pageNum) continue;
+      for (final slice in selected.slices) {
+        for (final span in lineSpans) {
+          if (span.line.lineNumber != slice.lineNumber) continue;
+          final start = (span.start + slice.startChar).clamp(span.start, span.end);
+          final end = (span.start + slice.endChar).clamp(span.start, span.end);
+          if (start < end) {
+            ranges.add(TextRange(start: start, end: end));
+          }
+        }
+      }
+    }
+    return ranges;
+  }
 
   BookReaderState copyWith({
     bool? isLoading,
@@ -72,6 +170,11 @@ class BookReaderState {
     List<int>? nextPages,
     bool? useContinuous,
     int? resumeRow,
+    Map<String, SelectedBookSentence>? selection,
+    int? highlightColorForSelection,
+    bool clearHighlightColorForSelection = false,
+    bool? selectionHasHighlight,
+    Map<String, String>? bookNotes,
   }) {
     return BookReaderState(
       isLoading: isLoading ?? this.isLoading,
@@ -88,6 +191,13 @@ class BookReaderState {
       nextPages: nextPages ?? this.nextPages,
       useContinuous: useContinuous ?? this.useContinuous,
       resumeRow: resumeRow ?? this.resumeRow,
+      selection: selection ?? this.selection,
+      highlightColorForSelection: clearHighlightColorForSelection
+          ? null
+          : (highlightColorForSelection ?? this.highlightColorForSelection),
+      selectionHasHighlight:
+          selectionHasHighlight ?? this.selectionHasHighlight,
+      bookNotes: bookNotes ?? this.bookNotes,
     );
   }
 }
@@ -253,6 +363,7 @@ class BookReaderController extends ChangeNotifier {
         resumeRow: resumeRow,
       ));
       _scheduleBackfill();
+      unawaited(loadBookNotes());
       return;
     }
 
@@ -278,6 +389,7 @@ class BookReaderController extends ChangeNotifier {
       nextPages: next,
     ));
 
+    unawaited(loadBookNotes());
     await pageLoader.preloadAdjacentPages(
       initialPage,
       book,
@@ -609,6 +721,297 @@ class BookReaderController extends ChangeNotifier {
   /// Deletes a highlight by id from the data layer.
   Future<void> deleteHighlight(String highlightId) =>
       _bookService.deleteHighlight(highlightId);
+
+  // --- Sentence tap selection, highlights & notes ---
+
+  void toggleSentenceSelection(SelectedBookSentence sentence) {
+    final next = Map<String, SelectedBookSentence>.from(_state.selection);
+    if (next.containsKey(sentence.key)) {
+      next.remove(sentence.key);
+    } else {
+      next[sentence.key] = sentence;
+    }
+    _applySelectionState(next);
+
+    final pagesToLoad = <int>{
+      for (final slice in sentence.slices)
+        if (pageLoader.highlightCache(slice.pageNumber) == null) slice.pageNumber,
+    };
+    if (pagesToLoad.isNotEmpty) {
+      Future.wait([
+        for (final p in pagesToLoad) loadHighlightsForPage(p),
+      ]).then((_) {
+        if (_disposed) return;
+        if (_state.selection.isNotEmpty) {
+          _applySelectionState(_state.selection);
+        }
+      });
+    }
+  }
+
+  void clearSelection() {
+    if (_state.selection.isEmpty) return;
+    _set(_state.copyWith(
+      selection: const {},
+      clearHighlightColorForSelection: true,
+      selectionHasHighlight: false,
+    ));
+  }
+
+  void _applySelectionState(Map<String, SelectedBookSentence> selection) {
+    if (selection.isEmpty) {
+      clearSelection();
+      return;
+    }
+    final colors = <int>{};
+    for (final selected in selection.values) {
+      for (final slice in selected.slices) {
+        final pageHighlights =
+            pageLoader.highlightCache(slice.pageNumber) ?? const [];
+        for (final h in pageHighlights) {
+          if (_highlightOverlapsSlice(h, slice)) {
+            colors.add(h.color);
+          }
+        }
+      }
+    }
+    _set(_state.copyWith(
+      selection: Map.unmodifiable(selection),
+      selectionHasHighlight: colors.isNotEmpty,
+      highlightColorForSelection: colors.length == 1 ? colors.first : null,
+      clearHighlightColorForSelection: colors.length != 1,
+    ));
+  }
+
+  static bool _highlightOverlapsSlice(
+    BookHighlight highlight,
+    BookHighlightSlice slice,
+  ) {
+    final line = BookHighlightRanges.lineNumber(highlight);
+    if (line != null) {
+      return line == slice.lineNumber &&
+          highlight.startChar < slice.endChar &&
+          highlight.endChar > slice.startChar;
+    }
+    return highlight.pageNumber == slice.pageNumber &&
+        highlight.text.isNotEmpty &&
+        slice.text.contains(highlight.text);
+  }
+
+  Future<void> applyHighlight(int colorIndex) async {
+    if (colorIndex < 0 || colorIndex >= HighlightPalette.count) return;
+    final book = _state.book;
+    final selected = _state.orderedSelection;
+    if (book == null || selected.isEmpty) return;
+
+    unawaited(HighlightUsageService.instance.record(colorIndex));
+
+    _set(_state.copyWith(
+      selection: const {},
+      clearHighlightColorForSelection: true,
+      selectionHasHighlight: false,
+    ));
+
+    final nowIso = DateTime.now().toIso8601String();
+    final affectedPages = <int>{};
+    final toDeleteIds = <String>{};
+    final toSave = <BookHighlight>[];
+
+    final slicesByPage = <int, List<BookHighlightSlice>>{};
+    for (final sentence in selected) {
+      for (final slice in sentence.slices) {
+        affectedPages.add(slice.pageNumber);
+        (slicesByPage[slice.pageNumber] ??= []).add(slice);
+      }
+    }
+
+    for (final entry in slicesByPage.entries) {
+      final page = entry.key;
+      final cached = pageLoader.highlightCache(page);
+      final existing = List<BookHighlight>.from(cached ?? const []);
+      for (final slice in entry.value) {
+        final newId =
+            'book_range_${slice.lineNumber}_${slice.startChar}_${slice.endChar}';
+        existing.removeWhere((h) {
+          final overlaps = _highlightOverlapsSlice(h, slice);
+          if (overlaps && h.id != newId) {
+            toDeleteIds.add(h.id);
+          }
+          return overlaps || h.id == newId;
+        });
+        final created = BookHighlight(
+          id: newId,
+          bookId: book.id,
+          chapterIndex: slice.chapterIndex,
+          pageNumber: slice.pageNumber,
+          startChar: slice.startChar,
+          endChar: slice.endChar,
+          text: slice.text,
+          color: colorIndex,
+          createdAt: nowIso,
+        );
+        existing.add(created);
+        toSave.add(created);
+      }
+      pageLoader.setCachedHighlightsForPage(page, existing);
+    }
+
+    for (final page in affectedPages) {
+      if (_disposed) return;
+      if (pageLoader.highlightCache(page) != null) {
+        final persisted = await _bookService.getHighlightsForPage(_bookId, page);
+        for (final h in persisted) {
+          final overlaps = (slicesByPage[page] ?? const []).any(
+            (slice) => _highlightOverlapsSlice(h, slice) &&
+                h.id !=
+                    'book_range_${slice.lineNumber}_${slice.startChar}_${slice.endChar}',
+          );
+          if (overlaps) toDeleteIds.add(h.id);
+        }
+      }
+    }
+    for (final id in toDeleteIds) {
+      if (_disposed) return;
+      await _bookService.deleteHighlight(id);
+    }
+    for (final h in toSave) {
+      if (_disposed) return;
+      await _bookService.saveHighlight(h);
+    }
+    for (final page in affectedPages) {
+      if (_disposed) return;
+      await loadHighlightsForPage(page);
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> removeHighlight() async {
+    final selected = _state.orderedSelection;
+    if (selected.isEmpty) return;
+
+    _set(_state.copyWith(
+      selection: const {},
+      clearHighlightColorForSelection: true,
+      selectionHasHighlight: false,
+    ));
+
+    final affectedPages = <int>{};
+    final toDeleteIds = <String>{};
+    final slicesByPage = <int, List<BookHighlightSlice>>{};
+    for (final sentence in selected) {
+      for (final slice in sentence.slices) {
+        affectedPages.add(slice.pageNumber);
+        (slicesByPage[slice.pageNumber] ??= []).add(slice);
+      }
+    }
+
+    for (final entry in slicesByPage.entries) {
+      final page = entry.key;
+      final cached = pageLoader.highlightCache(page);
+      final existing = List<BookHighlight>.from(cached ?? const []);
+      existing.removeWhere((h) {
+        final overlaps =
+            entry.value.any((slice) => _highlightOverlapsSlice(h, slice));
+        if (overlaps) toDeleteIds.add(h.id);
+        return overlaps;
+      });
+      pageLoader.setCachedHighlightsForPage(page, existing);
+      final persisted = await _bookService.getHighlightsForPage(_bookId, page);
+      for (final h in persisted) {
+        final overlaps =
+            entry.value.any((slice) => _highlightOverlapsSlice(h, slice));
+        if (overlaps) toDeleteIds.add(h.id);
+      }
+    }
+
+    for (final id in toDeleteIds) {
+      if (_disposed) return;
+      await _bookService.deleteHighlight(id);
+    }
+    for (final page in affectedPages) {
+      if (_disposed) return;
+      await loadHighlightsForPage(page);
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> loadBookNotes() async {
+    try {
+      final prefix = 'book:$_bookId:';
+      final all = await NoteService.instance.getNotesForFeature(
+        UserItem.featureBook,
+      );
+      if (_disposed) return;
+      final map = <String, String>{};
+      for (final note in all) {
+        if (note.targetId.startsWith(prefix)) {
+          map[note.targetId] = note.text;
+        }
+      }
+      _set(_state.copyWith(bookNotes: Map.unmodifiable(map)));
+    } catch (_) {
+      // Notes storage may be uninitialized in isolated widget tests.
+    }
+  }
+
+  Future<List<Note>> getNotesForBook(String bookId) async {
+    try {
+      final prefix = 'book:$bookId:';
+      final all = await NoteService.instance.getNotesForFeature(
+        UserItem.featureBook,
+      );
+      return all.where((n) => n.targetId.startsWith(prefix)).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveNoteForSentence(
+    SelectedBookSentence sentence,
+    String text,
+  ) async {
+    final bookId = _state.book?.id ?? _bookId;
+    final targetId = sentence.noteTargetId(bookId);
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) {
+      await deleteNoteByTargetId(targetId);
+      return;
+    }
+    final existing = await NoteService.instance.getNoteForTarget(
+      UserItem.featureBook,
+      targetId,
+    );
+    final now = DateTime.now();
+    final note = Note(
+      id: (existing?.id != null && existing!.id.isNotEmpty)
+          ? existing.id
+          : const Uuid().v4(),
+      feature: UserItem.featureBook,
+      targetId: targetId,
+      text: trimmed,
+      contextText: sentence.text,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    );
+    await NoteService.instance.saveNote(note);
+    if (_disposed) return;
+    final updated = Map<String, String>.from(_state.bookNotes);
+    updated[targetId] = trimmed;
+    _set(_state.copyWith(bookNotes: Map.unmodifiable(updated)));
+  }
+
+  Future<void> deleteNoteByTargetId(String targetId) async {
+    await NoteService.instance.deleteNote(UserItem.featureBook, targetId);
+    if (_disposed) return;
+    final updated = Map<String, String>.from(_state.bookNotes)..remove(targetId);
+    _set(_state.copyWith(bookNotes: Map.unmodifiable(updated)));
+  }
+
+  bool hasNoteOnLine(int lineNumber) {
+    final bookId = _state.book?.id ?? _bookId;
+    final prefix = 'book:$bookId:$lineNumber:';
+    return _state.bookNotes.keys.any((k) => k.startsWith(prefix));
+  }
 
   /// Builds the prev/next infinite-scroll buffer centered on [centerPage].
   static (List<int> prev, List<int> next) _adjacentBuffers(int centerPage, int totalPages) {

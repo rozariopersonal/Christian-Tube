@@ -5,6 +5,7 @@ import 'package:mobile/core/theme/app_motion.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/books/models/book_highlight.dart';
 import 'package:mobile/features/books/models/book_line.dart';
+import 'package:mobile/features/books/models/selected_book_sentence.dart';
 import 'package:mobile/features/books/services/book_paragraph_grouper.dart';
 import 'package:mobile/features/books/services/book_highlight_ranges.dart';
 import 'package:mobile/features/books/services/scripture_ref_parser.dart';
@@ -24,7 +25,7 @@ import 'scanned_page_image.dart';
 /// multi-line block grouping or per-item [GlobalKey]s. Spacing between
 /// consecutive paragraph lines is driven by [paragraphBreakAfter] so logical
 /// paragraph gaps survive the line-per-item model.
-class BookLineItem extends StatelessWidget {
+class BookLineItem extends StatefulWidget {
   const BookLineItem({
     super.key,
     required this.line,
@@ -36,6 +37,9 @@ class BookLineItem extends StatelessWidget {
     this.makeHighlightRecognizer,
     this.makeSentenceRecognizer,
     this.selectedSentence,
+    this.selectedSentences = const [],
+    this.onSentenceTap,
+    this.hasNote = false,
     this.paragraphBreakAfter = false,
   });
 
@@ -52,27 +56,80 @@ class BookLineItem extends StatelessWidget {
       makeHighlightRecognizer;
   final TapGestureRecognizer Function(TextRange range)? makeSentenceRecognizer;
   final TextRange? selectedSentence;
+  final List<TextRange> selectedSentences;
+  final void Function(SelectedBookSentence sentence)? onSentenceTap;
+  final bool hasNote;
   final bool paragraphBreakAfter;
 
+  @override
+  State<BookLineItem> createState() => _BookLineItemState();
+}
+
+class _BookLineItemState extends State<BookLineItem> {
+  final List<TapGestureRecognizer> _sentenceRecognizers = [];
+
+  void _disposeRecognizers() {
+    for (final r in _sentenceRecognizers) {
+      r.dispose();
+    }
+    _sentenceRecognizers.clear();
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  List<TextRange> get _allSelectedRanges => [
+        if (widget.selectedSentence != null) widget.selectedSentence!,
+        ...widget.selectedSentences,
+      ];
+
+  TapGestureRecognizer _sentenceRecognizer(TextRange range) {
+    final external = widget.makeSentenceRecognizer;
+    if (external != null) return external(range);
+    final sentence = SelectedBookSentence.fromLine(widget.line, range);
+    final r = TapGestureRecognizer()
+      ..onTap = () => widget.onSentenceTap?.call(sentence);
+    _sentenceRecognizers.add(r);
+    return r;
+  }
+
   List<InlineSpan> _format(String text, {TextStyle? textStyle}) {
+    final hasTap =
+        widget.onSentenceTap != null || widget.makeSentenceRecognizer != null;
+    final selectedRanges = _allSelectedRanges;
     return FormattedParagraphBuilder.build(
       text,
-      textColor,
-      tokens,
-      appearance,
-      highlightCache,
-      makeRecognizer: makeRecognizer,
-      makeHighlightRecognizer: makeHighlightRecognizer,
-      makeSentenceRecognizer: makeSentenceRecognizer,
-      selectedSentence: selectedSentence,
-      sourceLines: [line],
+      widget.textColor,
+      widget.tokens,
+      widget.appearance,
+      widget.highlightCache,
+      makeRecognizer: widget.makeRecognizer,
+      makeHighlightRecognizer: widget.makeHighlightRecognizer,
+      makeSentenceRecognizer: hasTap ? _sentenceRecognizer : null,
+      selectedSentence: widget.selectedSentence,
+      isSentenceSelected: selectedRanges.isEmpty
+          ? null
+          : (range) => selectedRanges.contains(range),
+      selectionUnderlineColor: widget.tokens.accent,
+      sourceLines: [widget.line],
       textStyle: textStyle,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    _disposeRecognizers();
+    final line = widget.line;
+    final tokens = widget.tokens;
+    final appearance = widget.appearance;
+    final textColor = widget.textColor;
+    final highlightCache = widget.highlightCache;
+    final selectedRanges = _allSelectedRanges;
+
+    final body = ListenableBuilder(
       listenable: Listenable.merge([appearance, ReaderFontsService.instance]),
       builder: (context, _) => AnimatedDefaultTextStyle(
         duration: AppMotion.resolve(context, AppMotion.normal),
@@ -102,19 +159,38 @@ class BookLineItem extends StatelessWidget {
                 ReaderAppearance.highlightColorByIndex(item.highlight.color)
                     .withValues(alpha: 0.38),
               ),
-            if (selectedSentence != null)
+            for (final range in selectedRanges)
               TextRangePaint(
-                selectedSentence!,
+                range,
                 tokens.accent.withValues(alpha: 0.13),
               ),
           ],
-        child: _buildContent(),
+          child: _buildContent(),
+        ),
       ),
-      ),
+    );
+    if (!widget.hasNote) return body;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: body),
+        Padding(
+          padding: const EdgeInsets.only(left: 4, top: 4),
+          child: Icon(
+            Icons.edit_note_rounded,
+            size: 16,
+            color: tokens.accentText,
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildContent() {
+    final line = widget.line;
+    final tokens = widget.tokens;
+    final appearance = widget.appearance;
+    final textColor = widget.textColor;
     final block = BookParagraphGrouper.blockFromLine(line);
     final fontFamily = ScriptureThemeCatalog.resolveFontFamily(
       appearance.fontFamily,
@@ -269,7 +345,7 @@ class BookLineItem extends StatelessWidget {
       case 'p':
       default:
         return Padding(
-          padding: EdgeInsets.only(bottom: paragraphBreakAfter ? 14 : 4),
+          padding: EdgeInsets.only(bottom: widget.paragraphBreakAfter ? 14 : 4),
           child: Text.rich(
             TextSpan(children: _format(block.text)),
             textAlign: TextAlign.start,

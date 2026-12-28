@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -20,16 +21,20 @@ import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { DictionaryService } from '../../../core/services/dictionary.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { ReaderFullscreenService } from '../../../core/services/reader-fullscreen.service';
-import { ReaderColumnsToggleComponent } from '../../../shared/ui/reader-columns-toggle.component';
 import { ReaderSpreadFooterComponent } from '../../../shared/ui/reader-spread-footer.component';
 import { computeSpreadMetrics, scrollToSpreadPage } from '../../../shared/ui/spread-pager';
 import {
+  InlineToolbarAnchor,
+  ReaderParagraphPart,
+  SelectedReaderSentence,
   TextSelectionAnchor,
-  applyHighlightRangesToTokens,
-  extractLineTextSelection,
-  selectHighlightElement,
+  buildReaderParagraphParts,
+  computeElementToolbarAnchor,
+  defaultReaderToolbarAnchor,
+  selectionMatchesColor,
 } from '../../../shared/ui/text-highlight.util';
 import { contrastColorFor } from '../../../shared/ui/highlight-palette';
+import { ReaderNoteSheetComponent } from '../../../shared/ui/reader-note-sheet.component';
 import { TextSelectionPopoverComponent } from '../../../shared/ui/text-selection-popover.component';
 import { ReaderAutoFullscreenToggleComponent } from '../../../shared/ui/reader-auto-fullscreen-toggle.component';
 import { BookAppearanceSheetComponent } from '../../books/components/book-appearance-sheet.component';
@@ -37,12 +42,11 @@ import { DictionarySheetComponent } from '../../books/components/dictionary-shee
 import { ScriptureVerseSheetComponent } from '../../books/components/scripture-verse-sheet.component';
 import {
   BookHighlightsService,
-  TextHighlightRange,
+  ReaderNote,
 } from '../../books/services/book-highlights.service';
 import {
   ParsedScriptureRef,
   ScriptureRefParserService,
-  ScriptureSpanToken,
 } from '../../books/services/scripture-ref-parser.service';
 import {
   ArticleData,
@@ -60,8 +64,10 @@ import { ToastService } from '../../../shared/ui/toast.service';
   selector: 'app-article-reader',
   standalone: true,
   imports: [
+    NgTemplateOutlet,
     ArticleControlsComponent,
     ReaderSpreadFooterComponent,
+    ReaderNoteSheetComponent,
     TextSelectionPopoverComponent,
     ReaderAutoFullscreenToggleComponent,
     BookAppearanceSheetComponent,
@@ -151,6 +157,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
       (pointerdown)="readerFullscreen.noteActivity('article')"
       (wheel)="readerFullscreen.noteActivity('article')"
       (touchstart)="readerFullscreen.noteActivity('article')"
+      (click)="clearSelectionPopover()"
     >
       @if (!immersive() && screen.isCompact()) {
         <header class="reader-bar">
@@ -273,55 +280,65 @@ import { ToastService } from '../../../shared/ui/toast.service';
                   [style.--stagger-i]="$index"
                 >{{ item.line.text }}</h2>
               } @else if (isQuoteLine(item.line)) {
+                @let quoteNote = noteForLine($index);
                 <blockquote
                   class="article-quote"
                   [class.ca-stagger-item]="!isPaginated() && $index < 8"
                   [style.--stagger-i]="$index"
                 >
                   <span class="quote-glyph" aria-hidden="true">“</span>
-                  <p
-                    class="article-para quote-text"
-                    [attr.data-hl-scope]="articleScopeKey()"
-                    [attr.data-hl-line]="$index"
-                    (mouseup)="onTextSelectionChange()"
-                    (touchend)="onTextSelectionChange()"
-                  >
-                    @for (tok of item.tokens; track $index) {
-                      @if (tok.ref) {
-                        <button
-                          type="button"
-                          class="scripture-link"
-                          [class.inline-hl]="!!tok.highlightColor"
-                          [style.background-color]="tok.highlightColor ?? null"
-                          [style.color]="tok.highlightColor ? contrastColor(tok.highlightColor) : null"
-                          (click)="activeScriptureRef.set(tok.ref!)"
-                        >
-                          {{ tok.text }}
-                        </button>
-                      } @else if (tok.highlightColor) {
-                        <mark
-                          class="inline-hl"
-                          [style.background-color]="tok.highlightColor"
-                          [style.color]="contrastColor(tok.highlightColor)"
-                          (click)="onHighlightMarkClick($event, tok.highlightRange)"
-                        >{{ tok.text }}</mark>
-                      } @else {
-                        <span>{{ tok.text }}</span>
-                      }
+                  <div class="quote-body">
+                    <p
+                      class="article-para quote-text"
+                      [attr.data-hl-scope]="articleScopeKey()"
+                      [attr.data-hl-line]="$index"
+                    >
+                      <ng-container
+                        [ngTemplateOutlet]="articleParaSentencesTpl"
+                        [ngTemplateOutletContext]="{ lineIdx: $index, parts: item.parts }"
+                      />
+                    </p>
+                    @if (quoteNote) {
+                      <p class="para-note" (click)="$event.stopPropagation()">{{ quoteNote }}</p>
                     }
-                  </p>
+                  </div>
                 </blockquote>
               } @else {
-                <p
-                  class="article-para"
-                  [class.ca-stagger-item]="!isPaginated() && $index < 8"
-                  [style.--stagger-i]="$index"
-                  [attr.data-hl-scope]="articleScopeKey()"
-                  [attr.data-hl-line]="$index"
-                  (mouseup)="onTextSelectionChange()"
-                  (touchend)="onTextSelectionChange()"
+                @let lineNote = noteForLine($index);
+                <div class="article-para-wrap">
+                  <p
+                    class="article-para"
+                    [class.ca-stagger-item]="!isPaginated() && $index < 8"
+                    [style.--stagger-i]="$index"
+                    [attr.data-hl-scope]="articleScopeKey()"
+                    [attr.data-hl-line]="$index"
+                  >
+                    <ng-container
+                      [ngTemplateOutlet]="articleParaSentencesTpl"
+                      [ngTemplateOutletContext]="{ lineIdx: $index, parts: item.parts }"
+                    />
+                  </p>
+                  @if (lineNote) {
+                    <p class="para-note" (click)="$event.stopPropagation()">{{ lineNote }}</p>
+                  }
+                </div>
+              }
+            }
+          </article>
+
+          <ng-template #articleParaSentencesTpl let-lineIdx="lineIdx" let-parts="parts">
+            @for (part of parts; track $index) {
+              @if (part.kind === 'gap') {
+                <span>{{ part.text }}</span>
+              } @else {
+                @let badgeNote = sentenceOverlappingNote(lineIdx, part);
+                @let cardNote = sentenceEndingNote(lineIdx, part);
+                <span
+                  class="sentence-span"
+                  [class.sentence-selected]="isSentenceSelected(lineIdx, part.sentenceIndex)"
+                  (click)="onSentenceClick($event, lineIdx, part)"
                 >
-                  @for (tok of item.tokens; track $index) {
+                  @for (tok of part.tokens; track $index) {
                     @if (tok.ref) {
                       <button
                         type="button"
@@ -329,7 +346,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
                         [class.inline-hl]="!!tok.highlightColor"
                         [style.background-color]="tok.highlightColor ?? null"
                         [style.color]="tok.highlightColor ? contrastColor(tok.highlightColor) : null"
-                        (click)="activeScriptureRef.set(tok.ref!)"
+                        (click)="$event.stopPropagation(); activeScriptureRef.set(tok.ref!)"
                       >
                         {{ tok.text }}
                       </button>
@@ -338,16 +355,39 @@ import { ToastService } from '../../../shared/ui/toast.service';
                         class="inline-hl"
                         [style.background-color]="tok.highlightColor"
                         [style.color]="contrastColor(tok.highlightColor)"
-                        (click)="onHighlightMarkClick($event, tok.highlightRange)"
                       >{{ tok.text }}</mark>
                     } @else {
                       <span>{{ tok.text }}</span>
                     }
                   }
-                </p>
+                  @if (badgeNote) {
+                    <button
+                      type="button"
+                      class="sentence-note-badge"
+                      aria-label="Edit sentence note"
+                      title="Edit note"
+                      (click)="openSavedNote($event, badgeNote)"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">sticky_note_2</span>
+                    </button>
+                  }
+                </span>
+                @if (cardNote) {
+                  <span
+                    class="sentence-note-card"
+                    role="button"
+                    tabindex="0"
+                    aria-label="View or edit sentence note"
+                    (click)="openSavedNote($event, cardNote)"
+                    (keydown.enter)="openSavedNote($event, cardNote)"
+                  >
+                    <span class="material-symbols-rounded sentence-note-card-ic" aria-hidden="true">sticky_note_2</span>
+                    <span class="sentence-note-card-text">{{ cardNote.note }}</span>
+                  </span>
+                }
               }
             }
-          </article>
+          </ng-template>
             <footer class="article-footer">
               <span class="footer-label">End of article</span>
               <button
@@ -374,15 +414,40 @@ import { ToastService } from '../../../shared/ui/toast.service';
         />
       }
 
-      @if (selectionAnchor(); as selAnchor) {
+      @if (hasActiveSelection()) {
         <app-text-selection-popover
-          [anchor]="selAnchor"
+          [anchor]="activeToolbarAnchor() ?? defaultToolbarAnchor"
+          [floatingSheet]="true"
+          [selectedCount]="activeSelectionCount()"
+          [selectionUnitLabel]="'sentence'"
+          [referenceLabel]="article()?.title || 'Article'"
           [activeColor]="activeSelectionColor()"
+          [showClear]="activeSelectionHasHighlight()"
+          [showAskAi]="false"
+          [showNote]="activeTargetLineIndex() !== null"
+          [hasNote]="activeTargetHasNote()"
+          [showCopy]="true"
+          [showShare]="true"
+          [showClose]="true"
           (highlight)="highlightSelection($event)"
           (clear)="clearSelectionHighlight()"
+          (openNote)="openNoteEditor()"
           (copy)="copySelection()"
           (share)="shareSelection()"
           (closed)="clearSelectionPopover()"
+        />
+      }
+
+      @if (showNoteModal() && noteTarget(); as target) {
+        <app-reader-note-sheet
+          title="Article Note"
+          ariaLabel="Article note"
+          [previewText]="target.previewText"
+          [initialText]="noteDraft()"
+          [hasExistingNote]="hasExistingNote()"
+          (saved)="saveNote($event)"
+          (deleted)="deleteNote()"
+          (closed)="closeNoteModal()"
         />
       }
 
@@ -756,6 +821,14 @@ import { ToastService } from '../../../shared/ui/toast.service';
         gap: 12px;
       }
 
+      .article-page.spread-mode .article-body {
+        display: block;
+      }
+
+      .article-page.spread-mode .article-para-wrap {
+        margin-bottom: 12px;
+      }
+
       .article-heading {
         margin: 16px 0 4px;
         font-size: 1.15em;
@@ -787,10 +860,30 @@ import { ToastService } from '../../../shared/ui/toast.service';
         flex-shrink: 0;
       }
 
+      .quote-body {
+        min-width: 0;
+        flex: 1;
+      }
+
       .quote-text {
         margin: 0;
         font-style: italic;
         font-weight: 500;
+      }
+
+      .article-para-wrap {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .para-note {
+        margin: 6px 0 2px;
+        padding: 6px 10px;
+        border-radius: var(--radius-sm);
+        background-color: var(--accent-soft);
+        border-left: 2px solid var(--accent);
+        font-size: 0.85em;
+        color: var(--reader-muted, var(--on-surface-muted));
       }
 
       .reader-skeleton {
@@ -838,6 +931,73 @@ import { ToastService } from '../../../shared/ui/toast.service';
         border-radius: 3px;
         padding: 1px 0;
         cursor: pointer;
+      }
+
+      .sentence-span {
+        cursor: pointer;
+        border-radius: 3px;
+        transition: background-color 120ms ease;
+      }
+
+      @media (hover: hover) {
+        .sentence-span:hover {
+          background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+        }
+      }
+
+      .sentence-span.sentence-selected {
+        text-decoration: underline;
+        text-decoration-color: var(--accent);
+        text-decoration-thickness: 2px;
+        text-underline-offset: 4px;
+        background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+      }
+
+      .sentence-note-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        vertical-align: middle;
+        margin-inline-start: 4px;
+        padding: 2px 5px;
+        border-radius: var(--radius-pill);
+        border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+        cursor: pointer;
+        line-height: 1;
+      }
+
+      .sentence-note-badge .material-symbols-rounded {
+        font-size: 13px;
+      }
+
+      .sentence-note-card {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        margin: 6px 0 8px;
+        padding: 6px 10px;
+        border-radius: var(--radius-sm);
+        background-color: var(--accent-soft);
+        border-left: 2px solid var(--accent);
+        font-size: 0.85em;
+        line-height: 1.45;
+        font-style: normal;
+        color: var(--reader-muted, var(--on-surface-muted));
+        cursor: pointer;
+      }
+
+      .sentence-note-card-ic {
+        font-size: 15px;
+        color: var(--accent-text);
+        margin-top: 2px;
+        flex-shrink: 0;
+      }
+
+      .sentence-note-card-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
       }
 
       .scripture-link {
@@ -976,7 +1136,6 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   private progressTimer?: ReturnType<typeof setTimeout>;
   private spreadMetricsTimer?: ReturnType<typeof setTimeout>;
   private restoreTimer?: ReturnType<typeof setTimeout>;
-  private selectionTimer?: ReturnType<typeof setTimeout>;
   private pendingProgress?: () => void;
   private restoring = false;
   private get collectionKey(): string {
@@ -1059,7 +1218,6 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       this.loadSeq++;
       clearTimeout(this.spreadMetricsTimer);
       clearTimeout(this.restoreTimer);
-      clearTimeout(this.selectionTimer);
       this.flushProgress();
     });
     effect(() => {
@@ -1134,15 +1292,54 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   readonly loading = signal<boolean>(true);
   readonly error = signal<string | null>(null);
   readonly showAppearance = signal<boolean>(false);
+  readonly showNoteModal = signal<boolean>(false);
+  readonly noteDraft = signal<string>('');
+  private readonly directNoteTarget = signal<{
+    line: number;
+    start?: number;
+    end?: number;
+    previewText: string;
+    lineText: string;
+  } | null>(null);
   readonly menuOpen = signal<boolean>(false);
   readonly immersive = signal<boolean>(false);
   readonly activeScriptureRef = signal<ParsedScriptureRef | null>(null);
   readonly lookupWord = signal<string | null>(null);
   readonly selectionAnchor = signal<TextSelectionAnchor | null>(null);
+  readonly selectedSentences = signal<Record<string, SelectedReaderSentence>>({});
+  readonly sentenceToolbarAnchor = signal<InlineToolbarAnchor | null>(null);
+  readonly defaultToolbarAnchor: InlineToolbarAnchor = defaultReaderToolbarAnchor();
 
   readonly articleScopeKey = computed(() => {
     const art = this.article();
     return art ? `article:${art.id}:${this.lang()}` : '';
+  });
+
+  readonly orderedSelectedSentences = computed<SelectedReaderSentence[]>(() =>
+    Object.values(this.selectedSentences()).sort(
+      (a, b) => a.line - b.line || a.start - b.start,
+    ),
+  );
+
+  readonly hasActiveSelection = computed<boolean>(
+    () =>
+      this.orderedSelectedSentences().length > 0 ||
+      this.selectionAnchor() !== null,
+  );
+
+  readonly activeSelectionCount = computed<number>(() => {
+    const sentences = this.orderedSelectedSentences();
+    return sentences.length > 0 ? sentences.length : 1;
+  });
+
+  readonly activeToolbarAnchor = computed<InlineToolbarAnchor | null>(
+    () => this.sentenceToolbarAnchor() ?? this.selectionAnchor(),
+  );
+
+  readonly activeTargetLineIndex = computed<number | null>(() => {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) return sentences[0].line;
+    return this.selectionAnchor()?.line ?? null;
   });
 
   readonly parsedLines = computed(() => {
@@ -1168,19 +1365,124 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
         const rangesForThis = lineRanges.filter((r) => r.line === idx);
         return {
           line,
-          tokens: applyHighlightRangesToTokens(baseTokens, rangesForThis),
+          parts: line.isHeading
+            ? ([] as ReaderParagraphPart[])
+            : buildReaderParagraphParts(line.text, baseTokens, rangesForThis),
         };
       });
   });
 
-  onTextSelectionChange(): void {
-    clearTimeout(this.selectionTimer);
-    this.selectionTimer = setTimeout(() => {
-      this.selectionAnchor.set(extractLineTextSelection());
-    }, 10);
+  private sentenceSelectionKey(lineIdx: number, sentenceIndex: number): string {
+    return `${this.articleScopeKey()}:${lineIdx}:${sentenceIndex}`;
   }
 
+  isSentenceSelected(lineIdx: number, sentenceIndex: number): boolean {
+    return Boolean(
+      this.selectedSentences()[this.sentenceSelectionKey(lineIdx, sentenceIndex)],
+    );
+  }
+
+  noteForLine(lineIdx: number): string {
+    const scope = this.articleScopeKey();
+    if (!scope) return '';
+    return this.highlightsService.noteForScope?.(scope, lineIdx) ?? '';
+  }
+
+  private sentenceNotesForLine(lineIdx: number): ReaderNote[] {
+    const scope = this.articleScopeKey();
+    if (!scope) return [];
+    return (
+      this.highlightsService.scopeNotesForLine?.(scope, lineIdx).filter(
+        (n) => n.start !== undefined && n.end !== undefined,
+      ) ?? []
+    );
+  }
+
+  sentenceOverlappingNote(
+    lineIdx: number,
+    part: Extract<ReaderParagraphPart, { kind: 'sentence' }>,
+  ): ReaderNote | null {
+    return (
+      this.sentenceNotesForLine(lineIdx).find(
+        (n) => n.start! < part.end && n.end! > part.start,
+      ) ?? null
+    );
+  }
+
+  sentenceEndingNote(
+    lineIdx: number,
+    part: Extract<ReaderParagraphPart, { kind: 'sentence' }>,
+  ): ReaderNote | null {
+    return (
+      this.sentenceNotesForLine(lineIdx).find(
+        (n) => n.end! > part.start && n.end! <= part.end,
+      ) ?? null
+    );
+  }
+
+  openSavedNote(event: Event, note: ReaderNote): void {
+    event.stopPropagation();
+    this.directNoteTarget.set({
+      line: note.line,
+      start: note.start,
+      end: note.end,
+      previewText: note.text,
+      lineText: this.parsedLines()[note.line]?.line.text ?? note.text,
+    });
+    this.noteDraft.set(note.note);
+    this.showNoteModal.set(true);
+  }
+
+  onSentenceClick(
+    event: MouseEvent,
+    lineIdx: number,
+    part: Extract<ReaderParagraphPart, { kind: 'sentence' }>,
+  ): void {
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+    if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+      return;
+    }
+    event.stopPropagation();
+    this.selectionAnchor.set(null);
+
+    const scope = this.articleScopeKey();
+    if (!scope) return;
+    const key = this.sentenceSelectionKey(lineIdx, part.sentenceIndex);
+    const next = { ...this.selectedSentences() };
+    if (next[key]) {
+      delete next[key];
+    } else {
+      next[key] = {
+        key,
+        scopeKey: scope,
+        line: lineIdx,
+        sentenceIndex: part.sentenceIndex,
+        start: part.start,
+        end: part.end,
+        text: part.text,
+      };
+    }
+    this.selectedSentences.set(next);
+    if (Object.keys(next).length === 0) {
+      this.sentenceToolbarAnchor.set(null);
+      return;
+    }
+    const anchor = computeElementToolbarAnchor(event.currentTarget as HTMLElement);
+    this.sentenceToolbarAnchor.set(anchor ?? this.defaultToolbarAnchor);
+  }
+
+  private readonly sentenceHighlightState = computed(() => {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length === 0) return { hasHighlight: false, color: null as string | null };
+    return selectionMatchesColor(sentences, (scope, line) =>
+      this.highlightsService.rangesForLine(scope, line),
+    );
+  });
+
   readonly activeSelectionColor = computed<string | null>(() => {
+    if (this.orderedSelectedSentences().length > 0) {
+      return this.sentenceHighlightState().color;
+    }
     const selAnchor = this.selectionAnchor();
     if (!selAnchor) return null;
     const ranges = this.highlightsService.rangesForLine(
@@ -1193,22 +1495,144 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     return match?.color ?? null;
   });
 
-  onHighlightMarkClick(
-    event: MouseEvent,
-    range: TextHighlightRange | undefined,
-  ): void {
-    if (!range) return;
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
-      return;
+  readonly activeSelectionHasHighlight = computed<boolean>(() => {
+    if (this.orderedSelectedSentences().length > 0) {
+      return this.sentenceHighlightState().hasHighlight;
     }
-    event.stopPropagation();
-    this.selectionAnchor.set(
-      selectHighlightElement(event.currentTarget as HTMLElement, range),
+    return Boolean(this.activeSelectionColor());
+  });
+
+  readonly activeTargetHasNote = computed<boolean>(() => {
+    const scope = this.articleScopeKey();
+    if (!scope) return false;
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) {
+      return sentences.some((s) =>
+        Boolean(this.highlightsService.noteForScope?.(scope, s.line, s.start, s.end)),
+      );
+    }
+    const idx = this.activeTargetLineIndex();
+    return idx !== null ? Boolean(this.noteForLine(idx)) : false;
+  });
+
+  readonly noteTarget = computed<{
+    line: number;
+    start?: number;
+    end?: number;
+    previewText: string;
+    lineText: string;
+  } | null>(() => {
+    const direct = this.directNoteTarget();
+    if (direct) return direct;
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) {
+      const first = sentences[0];
+      const sameLine = sentences.filter((s) => s.line === first.line);
+      const lastOnFirstLine = sameLine[sameLine.length - 1];
+      const previewText = sentences.map((s) => s.text).join(' ');
+      const lineText = this.parsedLines()[first.line]?.line.text ?? previewText;
+      return {
+        line: first.line,
+        start: first.start,
+        end: lastOnFirstLine.end,
+        previewText,
+        lineText,
+      };
+    }
+    const selAnchor = this.selectionAnchor();
+    if (!selAnchor) return null;
+    const lineText = this.parsedLines()[selAnchor.line]?.line.text ?? selAnchor.text;
+    return {
+      line: selAnchor.line,
+      start: selAnchor.start,
+      end: selAnchor.end,
+      previewText: selAnchor.text,
+      lineText,
+    };
+  });
+
+  readonly hasExistingNote = computed(() => {
+    const scope = this.articleScopeKey();
+    const target = this.noteTarget();
+    if (!scope || !target) return false;
+    return (
+      this.highlightsService
+        .noteForScope?.(scope, target.line, target.start, target.end)
+        .trim().length ?? 0
+    ) > 0;
+  });
+
+  openNoteEditor(): void {
+    this.directNoteTarget.set(null);
+    const scope = this.articleScopeKey();
+    const target = this.noteTarget();
+    if (!scope || !target) return;
+    this.noteDraft.set(
+      this.highlightsService.noteForScope?.(
+        scope,
+        target.line,
+        target.start,
+        target.end,
+      ) ?? '',
     );
+    this.showNoteModal.set(true);
+  }
+
+  closeNoteModal(): void {
+    this.showNoteModal.set(false);
+    this.directNoteTarget.set(null);
+  }
+
+  saveNote(draftText: string): void {
+    const scope = this.articleScopeKey();
+    const target = this.noteTarget();
+    if (!scope || !target) return;
+    if (draftText.trim().length === 0 && !this.hasExistingNote()) return;
+    this.highlightsService.saveNoteForScope?.(
+      scope,
+      target.line,
+      target.previewText,
+      draftText,
+      target.start,
+      target.end,
+    );
+    this.closeNoteModal();
+    this.clearSelectionPopover();
+  }
+
+  deleteNote(): void {
+    const scope = this.articleScopeKey();
+    const target = this.noteTarget();
+    if (!scope || !target) return;
+    this.highlightsService.saveNoteForScope?.(
+      scope,
+      target.line,
+      target.previewText,
+      '',
+      target.start,
+      target.end,
+    );
+    this.noteDraft.set('');
+    this.closeNoteModal();
+    this.clearSelectionPopover();
   }
 
   highlightSelection(color: string): void {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) {
+      for (const s of sentences) {
+        this.highlightsService.addRange(
+          s.scopeKey,
+          s.line,
+          s.start,
+          s.end,
+          s.text,
+          color,
+        );
+      }
+      this.clearSelectionPopover();
+      return;
+    }
     const anchor = this.selectionAnchor();
     if (!anchor) return;
     this.highlightsService.addRange(
@@ -1219,11 +1643,18 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       anchor.text,
       color,
     );
-    window.getSelection()?.removeAllRanges();
-    this.selectionAnchor.set(null);
+    this.clearSelectionPopover();
   }
 
   clearSelectionHighlight(): void {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) {
+      for (const s of sentences) {
+        this.highlightsService.clearRange(s.scopeKey, s.line, s.start, s.end);
+      }
+      this.clearSelectionPopover();
+      return;
+    }
     const anchor = this.selectionAnchor();
     if (!anchor) return;
     this.highlightsService.clearRange(
@@ -1232,29 +1663,39 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       anchor.start,
       anchor.end,
     );
-    window.getSelection()?.removeAllRanges();
-    this.selectionAnchor.set(null);
+    this.clearSelectionPopover();
   }
 
   defineSelection(): void {
     const anchor = this.selectionAnchor();
-    const raw = anchor?.text ?? window.getSelection()?.toString().trim() ?? '';
+    const raw =
+      this.orderedSelectedSentences().map((s) => s.text).join(' ') ||
+      anchor?.text ||
+      window.getSelection()?.toString().trim() ||
+      '';
     const firstWord = DictionaryService.cleanWord(raw.split(/\s+/)[0] ?? '');
     if (firstWord && firstWord.length >= 2) {
       this.lookupWord.set(firstWord);
     }
-    this.selectionAnchor.set(null);
+    this.clearSelectionPopover();
   }
 
   copySelection(): void {
-    const anchor = this.selectionAnchor();
-    if (!anchor) return;
-    void navigator.clipboard?.writeText(anchor.text);
+    const sentences = this.orderedSelectedSentences();
+    const text =
+      sentences.length > 0
+        ? sentences.map((s) => s.text).join(' ')
+        : this.selectionAnchor()?.text;
+    if (!text) return;
+    void navigator.clipboard?.writeText(text);
     this.clearSelectionPopover();
   }
 
   clearSelectionPopover(): void {
+    if (this.showNoteModal()) return;
     window.getSelection()?.removeAllRanges();
+    this.selectedSentences.set({});
+    this.sentenceToolbarAnchor.set(null);
     this.selectionAnchor.set(null);
   }
 
@@ -1277,6 +1718,8 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       return;
     }
     if (event.key === 'Escape') {
+      this.closeNoteModal();
+      this.clearSelectionPopover();
       this.showAppearance.set(false);
       this.activeScriptureRef.set(null);
       this.lookupWord.set(null);
@@ -1285,6 +1728,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       this.immersive.set(!this.immersive());
     } else if (
       this.isPaginated() &&
+      !this.showNoteModal() &&
       !this.showAppearance() &&
       !this.activeScriptureRef() &&
       !this.lookupWord()
@@ -1324,6 +1768,8 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   private async load(id: string, lang: string): Promise<void> {
     this.flushProgress();
     clearTimeout(this.restoreTimer);
+    this.closeNoteModal();
+    this.clearSelectionPopover();
     const seq = ++this.loadSeq;
     this.currentId = id;
     this.lang.set(lang);
@@ -1387,7 +1833,11 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   }
 
   shareSelection(): void {
-    const text = this.selectionAnchor()?.text;
+    const sentences = this.orderedSelectedSentences();
+    const text =
+      sentences.length > 0
+        ? sentences.map((s) => s.text).join(' ')
+        : this.selectionAnchor()?.text;
     if (text) void this.shareArticle(text);
     this.clearSelectionPopover();
   }

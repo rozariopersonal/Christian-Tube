@@ -41,9 +41,22 @@ export interface BookBookmark {
   createdAt: string;
 }
 
+export interface ReaderNote {
+  key: string; // `${scopeKey}:${line}` or `${scopeKey}:${line}:${start}-${end}`
+  scopeKey: string;
+  line: number;
+  start?: number;
+  end?: number;
+  text: string;
+  note: string;
+  createdAt: string;
+  updatedAt?: number;
+}
+
 const KEY_HIGHLIGHTS = 'book_highlights';
 const KEY_BOOKMARKS = 'book_bookmarks';
 const KEY_TEXT_RANGES = 'reader_text_highlights';
+const KEY_SCOPE_NOTES = 'reader_scope_notes';
 
 @Injectable({ providedIn: 'root' })
 export class BookHighlightsService {
@@ -53,6 +66,7 @@ export class BookHighlightsService {
   readonly highlights = signal<Record<string, BookHighlight>>({});
   readonly bookmarks = signal<Record<string, BookBookmark>>({});
   readonly textRanges = signal<Record<string, TextHighlightRange[]>>({});
+  readonly scopeNotes = signal<Record<string, ReaderNote>>({});
 
   private syncedUserId: string | null | undefined = undefined;
 
@@ -103,6 +117,7 @@ export class BookHighlightsService {
     }
     if (rangesChanged) this.saveMap(KEY_TEXT_RANGES, rawRanges);
     this.textRanges.set(rawRanges);
+    this.scopeNotes.set(this.readMap<ReaderNote>(KEY_SCOPE_NOTES));
   }
 
   makeKey(bookId: string, chapterIndex: number, line: number): string {
@@ -233,6 +248,131 @@ export class BookHighlightsService {
 
   rangesForLine(scopeKey: string, line: number): TextHighlightRange[] {
     return (this.textRanges()[scopeKey] ?? []).filter((r) => r.line === line);
+  }
+
+  private makeScopeNoteKey(
+    scopeKey: string,
+    line: number,
+    start?: number,
+    end?: number,
+  ): string {
+    return start !== undefined && end !== undefined
+      ? `${scopeKey}:${line}:${start}-${end}`
+      : `${scopeKey}:${line}`;
+  }
+
+  scopeNotesForLine(scopeKey: string, line: number): ReaderNote[] {
+    return Object.values(this.scopeNotes()).filter(
+      (n) => n.scopeKey === scopeKey && n.line === line,
+    );
+  }
+
+  noteForScope(
+    scopeKey: string,
+    line: number,
+    start?: number,
+    end?: number,
+  ): string {
+    if (start !== undefined && end !== undefined) {
+      const exact = this.scopeNotes()[this.makeScopeNoteKey(scopeKey, line, start, end)];
+      if (exact) return exact.note;
+      const overlapping = this.scopeNotesForLine(scopeKey, line).find(
+        (n) => n.start !== undefined && n.end !== undefined && n.start < end && n.end > start,
+      );
+      if (overlapping) return overlapping.note;
+    }
+    return this.scopeNotes()[`${scopeKey}:${line}`]?.note ?? '';
+  }
+
+  saveNoteForScope(
+    scopeKey: string,
+    line: number,
+    text: string,
+    note: string,
+    start?: number,
+    end?: number,
+  ): void {
+    const key = this.makeScopeNoteKey(scopeKey, line, start, end);
+    const trimmed = note.trim();
+    const next = { ...this.scopeNotes() };
+    const existing = next[key];
+    const removedKeys: ReaderNote[] = [];
+
+    if (start !== undefined && end !== undefined) {
+      const legacyKey = `${scopeKey}:${line}`;
+      const legacy = next[legacyKey];
+      if (legacy && legacyKey !== key) {
+        removedKeys.push(legacy);
+        delete next[legacyKey];
+      }
+      for (const n of Object.values(next)) {
+        if (
+          n.scopeKey === scopeKey &&
+          n.line === line &&
+          n.key !== key &&
+          n.start !== undefined &&
+          n.end !== undefined &&
+          n.start < end &&
+          n.end > start
+        ) {
+          removedKeys.push(n);
+          delete next[n.key];
+        }
+      }
+    }
+
+    if (trimmed) {
+      next[key] = {
+        key,
+        scopeKey,
+        line,
+        ...(start !== undefined && end !== undefined ? { start, end } : {}),
+        text,
+        note: trimmed,
+        createdAt: existing?.createdAt ?? new Date().toISOString(),
+        updatedAt: Date.now(),
+      };
+    } else {
+      delete next[key];
+    }
+    this.scopeNotes.set(next);
+    this.saveMap(KEY_SCOPE_NOTES, next);
+
+    if (this.auth.isAuthenticated()) {
+      const feature: 'book' | 'article' = scopeKey.startsWith('article:')
+        ? 'article'
+        : 'book';
+      const bookScope = feature === 'book' ? this.parseBookScope(scopeKey) : {};
+      for (const old of removedKeys) {
+        this.itemsSync.enqueueItem({
+          id: `scope_note:${old.key}`,
+          itemType: 'note',
+          feature,
+          targetId: scopeKey,
+          ...bookScope,
+          verseStart: line,
+          ...(old.start !== undefined && old.end !== undefined
+            ? { startOffset: old.start, endOffset: old.end }
+            : {}),
+          deleted: true,
+        });
+      }
+      const item = next[key];
+      this.itemsSync.enqueueItem({
+        id: `scope_note:${key}`,
+        itemType: 'note',
+        feature,
+        targetId: scopeKey,
+        ...bookScope,
+        verseStart: line,
+        ...(start !== undefined && end !== undefined
+          ? { startOffset: start, endOffset: end }
+          : {}),
+        text,
+        contextText: item?.note ?? null,
+        deleted: !item,
+      });
+    }
   }
 
   textRangesForBook(
@@ -400,6 +540,7 @@ export class BookHighlightsService {
     const nextHl: Record<string, BookHighlight> = {};
     const nextBm: Record<string, BookBookmark> = {};
     const nextRanges: Record<string, TextHighlightRange[]> = {};
+    const nextScopeNotes: Record<string, ReaderNote> = {};
 
     for (const item of mergedById.values()) {
       if (item.deleted) continue;
@@ -438,6 +579,24 @@ export class BookHighlightsService {
           updatedAt: Date.parse(item.updatedAt) || Date.now(),
         });
         nextRanges[scopeKey] = list;
+      } else if (item.itemType === 'note' && item.id.startsWith('scope_note:')) {
+        const line = item.verseStart ?? 0;
+        const start = item.startOffset;
+        const end = item.endOffset;
+        const key = this.makeScopeNoteKey(item.targetId, line, start, end);
+        const noteText = (item.contextText ?? '').trim();
+        if (noteText) {
+          nextScopeNotes[key] = {
+            key,
+            scopeKey: item.targetId,
+            line,
+            ...(start !== undefined && end !== undefined ? { start, end } : {}),
+            text: item.text ?? '',
+            note: noteText,
+            createdAt: item.createdAt ?? item.updatedAt,
+            updatedAt: Date.parse(item.updatedAt) || Date.now(),
+          };
+        }
       }
     }
 
@@ -451,6 +610,8 @@ export class BookHighlightsService {
     this.saveMap(KEY_BOOKMARKS, nextBm);
     this.textRanges.set(nextRanges);
     this.saveMap(KEY_TEXT_RANGES, nextRanges);
+    this.scopeNotes.set(nextScopeNotes);
+    this.saveMap(KEY_SCOPE_NOTES, nextScopeNotes);
   }
 
   private storageKey(baseKey: string): string {
