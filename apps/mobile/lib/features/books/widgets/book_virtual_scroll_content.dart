@@ -1,10 +1,10 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:mobile/shared/ui/double_tap_dictionary_area.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/books/models/book_highlight.dart';
 import 'package:mobile/features/books/models/book_line.dart';
+import 'package:mobile/features/books/models/selected_book_sentence.dart';
 import 'package:mobile/features/books/services/book_line_index.dart';
 import 'package:mobile/features/books/services/book_paragraph_grouper.dart';
 import 'package:mobile/features/books/services/scripture_ref_parser.dart';
@@ -36,8 +36,12 @@ class BookVirtualScrollContent extends StatelessWidget {
     this.makeHighlightRecognizer,
     this.makeSentenceRecognizer,
     this.selectedSentenceForLine,
+    this.selectedSentencesForLine,
+    this.onSentenceTap,
+    this.onClearSelection,
+    this.hasNoteOnLine,
     required this.onTriggerFetch,
-    required this.buildSelectionToolbar,
+    this.buildSelectionToolbar,
     this.wrapLine,
   });
 
@@ -66,20 +70,24 @@ class BookVirtualScrollContent extends StatelessWidget {
   final TapGestureRecognizer Function(BookLine line, TextRange range)?
       makeSentenceRecognizer;
   final TextRange? Function(BookLine line)? selectedSentenceForLine;
+  final List<TextRange> Function(BookLine line)? selectedSentencesForLine;
+  final void Function(SelectedBookSentence sentence)? onSentenceTap;
+  final VoidCallback? onClearSelection;
+  final bool Function(int lineNumber)? hasNoteOnLine;
   final void Function(int chapterIndex) onTriggerFetch;
   final Widget Function(
     BuildContext context,
     SelectableRegionState selectableRegionState,
     String selectedText,
-  ) buildSelectionToolbar;
+  )? buildSelectionToolbar;
 
   @override
   Widget build(BuildContext context) {
     if (totalLines <= 0) return const SizedBox.shrink();
 
-    return DoubleTapDictionaryArea(
-      contextMenuBuilder: (context, state, text) =>
-          buildSelectionToolbar(context, state, text),
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: onClearSelection,
       child: ScrollablePositionedList.builder(
         itemScrollController: itemScrollController,
         itemPositionsListener: itemPositionsListener,
@@ -134,6 +142,9 @@ class BookVirtualScrollContent extends StatelessWidget {
           ? null
           : (range) => makeSentenceRecognizer!(line, range),
       selectedSentence: selectedSentenceForLine?.call(line),
+      selectedSentences: selectedSentencesForLine?.call(line) ?? const [],
+      onSentenceTap: onSentenceTap,
+      hasNote: hasNoteOnLine?.call(line.lineNumber) ?? false,
       paragraphBreakAfter: BookParagraphGrouper.isParagraphBreakBetween(
         line,
         next,

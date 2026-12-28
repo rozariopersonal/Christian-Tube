@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:mobile/shared/ui/double_tap_dictionary_area.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/books/controllers/book_reader_controller.dart';
 import 'package:mobile/features/books/services/book_paragraph_grouper.dart';
@@ -20,7 +19,7 @@ class ReaderPageColumn extends StatelessWidget {
   final ReaderAppearance appearance;
   final void Function(int pageNum) onTriggerFetch;
   final void Function(int pageNum) onRetry;
-  final Widget Function(BuildContext context, SelectableRegionState state, int pageNum, String selectedText) buildSelectionToolbar;
+  final Widget Function(BuildContext context, SelectableRegionState state, int pageNum, String selectedText)? buildSelectionToolbar;
   final Widget Function(BookRenderBlock block, int pageNum, Color textColor, AppTokens tokens) buildBlock;
 
   const ReaderPageColumn({
@@ -33,7 +32,7 @@ class ReaderPageColumn extends StatelessWidget {
     required this.appearance,
     required this.onTriggerFetch,
     required this.onRetry,
-    required this.buildSelectionToolbar,
+    this.buildSelectionToolbar,
     required this.buildBlock,
   });
 
@@ -120,12 +119,9 @@ class ReaderPageColumn extends StatelessWidget {
             },
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: DoubleTapDictionaryArea(
-                contextMenuBuilder: (context, state, text) => buildSelectionToolbar(context, state, pageNum, text),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: blocks.map((b) => buildBlock(b, pageNum, textColor, tokens)).toList(),
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: blocks.map((b) => buildBlock(b, pageNum, textColor, tokens)).toList(),
               ),
             ),
           ),

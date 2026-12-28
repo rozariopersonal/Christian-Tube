@@ -20,10 +20,13 @@ class VerseActionBar extends StatefulWidget {
     super.key,
     this.selectedCount = 1,
     this.verseReferenceLabel,
+    this.selectionUnitLabel = 'verse',
+    this.selectionUnitPluralLabel,
+    this.selectionTitle,
     this.initialNoteText,
     required this.onCopy,
     required this.onShare,
-    required this.onBookmark,
+    this.onBookmark,
     required this.onNote,
     required this.onHighlightColor,
     this.onSaveNote,
@@ -39,10 +42,13 @@ class VerseActionBar extends StatefulWidget {
 
   final int selectedCount;
   final String? verseReferenceLabel;
+  final String selectionUnitLabel;
+  final String? selectionUnitPluralLabel;
+  final String? selectionTitle;
   final String? initialNoteText;
   final VoidCallback onCopy;
   final VoidCallback onShare;
-  final VoidCallback onBookmark;
+  final VoidCallback? onBookmark;
   final VoidCallback onNote;
   final ValueChanged<int> onHighlightColor;
   final ValueChanged<String>? onSaveNote;
@@ -246,9 +252,10 @@ class _VerseActionBarState extends State<VerseActionBar> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    widget.selectedCount == 1
-                                        ? 'Selected verse'
-                                        : 'Selected verses',
+                                    widget.selectionTitle ??
+                                        (widget.selectedCount == 1
+                                            ? 'Selected ${widget.selectionUnitLabel}'
+                                            : 'Selected ${widget.selectionUnitPluralLabel ?? '${widget.selectionUnitLabel}s'}'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: Theme.of(context)
@@ -394,17 +401,19 @@ class _VerseActionBarState extends State<VerseActionBar> {
               ),
               const SizedBox(width: 8),
             ],
-            _ActionCard(
-              key: VerseActionBar.bookmarkKey,
-              icon: widget.isBookmarked
-                  ? Icons.bookmark_rounded
-                  : Icons.bookmark_add_outlined,
-              label: widget.isBookmarked ? 'Saved' : 'Save',
-              isActive: widget.isBookmarked,
-              onTap: widget.onBookmark,
-              tokens: tokens,
-            ),
-            const SizedBox(width: 8),
+            if (widget.onBookmark != null) ...[
+              _ActionCard(
+                key: VerseActionBar.bookmarkKey,
+                icon: widget.isBookmarked
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_add_outlined,
+                label: widget.isBookmarked ? 'Saved' : 'Save',
+                isActive: widget.isBookmarked,
+                onTap: widget.onBookmark!,
+                tokens: tokens,
+              ),
+              const SizedBox(width: 8),
+            ],
             _ActionCard(
               key: VerseActionBar.noteKey,
               icon: Icons.edit_note_rounded,

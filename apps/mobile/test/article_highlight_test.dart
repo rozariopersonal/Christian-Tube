@@ -2,27 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/articles/models/article_data.dart';
+import 'package:mobile/features/articles/models/article_notice_target.dart';
 import 'package:mobile/features/articles/screens/article_reader_screen.dart';
 import 'package:mobile/features/articles/services/article_sync_service.dart';
-import 'package:mobile/features/articles/models/article_notice_target.dart';
+import 'package:mobile/features/bible/widgets/verse_action_bar.dart';
 import 'package:mobile/features/books/services/book_service.dart';
-import 'package:mobile/shared/ui/floating_selection_bar.dart';
+import 'package:mobile/shared/adapters/web_note_data_adapter.dart';
+import 'package:mobile/shared/services/highlight_usage_service.dart';
+import 'package:mobile/shared/services/note_service.dart';
 import 'package:mobile/shared/ui/text_range_highlight_layer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _Articles implements ArticleSyncService {
   @override
-  Future<ArticleData?> getArticle(String articleId,
-          {String? lang, ArticleNoticeTarget? noticeTarget}) async =>
+  Future<ArticleData?> getArticle(
+    String articleId, {
+    String? lang,
+    ArticleNoticeTarget? noticeTarget,
+  }) async =>
       const ArticleData(
         id: 'article1',
         title: 'Example',
         author: 'Author',
         date: '2024-01-01',
         lines: [
-          ArticleLine(line: 0, text: 'Grace'),
-          ArticleLine(line: 1, text: 'Grace')
+          ArticleLine(line: 0, text: 'Grace.'),
+          ArticleLine(line: 1, text: 'Grace.'),
         ],
       );
 
@@ -40,8 +46,11 @@ class _Articles implements ArticleSyncService {
 
 class _SentenceArticles implements ArticleSyncService {
   @override
-  Future<ArticleData?> getArticle(String articleId,
-          {String? lang, ArticleNoticeTarget? noticeTarget}) async =>
+  Future<ArticleData?> getArticle(
+    String articleId, {
+    String? lang,
+    ArticleNoticeTarget? noticeTarget,
+  }) async =>
       const ArticleData(
         id: 'sentence-article',
         title: 'Sentence selection',
@@ -59,8 +68,11 @@ class _SentenceArticles implements ArticleSyncService {
   Future<void> clearCacheForLanguage(String lang) async {}
 
   @override
-  Future<Map<String, Set<String>>> searchOfflineContent(String query,
-          {Iterable<String>? languages, int limit = 100}) async =>
+  Future<Map<String, Set<String>>> searchOfflineContent(
+    String query, {
+    Iterable<String>? languages,
+    int limit = 100,
+  }) async =>
       const {};
 }
 
@@ -71,80 +83,134 @@ void main() {
     BookService.instance.overrideDbPath = inMemoryDatabasePath;
     await BookService.instance.initialize();
   });
-  testWidgets('highlight saves only the selected repeated article line',
-      (tester) async {
+
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData(extensions: const [AppTokens.light]),
-      home:
-          ArticleReaderScreen(articleId: 'article1', syncService: _Articles()),
-    ));
+    HighlightUsageService.instance.resetForTest();
+    NoteService.overrideAdapter = WebNoteDataAdapter();
+    await NoteService.resetForTest();
+  });
+
+  tearDown(() {
+    NoteService.overrideAdapter = null;
+  });
+
+  testWidgets('highlight saves only the tapped repeated article line',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(extensions: const [AppTokens.light]),
+        home: ArticleReaderScreen(
+          articleId: 'article1',
+          syncService: _Articles(),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.longPress(find.text('Grace').last);
+
+    expect(find.byType(SelectionArea), findsNothing);
+    await tester.tapAt(tester.getTopLeft(find.text('Grace.').last) + const Offset(15, 10));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(FloatingSelectionBar.swatchKey(0)));
+
+    expect(find.byType(VerseActionBar), findsOneWidget);
+    expect(find.byKey(VerseActionBar.askAiKey), findsNothing);
+    expect(find.byKey(VerseActionBar.bookmarkKey), findsNothing);
+
+    await tester.tap(find.byKey(VerseActionBar.colorDotKey(4)));
     await tester.pumpAndSettle();
+
     final highlights = await tester.runAsync(
-        () => BookService.instance.getHighlightsForBook('article_article1_en'));
+      () => BookService.instance.getHighlightsForBook('article_article1_en'),
+    );
     expect(highlights, hasLength(1));
     expect(highlights!.single.pageNumber, 2);
     expect(highlights.single.startChar, 0);
-    expect(highlights.single.endChar, 5);
+    expect(highlights.single.endChar, 6);
+    expect(highlights.single.color, 4);
+
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData(extensions: const [AppTokens.light]),
-      home:
-          ArticleReaderScreen(articleId: 'article1', syncService: _Articles()),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(extensions: const [AppTokens.light]),
+        home: ArticleReaderScreen(
+          articleId: 'article1',
+          syncService: _Articles(),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 200)));
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
     await tester.pumpAndSettle();
-    final lines = tester.widgetList<Text>(find.text('Grace')).toList();
-    final first = lines[0].textSpan as TextSpan;
-    final second = lines[1].textSpan as TextSpan;
     expect(find.byType(TextRangeHighlightLayer), findsNWidgets(2));
-    expect(first.children!.first, isA<TextSpan>());
-    expect(second.children!.first, isA<TextSpan>());
   });
 
-  testWidgets('tap selects and toggles a sentence before applying a colour',
+  testWidgets(
+      'tap toggles multiple sentences and persists highlights and notes via VerseActionBar',
       (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData(extensions: const [AppTokens.light]),
-      home: ArticleReaderScreen(
-        articleId: 'sentence-article',
-        syncService: _SentenceArticles(),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(extensions: const [AppTokens.light]),
+        home: ArticleReaderScreen(
+          articleId: 'sentence-article',
+          syncService: _SentenceArticles(),
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.textContaining('First sentence?'));
+    // Tap first sentence -> opens VerseActionBar.
+    final lineFinder = find.text('First sentence? Second sentence!');
+    final topLeft = tester.getTopLeft(lineFinder);
+    final secondOffset = topLeft + const Offset(320, 10);
+    await tester.tapAt(topLeft + const Offset(15, 10));
     await tester.pumpAndSettle();
-    expect(find.byType(FloatingSelectionBar), findsOneWidget);
+    expect(find.byType(VerseActionBar), findsOneWidget);
+    expect(find.text('Selected sentence'), findsOneWidget);
 
-    await tester.tap(find.textContaining('First sentence?'));
+    // Tap second sentence -> both selected!
+    await tester.tapAt(secondOffset);
     await tester.pumpAndSettle();
-    expect(find.byType(FloatingSelectionBar), findsNothing);
+    expect(find.text('Selected sentences'), findsOneWidget);
 
-    await tester.tap(find.textContaining('Second sentence!'));
+    // Tap first sentence again -> deselects first, keeps second selected.
+    await tester.tapAt(topLeft + const Offset(15, 10));
     await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(4, 360));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pumpAndSettle();
-    expect(find.byType(FloatingSelectionBar), findsNothing);
+    expect(find.text('Selected sentence'), findsOneWidget);
 
-    await tester.tap(find.textContaining('Second sentence!'));
+    // Tap second sentence again -> clears selection & dismisses bar.
+    await tester.tapAt(secondOffset);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(FloatingSelectionBar.swatchKey(0)));
+    expect(find.byType(VerseActionBar), findsNothing);
+
+    // Re-select second sentence and apply highlight.
+    await tester.tapAt(secondOffset);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(VerseActionBar.colorDotKey(4)));
     await tester.pumpAndSettle();
 
-    final highlights = await tester.runAsync(() => BookService.instance
-        .getHighlightsForBook('article_sentence-article_en'));
+    final highlights = await tester.runAsync(
+      () => BookService.instance
+          .getHighlightsForBook('article_sentence-article_en'),
+    );
     expect(highlights, hasLength(1));
     expect(highlights!.single.text, 'Second sentence!');
     expect(highlights.single.startChar, 16);
     expect(highlights.single.endChar, 32);
+
+    // Tap highlighted sentence again -> opens VerseActionBar with clear swatch, removes it.
+    await tester.tapAt(secondOffset);
+    await tester.pumpAndSettle();
+    expect(find.byType(VerseActionBar), findsOneWidget);
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+
+    final cleared = await tester.runAsync(
+      () => BookService.instance
+          .getHighlightsForBook('article_sentence-article_en'),
+    );
+    expect(cleared, isEmpty);
   });
 }

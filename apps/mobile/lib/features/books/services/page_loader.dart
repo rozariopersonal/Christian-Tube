@@ -59,6 +59,13 @@ class PageLoader {
     onPageStateChanged?.call();
   }
 
+  /// Updates the in-memory highlight cache for [page] synchronously so
+  /// optimistic UI edits paint immediately before persistence completes.
+  void setCachedHighlightsForPage(int page, List<BookHighlight> highlights) {
+    _highlightCache[page] = List<BookHighlight>.unmodifiable(highlights);
+    onPageStateChanged?.call();
+  }
+
   /// Fetches highlights for [page] into the cache and marks it loaded.
   Future<void> loadHighlightsForPage(int page) async {
     final highlights = await _bookService.getHighlightsForPage(_bookId, page);

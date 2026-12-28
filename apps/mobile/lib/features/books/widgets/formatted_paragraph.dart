@@ -14,7 +14,7 @@ import 'package:mobile/shared/services/reader_sentence_ranges.dart';
 /// Handles:
 /// - inline scripture reference detection (rendered as tappable accent spans via
 ///   a [makeRecognizer] callback)
-/// - persisted highlight overlays (tinted background on matching substrings)
+/// - persisted highlight overlays and tap-to-select sentence recognizers
 ///
 /// This is pure logic over immutable inputs (text, appearance, highlights); it
 /// has no widget lifecycle and is trivially unit-testable.
@@ -23,9 +23,9 @@ class FormattedParagraphBuilder {
 
   /// Builds a rich text paragraph from [pageText].
   ///
-  /// [highlights] are the persisted highlights for the page; when a highlight
-  /// substring appears in [pageText] it is tinted. [makeRecognizer] is invoked
-  /// for each scripture reference and must return an owned [TapGestureRecognizer].
+  /// [highlights] are the persisted highlights for the page; [makeRecognizer]
+  /// is invoked for each scripture reference and must return an owned
+  /// [TapGestureRecognizer].
   static List<InlineSpan> build(
     String pageText,
     Color textColor,
@@ -40,6 +40,8 @@ class FormattedParagraphBuilder {
         makeHighlightRecognizer,
     TapGestureRecognizer Function(TextRange range)? makeSentenceRecognizer,
     TextRange? selectedSentence,
+    bool Function(TextRange range)? isSentenceSelected,
+    Color? selectionUnderlineColor,
     List<BookLine> sourceLines = const [],
     TextStyle? textStyle,
   }) {
@@ -48,13 +50,30 @@ class FormattedParagraphBuilder {
       appearance.languageCode,
     );
     final textTokens = ScriptureRefParser.tokenize(pageText);
+    final protectedRanges = <TextRange>[];
+    var refCursor = 0;
+    for (final token in textTokens) {
+      final refEnd = refCursor + token.text.length;
+      if (token.isReference && token.ref != null) {
+        protectedRanges.add(TextRange(start: refCursor, end: refEnd));
+      }
+      refCursor = refEnd;
+    }
+
     final spans = <InlineSpan>[];
     final ranges = BookHighlightRanges.project(
       pageText,
       sourceLines,
       highlights,
     );
-    final sentences = ReaderSentenceRanges.inText(pageText);
+    final useSentences = makeSentenceRecognizer != null ||
+        selectedSentence != null ||
+        isSentenceSelected != null;
+    final sentences = useSentences
+        ? ReaderSentenceRanges.inText(pageText, protectedRanges: protectedRanges)
+        : const <TextRange>[];
+    final sentenceRecognizers = <TextRange, TapGestureRecognizer>{};
+
     // Older highlights have no stored location; retain their original display.
     for (final highlight in highlights) {
       if (BookHighlightRanges.lineNumber(highlight) != null ||
@@ -117,25 +136,33 @@ class FormattedParagraphBuilder {
               )
             : baseStyle;
         final sentence = ReaderSentenceRanges.containing(sentences, start);
-        if (selectedSentence != null && sentence == selectedSentence) {
+        final selected = sentence != null &&
+            ((selectedSentence != null && sentence == selectedSentence) ||
+                (isSentenceSelected?.call(sentence) ?? false));
+        if (selected) {
           style = style.copyWith(
             decoration: TextDecoration.underline,
             decorationStyle: TextDecorationStyle.dotted,
-            decorationColor: tokens.accent,
+            decorationColor: selectionUnderlineColor ?? tokens.accent,
             decorationThickness: 1.5,
           );
         }
+        TapGestureRecognizer? recognizer;
+        if (reference) {
+          recognizer = makeRecognizer(token.ref, token.text);
+        } else if (sentence != null && makeSentenceRecognizer != null) {
+          recognizer = sentenceRecognizers.putIfAbsent(
+            sentence,
+            () => makeSentenceRecognizer(sentence),
+          );
+        } else if (highlight != null && makeHighlightRecognizer != null) {
+          recognizer = makeHighlightRecognizer(highlight);
+        }
         spans.add(
           TextSpan(
-          text: token.text.substring(start - tokenStart, end - tokenStart),
-          style: style,
-          recognizer: highlight != null && makeHighlightRecognizer != null
-              ? makeHighlightRecognizer(highlight)
-              : reference
-                  ? makeRecognizer(token.ref, token.text)
-                    : sentence != null && makeSentenceRecognizer != null
-                        ? makeSentenceRecognizer(sentence)
-                  : null,
+            text: token.text.substring(start - tokenStart, end - tokenStart),
+            style: style,
+            recognizer: recognizer,
           ),
         );
       }
