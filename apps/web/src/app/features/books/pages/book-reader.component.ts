@@ -23,8 +23,7 @@ import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { ReaderFullscreenService } from '../../../core/services/reader-fullscreen.service';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
-import { ReaderColumnsToggleComponent } from '../../../shared/ui/reader-columns-toggle.component';
+import { ReaderNoteSheetComponent } from '../../../shared/ui/reader-note-sheet.component';
 import { ReaderSpreadFooterComponent } from '../../../shared/ui/reader-spread-footer.component';
 import {
   computeSpreadMetrics,
@@ -32,13 +31,16 @@ import {
   scrollToSpreadPage,
 } from '../../../shared/ui/spread-pager';
 import {
-  HighlightedSpanToken,
   InlineToolbarAnchor,
+  ReaderParagraphPart,
+  SelectedReaderSentence,
   TextSelectionAnchor,
-  applyHighlightRangesToTokens,
+  buildReaderParagraphParts,
   computeElementToolbarAnchor,
+  defaultReaderToolbarAnchor,
   extractLineTextSelection,
   selectHighlightElement,
+  selectionMatchesColor,
 } from '../../../shared/ui/text-highlight.util';
 import { contrastColorFor } from '../../../shared/ui/highlight-palette';
 import { TextSelectionPopoverComponent } from '../../../shared/ui/text-selection-popover.component';
@@ -104,7 +106,7 @@ interface ImageSpread {
     NgTemplateOutlet,
     FormsModule,
     InfiniteScrollTriggerDirective,
-    ModalSheetComponent,
+    ReaderNoteSheetComponent,
     ReaderSpreadFooterComponent,
     TextSelectionPopoverComponent,
     ReaderAutoFullscreenToggleComponent,
@@ -274,6 +276,7 @@ interface ImageSpread {
       (pointerdown)="readerFullscreen.noteActivity('book')"
       (wheel)="readerFullscreen.noteActivity('book')"
       (touchstart)="readerFullscreen.noteActivity('book')"
+      (click)="clearInlineSelection()"
     >
       @if (!immersive() && screen.isCompact()) {
         <header class="reader-bar">
@@ -790,39 +793,17 @@ interface ImageSpread {
                               [class.is-quote]="isQuoteLine(line)"
                               [style.background-color]="hl ? hl + '55' : null"
                             >
-                              <p
-                                class="para-text"
-                                [attr.data-hl-scope]="bookScopeKey(ch.chapterIndex)"
-                                [attr.data-hl-line]="$index"
-                                (mouseup)="onTextSelectionChange()"
-                                (touchend)="onTextSelectionChange()"
-                              >
-                                @for (tok of tokensWithHighlights(ch.chapterIndex, $index, item.tokens); track $index) {
-                                  @if (tok.ref) {
-                                    <button
-                                      type="button"
-                                      class="scripture-link"
-                                      [class.inline-hl]="!!tok.highlightColor"
-                                      [style.background-color]="tok.highlightColor ?? null"
-                                      [style.color]="tok.highlightColor ? contrastColor(tok.highlightColor) : null"
-                                      (click)="$event.stopPropagation(); activeScriptureRef.set(tok.ref!)"
-                                    >
-                                      {{ tok.text }}
-                                    </button>
-                                  } @else if (tok.highlightColor) {
-                                    <mark
-                                      class="inline-hl"
-                                      [style.background-color]="tok.highlightColor"
-                                      [style.color]="contrastColor(tok.highlightColor)"
-                                      (click)="onHighlightMarkClick($event, tok.highlightRange)"
-                                    >{{ tok.text }}</mark>
-                                  } @else {
-                                    <span>{{ tok.text }}</span>
-                                  }
-                                }
-                              </p>
+                              <ng-container
+                                [ngTemplateOutlet]="bookParaTextTpl"
+                                [ngTemplateOutletContext]="{
+                                  chIdx: ch.chapterIndex,
+                                  lineIdx: $index,
+                                  line: line,
+                                  tokens: item.tokens
+                                }"
+                              />
                               @if (note) {
-                                <p class="para-note">{{ note }}</p>
+                                <p class="para-note" (click)="$event.stopPropagation()">{{ note }}</p>
                               }
                             </div>
                           }
@@ -947,38 +928,25 @@ interface ImageSpread {
                         />
                       </div>
                     } @else {
-                      <div class="chapter-para" [class.is-quote]="isQuoteLine(line)">
-                        <p
-                          class="para-text"
-                          [attr.data-hl-scope]="bookScopeKey(extra.chapterIndex)"
-                          [attr.data-hl-line]="$index"
-                          (mouseup)="onTextSelectionChange()"
-                          (touchend)="onTextSelectionChange()"
-                        >
-                          @for (tok of tokensWithHighlights(extra.chapterIndex, $index, item.tokens); track $index) {
-                            @if (tok.ref) {
-                              <button
-                                type="button"
-                                class="scripture-link"
-                                [class.inline-hl]="!!tok.highlightColor"
-                                [style.background-color]="tok.highlightColor ?? null"
-                                [style.color]="tok.highlightColor ? contrastColor(tok.highlightColor) : null"
-                                (click)="$event.stopPropagation(); activeScriptureRef.set(tok.ref!)"
-                              >
-                                {{ tok.text }}
-                              </button>
-                            } @else if (tok.highlightColor) {
-                              <mark
-                                class="inline-hl"
-                                [style.background-color]="tok.highlightColor"
-                                [style.color]="contrastColor(tok.highlightColor)"
-                                (click)="onHighlightMarkClick($event, tok.highlightRange)"
-                              >{{ tok.text }}</mark>
-                            } @else {
-                              <span>{{ tok.text }}</span>
-                            }
-                          }
-                        </p>
+                      @let extraHl = highlightColor($index, extra.chapterIndex);
+                      @let extraNote = noteFor($index, extra.chapterIndex);
+                      <div
+                        class="chapter-para"
+                        [class.is-quote]="isQuoteLine(line)"
+                        [style.background-color]="extraHl ? extraHl + '55' : null"
+                      >
+                        <ng-container
+                          [ngTemplateOutlet]="bookParaTextTpl"
+                          [ngTemplateOutletContext]="{
+                            chIdx: extra.chapterIndex,
+                            lineIdx: $index,
+                            line: line,
+                            tokens: item.tokens
+                          }"
+                        />
+                        @if (extraNote) {
+                          <p class="para-note" (click)="$event.stopPropagation()">{{ extraNote }}</p>
+                        }
                       </div>
                     }
                   }
@@ -1048,52 +1016,79 @@ interface ImageSpread {
                     [class.is-quote]="isQuoteLine(line)"
                     [style.background-color]="hl ? hl + '55' : null"
                   >
-                    <p
-                      class="para-text"
-                      [attr.data-hl-scope]="bookScopeKey(chapterIndex())"
-                      [attr.data-hl-line]="$index"
-                      (mouseup)="onTextSelectionChange()"
-                      (touchend)="onTextSelectionChange()"
-                    >
-                      @for (tok of tokensWithHighlights(chapterIndex(), $index, item.tokens); track $index) {
-                        @if (tok.ref) {
-                          <button
-                            type="button"
-                            class="scripture-link"
-                            [class.inline-hl]="!!tok.highlightColor"
-                            [style.background-color]="tok.highlightColor ?? null"
-                            [style.color]="tok.highlightColor ? contrastColor(tok.highlightColor) : null"
-                            (click)="$event.stopPropagation(); activeScriptureRef.set(tok.ref!)"
-                          >
-                            {{ tok.text }}
-                          </button>
-                        } @else if (tok.highlightColor) {
-                          <mark
-                            class="inline-hl"
-                            [style.background-color]="tok.highlightColor"
-                            [style.color]="contrastColor(tok.highlightColor)"
-                            (click)="onHighlightMarkClick($event, tok.highlightRange)"
-                          >{{ tok.text }}</mark>
-                        } @else {
-                          <span>{{ tok.text }}</span>
-                        }
-                      }
-                    </p>
+                    <ng-container
+                      [ngTemplateOutlet]="bookParaTextTpl"
+                      [ngTemplateOutletContext]="{
+                        chIdx: chapterIndex(),
+                        lineIdx: $index,
+                        line: line,
+                        tokens: item.tokens
+                      }"
+                    />
                     @if (note) {
-                      <p class="para-note">{{ note }}</p>
+                      <p class="para-note" (click)="$event.stopPropagation()">{{ note }}</p>
                     }
                   </div>
                 }
               }
             }
           </ng-template>
+
+          <ng-template #bookParaTextTpl let-chIdx="chIdx" let-lineIdx="lineIdx" let-line="line" let-tokens="tokens">
+            <p
+              class="para-text"
+              [attr.data-hl-scope]="bookScopeKey(chIdx)"
+              [attr.data-hl-line]="lineIdx"
+            >
+              @for (part of paragraphParts(chIdx, lineIdx, line.text, tokens); track $index) {
+                @if (part.kind === 'gap') {
+                  <span>{{ part.text }}</span>
+                } @else {
+                  <span
+                    class="sentence-span"
+                    [class.sentence-selected]="isSentenceSelected(chIdx, lineIdx, part.sentenceIndex)"
+                    (click)="onSentenceClick($event, chIdx, lineIdx, part)"
+                  >
+                    @for (tok of part.tokens; track $index) {
+                      @if (tok.ref) {
+                        <button
+                          type="button"
+                          class="scripture-link"
+                          [class.inline-hl]="!!tok.highlightColor"
+                          [style.background-color]="tok.highlightColor ?? null"
+                          [style.color]="tok.highlightColor ? contrastColor(tok.highlightColor) : null"
+                          (click)="$event.stopPropagation(); activeScriptureRef.set(tok.ref!)"
+                        >
+                          {{ tok.text }}
+                        </button>
+                      } @else if (tok.highlightColor) {
+                        <mark
+                          class="inline-hl"
+                          [style.background-color]="tok.highlightColor"
+                          [style.color]="contrastColor(tok.highlightColor)"
+                        >{{ tok.text }}</mark>
+                      } @else {
+                        <span>{{ tok.text }}</span>
+                      }
+                    }
+                  </span>
+                }
+              }
+            </p>
+          </ng-template>
         </div>
       </div>
 
-      @if (activeToolbarAnchor(); as selAnchor) {
+      @if (hasActiveSelection()) {
         <app-text-selection-popover
-          [anchor]="selAnchor"
+          [anchor]="activeToolbarAnchor() ?? defaultToolbarAnchor"
+          [floatingSheet]="true"
+          [selectedCount]="activeSelectionCount()"
+          [selectionUnitLabel]="'sentence'"
+          [referenceLabel]="activeSelectionReferenceLabel()"
           [activeColor]="activeToolbarColor()"
+          [showClear]="activeSelectionHasHighlight()"
+          [showAskAi]="false"
           [showNote]="activeTargetLineIndex() !== null"
           [hasNote]="activeTargetHasNote()"
           [showCopy]="true"
@@ -1172,53 +1167,17 @@ interface ImageSpread {
         />
       }
 
-      @if (showNoteModal() && selectedLine(); as sel) {
-        <app-modal-sheet title="Paragraph Note" (closed)="showNoteModal.set(false)">
-          @if (sel.text.trim()) {
-            <blockquote class="note-context-preview">{{ sel.text }}</blockquote>
-          }
-          <textarea
-            class="note-textarea"
-            rows="4"
-            aria-label="Paragraph note"
-            [ngModel]="noteDraft()"
-            (ngModelChange)="noteDraft.set($event)"
-            (keydown)="onNoteKeyDown($event)"
-            placeholder="Write your note..."
-          ></textarea>
-          <div class="note-meta">
-            <span class="note-char-count" aria-live="polite">
-              {{ noteDraft().length }} {{ noteDraft().length === 1 ? 'character' : 'characters' }}
-            </span>
-            <span class="note-shortcut-hint">Ctrl+Enter to save</span>
-          </div>
-          <div class="modal-actions">
-            @if (hasExistingNote()) {
-              <button
-                type="button"
-                class="note-delete-btn"
-                aria-label="Delete note"
-                (click)="deleteNote()"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">delete_outline</span>
-                <span>Delete</span>
-              </button>
-            }
-            <div class="modal-primary-actions">
-              <button type="button" class="pill-chip" (click)="showNoteModal.set(false)">
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="pill-chip active"
-                [disabled]="!canSaveNote()"
-                (click)="saveNote()"
-              >
-                Save Note
-              </button>
-            </div>
-          </div>
-        </app-modal-sheet>
+      @if (showNoteModal() && noteTarget(); as target) {
+        <app-reader-note-sheet
+          title="Paragraph Note"
+          ariaLabel="Paragraph note"
+          [previewText]="target.previewText"
+          [initialText]="noteDraft()"
+          [hasExistingNote]="hasExistingNote()"
+          (saved)="saveNote($event)"
+          (deleted)="deleteNote()"
+          (closed)="showNoteModal.set(false)"
+        />
       }
     </div>
   `,
@@ -2296,6 +2255,26 @@ interface ImageSpread {
         cursor: pointer;
       }
 
+      .sentence-span {
+        cursor: pointer;
+        border-radius: 3px;
+        transition: background-color 120ms ease;
+      }
+
+      @media (hover: hover) {
+        .sentence-span:hover {
+          background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+        }
+      }
+
+      .sentence-span.sentence-selected {
+        text-decoration: underline;
+        text-decoration-color: var(--accent);
+        text-decoration-thickness: 2px;
+        text-underline-offset: 4px;
+        background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+      }
+
       .chapter-para.is-quote {
         border-left: 3px solid var(--accent);
         padding-left: 14px;
@@ -2342,93 +2321,6 @@ interface ImageSpread {
         align-items: center;
         gap: 12px;
         padding: 40px 16px;
-      }
-
-      .note-context-preview {
-        margin: 0;
-        padding: 10px 12px;
-        border-radius: var(--radius-sm);
-        background-color: var(--accent-soft);
-        border-left: 3px solid var(--accent);
-        font-size: 13px;
-        line-height: 1.45;
-        color: var(--on-surface);
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-
-      .note-textarea {
-        width: 100%;
-        padding: 10px 12px;
-        border-radius: var(--radius-md);
-        background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-        color: var(--on-surface);
-        font-size: 14px;
-        line-height: 1.5;
-        resize: vertical;
-        min-height: 104px;
-      }
-
-      .note-textarea:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-        border-color: var(--accent);
-      }
-
-      .note-meta {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        font-size: 12px;
-        color: var(--on-surface-muted);
-      }
-
-      .modal-actions {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-
-      .modal-primary-actions {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-left: auto;
-      }
-
-      .note-delete-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        min-height: 40px;
-        padding: 0 12px;
-        border-radius: var(--radius-pill);
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--error);
-        background: transparent;
-        border: 1px solid var(--surface-border);
-        cursor: pointer;
-      }
-
-      .note-delete-btn .material-symbols-rounded {
-        font-size: 18px;
-      }
-
-      .note-delete-btn:hover {
-        border-color: var(--error);
-        background-color: var(--error-soft);
-      }
-
-      .note-delete-btn:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
       }
     `,
   ],
@@ -2600,16 +2492,70 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   readonly lookupWord = signal<string | null>(null);
   readonly selectionAnchor = signal<TextSelectionAnchor | null>(null);
   readonly lineToolbarAnchor = signal<InlineToolbarAnchor | null>(null);
+  readonly selectedSentences = signal<Record<string, SelectedReaderSentence>>({});
+  readonly sentenceToolbarAnchor = signal<InlineToolbarAnchor | null>(null);
+  readonly defaultToolbarAnchor: InlineToolbarAnchor = defaultReaderToolbarAnchor();
+
+  readonly orderedSelectedSentences = computed<SelectedReaderSentence[]>(() =>
+    Object.values(this.selectedSentences()).sort(
+      (a, b) =>
+        (a.chapterIndex ?? 0) - (b.chapterIndex ?? 0) ||
+        a.line - b.line ||
+        a.start - b.start,
+    ),
+  );
+
+  readonly hasActiveSelection = computed<boolean>(
+    () =>
+      this.orderedSelectedSentences().length > 0 ||
+      this.selectionAnchor() !== null ||
+      this.selectedIndex() !== null,
+  );
+
+  readonly activeSelectionCount = computed<number>(() => {
+    const sentences = this.orderedSelectedSentences();
+    return sentences.length > 0 ? sentences.length : 1;
+  });
 
   readonly activeToolbarAnchor = computed<InlineToolbarAnchor | null>(
-    () => this.selectionAnchor() ?? this.lineToolbarAnchor(),
+    () =>
+      this.sentenceToolbarAnchor() ??
+      this.selectionAnchor() ??
+      this.lineToolbarAnchor(),
   );
 
-  readonly activeTargetLineIndex = computed<number | null>(
-    () => this.selectionAnchor()?.line ?? this.selectedIndex(),
-  );
+  readonly activeTargetLineIndex = computed<number | null>(() => {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) return sentences[0].line;
+    return this.selectionAnchor()?.line ?? this.selectedIndex();
+  });
+
+  readonly activeSelectionChapter = computed<number>(() => {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0 && sentences[0].chapterIndex !== undefined) {
+      return sentences[0].chapterIndex;
+    }
+    return this.chapterIndex();
+  });
+
+  readonly activeSelectionReferenceLabel = computed<string>(() => {
+    const title = this.toc()?.title || this.currentBookId();
+    const ch = this.activeSelectionChapter();
+    return title ? `${title} · Ch. ${ch}` : `Chapter ${ch}`;
+  });
+
+  private readonly sentenceHighlightState = computed(() => {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length === 0) return { hasHighlight: false, color: null as string | null };
+    return selectionMatchesColor(sentences, (scope, line) =>
+      this.highlightsService.rangesForLine(scope, line),
+    );
+  });
 
   readonly activeToolbarColor = computed<string | null>(() => {
+    if (this.orderedSelectedSentences().length > 0) {
+      return this.sentenceHighlightState().color;
+    }
     const selAnchor = this.selectionAnchor();
     if (selAnchor) {
       const ranges = this.highlightsService.rangesForLine(
@@ -2625,7 +2571,21 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     return idx !== null ? this.highlightColor(idx) : null;
   });
 
+  readonly activeSelectionHasHighlight = computed<boolean>(() => {
+    if (this.orderedSelectedSentences().length > 0) {
+      if (this.sentenceHighlightState().hasHighlight) return true;
+      return this.orderedSelectedSentences().some((s) =>
+        Boolean(this.highlightColor(s.line, s.chapterIndex)),
+      );
+    }
+    return Boolean(this.activeToolbarColor());
+  });
+
   readonly activeTargetHasNote = computed<boolean>(() => {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) {
+      return sentences.some((s) => Boolean(this.noteFor(s.line, s.chapterIndex)));
+    }
     const idx = this.activeTargetLineIndex();
     return idx !== null ? Boolean(this.noteFor(idx)) : false;
   });
@@ -2634,64 +2594,83 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     return `book:${this.currentBookId()}:${chIdx}`;
   }
 
-  tokensWithHighlights(
+  private sentenceSelectionKey(chIdx: number, lineIdx: number, sentenceIndex: number): string {
+    return `${this.bookScopeKey(chIdx)}:${lineIdx}:${sentenceIndex}`;
+  }
+
+  isSentenceSelected(chIdx: number, lineIdx: number, sentenceIndex: number): boolean {
+    return Boolean(
+      this.selectedSentences()[this.sentenceSelectionKey(chIdx, lineIdx, sentenceIndex)],
+    );
+  }
+
+  paragraphParts(
     chIdx: number,
     lineIdx: number,
+    text: string,
     baseTokens: ScriptureSpanToken[],
-  ): HighlightedSpanToken[] {
+  ): ReaderParagraphPart[] {
     const scope = this.bookScopeKey(chIdx);
     const ranges = this.highlightsService.rangesForLine(scope, lineIdx);
-    return applyHighlightRangesToTokens(baseTokens, ranges);
+    return buildReaderParagraphParts(text, baseTokens, ranges);
   }
 
-  onTextSelectionChange(): void {
-    setTimeout(() => {
-      const extracted = extractLineTextSelection();
-      this.selectionAnchor.set(extracted);
-      if (extracted) {
-        this.selectedIndex.set(null);
-        this.lineToolbarAnchor.set(null);
-      }
-    }, 10);
-  }
-
-  onHighlightMarkClick(
+  onSentenceClick(
     event: MouseEvent,
-    range: TextHighlightRange | undefined,
+    chIdx: number,
+    lineIdx: number,
+    part: Extract<ReaderParagraphPart, { kind: 'sentence' }>,
   ): void {
-    if (!range) return;
-    const sel = window.getSelection();
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
     if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
       return;
     }
     event.stopPropagation();
+    this.selectionAnchor.set(null);
     this.selectedIndex.set(null);
     this.lineToolbarAnchor.set(null);
-    this.selectionAnchor.set(
-      selectHighlightElement(event.currentTarget as HTMLElement, range),
-    );
-  }
 
-  private refreshLineToolbarAnchor(): void {
-    const idx = this.selectedIndex();
-    if (idx === null) {
-      this.lineToolbarAnchor.set(null);
+    const key = this.sentenceSelectionKey(chIdx, lineIdx, part.sentenceIndex);
+    const next = { ...this.selectedSentences() };
+    if (next[key]) {
+      delete next[key];
+    } else {
+      next[key] = {
+        key,
+        scopeKey: this.bookScopeKey(chIdx),
+        chapterIndex: chIdx,
+        line: lineIdx,
+        sentenceIndex: part.sentenceIndex,
+        start: part.start,
+        end: part.end,
+        text: part.text,
+      };
+    }
+    this.selectedSentences.set(next);
+    if (Object.keys(next).length === 0) {
+      this.sentenceToolbarAnchor.set(null);
       return;
     }
-    const ch = this.chapterIndex();
-    const el =
-      document.getElementById(`spread-line-${ch}-${idx}`) ??
-      document.getElementById(`book-line-${idx}`);
-    this.lineToolbarAnchor.set(
-      computeElementToolbarAnchor(el) ?? {
-        top: 120,
-        left: typeof window !== 'undefined' ? window.innerWidth / 2 : 240,
-        placement: 'below',
-      },
-    );
+    const anchor = computeElementToolbarAnchor(event.currentTarget as HTMLElement);
+    this.sentenceToolbarAnchor.set(anchor ?? this.defaultToolbarAnchor);
   }
 
   onInlineHighlight(color: string): void {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) {
+      for (const s of sentences) {
+        this.highlightsService.addRange(
+          s.scopeKey,
+          s.line,
+          s.start,
+          s.end,
+          s.text,
+          color,
+        );
+      }
+      this.clearInlineSelection();
+      return;
+    }
     if (this.selectionAnchor()) {
       this.highlightSelection(color);
       return;
@@ -2704,6 +2683,24 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   }
 
   onInlineClearHighlight(): void {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) {
+      for (const s of sentences) {
+        this.highlightsService.clearRange(s.scopeKey, s.line, s.start, s.end);
+        const ch = s.chapterIndex ?? this.chapterIndex();
+        if (this.highlightColor(s.line, ch) && !this.noteFor(s.line, ch)) {
+          this.highlightsService.setHighlight(
+            this.currentBookId(),
+            ch,
+            s.line,
+            s.text,
+            null,
+          );
+        }
+      }
+      this.clearInlineSelection();
+      return;
+    }
     if (this.selectionAnchor()) {
       this.clearSelectionHighlight();
       return;
@@ -2716,6 +2713,10 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   }
 
   openNoteEditorForActive(): void {
+    if (this.orderedSelectedSentences().length > 0) {
+      this.openNoteEditor();
+      return;
+    }
     const selAnchor = this.selectionAnchor();
     if (selAnchor) {
       this.selectedIndex.set(selAnchor.line);
@@ -2735,6 +2736,15 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   }
 
   onInlineCopy(): void {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) {
+      const ch = sentences[0].chapterIndex ?? this.chapterIndex();
+      const ref = `${this.toc()?.title || this.currentBookId()} (Ch. ${ch})`;
+      const joined = sentences.map((s) => s.text).join(' ');
+      void navigator.clipboard?.writeText(`${joined}\n— ${ref}`);
+      this.clearInlineSelection();
+      return;
+    }
     if (this.selectionAnchor()) {
       this.copySelection();
       return;
@@ -2743,16 +2753,42 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   }
 
   onInlineShare(): void {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) {
+      const first = sentences[0];
+      const joined = sentences.map((s) => s.text).join(' ');
+      this.shareLocation(first.line, joined, first.chapterIndex);
+      this.clearInlineSelection();
+      return;
+    }
     const idx = this.activeTargetLineIndex();
-    this.shareLocation(idx ?? undefined);
+    this.shareLocation(idx ?? undefined, this.selectionAnchor()?.text);
     this.clearInlineSelection();
   }
 
   clearInlineSelection(): void {
+    if (this.showNoteModal()) return;
     window.getSelection()?.removeAllRanges();
+    this.selectedSentences.set({});
+    this.sentenceToolbarAnchor.set(null);
     this.selectionAnchor.set(null);
     this.selectedIndex.set(null);
     this.lineToolbarAnchor.set(null);
+  }
+
+  private refreshLineToolbarAnchor(): void {
+    const idx = this.selectedIndex();
+    if (idx === null) {
+      this.lineToolbarAnchor.set(null);
+      return;
+    }
+    const ch = this.chapterIndex();
+    const el =
+      document.getElementById(`spread-line-${ch}-${idx}`) ??
+      document.getElementById(`book-line-${idx}`);
+    this.lineToolbarAnchor.set(
+      computeElementToolbarAnchor(el) ?? this.defaultToolbarAnchor,
+    );
   }
 
   highlightSelection(color: string): void {
@@ -3435,7 +3471,8 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     }
 
     if (event.key === 'Escape') {
-      this.selectedIndex.set(null);
+      this.showNoteModal.set(false);
+      this.clearInlineSelection();
       this.showToc.set(false);
       this.showNavigatorDrawer.set(false);
       this.showAppearance.set(false);
@@ -3545,7 +3582,8 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     }
     this.loading.set(true);
     this.error.set(null);
-    this.selectedIndex.set(null);
+    this.showNoteModal.set(false);
+    this.clearInlineSelection();
     const catalogItem = this.booksService
       .catalog()
       .find((b) => b.id === bookId);
@@ -3600,7 +3638,8 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     const bookId = this.currentBookId();
     this.loading.set(true);
     this.error.set(null);
-    this.selectedIndex.set(null);
+    this.showNoteModal.set(false);
+    this.clearInlineSelection();
     this.prependedChapters.set([]);
     this.appendedChapters.set([]);
     this.visibleChapterIndex.set(null);
@@ -3762,10 +3801,43 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     );
   }
 
-  readonly hasExistingNote = computed(() => {
+  readonly noteTarget = computed<{
+    chapterIndex: number;
+    line: number;
+    previewText: string;
+    lineText: string;
+  } | null>(() => {
+    const sentences = this.orderedSelectedSentences();
+    if (sentences.length > 0) {
+      const first = sentences[0];
+      const chIdx = first.chapterIndex ?? this.chapterIndex();
+      const previewText = sentences.map((s) => s.text).join(' ');
+      const lineText =
+        (chIdx === this.chapterIndex()
+          ? this.lines()[first.line]?.text
+          : this.prependedChapters().find((c) => c.chapterIndex === chIdx)
+              ?.parsedLines[first.line]?.line.text ??
+            this.appendedChapters().find((c) => c.chapterIndex === chIdx)
+              ?.parsedLines[first.line]?.line.text ??
+            this.fullBookChapters().find((c) => c.chapterIndex === chIdx)
+              ?.lines[first.line]?.text) ?? previewText;
+      return { chapterIndex: chIdx, line: first.line, previewText, lineText };
+    }
     const idx = this.selectedIndex();
-    if (idx === null) return false;
-    return this.noteFor(idx).trim().length > 0;
+    const sel = this.selectedLine();
+    if (idx === null || !sel) return null;
+    return {
+      chapterIndex: this.chapterIndex(),
+      line: idx,
+      previewText: sel.text,
+      lineText: sel.text,
+    };
+  });
+
+  readonly hasExistingNote = computed(() => {
+    const target = this.noteTarget();
+    if (!target) return false;
+    return this.noteFor(target.line, target.chapterIndex).trim().length > 0;
   });
 
   readonly canSaveNote = computed(
@@ -3780,40 +3852,44 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   }
 
   openNoteEditor(): void {
-    const idx = this.selectedIndex();
-    if (idx === null) return;
-    this.noteDraft.set(this.noteFor(idx));
+    const target = this.noteTarget();
+    if (!target) return;
+    this.noteDraft.set(this.noteFor(target.line, target.chapterIndex));
     this.showNoteModal.set(true);
   }
 
-  saveNote(): void {
-    if (!this.canSaveNote()) return;
-    const idx = this.selectedIndex();
-    const sel = this.selectedLine();
-    if (idx === null || !sel) return;
+  saveNote(draftText?: string): void {
+    const nextText = draftText ?? this.noteDraft();
+    if (draftText !== undefined) {
+      this.noteDraft.set(draftText);
+    }
+    if (nextText.trim().length === 0 && !this.hasExistingNote()) return;
+    const target = this.noteTarget();
+    if (!target) return;
     this.highlightsService.saveNote(
       this.currentBookId(),
-      this.chapterIndex(),
-      idx,
-      sel.text,
-      this.noteDraft(),
+      target.chapterIndex,
+      target.line,
+      target.lineText,
+      nextText,
     );
     this.showNoteModal.set(false);
+    this.clearInlineSelection();
   }
 
   deleteNote(): void {
-    const idx = this.selectedIndex();
-    const sel = this.selectedLine();
-    if (idx === null || !sel) return;
+    const target = this.noteTarget();
+    if (!target) return;
     this.highlightsService.saveNote(
       this.currentBookId(),
-      this.chapterIndex(),
-      idx,
-      sel.text,
+      target.chapterIndex,
+      target.line,
+      target.lineText,
       '',
     );
     this.noteDraft.set('');
     this.showNoteModal.set(false);
+    this.clearInlineSelection();
   }
 
   toggleChapterBookmark(): void {
@@ -3869,12 +3945,13 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     );
   }
 
-  shareLocation(lineNum?: number): void {
+  shareLocation(lineNum?: number, selectedText?: string, chapterOverride?: number): void {
+    const targetChapter = chapterOverride ?? this.chapterIndex();
     const url = new URL(
       `/books/${encodeURIComponent(this.currentBookId())}`,
       window.location.origin,
     );
-    url.searchParams.set('chapter', String(this.chapterIndex()));
+    url.searchParams.set('chapter', String(targetChapter));
     const page = this.lines().find((l) => l.page !== undefined)?.page;
     if (page) {
       url.searchParams.set('page', String(page));
@@ -3884,12 +3961,17 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     }
     const shareUrl = url.toString();
     const title = this.toc()?.title || 'Book Reader';
+    const text = selectedText?.trim()
+      ? `"${selectedText.trim()}"\n— ${title} (Ch. ${targetChapter})\n${shareUrl}`
+      : shareUrl;
     if (navigator.share) {
-      void navigator.share({ title, url: shareUrl }).catch(() => {
-        void navigator.clipboard?.writeText(shareUrl);
+      void navigator.share(
+        selectedText?.trim() ? { title, text, url: shareUrl } : { title, url: shareUrl },
+      ).catch(() => {
+        void navigator.clipboard?.writeText(text);
       });
     } else {
-      void navigator.clipboard?.writeText(shareUrl);
+      void navigator.clipboard?.writeText(text);
     }
   }
 

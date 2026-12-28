@@ -30,4 +30,21 @@ void main() {
     );
     expect(ReaderSentenceRanges.containing(ranges, 9), isNull);
   });
+
+  test('preserves abbreviations, initials, numbered points, and protected scripture refs', () {
+    const text =
+        '1. Mr. C. H. Spurgeon quoted 1 Cor. 13:4 yesterday. Read Hindi। Next?';
+    final refStart = text.indexOf('1 Cor. 13:4');
+    final ranges = ReaderSentenceRanges.inText(
+      text,
+      protectedRanges: [
+        TextRange(start: refStart, end: refStart + '1 Cor. 13:4'.length),
+      ],
+    );
+    expect(ranges.map((r) => text.substring(r.start, r.end)), [
+      '1. Mr. C. H. Spurgeon quoted 1 Cor. 13:4 yesterday.',
+      'Read Hindi।',
+      'Next?',
+    ]);
+  });
 }

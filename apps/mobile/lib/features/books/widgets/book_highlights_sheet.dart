@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/layout/adaptivity.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../../shared/models/note.dart';
 import '../../../shared/services/reader_appearance.dart';
 import '../controllers/book_reader_controller.dart';
 import '../models/book_highlight.dart';
@@ -69,6 +70,7 @@ class BookHighlightsSheet extends StatefulWidget {
 
 class _BookHighlightsSheetState extends State<BookHighlightsSheet> {
   List<BookHighlight> _highlights = [];
+  List<Note> _notes = [];
   bool _isLoading = true;
 
   @override
@@ -78,10 +80,14 @@ class _BookHighlightsSheetState extends State<BookHighlightsSheet> {
   }
 
   Future<void> _loadHighlights() async {
-    final list = await widget.controller.getHighlightsForBook(widget.bookId);
+    final results = await Future.wait([
+      widget.controller.getHighlightsForBook(widget.bookId),
+      widget.controller.getNotesForBook(widget.bookId),
+    ]);
     if (mounted) {
       setState(() {
-        _highlights = list;
+        _highlights = results[0] as List<BookHighlight>;
+        _notes = results[1] as List<Note>;
         _isLoading = false;
       });
     }
@@ -143,7 +149,7 @@ class _BookHighlightsSheetState extends State<BookHighlightsSheet> {
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : _highlights.isEmpty
+                : (_highlights.isEmpty && _notes.isEmpty)
                     ? Center(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -156,16 +162,74 @@ class _BookHighlightsSheetState extends State<BookHighlightsSheet> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Select any text in the book to highlight it.',
+                              'Tap any sentence in the book to highlight or add a note.',
+                              textAlign: TextAlign.center,
                               style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
                             ),
                           ],
                         ),
                       )
                     : ListView.separated(
-                        itemCount: _highlights.length,
+                        itemCount: _highlights.length + _notes.length,
                         separatorBuilder: (_, __) => Divider(color: tokens.surfaceBorder, height: 16),
                         itemBuilder: (context, index) {
+                          if (index >= _highlights.length) {
+                            final note = _notes[index - _highlights.length];
+                            final quote = note.contextText?.trim() ?? '';
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2, right: 12),
+                                    child: Icon(
+                                      Icons.edit_note_rounded,
+                                      size: 20,
+                                      color: tokens.accentText,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        if (quote.isNotEmpty) ...[
+                                          Text(
+                                            '“$quote”',
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: tokens.onSurfaceMuted,
+                                              fontSize: 12.5,
+                                              fontStyle: FontStyle.italic,
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                        ],
+                                        Text(
+                                          note.text,
+                                          style: TextStyle(
+                                            color: tokens.onSurface,
+                                            fontSize: 14,
+                                            height: 1.45,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(Icons.delete_outline, size: 18, color: tokens.onSurfaceMuted),
+                                    tooltip: 'Delete note',
+                                    onPressed: () async {
+                                      await widget.controller.deleteNoteByTargetId(note.targetId);
+                                      _loadHighlights();
+                                    },
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
                           final h = _highlights[index];
                           final c = _highlightColor(h.color);
 

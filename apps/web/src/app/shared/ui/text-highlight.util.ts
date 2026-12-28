@@ -4,12 +4,40 @@ import {
   ScriptureSpanToken,
 } from '../../features/books/services/scripture-ref-parser.service';
 
+import {
+  CharRange,
+  protectedRangesFromTokens,
+  readerSentenceRanges,
+} from './reader-sentence-ranges';
+
 export interface HighlightedSpanToken {
   text: string;
   ref?: ParsedScriptureRef | null;
   highlightColor?: string;
   highlightRange?: TextHighlightRange;
 }
+
+export interface SelectedReaderSentence {
+  key: string;
+  scopeKey: string;
+  chapterIndex?: number;
+  line: number;
+  sentenceIndex: number;
+  start: number;
+  end: number;
+  text: string;
+}
+
+export type ReaderParagraphPart =
+  | { kind: 'gap'; text: string }
+  | {
+      kind: 'sentence';
+      sentenceIndex: number;
+      start: number;
+      end: number;
+      text: string;
+      tokens: HighlightedSpanToken[];
+    };
 
 export interface InlineToolbarAnchor {
   top: number;
@@ -111,6 +139,98 @@ export function applyHighlightRangesToTokens(
   }
 
   return out;
+}
+
+export function defaultReaderToolbarAnchor(): InlineToolbarAnchor {
+  return {
+    top: 120,
+    left: typeof window !== 'undefined' ? window.innerWidth / 2 : 300,
+    placement: 'below',
+  };
+}
+
+function sliceHighlightedTokens(
+  tokens: readonly HighlightedSpanToken[],
+  sliceStart: number,
+  sliceEnd: number,
+): HighlightedSpanToken[] {
+  const out: HighlightedSpanToken[] = [];
+  let offset = 0;
+  for (const tok of tokens) {
+    const tokStart = offset;
+    const tokEnd = tokStart + tok.text.length;
+    offset = tokEnd;
+    if (tokEnd <= sliceStart) continue;
+    if (tokStart >= sliceEnd) break;
+    const segStart = Math.max(tokStart, sliceStart);
+    const segEnd = Math.min(tokEnd, sliceEnd);
+    const text = tok.text.slice(segStart - tokStart, segEnd - tokStart);
+    if (!text) continue;
+    out.push({ ...tok, text });
+  }
+  return out;
+}
+
+/**
+ * Splits a paragraph's tokens into sentence segments and inter-sentence gaps,
+ * preserving inline highlight colours and clickable scripture reference tokens.
+ */
+export function buildReaderParagraphParts(
+  text: string,
+  baseTokens: ScriptureSpanToken[],
+  ranges: TextHighlightRange[],
+): ReaderParagraphPart[] {
+  const sentenceRanges: CharRange[] = readerSentenceRanges(
+    text,
+    protectedRangesFromTokens(baseTokens),
+  );
+  if (sentenceRanges.length === 0) {
+    return [];
+  }
+  const highlighted = applyHighlightRangesToTokens(baseTokens, ranges);
+  const parts: ReaderParagraphPart[] = [];
+  let cursor = 0;
+
+  for (let i = 0; i < sentenceRanges.length; i++) {
+    const sent = sentenceRanges[i];
+    if (sent.start > cursor) {
+      parts.push({ kind: 'gap', text: text.slice(cursor, sent.start) });
+    }
+    parts.push({
+      kind: 'sentence',
+      sentenceIndex: i,
+      start: sent.start,
+      end: sent.end,
+      text: text.slice(sent.start, sent.end),
+      tokens: sliceHighlightedTokens(highlighted, sent.start, sent.end),
+    });
+    cursor = sent.end;
+  }
+
+  if (cursor < text.length) {
+    parts.push({ kind: 'gap', text: text.slice(cursor) });
+  }
+  return parts;
+}
+
+export function selectionMatchesColor(
+  sentences: readonly SelectedReaderSentence[],
+  rangesForLine: (scopeKey: string, line: number) => TextHighlightRange[],
+): { hasHighlight: boolean; color: string | null } {
+  const colors = new Set<string>();
+  let hasHighlight = false;
+  for (const s of sentences) {
+    for (const r of rangesForLine(s.scopeKey, s.line)) {
+      if (r.start < s.end && r.end > s.start) {
+        hasHighlight = true;
+        colors.add(r.color);
+      }
+    }
+  }
+  return {
+    hasHighlight,
+    color: colors.size === 1 ? [...colors][0] : null,
+  };
 }
 
 export function extractLineTextSelection(): TextSelectionAnchor | null {

@@ -19,7 +19,7 @@ class DualPageSpreadView extends StatelessWidget {
   final void Function(int pageNum) onTriggerFetch;
   final void Function(int pageNum) onRetry;
   final Widget Function(
-          BuildContext context, SelectableRegionState state, int pageNum, String selectedText)
+          BuildContext context, SelectableRegionState state, int pageNum, String selectedText)?
       buildSelectionToolbar;
   final Widget Function(
           BookRenderBlock block, int pageNum, Color textColor, AppTokens tokens)
@@ -34,7 +34,7 @@ class DualPageSpreadView extends StatelessWidget {
     required this.onToggleChrome,
     required this.onTriggerFetch,
     required this.onRetry,
-    required this.buildSelectionToolbar,
+    this.buildSelectionToolbar,
     required this.buildBlock,
   });
 
@@ -47,7 +47,13 @@ class DualPageSpreadView extends StatelessWidget {
     final rightPage = leftPage + 1 <= totalPages ? leftPage + 1 : null;
 
     return GestureDetector(
-      onTap: onToggleChrome,
+      onTap: () {
+        if (controller.state.selection.isNotEmpty) {
+          controller.clearSelection();
+          return;
+        }
+        onToggleChrome();
+      },
       behavior: HitTestBehavior.opaque,
       child: Center(
         child: ConstrainedBox(

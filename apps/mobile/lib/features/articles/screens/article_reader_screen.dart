@@ -2,32 +2,34 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile/core/layout/adaptivity.dart';
 import 'package:mobile/core/api/github_data_service.dart';
 import 'package:mobile/core/layout/content_width.dart';
 import 'package:mobile/core/link/deep_link_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/services/ai_search_launcher.dart';
+import 'package:mobile/features/bible/widgets/verse_action_bar.dart';
 import 'package:mobile/features/books/models/book_highlight.dart';
 import 'package:mobile/features/books/services/book_service.dart';
 import 'package:mobile/features/books/services/scripture_ref_parser.dart';
-import 'package:mobile/features/books/widgets/reader_selection_toolbar.dart';
 import 'package:mobile/features/books/widgets/scripture_verse_popup.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_theme_state.dart';
 import 'package:mobile/features/engines/scripture/services/book_name_service.dart';
 import 'package:mobile/l10n/app_localizations.dart';
+import 'package:mobile/shared/annotations/user_item.dart';
+import 'package:mobile/shared/models/note.dart';
+import 'package:mobile/shared/services/highlight_usage_service.dart';
+import 'package:mobile/shared/services/note_service.dart';
 import 'package:mobile/shared/services/reader_appearance.dart';
 import 'package:mobile/shared/services/reader_fonts_service.dart';
 import 'package:mobile/shared/ui/app_staggered_entrance.dart';
-import 'package:mobile/shared/ui/double_tap_dictionary_area.dart';
-import 'package:mobile/shared/ui/floating_selection_bar.dart';
 import 'package:mobile/shared/services/reader_sentence_ranges.dart';
 import 'package:mobile/shared/ui/reader_appearance_sheet.dart';
-import 'package:mobile/shared/ui/reader_selection_line.dart';
 import 'package:mobile/shared/ui/text_range_highlight_layer.dart';
 import 'package:mobile/shared/ui/widgets/reader_appearance_action_button.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:uuid/uuid.dart';
 
 import '../controllers/article_reader_controller.dart';
 import '../models/article_data.dart';
@@ -58,6 +60,8 @@ class ArticleReaderScreen extends StatefulWidget {
   State<ArticleReaderScreen> createState() => _ArticleReaderScreenState();
 }
 
+typedef _SelectedArticleSentence = ({int lineIndex, TextRange range, String text});
+
 class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   Timer? _positionTimer;
   VoidCallback? _pendingPosition;
@@ -68,11 +72,15 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   late ArticleReaderController _controller;
   final ScrollController _scrollController = ScrollController();
   final ValueNotifier<double> _readProgress = ValueNotifier<double>(0.0);
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  PersistentBottomSheetController? _selectionSheetController;
+  final ValueNotifier<int> _selectionVersion = ValueNotifier<int>(0);
   bool _isChromeHidden = false;
   double _lastScrollOffset = 0;
-  final Map<int, ({int startOffset, int endOffset})> _selectedRanges = {};
-  ({int lineIndex, TextRange range})? _tapSentence;
+  final Map<String, _SelectedArticleSentence> _selectedSentences = {};
   List<BookHighlight> _articleHighlights = const [];
+  int _highlightLoadEpoch = 0;
+  Map<String, String> _articleNotes = const {};
 
   // Memoized ScriptureRefParser tokenization per loaded ArticleData instance.
   ArticleData? _tokenizedArticle;
@@ -115,6 +123,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
         _controller.state.article == null ||
         _controller.state.isLoading) return;
     _collectionStarted = true;
+    unawaited(_loadArticleNotes());
     final controller = _controller;
     _restoring = false;
     final c = ArticleCollections.instance;
@@ -145,7 +154,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
         oldWidget.noticeTarget?.revision != widget.noticeTarget?.revision ||
         (oldWidget.noticeTarget == null) != (widget.noticeTarget == null)) {
       _flushPosition();
-      _selectedRanges.clear();
+      _clearSelection(notifySheet: true);
       _tokenCache.clear();
       _tokenizedArticle = null;
       _readProgress.value = 0.0;
@@ -156,6 +165,8 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
       _collectionStarted = false;
       _controller = _createController();
       _controller.addListener(_restoreCollection);
+      ++_highlightLoadEpoch;
+      _articleHighlights = const [];
       _loadArticleHighlights();
     }
   }
@@ -169,6 +180,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     ReaderFontsService.instance.removeListener(_onFontsChanged);
     _scrollController.dispose();
     _readProgress.dispose();
+    _selectionVersion.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -274,73 +286,349 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   }
 
   Future<void> _loadArticleHighlights() async {
+    final epoch = _highlightLoadEpoch;
     try {
       final highlights = await BookService.instance.getHighlightsForBook(
         _articleScope,
       );
-      if (mounted) setState(() => _articleHighlights = highlights);
+      if (!mounted || epoch != _highlightLoadEpoch) return;
+      setState(() => _articleHighlights = highlights);
+      _selectionVersion.value++;
     } catch (_) {
       // The reader remains usable if annotation storage is unavailable.
     }
   }
 
-  Future<void> _saveArticleHighlight(String text, int colorIndex) async {
-    final article = _controller.state.article;
-    if (article == null) return;
-    final ranges = Map<int, ({int startOffset, int endOffset})>.of(
-      _selectedRanges,
-    );
-    var saved = 0;
-    for (final entry in ranges.entries) {
-      if (entry.key < 0 || entry.key >= article.lines.length) continue;
-      final line = article.lines[entry.key].text;
-      final start = entry.value.startOffset.clamp(0, line.length);
-      final end = entry.value.endOffset.clamp(start, line.length);
-      if (start == end) continue;
-      final highlight = BookHighlight(
-        id: 'article_range_${widget.articleId}_${widget.lang}_${entry.key}_${DateTime.now().microsecondsSinceEpoch}',
-        bookId: _articleScope,
-        chapterIndex: 1,
-        pageNumber: entry.key + 1,
-        startChar: start,
-        endChar: end,
-        text: line.substring(start, end),
-        color: colorIndex,
-        createdAt: DateTime.now().toIso8601String(),
-      );
-      await BookService.instance.saveHighlight(highlight);
-      saved++;
+  Future<void> _loadArticleNotes() async {
+    try {
+      final prefix = 'article:${widget.articleId}:${widget.lang}:';
+      final notes =
+          await NoteService.instance.getNotesForFeature(UserItem.featureArticle);
+      if (!mounted) return;
+      final map = <String, String>{};
+      for (final n in notes) {
+        if (n.targetId.startsWith(prefix)) {
+          map[n.targetId] = n.text;
+        }
+      }
+      setState(() => _articleNotes = map);
+      _selectionVersion.value++;
+    } catch (_) {}
+  }
+
+  String _sentenceKey(int lineIndex, TextRange range) =>
+      '$lineIndex:${range.start}-${range.end}';
+
+  String _noteTargetId(_SelectedArticleSentence s) =>
+      'article:${widget.articleId}:${widget.lang}:${s.lineIndex}:${s.range.start}';
+
+  List<_SelectedArticleSentence> get _orderedSelection {
+    final list = _selectedSentences.values.toList();
+    list.sort((a, b) {
+      final lineCmp = a.lineIndex.compareTo(b.lineIndex);
+      if (lineCmp != 0) return lineCmp;
+      return a.range.start.compareTo(b.range.start);
+    });
+    return list;
+  }
+
+  ({bool hasHighlight, int? colorIndex}) _selectionHighlightInfo() {
+    final colors = <int>{};
+    for (final s in _selectedSentences.values) {
+      for (final h in _articleHighlights) {
+        if (!h.id.startsWith('article_range_')) continue;
+        if (h.pageNumber == s.lineIndex + 1 &&
+            h.startChar < s.range.end &&
+            h.endChar > s.range.start) {
+          colors.add(h.color);
+        }
+      }
     }
-    if (saved == 0) return;
-    await _loadArticleHighlights();
-    if (mounted) {
-      setState(() {
-        _tapSentence = null;
-        _selectedRanges.clear();
+    return (
+      hasHighlight: colors.isNotEmpty,
+      colorIndex: colors.length == 1 ? colors.first : null,
+    );
+  }
+
+  void _syncSelectionSheet() {
+    if (_selectedSentences.isNotEmpty && _selectionSheetController == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _selectionSheetController != null) return;
+        if (_selectedSentences.isEmpty) return;
+        final sheet = _scaffoldKey.currentState?.showBottomSheet(
+          (ctx) => ListenableBuilder(
+            listenable: _selectionVersion,
+            builder: (ctx, _) {
+              if (_selectedSentences.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return _buildSelectionBar();
+            },
+          ),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+        );
+        _selectionSheetController = sheet;
+        sheet?.closed.whenComplete(() {
+          if (_selectionSheetController != sheet) return;
+          _selectionSheetController = null;
+          if (mounted && _selectedSentences.isNotEmpty) {
+            _clearSelection();
+          }
+        });
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-        content: Text('Highlight saved'),
-        duration: Duration(seconds: 1),
-        ),
-      );
+      WidgetsBinding.instance.scheduleFrame();
+    } else if (_selectedSentences.isEmpty && _selectionSheetController != null) {
+      final sheet = _selectionSheetController;
+      _selectionSheetController = null;
+      sheet?.close();
     }
   }
 
-  Future<void> _clearArticleHighlights(String text, int page) async {
-    final ranges = Map<int, ({int startOffset, int endOffset})>.of(
-      _selectedRanges,
-    );
+  void _toggleSentenceSelection(int lineIndex, TextRange range) {
+    final article = _controller.state.article;
+    if (article == null || lineIndex < 0 || lineIndex >= article.lines.length) {
+      return;
+    }
+    final lineText = article.lines[lineIndex].text;
+    final start = range.start.clamp(0, lineText.length);
+    final end = range.end.clamp(start, lineText.length);
+    if (start == end) return;
+
+    final key = _sentenceKey(lineIndex, TextRange(start: start, end: end));
+    setState(() {
+      if (_selectedSentences.containsKey(key)) {
+        _selectedSentences.remove(key);
+      } else {
+        _selectedSentences[key] = (
+          lineIndex: lineIndex,
+          range: TextRange(start: start, end: end),
+          text: lineText.substring(start, end),
+        );
+      }
+    });
+    _selectionVersion.value++;
+    _syncSelectionSheet();
+  }
+
+  void _clearSelection({bool notifySheet = false}) {
+    if (_selectedSentences.isEmpty && !notifySheet) return;
+    if (mounted) {
+      setState(() => _selectedSentences.clear());
+    } else {
+      _selectedSentences.clear();
+    }
+    _selectionVersion.value++;
+    _syncSelectionSheet();
+  }
+
+  Future<void> _saveArticleHighlight(int colorIndex) async {
+    final article = _controller.state.article;
+    final selected = _orderedSelection;
+    if (article == null || selected.isEmpty) return;
+
+    unawaited(HighlightUsageService.instance.record(colorIndex));
+    _clearSelection();
+
+    final toDelete = <String>[];
+    final updated = List<BookHighlight>.from(_articleHighlights);
+    final createdList = <BookHighlight>[];
+
+    for (final s in selected) {
+      final newId =
+          'article_range_${widget.articleId}_${widget.lang}_${s.lineIndex}_${s.range.start}_${s.range.end}';
+      updated.removeWhere((h) {
+        final overlaps = h.id.startsWith('article_range_') &&
+            h.pageNumber == s.lineIndex + 1 &&
+            h.startChar < s.range.end &&
+            h.endChar > s.range.start;
+        if (overlaps && h.id != newId) toDelete.add(h.id);
+        return overlaps || h.id == newId;
+      });
+      final created = BookHighlight(
+        id: newId,
+        bookId: _articleScope,
+        chapterIndex: 1,
+        pageNumber: s.lineIndex + 1,
+        startChar: s.range.start,
+        endChar: s.range.end,
+        text: s.text,
+        color: colorIndex,
+        createdAt: DateTime.now().toIso8601String(),
+      );
+      updated.add(created);
+      createdList.add(created);
+    }
+
+    final mutationEpoch = ++_highlightLoadEpoch;
+    if (mounted) {
+      setState(() => _articleHighlights = updated);
+    }
+
+    for (final id in toDelete) {
+      await BookService.instance.deleteHighlight(id);
+    }
+    for (final h in createdList) {
+      await BookService.instance.saveHighlight(h);
+    }
+    if (mounted && _highlightLoadEpoch == mutationEpoch) {
+      await _loadArticleHighlights();
+    }
+  }
+
+  Future<void> _clearArticleHighlights() async {
+    final selected = _orderedSelection;
+    if (selected.isEmpty) return;
+    _clearSelection();
+
+    final toDelete = <String>[];
     for (final h in _articleHighlights) {
       if (!h.id.startsWith('article_range_')) continue;
-      final range = ranges[h.pageNumber - 1];
-      if (range != null &&
-          h.startChar < range.endOffset &&
-          h.endChar > range.startOffset) {
-        await BookService.instance.deleteHighlight(h.id);
+      final overlaps = selected.any(
+        (s) =>
+            h.pageNumber == s.lineIndex + 1 &&
+            h.startChar < s.range.end &&
+            h.endChar > s.range.start,
+      );
+      if (overlaps) toDelete.add(h.id);
+    }
+    final mutationEpoch = ++_highlightLoadEpoch;
+    if (mounted && toDelete.isNotEmpty) {
+      setState(() {
+        _articleHighlights = _articleHighlights
+            .where((h) => !toDelete.contains(h.id))
+            .toList(growable: false);
+      });
+    }
+    for (final id in toDelete) {
+      await BookService.instance.deleteHighlight(id);
+    }
+    if (mounted && _highlightLoadEpoch == mutationEpoch) {
+      await _loadArticleHighlights();
+    }
+  }
+
+  void _copySelectedSentences() {
+    final ordered = _orderedSelection;
+    if (ordered.isEmpty) return;
+    final count = ordered.length;
+    final text = ordered.map((s) => s.text).join(' ');
+    Clipboard.setData(ClipboardData(text: text)).then((_) {
+      if (!mounted) return;
+      _clearSelection();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            count == 1
+                ? 'Sentence copied to clipboard'
+                : '$count sentences copied to clipboard',
+          ),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    });
+  }
+
+  void _shareSelectedSentences() {
+    final ordered = _orderedSelection;
+    if (ordered.isEmpty) return;
+    final text = ordered.map((s) => s.text).join(' ');
+    _clearSelection();
+    _shareArticle(text);
+  }
+
+  Future<void> _saveNoteForSelection(
+    _SelectedArticleSentence anchor,
+    String text,
+  ) async {
+    final targetId = _noteTargetId(anchor);
+    final trimmed = text.trim();
+    try {
+      if (trimmed.isEmpty) {
+        await NoteService.instance.deleteNote(UserItem.featureArticle, targetId);
+        if (mounted) {
+          setState(() {
+            _articleNotes = Map<String, String>.from(_articleNotes)
+              ..remove(targetId);
+          });
+          _selectionVersion.value++;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Note deleted'),
+              duration: Duration(seconds: 1),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        return;
+      }
+
+      final existing = await NoteService.instance
+          .getNoteForTarget(UserItem.featureArticle, targetId);
+      final now = DateTime.now();
+      final note = Note(
+        id: (existing?.id != null && existing!.id.isNotEmpty)
+            ? existing.id
+            : const Uuid().v4(),
+        feature: UserItem.featureArticle,
+        targetId: targetId,
+        text: trimmed,
+        contextText: anchor.text,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      );
+      await NoteService.instance.saveNote(note);
+      if (mounted) {
+        setState(() {
+          _articleNotes = {
+            ..._articleNotes,
+            targetId: trimmed,
+          };
+        });
+        _selectionVersion.value++;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Note saved'),
+            duration: Duration(seconds: 1),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Note could not be saved: $e'),
+            duration: const Duration(seconds: 3),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
     }
-    await _loadArticleHighlights();
+  }
+
+  Widget _buildSelectionBar() {
+    final ordered = _orderedSelection;
+    final first = ordered.first;
+    final articleTitle = _controller.state.article?.title ?? widget.initialTitle;
+    final info = _selectionHighlightInfo();
+    return VerseActionBar(
+      key: ValueKey((widget.articleId, widget.lang, _sentenceKey(first.lineIndex, first.range))),
+      selectedCount: ordered.length,
+      selectionUnitLabel: 'sentence',
+      verseReferenceLabel: articleTitle,
+      initialNoteText: _articleNotes[_noteTargetId(first)],
+      onCopy: _copySelectedSentences,
+      onShare: _shareSelectedSentences,
+      onNote: () {},
+      onSaveNote: (text) => _saveNoteForSelection(first, text),
+      onHighlightColor: _saveArticleHighlight,
+      onRemoveHighlight: _clearArticleHighlights,
+      currentColorIndex: info.colorIndex,
+      hasHighlight: info.hasHighlight,
+      onClear: _clearSelection,
+    );
   }
 
   void _openScriptureRef(ParsedScriptureRef parsed, String refText) {
@@ -386,8 +674,16 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
             l10n?.appTitle ??
             'Article';
 
-        return Scaffold(
-          backgroundColor: appearance.background(tokens),
+        return PopScope(
+          canPop: _selectedSentences.isEmpty,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _selectedSentences.isNotEmpty) {
+              _clearSelection();
+            }
+          },
+          child: Scaffold(
+            key: _scaffoldKey,
+            backgroundColor: appearance.background(tokens),
           appBar: _isChromeHidden
               ? null
               : AppBar(
@@ -475,45 +771,11 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                       },
                     ),
                   ),
-                if (_tapSentence != null && state.article != null)
-                  Positioned(
-                    left: 12,
-                    right: 12,
-                    bottom: 12,
-                    child: Center(
-                      child: FloatingSelectionBar(
-                        onSwatch: (color) {
-                          final selected = _tapSentence;
-                          final article = _controller.state.article;
-                          if (selected == null || article == null) return;
-                          final text =
-                              article.lines[selected.lineIndex].text.substring(
-                            selected.range.start,
-                            selected.range.end,
-                          );
-                          _saveArticleHighlight(text, color);
-                        },
-                        onDismiss: () => setState(() {
-                          _tapSentence = null;
-                          _selectedRanges.clear();
-                        }),
-                        actions: [
-                          SelectionBarAction(
-                            icon: Icons.close_rounded,
-                            tooltip: 'Clear selection',
-                            onTap: () => setState(() {
-                              _tapSentence = null;
-                              _selectedRanges.clear();
-                            }),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
-        );
+        ),
+      );
       },
     );
   }
@@ -559,7 +821,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: () {
-                  _selectedRanges.clear();
+                  _clearSelection();
                   _controller.loadArticle();
                 },
                 icon: const Icon(Icons.refresh_rounded),
@@ -604,33 +866,9 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
             fontWeight: appearance.fontWeight,
             fontStyle: appearance.fontStyle,
           ),
-          child: Listener(
-            onPointerDown: (_) {
-              final previous = _tapSentence;
-              if (previous == null) return;
-              Future<void>.delayed(const Duration(milliseconds: 180), () {
-                if (!mounted || _tapSentence != previous) return;
-                setState(() {
-                  _tapSentence = null;
-                  _selectedRanges.clear();
-                });
-              });
-            },
-          child: DoubleTapDictionaryArea(
-              contextMenuBuilder:
-                  (context, selectableRegionState, selectedText) {
-              return buildReaderSelectionToolbar(
-                context,
-                selectableRegionState,
-                1,
-                selectedText: selectedText,
-                onClearHighlight: _clearArticleHighlights,
-                onHighlight: (text, _) => _saveArticleHighlight(text, 0),
-                onHighlightWithColor: (text, _, colorIndex) =>
-                    _saveArticleHighlight(text, colorIndex),
-                onShare: _shareArticle,
-              );
-            },
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: _selectedSentences.isNotEmpty ? _clearSelection : null,
             child: CustomScrollView(
               controller: _scrollController,
               physics: const BouncingScrollPhysics(),
@@ -687,6 +925,16 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                               )
                               .toList(growable: false);
 
+                          final selectedForLine = _selectedSentences.values
+                              .where((s) => s.lineIndex == lineIndex)
+                              .map((s) => s.range)
+                              .toList(growable: false);
+                          final hasNote = _articleNotes.keys.any(
+                            (k) => k.startsWith(
+                              'article:${widget.articleId}:${widget.lang}:$lineIndex:',
+                            ),
+                          );
+
                           final item = _ArticleLineItem(
                             key: builderIndex < 8
                                 ? null
@@ -701,42 +949,10 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                             fontFamily: fontFamily,
                             appearance: appearance,
                             onScriptureTap: _openScriptureRef,
-                            selectedSentence:
-                                _tapSentence?.lineIndex == lineIndex
-                                    ? _tapSentence?.range
-                                    : null,
-                            onSentenceTap: (range) {
-                              setState(() {
-                                if (_tapSentence?.lineIndex == lineIndex &&
-                                    _tapSentence?.range == range) {
-                                  _tapSentence = null;
-                                  _selectedRanges.clear();
-                                } else {
-                                  _tapSentence = (
-                                    lineIndex: lineIndex,
-                                    range: range,
-                                  );
-                                  _selectedRanges
-                                    ..clear()
-                                    ..[lineIndex] = (
-                                      startOffset: range.start,
-                                      endOffset: range.end,
-                                    );
-                                }
-                              });
-                            },
-                            onSelection: (range) {
-                              if (range == null ||
-                                  range.startOffset == range.endOffset) {
-                                if (_tapSentence == null)
-                                _selectedRanges.remove(lineIndex);
-                              } else if (_tapSentence == null) {
-                                _selectedRanges[lineIndex] = (
-                                  startOffset: range.startOffset,
-                                  endOffset: range.endOffset,
-                                );
-                              }
-                            },
+                            selectedSentences: selectedForLine,
+                            hasNote: hasNote,
+                            onSentenceTap: (range) =>
+                                _toggleSentenceSelection(lineIndex, range),
                           );
 
                           if (builderIndex < 8) {
@@ -760,7 +976,6 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -941,9 +1156,9 @@ class _ArticleLineItem extends StatefulWidget {
   final String? fontFamily;
   final ReaderAppearance appearance;
   final void Function(ParsedScriptureRef parsed, String refText) onScriptureTap;
-  final TextRange? selectedSentence;
+  final List<TextRange> selectedSentences;
+  final bool hasNote;
   final ValueChanged<TextRange> onSentenceTap;
-  final ValueChanged<SelectedContentRange?> onSelection;
 
   const _ArticleLineItem({
     super.key,
@@ -957,9 +1172,9 @@ class _ArticleLineItem extends StatefulWidget {
     required this.fontFamily,
     required this.appearance,
     required this.onScriptureTap,
-    required this.selectedSentence,
+    required this.selectedSentences,
+    this.hasNote = false,
     required this.onSentenceTap,
-    required this.onSelection,
   });
 
   @override
@@ -1017,7 +1232,19 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
     );
 
     final spans = <InlineSpan>[];
-    final sentences = ReaderSentenceRanges.inText(widget.line.text);
+    final protectedRanges = <TextRange>[];
+    var refOffset = 0;
+    for (final token in widget.tokens) {
+      final refEnd = refOffset + token.text.length;
+      if (token.isReference && token.ref != null) {
+        protectedRanges.add(TextRange(start: refOffset, end: refEnd));
+      }
+      refOffset = refEnd;
+    }
+    final sentences = ReaderSentenceRanges.inText(
+      widget.line.text,
+      protectedRanges: protectedRanges,
+    );
     var offset = 0;
 
     for (final token in widget.tokens) {
@@ -1053,7 +1280,7 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
                 decorationColor: widget.accentColor.withValues(alpha: 0.6),
               )
             : baseStyle;
-        if (sentence != null && sentence == widget.selectedSentence) {
+        if (sentence != null && widget.selectedSentences.contains(sentence)) {
           style = style.copyWith(
             decoration: TextDecoration.underline,
             decorationStyle: TextDecorationStyle.dotted,
@@ -1097,25 +1324,38 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
           : null,
     );
 
-    final selectionChild = ReaderSelectionLine(
-      onSelection: widget.onSelection,
-      child: TextRangeHighlightLayer(
-        ranges: [
-          for (final highlight in widget.highlights)
-            TextRangePaint(
-              TextRange(start: highlight.startChar, end: highlight.endChar),
-              ReaderAppearance.highlightColorByIndex(highlight.color)
-                  .withValues(alpha: 0.38),
-            ),
-          if (widget.selectedSentence != null)
-            TextRangePaint(
-              widget.selectedSentence!,
-              widget.accentColor.withValues(alpha: 0.13),
-            ),
-        ],
+    final baseSelectionChild = TextRangeHighlightLayer(
+      ranges: [
+        for (final highlight in widget.highlights)
+          TextRangePaint(
+            TextRange(start: highlight.startChar, end: highlight.endChar),
+            ReaderAppearance.highlightColorByIndex(highlight.color)
+                .withValues(alpha: 0.38),
+          ),
+        for (final range in widget.selectedSentences)
+          TextRangePaint(
+            range,
+            widget.accentColor.withValues(alpha: 0.13),
+          ),
+      ],
       child: richText,
-      ),
     );
+    final selectionChild = !widget.hasNote
+        ? baseSelectionChild
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: baseSelectionChild),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, top: 4),
+                child: Icon(
+                  Icons.edit_note_rounded,
+                  size: 16,
+                  color: widget.accentColor,
+                ),
+              ),
+            ],
+          );
 
     if (widget.line.isHeading) {
       return Padding(
