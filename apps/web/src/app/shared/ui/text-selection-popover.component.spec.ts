@@ -301,4 +301,24 @@ describe('TextSelectionPopoverComponent (Consolidated Inline Reader Toolbar)', (
     expect(window.getSelection()?.toString()).toBe('grace');
     mark.remove();
   });
+
+  it('supports custom selectionUnitLabel, selectionTitle, and showClear in floatingSheet mode', () => {
+    fixture.componentRef.setInput('floatingSheet', true);
+    fixture.componentRef.setInput('selectionUnitLabel', 'sentence');
+    fixture.componentRef.setInput('selectedCount', 1);
+    fixture.componentRef.setInput('referenceLabel', 'Living by Faith · Ch. 1');
+    fixture.componentRef.setInput('showAskAi', false);
+    fixture.componentRef.setInput('showNote', true);
+    fixture.componentRef.setInput('showClear', true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.dock-heading-copy strong')?.textContent?.trim()).toBe('Selected sentence');
+    expect(el.querySelector('.dock-action[aria-label="Ask AI"]')).toBeNull();
+    expect(el.querySelector('.dock-clear')).toBeTruthy();
+
+    fixture.componentRef.setInput('selectedCount', 2);
+    fixture.detectChanges();
+    expect(el.querySelector('.dock-heading-copy strong')?.textContent?.trim()).toBe('Selected sentences');
+  });
 });

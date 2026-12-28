@@ -83,4 +83,33 @@ describe('BookHighlightsService', () => {
       }),
     );
   });
+
+  it('saves, reads, deletes, and syncs article scope notes via UserItemsSyncService', () => {
+    service.saveNoteForScope('article:a1:en', 3, 'Grace abounds.', 'Important point');
+    expect(service.noteForScope('article:a1:en', 3)).toBe('Important point');
+    expect(enqueueItem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'scope_note:article:a1:en:3',
+        itemType: 'note',
+        feature: 'article',
+        targetId: 'article:a1:en',
+        verseStart: 3,
+        text: 'Grace abounds.',
+        contextText: 'Important point',
+        deleted: false,
+      }),
+    );
+
+    enqueueItem.mockClear();
+    service.saveNoteForScope('article:a1:en', 3, 'Grace abounds.', '');
+    expect(service.noteForScope('article:a1:en', 3)).toBe('');
+    expect(enqueueItem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'scope_note:article:a1:en:3',
+        itemType: 'note',
+        feature: 'article',
+        deleted: true,
+      }),
+    );
+  });
 });

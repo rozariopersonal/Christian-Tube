@@ -40,6 +40,8 @@ describe('BookReaderComponent UI elements', () => {
   let fixture: ComponentFixture<BookReaderComponent>;
   let saveNote: ReturnType<typeof vi.fn>;
   let noteFor: ReturnType<typeof vi.fn>;
+  let addRange: ReturnType<typeof vi.fn>;
+  let clearRange: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     if (!HTMLDialogElement.prototype.showModal) {
@@ -54,6 +56,8 @@ describe('BookReaderComponent UI elements', () => {
     }
     saveNote = vi.fn();
     noteFor = vi.fn(() => 'Existing reflection');
+    addRange = vi.fn();
+    clearRange = vi.fn();
 
     const paramMap$ = new BehaviorSubject(convertToParamMap({ id: 'b1' }));
     const queryParamMap$ = new BehaviorSubject(convertToParamMap({ chapter: '1' }));
@@ -126,7 +130,8 @@ describe('BookReaderComponent UI elements', () => {
             saveNote,
             setHighlight: vi.fn(),
             toggleBookmark: vi.fn(),
-            clearRange: vi.fn(),
+            addRange,
+            clearRange,
           },
         },
         {
@@ -183,5 +188,33 @@ describe('BookReaderComponent UI elements', () => {
       '',
     );
     expect(fixture.componentInstance.showNoteModal()).toBe(false);
+  });
+
+  it('supports multi-sentence tap selection with floatingSheet VerseActionBar (without Ask AI)', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const sentences = Array.from(el.querySelectorAll<HTMLElement>('.sentence-span'));
+    expect(sentences.length).toBeGreaterThanOrEqual(2);
+
+    sentences[0].click();
+    fixture.detectChanges();
+
+    expect(sentences[0].classList.contains('sentence-selected')).toBe(true);
+    expect(el.querySelector('.sel-popover.floating-sheet')).toBeTruthy();
+    expect(el.querySelector('.dock-heading-copy strong')?.textContent?.trim()).toBe('Selected sentence');
+    expect(el.querySelector('.dock-action[aria-label="Ask AI"]')).toBeNull();
+    expect(el.querySelector('.dock-action[aria-label="Note"]')).toBeTruthy();
+    expect(el.querySelector('.dock-action[aria-label="Copy"]')).toBeTruthy();
+    expect(el.querySelector('.dock-action[aria-label="Share"]')).toBeTruthy();
+
+    sentences[1].click();
+    fixture.detectChanges();
+    expect(el.querySelector('.dock-heading-copy strong')?.textContent?.trim()).toBe('Selected sentences');
+
+    const firstSwatch = el.querySelector<HTMLButtonElement>('.dock-swatch');
+    firstSwatch?.click();
+    fixture.detectChanges();
+
+    expect(addRange).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('.sel-popover')).toBeNull();
   });
 });

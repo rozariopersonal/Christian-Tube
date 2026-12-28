@@ -266,4 +266,109 @@ describe('ArticleReaderComponent parity', () => {
     expect(sheetDe).not.toBeNull();
     expect((sheetDe.componentInstance as ScriptureVerseSheetComponent).language()).toBe('ta');
   });
+
+  it('supports multi-sentence tap selection, floatingSheet action bar, and sentence-anchored article notes', async () => {
+    const scopeNotesSignal = signal<Record<string, {
+      key: string; scopeKey: string; line: number; start?: number; end?: number; text: string; note: string; createdAt: string;
+    }>>({});
+    const hlService = TestBed.inject(BookHighlightsService) as unknown as {
+      textRanges: ReturnType<typeof signal<Record<string, unknown[]>>>;
+      rangesForLine: () => unknown[];
+      addRange?: ReturnType<typeof vi.fn>;
+      clearRange?: ReturnType<typeof vi.fn>;
+      scopeNotesForLine?: (scopeKey: string, line: number) => unknown[];
+      noteForScope?: (scopeKey: string, line: number, start?: number, end?: number) => string;
+      saveNoteForScope?: ReturnType<typeof vi.fn>;
+    };
+    hlService.addRange = vi.fn();
+    hlService.clearRange = vi.fn();
+    hlService.scopeNotesForLine = (scopeKey, line) =>
+      Object.values(scopeNotesSignal()).filter((n) => n.scopeKey === scopeKey && n.line === line);
+    hlService.noteForScope = (scopeKey, line, start, end) => {
+      if (start !== undefined && end !== undefined) {
+        return scopeNotesSignal()[`${scopeKey}:${line}:${start}-${end}`]?.note ?? '';
+      }
+      return scopeNotesSignal()[`${scopeKey}:${line}`]?.note ?? '';
+    };
+    hlService.saveNoteForScope = vi.fn((scopeKey, line, text, note, start, end) => {
+      const key = `${scopeKey}:${line}:${start}-${end}`;
+      scopeNotesSignal.set({
+        ...scopeNotesSignal(),
+        [key]: { key, scopeKey, line, start, end, text, note, createdAt: '2026-01-01T00:00:00Z' },
+      });
+    });
+
+    fetchArticle.mockResolvedValue({
+      id: 'a1',
+      title: 'Grace Alone',
+      author: 'Test Author',
+      date: '2026-01-01',
+      lines: [{ line: 1, text: 'Grace abounds. Mercy endures. Hope remains.' }],
+    });
+
+    const fixture = TestBed.createComponent(ArticleReaderComponent);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(fixture.componentInstance.article()).not.toBeNull());
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const sentences = Array.from(el.querySelectorAll<HTMLElement>('.sentence-span'));
+    expect(sentences.map((s) => s.textContent?.trim())).toEqual([
+      'Grace abounds.',
+      'Mercy endures.',
+      'Hope remains.',
+    ]);
+
+    sentences[0].click();
+    fixture.detectChanges();
+    expect(sentences[0].classList.contains('sentence-selected')).toBe(true);
+    expect(el.querySelector('.sel-popover.floating-sheet')).toBeTruthy();
+    expect(el.querySelector('.dock-heading-copy strong')?.textContent?.trim()).toBe('Selected sentence');
+    expect(el.querySelector('.dock-action[aria-label="Ask AI"]')).toBeNull();
+    expect(el.querySelector('.dock-action[aria-label="Note"]')).toBeTruthy();
+
+    el.querySelector<HTMLButtonElement>('.dock-action[aria-label="Note"]')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.note-context-preview')?.textContent?.trim()).toBe(
+      'Grace abounds.',
+    );
+
+    const textarea = el.querySelector<HTMLTextAreaElement>('.note-textarea')!;
+    textarea.value = 'Heart of the gospel';
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.modal-primary-actions .pill-chip.active')?.click();
+    fixture.detectChanges();
+
+    expect(hlService.saveNoteForScope).toHaveBeenCalledWith(
+      'article:a1:en',
+      0,
+      'Grace abounds.',
+      'Heart of the gospel',
+      0,
+      14,
+    );
+    expect(el.querySelector('.sel-popover')).toBeNull();
+
+    // Note badge and inline card must appear right after sentence 0, BEFORE sentence 1
+    const para = el.querySelector('.article-para')!;
+    const children = Array.from(para.children);
+    const sent0Idx = children.findIndex((c) => c.classList.contains('sentence-span') && c.textContent?.includes('Grace abounds.'));
+    const cardIdx = children.findIndex((c) => c.classList.contains('sentence-note-card'));
+    const sent1Idx = children.findIndex((c) => c.classList.contains('sentence-span') && c.textContent?.includes('Mercy endures.'));
+    expect(cardIdx).toBeGreaterThan(sent0Idx);
+    expect(cardIdx).toBeLessThan(sent1Idx);
+    expect(el.querySelector('.sentence-note-card-text')?.textContent?.trim()).toBe('Heart of the gospel');
+    expect(el.querySelector('.sentence-note-badge')).toBeTruthy();
+
+    // Tap first and second sentence together and apply highlight colour
+    const nextSentences = Array.from(el.querySelectorAll<HTMLElement>('.sentence-span'));
+    nextSentences[0].click();
+    nextSentences[1].click();
+    fixture.detectChanges();
+    expect(el.querySelector('.dock-heading-copy strong')?.textContent?.trim()).toBe('Selected sentences');
+    el.querySelector<HTMLButtonElement>('.dock-swatch')?.click();
+    fixture.detectChanges();
+    expect(hlService.addRange).toHaveBeenCalledTimes(2);
+  });
 });

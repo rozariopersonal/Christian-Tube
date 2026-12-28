@@ -49,7 +49,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         <div class="dock-heading">
           <span class="dock-heading-icon material-symbols-rounded" aria-hidden="true">auto_awesome</span>
           <span class="dock-heading-copy">
-            <strong>{{ selectedCount() === 1 ? 'Selected verse' : 'Selected verses' }}</strong>
+            <strong>{{ headingLabel() }}</strong>
             <small>{{ referenceLabel() }}</small>
           </span>
           @if (floatingSheet() && !docked() && showClose()) {
@@ -66,7 +66,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         </div>
         <div class="dock-palette" role="group" aria-label="Highlight colours">
           <span class="dock-palette-icon material-symbols-rounded" aria-hidden="true">palette</span>
-          @if (activeColor()) {
+          @if (showClear() || activeColor()) {
             <button type="button" class="dock-clear" aria-label="Clear highlight" title="Clear highlight" (click)="onClear()">
               <span class="material-symbols-rounded" aria-hidden="true">format_color_reset</span>
             </button>
@@ -693,10 +693,14 @@ export class TextSelectionPopoverComponent {
   readonly docked = input(false);
   readonly floatingSheet = input(false);
   readonly selectedCount = input(1);
+  readonly selectionUnitLabel = input('verse');
+  readonly selectionUnitPluralLabel = input<string | null>(null);
+  readonly selectionTitle = input<string | null>(null);
   readonly referenceLabel = input('');
   readonly showCrossRefs = input(false);
   readonly allSwatches = HIGHLIGHT_PALETTE;
   readonly activeColor = input<string | null>(null);
+  readonly showClear = input(false);
   readonly showAskAi = input<boolean>(false);
   readonly showBookmark = input<boolean>(false);
   readonly isBookmarked = input<boolean>(false);
@@ -750,6 +754,14 @@ export class TextSelectionPopoverComponent {
 
   contrastFor(hex: string): string {
     return contrastColorFor(hex);
+  }
+
+  headingLabel(): string {
+    const explicit = this.selectionTitle();
+    if (explicit) return explicit;
+    const unit = this.selectionUnitLabel();
+    const plural = this.selectionUnitPluralLabel() ?? `${unit}s`;
+    return `Selected ${this.selectedCount() === 1 ? unit : plural}`;
   }
 
   isColorActive(swatchHex: string): boolean {
