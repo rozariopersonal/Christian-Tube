@@ -216,5 +216,43 @@ describe('BookReaderComponent UI elements', () => {
 
     expect(addRange).toHaveBeenCalledTimes(2);
     expect(el.querySelector('.sel-popover')).toBeNull();
+
+    // Test toggle off, clear highlight, copy, share, and sentence note save + Ctrl+Enter
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    sentences[0].click();
+    fixture.detectChanges();
+    sentences[0].click();
+    fixture.detectChanges();
+    expect(el.querySelector('.sel-popover')).toBeNull();
+
+    sentences[0].click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.dock-action[aria-label="Copy"]')?.click();
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('First paragraph of chapter one.'));
+    fixture.detectChanges();
+
+    sentences[0].click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.dock-action[aria-label="Share"]')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.sel-popover')).toBeNull();
+
+    sentences[0].click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.dock-action[aria-label="Note"]')?.click();
+    fixture.detectChanges();
+    const textarea = el.querySelector<HTMLTextAreaElement>('.note-textarea')!;
+    textarea.value = 'Updated sentence note';
+    textarea.dispatchEvent(new Event('input'));
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    fixture.detectChanges();
+    expect(saveNote).toHaveBeenCalledWith('b1', 1, 0, 'First paragraph of chapter one.', 'Updated sentence note');
+
+    fixture.componentInstance.selectedIndex.set(0);
+    fixture.componentInstance.onInlineClearHighlight();
+    fixture.componentInstance.onInlineCopy();
+    fixture.componentInstance.clearInlineSelection();
   });
 });

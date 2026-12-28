@@ -60,4 +60,27 @@ describe('readerSentenceRanges', () => {
       '第三句？',
     ]);
   });
+
+  it('handles ellipses before lowercase, non-terminating dots, and mixed highlight selection colors', async () => {
+    const { selectionMatchesColor } = await import('./text-highlight.util');
+    const text = 'Wait... then Go to example.com today. She said, "Amen!" Then left.';
+    const ranges = readerSentenceRanges(text);
+    expect(ranges.map((r) => text.slice(r.start, r.end))).toEqual([
+      'Wait... then Go to example.com today.',
+      'She said, "Amen!"',
+      'Then left.',
+    ]);
+
+    const res = selectionMatchesColor(
+      [
+        { key: 'a', scopeKey: 's', line: 0, sentenceIndex: 0, start: 0, end: 5, text: 'a' },
+        { key: 'b', scopeKey: 's', line: 0, sentenceIndex: 1, start: 6, end: 10, text: 'b' },
+      ],
+      () => [
+        { id: '1', scopeKey: 's', line: 0, start: 0, end: 5, text: 'a', color: '#FEF08A', createdAt: '' },
+        { id: '2', scopeKey: 's', line: 0, start: 6, end: 10, text: 'b', color: '#DBEAFE', createdAt: '' },
+      ],
+    );
+    expect(res).toEqual({ hasHighlight: true, color: null });
+  });
 });

@@ -370,5 +370,35 @@ describe('ArticleReaderComponent parity', () => {
     el.querySelector<HTMLButtonElement>('.dock-swatch')?.click();
     fixture.detectChanges();
     expect(hlService.addRange).toHaveBeenCalledTimes(2);
+
+    // Click note badge to re-open, then delete note; also test copy/clear/toggle-off
+    const badge = el.querySelector<HTMLButtonElement>('.sentence-note-badge')!;
+    badge.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.showNoteModal()).toBe(true);
+    el.querySelector<HTMLButtonElement>('.note-delete-btn')?.click();
+    fixture.detectChanges();
+    expect(hlService.saveNoteForScope).toHaveBeenCalledWith(
+      'article:a1:en',
+      0,
+      'Grace abounds.',
+      '',
+      0,
+      14,
+    );
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const latestSentences = Array.from(el.querySelectorAll<HTMLElement>('.sentence-span'));
+    latestSentences[1].click();
+    fixture.detectChanges();
+    latestSentences[1].click();
+    fixture.detectChanges();
+    expect(el.querySelector('.sel-popover')).toBeNull();
+
+    latestSentences[1].click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.dock-action[aria-label="Copy"]')?.click();
+    expect(writeText).toHaveBeenCalledWith('Mercy endures.');
   });
 });

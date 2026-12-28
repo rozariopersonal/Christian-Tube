@@ -112,4 +112,37 @@ describe('BookHighlightsService', () => {
       }),
     );
   });
+
+  it('migrates legacy line notes when saving range notes and syncs remote scope_note items', () => {
+    service.saveNoteForScope('article:a1:en', 1, 'Line text', 'Legacy note');
+    expect(service.noteForScope('article:a1:en', 1)).toBe('Legacy note');
+
+    // Saving a sentence-level note migrates legacy line note & replaces overlapping ranges
+    service.saveNoteForScope('article:a1:en', 1, 'First.', 'Sentence note', 0, 6);
+    expect(service.noteForScope('article:a1:en', 1)).toBe('');
+    expect(service.noteForScope('article:a1:en', 1, 0, 6)).toBe('Sentence note');
+    expect(service.scopeNotesForLine('article:a1:en', 1).length).toBe(1);
+
+    service.saveNoteForScope('article:a1:en', 1, 'First. Second.', 'Merged note', 0, 14);
+    expect(service.noteForScope('article:a1:en', 1, 0, 6)).toBe('Merged note');
+
+    // Remote sync merges scope_note with startOffset/endOffset
+    remoteItems.set([
+      {
+        id: 'scope_note:article:a2:en:2:5-15',
+        itemType: 'note',
+        feature: 'article',
+        targetId: 'article:a2:en',
+        verseStart: 2,
+        startOffset: 5,
+        endOffset: 15,
+        text: 'Remote sentence',
+        contextText: 'Synced thought',
+        deleted: false,
+        updatedAt: new Date().toISOString(),
+      },
+    ]);
+    TestBed.flushEffects();
+    expect(service.noteForScope('article:a2:en', 2, 5, 15)).toBe('Synced thought');
+  });
 });

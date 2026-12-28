@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/articles/models/article_data.dart';
@@ -212,5 +213,54 @@ void main() {
           .getHighlightsForBook('article_sentence-article_en'),
     );
     expect(cleared, isEmpty);
+
+    // Select first sentence -> open Note, save, verify note badge, delete note, copy.
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    });
+
+    await tester.tapAt(topLeft + const Offset(15, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(VerseActionBar.noteKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Article insight');
+    await tester.tap(find.byKey(VerseActionBar.saveNoteKey));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.edit_note_rounded), findsWidgets);
+
+    // Dismiss SnackBar before interacting with VerseActionBar again.
+    ScaffoldMessenger.of(tester.element(find.byType(VerseActionBar)))
+        .hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    // Update / delete note by saving empty string.
+    await tester.tap(find.byKey(VerseActionBar.noteKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.byKey(VerseActionBar.saveNoteKey));
+    await tester.pumpAndSettle();
+
+    ScaffoldMessenger.of(tester.element(find.byType(VerseActionBar)))
+        .hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    // Copy selected sentence -> closes action bar and copies text.
+    await tester.tap(find.byKey(VerseActionBar.copyKey));
+    await tester.pumpAndSettle();
+    expect(copied, 'First sentence?');
+    expect(find.byType(VerseActionBar), findsNothing);
   });
 }

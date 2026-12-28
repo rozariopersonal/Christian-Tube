@@ -183,6 +183,79 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BookHighlightsSheet), findsOneWidget);
     expect(find.text('Important truth'), findsOneWidget);
+
+    // Delete the saved note from the Highlights & Notes sheet.
+    await tester.tap(find.byTooltip('Delete note').first);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Important truth'), findsNothing);
+    Navigator.of(tester.element(find.byType(BookHighlightsSheet))).pop();
+    await tester.pumpAndSettle();
+
+    // Verify Share action invokes without crash and empty tap dismisses the bar.
+    await tester.tapAt(tester.getTopLeft(find.text(_s2)) + const Offset(20, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(VerseActionBar.shareKey));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 300));
+    await tester.pumpAndSettle();
+    expect(find.byType(VerseActionBar), findsNothing);
+  });
+
+  testWidgets(
+      'BookReaderScreen supports paged-mode sentence selection on mobile & wide spread',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(extensions: const [AppTokens.light]),
+        home: const BookReaderScreen(bookId: 'tap-action-book', useContinuous: false),
+      ),
+    );
+    final finder = find.textContaining(_s1);
+    for (var i = 0; i < 30 && finder.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+    expect(finder, findsOneWidget);
+
+    await tester.tapAt(tester.getTopLeft(finder) + const Offset(20, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(VerseActionBar), findsOneWidget);
+    await tester.tap(find.byKey(VerseActionBar.colorDotKey(4)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(VerseActionBar), findsNothing);
+
+    final pagedHls = await tester.runAsync(
+      () => BookService.instance.getHighlightsForBook('tap-action-book'),
+    );
+    expect(pagedHls, isNotEmpty);
+
+    // Clear the paged highlight via re-tap + clear swatch.
+    await tester.tapAt(tester.getTopLeft(finder) + const Offset(20, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify dual-page spread mode renders sentence selection as well.
+    await tester.binding.setSurfaceSize(const Size(1000, 800));
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getTopLeft(finder) + const Offset(20, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(VerseActionBar), findsOneWidget);
   });
 
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
