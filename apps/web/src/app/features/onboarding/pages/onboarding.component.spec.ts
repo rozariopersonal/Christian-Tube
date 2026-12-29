@@ -83,7 +83,7 @@ describe('OnboardingComponent', () => {
     fixture.detectChanges();
 
     const btn = (fixture.nativeElement as HTMLElement).querySelector(
-      '.signed-in-pill .sign-out-btn',
+      '.signed-in-pill .sign-out-btn button',
     ) as HTMLButtonElement | null;
     expect(btn).not.toBeNull();
     expect(btn?.textContent?.trim()).toBe('Sign out');
@@ -100,14 +100,14 @@ describe('OnboardingComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    const input = host.querySelector('.lang-search-input') as HTMLInputElement;
+    const input = host.querySelector('.lang-search-bar input') as HTMLInputElement;
     expect(input).not.toBeNull();
 
     input.value = 'tam';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    const chips = Array.from(host.querySelectorAll('.chip-grid .pill-chip')).map((el) =>
+    const chips = Array.from(host.querySelectorAll('.chip-grid ca-chip')).map((el) =>
       el.textContent?.trim(),
     );
     expect(chips.length).toBe(1);
@@ -246,14 +246,14 @@ describe('OnboardingComponent', () => {
 
     // All 6 channels are shown (no 4-chip cap)
     const starterGroup = host.querySelector('[role="group"][aria-label="Starter channels"]')!;
-    expect(starterGroup.querySelectorAll('button.channel-chip').length).toBe(6);
+    expect(starterGroup.querySelectorAll('ca-chip.channel-chip').length).toBe(6);
 
     // Search filters starter channels
-    const searchInput = host.querySelector('.channel-search-input') as HTMLInputElement;
+    const searchInput = host.querySelector('.channel-search-bar input') as HTMLInputElement;
     searchInput.value = 'omega';
     searchInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(starterGroup.querySelectorAll('button.channel-chip').length).toBe(1);
+    expect(starterGroup.querySelectorAll('ca-chip.channel-chip').length).toBe(1);
     expect(starterGroup.textContent).toContain('Omega Worship');
 
     // Clear search and test Clear + Select All
@@ -261,7 +261,7 @@ describe('OnboardingComponent', () => {
     searchInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    const bulkBtns = [...host.querySelectorAll<HTMLButtonElement>('.bulk-btn')];
+    const bulkBtns = [...host.querySelectorAll<HTMLButtonElement>('.bulk-btn button')];
     const selectAllBtn = bulkBtns.find((b) => b.textContent?.trim() === 'Select All')!;
     const clearBtn = bulkBtns.find((b) => b.textContent?.trim() === 'Clear')!;
 

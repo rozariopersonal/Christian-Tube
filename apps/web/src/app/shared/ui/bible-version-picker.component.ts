@@ -22,7 +22,7 @@ import {
 } from '../../core/services/bible-version-selection.service';
 import { ContentPreferencesService } from '../../core/services/content-preferences.service';
 import { OnlineBibleService } from '../../features/bible/services/online-bible.service';
-import { SearchInputComponent } from './search-input.component';
+import { CaSearchBarComponent } from './inputs/ca-search-bar.component';
 
 export interface BibleVersionSelectionEvent {
   primary: string;
@@ -34,7 +34,7 @@ export interface BibleVersionSelectionEvent {
 @Component({
   selector: 'app-bible-version-picker',
   standalone: true,
-  imports: [SearchInputComponent],
+  imports: [CaSearchBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ver-dropdown-wrap">
@@ -72,7 +72,7 @@ export interface BibleVersionSelectionEvent {
           (touchstart)="$event.stopPropagation()"
           (touchend)="$event.stopPropagation()"
         >
-          <app-search-input
+          <ca-search-bar
             placeholder="Search versions or languages..."
             [value]="search()"
             (valueChange)="search.set($event)"

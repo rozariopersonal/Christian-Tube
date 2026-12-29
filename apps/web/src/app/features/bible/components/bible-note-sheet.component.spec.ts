@@ -19,7 +19,7 @@ describe('BibleNoteSheetComponent', () => {
     const fixture = setup('', 'For God so loved the world.');
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.verse-preview')?.textContent).toContain('For God so loved');
-    const saveBtn = root.querySelector<HTMLButtonElement>('.primary-actions .active')!;
+    const saveBtn = root.querySelector<HTMLButtonElement>('.primary-actions ca-button[variant="filled"] button')!;
     expect(saveBtn.disabled).toBe(true);
     expect(saveBtn.textContent?.trim()).toBe('Save Note');
 
@@ -42,13 +42,13 @@ describe('BibleNoteSheetComponent', () => {
     fixture.componentInstance.saved.subscribe(savedSpy);
     fixture.componentInstance.deleted.subscribe(deletedSpy);
 
-    expect(root.querySelector('.primary-actions .active')?.textContent?.trim()).toBe('Update Note');
+    expect(root.querySelector('.primary-actions ca-button[variant="filled"] button')?.textContent?.trim()).toBe('Update Note');
     root.querySelector<HTMLButtonElement>('.delete-btn')!.click();
     fixture.detectChanges();
     expect(root.querySelector('[role="alertdialog"]')).not.toBeNull();
     expect(deletedSpy).not.toHaveBeenCalled();
 
-    root.querySelector<HTMLButtonElement>('.confirm-actions .danger')!.click();
+    root.querySelector<HTMLButtonElement>('.confirm-actions ca-button[variant="danger"] button')!.click();
     fixture.detectChanges();
     expect(deletedSpy).toHaveBeenCalledOnce();
     expect(savedSpy).toHaveBeenCalledWith('');

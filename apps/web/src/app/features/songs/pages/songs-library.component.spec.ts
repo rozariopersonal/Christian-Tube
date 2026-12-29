@@ -123,7 +123,7 @@ describe('SongsLibraryComponent', () => {
     comp.onSearchChange('zzz-nonexistent');
     fixture.detectChanges();
 
-    expect(root.querySelector('.state-card h3')?.textContent?.trim()).toBe(
+    expect(root.querySelector('ca-empty-state h3')?.textContent?.trim()).toBe(
       'No songs found for "zzz-nonexistent".',
     );
   });

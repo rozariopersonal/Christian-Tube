@@ -18,11 +18,14 @@ import { WebAnalyticsService } from '../../../core/analytics/web-analytics.servi
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
 import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
 import { SearchRecentsComponent } from '../../../shared/ui/search-recents.component';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
 import { MomentPlaybackContext } from '../models/moment-playback-context.model';
 import { Video, formatTimeAgo, formatViewCount } from '../models/video.model';
@@ -47,6 +50,9 @@ const MAX_RECENT_SEARCHES = 20;
     SearchRecentsComponent,
     CaEmptyStateComponent,
     CaErrorStateComponent,
+    CaModalSheetComponent,
+    CaButtonComponent,
+    CaChipComponent,
     VideoWatchedOverlaysComponent,
     FormsModule,
     RouterLink,
@@ -58,18 +64,13 @@ const MAX_RECENT_SEARCHES = 20;
       <div class="media-search-heading">
         <h1 class="heading-title">{{ shortsOnlyMode() ? 'Search Shorts' : 'Search Videos' }}</h1>
         @if (!shortsOnlyMode()) {
-          <button
-            type="button"
-            class="pill-chip moments-toggle-chip"
-            [class.active]="momentsMode()"
-            [attr.aria-pressed]="momentsMode()"
-            (click)="toggleMomentsMode()"
-          >
-            @if (momentsMode()) {
-              <span class="material-symbols-rounded chip-check" aria-hidden="true">check</span>
-            }
-            Moments
-          </button>
+          <ca-chip
+            variant="filter"
+            class="moments-toggle-chip"
+            label="Moments"
+            [selected]="momentsMode()"
+            (clicked)="toggleMomentsMode()"
+          />
         }
       </div>
 
@@ -112,9 +113,9 @@ const MAX_RECENT_SEARCHES = 20;
           />
           <div class="empty-actions">
             @if (momentsMode() || isShortsOnly()) {
-              <button type="button" class="pill-chip active" (click)="tryAll()">Try All</button>
+              <ca-button variant="filled" size="sm" label="Try All" (clicked)="tryAll()" />
             }
-            <button type="button" class="pill-chip" (click)="clearSearch()">Clear search</button>
+            <ca-button variant="outlined" size="sm" label="Clear search" (clicked)="clearSearch()" />
           </div>
         } @else {
           @if (errorMessage()) {
@@ -324,24 +325,24 @@ const MAX_RECENT_SEARCHES = 20;
                 }
                 <div class="section-head-actions">
                   @if (!selectionMode()) {
-                    <button
-                      type="button"
-                      class="pill-chip play-all-btn"
-                      aria-label="Play all video results"
-                      (click)="playAllVideos()"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
-                      Play all
-                    </button>
-                    <button
-                      type="button"
-                      class="pill-chip select-mode-btn"
-                      aria-label="Select videos for bulk actions"
-                      (click)="enterSelectionMode()"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">checklist</span>
-                      Select
-                    </button>
+                    <ca-button
+                      variant="outlined"
+                      size="sm"
+                      class="play-all-btn"
+                      leadingIcon="play_arrow"
+                      label="Play all"
+                      ariaLabel="Play all video results"
+                      (clicked)="playAllVideos()"
+                    />
+                    <ca-button
+                      variant="outlined"
+                      size="sm"
+                      class="select-mode-btn"
+                      leadingIcon="checklist"
+                      label="Select"
+                      ariaLabel="Select videos for bulk actions"
+                      (clicked)="enterSelectionMode()"
+                    />
                   }
                 </div>
               </div>
@@ -357,51 +358,49 @@ const MAX_RECENT_SEARCHES = 20;
                       {{ selectedCount() }} selected
                     </span>
                     <div class="selection-bar-controls">
-                      <button
-                        type="button"
-                        class="pill-chip"
-                        (click)="toggleSelectAllVideos()"
-                      >
-                        {{ allVideosSelected() ? 'Deselect all' : 'Select all' }}
-                      </button>
-                      <button
-                        type="button"
-                        class="pill-chip"
-                        aria-label="Cancel selection"
-                        (click)="exitSelectionMode()"
-                      >
-                        Cancel
-                      </button>
+                      <ca-button
+                        variant="ghost"
+                        size="sm"
+                        [label]="allVideosSelected() ? 'Deselect all' : 'Select all'"
+                        (clicked)="toggleSelectAllVideos()"
+                      />
+                      <ca-button
+                        variant="ghost"
+                        size="sm"
+                        label="Cancel"
+                        ariaLabel="Cancel selection"
+                        (clicked)="exitSelectionMode()"
+                      />
                     </div>
                   </div>
                   <div class="selection-bar-actions">
-                    <button
-                      type="button"
-                      class="pill-chip active bulk-play-now-btn"
+                    <ca-button
+                      variant="filled"
+                      size="sm"
+                      class="bulk-play-now-btn"
+                      leadingIcon="play_arrow"
+                      label="Play Now"
                       [disabled]="selectedCount() === 0"
-                      (click)="bulkPlayNow()"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
-                      Play Now
-                    </button>
-                    <button
-                      type="button"
-                      class="pill-chip bulk-watch-later-btn"
+                      (clicked)="bulkPlayNow()"
+                    />
+                    <ca-button
+                      variant="outlined"
+                      size="sm"
+                      class="bulk-watch-later-btn"
+                      leadingIcon="watch_later"
+                      label="Watch Later"
                       [disabled]="selectedCount() === 0"
-                      (click)="bulkAddToWatchLater()"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">watch_later</span>
-                      Watch Later
-                    </button>
-                    <button
-                      type="button"
-                      class="pill-chip bulk-create-playlist-btn"
+                      (clicked)="bulkAddToWatchLater()"
+                    />
+                    <ca-button
+                      variant="outlined"
+                      size="sm"
+                      class="bulk-create-playlist-btn"
+                      leadingIcon="playlist_add"
+                      label="Create Playlist"
                       [disabled]="selectedCount() === 0"
-                      (click)="openCreatePlaylistPrompt()"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
-                      Create Playlist
-                    </button>
+                      (clicked)="openCreatePlaylistPrompt()"
+                    />
                   </div>
                 </div>
               }
@@ -558,53 +557,44 @@ const MAX_RECENT_SEARCHES = 20;
           }
 
           @if (createPlaylistOpen()) {
-            <div class="playlist-modal-backdrop" (click)="closeCreatePlaylistPrompt()">
-              <div
-                class="playlist-modal"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="create-playlist-dialog-title"
-                (click)="$event.stopPropagation()"
-              >
-                <div class="playlist-modal-head">
-                  <div>
-                    <h2 id="create-playlist-dialog-title" class="playlist-modal-title">Create Playlist</h2>
-                    <p class="playlist-modal-sub">
-                      {{ selectedCount() }} {{ selectedCount() === 1 ? 'video' : 'videos' }} will be added to this playlist.
-                    </p>
-                  </div>
+            <ca-modal-sheet
+              class="playlist-modal"
+              [open]="true"
+              title="Create Playlist"
+              [subtitle]="selectedCount() + ' ' + (selectedCount() === 1 ? 'video' : 'videos') + ' will be added to this playlist.'"
+              [maxWidth]="440"
+              (closed)="closeCreatePlaylistPrompt()"
+            >
+              <form class="playlist-create-form" (submit)="$event.preventDefault(); confirmCreatePlaylist()">
+                <input
+                  #playlistNameInput
+                  type="text"
+                  class="playlist-name-input"
+                  placeholder="Playlist name"
+                  aria-label="Playlist name"
+                  [ngModel]="newPlaylistTitle()"
+                  (ngModelChange)="newPlaylistTitle.set($event)"
+                  name="newPlaylistTitle"
+                />
+                <div class="playlist-modal-actions">
+                  <ca-button
+                    variant="outlined"
+                    size="sm"
+                    (clicked)="closeCreatePlaylistPrompt()"
+                  >
+                    Cancel
+                  </ca-button>
+                  <ca-button
+                    type="submit"
+                    variant="filled"
+                    size="sm"
+                    [disabled]="!newPlaylistTitle().trim()"
+                  >
+                    Create
+                  </ca-button>
                 </div>
-
-                <form class="playlist-create-form" (submit)="$event.preventDefault(); confirmCreatePlaylist()">
-                  <input
-                    #playlistNameInput
-                    type="text"
-                    class="playlist-name-input"
-                    placeholder="Playlist name"
-                    aria-label="Playlist name"
-                    [ngModel]="newPlaylistTitle()"
-                    (ngModelChange)="newPlaylistTitle.set($event)"
-                    name="newPlaylistTitle"
-                  />
-                  <div class="playlist-modal-actions">
-                    <button
-                      type="button"
-                      class="pill-chip"
-                      (click)="closeCreatePlaylistPrompt()"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      class="pill-chip active"
-                      [disabled]="!newPlaylistTitle().trim()"
-                    >
-                      Create
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
+              </form>
+            </ca-modal-sheet>
           }
         }
       </app-search-layout>
@@ -1517,7 +1507,7 @@ export class SearchComponent implements OnInit, OnDestroy {
   private readonly analytics = inject(WebAnalyticsService);
   private readonly sermonRag = inject(SermonRagService);
   private readonly aiSearch = inject(AiSearchLauncherService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   private readonly searchLayout = viewChild<SearchLayoutComponent>('searchLayout');
   private readonly playlistNameInput = viewChild<ElementRef<HTMLInputElement>>('playlistNameInput');

@@ -1,6 +1,8 @@
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AppConfig } from '../../../core/config/app-config';
@@ -32,6 +34,8 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
     CaEmptyStateComponent,
     CaErrorStateComponent,
     CaSkeletonComponent,
+    CaChipComponent,
+    CaIconButtonComponent,
     RouterLink,
     VideoCardComponent,
     InfiniteScrollTriggerDirective,
@@ -87,93 +91,78 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
           </button>
 
           <div class="filter-strip" role="group" aria-label="Feed filters">
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="!hasActiveFilters()"
-              [attr.aria-pressed]="!hasActiveFilters()"
-              (click)="selectAll()"
-            >
-              All
-            </button>
+            <ca-chip
+              variant="choice"
+              label="All"
+              [selected]="!hasActiveFilters()"
+              (clicked)="selectAll()"
+            />
 
-            <button
-              type="button"
-              class="pill-chip chip-favourite"
-              [class.active]="favouriteOnly()"
-              [attr.aria-pressed]="favouriteOnly()"
-              (click)="selectFavourite()"
-            >
-              <span class="material-symbols-rounded" [class.filled]="favouriteOnly()" aria-hidden="true">favorite</span> Favourites
-            </button>
+            <ca-chip
+              variant="choice"
+              class="chip-favourite"
+              leadingIcon="favorite"
+              label="Favourites"
+              [selected]="favouriteOnly()"
+              (clicked)="selectFavourite()"
+            />
 
-            <button
-              type="button"
-              class="pill-chip chip-watch-later"
-              [class.active]="watchLaterOnly()"
-              [attr.aria-pressed]="watchLaterOnly()"
-              (click)="selectWatchLater()"
-            >
-              <span class="material-symbols-rounded" [class.filled]="watchLaterOnly()" aria-hidden="true">watch_later</span> Watch Later
-            </button>
+            <ca-chip
+              variant="choice"
+              class="chip-watch-later"
+              leadingIcon="watch_later"
+              label="Watch Later"
+              [selected]="watchLaterOnly()"
+              (clicked)="selectWatchLater()"
+            />
 
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="watchStatus() === 'in_progress'"
-              [attr.aria-pressed]="watchStatus() === 'in_progress'"
-              (click)="selectStatus('in_progress')"
-            >
-              In Progress
-            </button>
+            <ca-chip
+              variant="choice"
+              label="In Progress"
+              [selected]="watchStatus() === 'in_progress'"
+              (clicked)="selectStatus('in_progress')"
+            />
 
             @for (g of curated.publicGroups(); track g.id) {
               @if (g.videoCount > 0) {
-                <button
-                  type="button"
-                  class="pill-chip"
-                  [class.active]="selectedGroupIds().includes(g.id)"
-                  [attr.aria-pressed]="selectedGroupIds().includes(g.id)"
-                  (click)="selectGroup(g.id)"
+                <ca-chip
+                  variant="choice"
+                  [label]="g.name"
+                  [selected]="selectedGroupIds().includes(g.id)"
+                  (clicked)="selectGroup(g.id)"
                 >
-                  <app-group-avatar [iconName]="g.iconName" [iconColor]="g.iconColor" [size]="16" />
-                  {{ g.name }}
-                </button>
+                  <app-group-avatar chipAvatar [iconName]="g.iconName" [iconColor]="g.iconColor" [size]="16" />
+                </ca-chip>
               }
             }
 
             @for (ch of topChannels(); track ch.id) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="selectedChannelIds().includes(ch.id)"
-                [attr.aria-pressed]="selectedChannelIds().includes(ch.id)"
-                (click)="selectChannel(ch.id)"
+              <ca-chip
+                variant="choice"
+                [label]="ch.title"
+                [selected]="selectedChannelIds().includes(ch.id)"
+                (clicked)="selectChannel(ch.id)"
               >
                 @if (ch.avatarUrl) {
-                  <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                  <img chipAvatar class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
                 } @else {
-                  <span class="chip-avatar fallback">
+                  <span chipAvatar class="chip-avatar fallback">
                     {{ ch.title.slice(0, 1).toUpperCase() }}
                   </span>
                 }
-                {{ ch.title }}
-              </button>
+              </ca-chip>
             }
 
-            <a class="pill-chip" routerLink="/channels">+ Explore Channels</a>
+            <a class="ca-link-btn variant-outlined size-sm" routerLink="/channels">+ Explore Channels</a>
           </div>
 
-          <button
-            type="button"
-            class="icon-btn refresh-btn"
-            aria-label="Refresh feed"
-            title="Refresh"
+          <ca-icon-button
+            class="refresh-btn"
+            icon="refresh"
+            label="Refresh feed"
             [disabled]="videos.isLoading()"
-            (click)="reload()"
-          >
-            <span class="material-symbols-rounded" [class.spinning]="videos.isLoading()" aria-hidden="true">refresh</span>
-          </button>
+            (clicked)="reload()"
+          />
         </div>
       </header>
 
@@ -546,7 +535,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
       .video-grid {
         display: grid;
         gap: 24px 16px;
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
 
       @media (min-width: 600px) {
@@ -562,6 +551,8 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
       .shorts-shelf {
         margin-top: 28px;
         padding: 18px 0;
+        min-width: 0;
+        max-width: 100%;
         border-top: 1px solid var(--surface-border);
         border-bottom: 1px solid var(--surface-border);
       }

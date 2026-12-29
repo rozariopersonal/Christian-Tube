@@ -64,6 +64,8 @@ jobs:
               - '.github/workflows/**'
             web:
               - 'apps/web/**'
+              - 'packages/design-tokens/**'
+              - 'scripts/check-ui-parity.mjs'
             services:
               - 'services/**'
             transcriber:
@@ -184,6 +186,9 @@ jobs:
       - name: Install Dependencies
         run: npm ci
         working-directory: apps/web
+
+      - name: UI Parity & Design Token Guardrail
+        run: node scripts/check-ui-parity.mjs
 
       - name: Angular Unit Tests & Coverage
         run: npm test -- --watch=false --coverage --coverage-reporters=lcov --coverage-reporters=text

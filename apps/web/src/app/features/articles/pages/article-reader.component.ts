@@ -58,7 +58,7 @@ import { ArticlesService } from '../services/articles.service';
 import { ArticleControlsComponent } from '../widgets/article-controls.component';
 import { ArticleCollectionsService } from '../services/article-collections.service';
 import { articleShareUrl, formatArticleShareText, shareArticleText } from '../services/article-share';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 
 @Component({
   selector: 'app-article-reader',
@@ -1192,7 +1192,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   readonly readerFullscreen = inject(ReaderFullscreenService);
   private readonly headerSlot = inject(HeaderSlotService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   @ViewChild('topbarCenter') topbarCenterRef?: TemplateRef<unknown>;
   @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;

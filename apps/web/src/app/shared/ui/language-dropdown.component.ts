@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ContentPreferencesService } from '../../core/services/content-preferences.service';
+import { CaButtonComponent } from './primitives/ca-button.component';
 import { NativeModalDirective } from './native-modal.directive';
 import { countNoun, languageMetaFromCode } from './language-meta';
 
@@ -8,7 +9,7 @@ import { countNoun, languageMetaFromCode } from './language-meta';
   selector: 'app-language-dropdown',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NativeModalDirective],
+  imports: [FormsModule, NativeModalDirective, CaButtonComponent],
   template: `
     <button
       type="button"
@@ -145,12 +146,12 @@ import { countNoun, languageMetaFromCode } from './language-meta';
           </div>
 
           <div class="sheet-footer">
-            <button type="button" class="pill-chip" (click)="selectAllDraft()">
+            <ca-button variant="outlined" size="md" (clicked)="selectAllDraft()">
               Reset
-            </button>
-            <button type="button" class="pill-chip active" (click)="apply()">
+            </ca-button>
+            <ca-button variant="filled" size="md" (clicked)="apply()">
               Apply
-            </button>
+            </ca-button>
           </div>
       </dialog>
     }

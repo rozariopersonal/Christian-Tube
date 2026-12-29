@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { Channel, channelLanguageCodes } from '../models/channel.model';
 
 @Component({
   selector: 'app-channel-card',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="channel-card">
@@ -87,16 +88,17 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
 
         <div class="card-footer">
           <div class="primary-actions">
-            <button
-              type="button"
-              class="pill-chip follow-btn"
+            <ca-button
+              class="follow-btn"
               [class.active]="!channel().isSubscribed"
-              [attr.aria-pressed]="channel().isSubscribed"
-              (click)="subscribeToggled.emit(channel().id)"
+              [variant]="channel().isSubscribed ? 'outlined' : 'filled'"
+              size="sm"
+              [leadingIcon]="channel().isSubscribed ? 'check' : 'add'"
+              [attr.data-subscribed]="channel().isSubscribed ? 'true' : 'false'"
+              (clicked)="subscribeToggled.emit(channel().id)"
             >
-              <span class="material-symbols-rounded follow-icon" aria-hidden="true">{{ channel().isSubscribed ? 'check' : 'add' }}</span>
               {{ channel().isSubscribed ? 'Following' : 'Follow' }}
-            </button>
+            </ca-button>
             <button
               type="button"
               class="fav-btn"
@@ -112,24 +114,22 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
 
           @if (isAdmin()) {
             <div class="admin-actions">
-              <button
-                type="button"
-                class="pill-chip"
-                [attr.aria-label]="(channel().isActive ? 'Suspend ' : 'Activate ') + channel().title"
-                [title]="channel().isActive ? 'Suspend channel' : 'Activate channel'"
-                (click)="suspendToggled.emit(channel())"
+              <ca-button
+                variant="outlined"
+                size="sm"
+                [ariaLabel]="(channel().isActive ? 'Suspend ' : 'Activate ') + channel().title"
+                (clicked)="suspendToggled.emit(channel())"
               >
                 {{ channel().isActive ? 'Suspend' : 'Activate' }}
-              </button>
-              <button
-                type="button"
-                class="pill-chip danger-chip"
-                [attr.aria-label]="'Delete ' + channel().title"
-                title="Delete channel"
-                (click)="deleteRequested.emit(channel())"
+              </ca-button>
+              <ca-button
+                variant="danger"
+                size="sm"
+                [ariaLabel]="'Delete ' + channel().title"
+                (clicked)="deleteRequested.emit(channel())"
               >
                 Delete
-              </button>
+              </ca-button>
             </div>
           }
         </div>

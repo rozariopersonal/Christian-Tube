@@ -18,6 +18,7 @@ import {
   canonicalBookName,
 } from '../../books/services/scripture-ref-parser.service';
 import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { BIBLE_VERSIONS, BibleBook } from '../models/bible.model';
 import { BibleService } from '../services/bible.service';
 
@@ -38,7 +39,7 @@ const MAX_RECENTS = 20;
 @Component({
   selector: 'app-bible-search-page',
   standalone: true,
-  imports: [SearchLayoutComponent, SearchRecentsComponent, RouterLink, BibleVersionPickerComponent],
+  imports: [SearchLayoutComponent, SearchRecentsComponent, RouterLink, BibleVersionPickerComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="bible-search-page max-width-box">
@@ -105,10 +106,13 @@ const MAX_RECENTS = 20;
 
           @if (results().length > 0) {
             <div class="search-ai-action">
-              <button type="button" class="pill-chip active" (click)="askAiAboutResults()">
-                <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
-                Ask AI about these verses
-              </button>
+              <ca-button
+                variant="filled"
+                size="sm"
+                leadingIcon="auto_awesome"
+                label="Ask AI about these verses"
+                (clicked)="askAiAboutResults()"
+              />
             </div>
             @if (!directRef()) {
               <div class="results-meta">

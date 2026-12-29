@@ -14,7 +14,12 @@ import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaDialogComponent } from '../../../shared/ui/feedback/ca-dialog.component';
 import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
+import { CaTextFieldComponent } from '../../../shared/ui/inputs/ca-text-field.component';
 import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
 import {
   canonicalLanguageCode,
@@ -55,7 +60,12 @@ export interface ChannelLanguageSection {
     ChannelCardComponent,
     ChannelRequestModalComponent,
     CaEmptyStateComponent,
+    CaDialogComponent,
     CaSkeletonComponent,
+    CaButtonComponent,
+    CaChipComponent,
+    CaSearchBarComponent,
+    CaTextFieldComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -69,23 +79,21 @@ export interface ChannelLanguageSection {
         </h1>
         <div class="header-actions">
           @if (auth.isAdmin()) {
-            <button
-              type="button"
-              class="pill-chip active"
-              (click)="openModal('add')"
-            >
-              <span class="material-symbols-rounded btn-icon" aria-hidden="true">add_circle</span>
-              Add Channel
-            </button>
+            <ca-button
+              variant="filled"
+              size="sm"
+              leadingIcon="add_circle"
+              label="Add Channel"
+              (clicked)="openModal('add')"
+            />
           } @else {
-            <button
-              type="button"
-              class="pill-chip active"
-              (click)="openModal('request')"
-            >
-              <span class="material-symbols-rounded btn-icon" aria-hidden="true">playlist_add</span>
-              Request Channel
-            </button>
+            <ca-button
+              variant="filled"
+              size="sm"
+              leadingIcon="playlist_add"
+              label="Request Channel"
+              (clicked)="openModal('request')"
+            />
           }
         </div>
       </header>
@@ -139,26 +147,13 @@ export interface ChannelLanguageSection {
 
       @if (!auth.isAdmin() || activeTab() === 'browse') {
         <div class="controls">
-          <div class="search-box">
-            <span class="material-symbols-rounded" aria-hidden="true">search</span>
-            <input
-              type="search"
-              placeholder="Search channels..."
-              aria-label="Search channels"
-              [ngModel]="search()"
-              (ngModelChange)="search.set($event)"
-            />
-            @if (search()) {
-              <button
-                type="button"
-                class="clear-search-btn"
-                aria-label="Clear channel search"
-                (click)="search.set('')"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">close</span>
-              </button>
-            }
-          </div>
+          <ca-search-bar
+            class="search-box-wrap"
+            placeholder="Search channels..."
+            ariaLabel="Search channels"
+            [value]="search()"
+            (valueChange)="search.set($event)"
+          />
 
           <app-language-dropdown
             [selectedLanguages]="selectedLanguages()"
@@ -172,15 +167,12 @@ export interface ChannelLanguageSection {
 
         <div class="status-filter-row" role="group" aria-label="Channel status filter">
           @for (chip of statusFilterChips(); track chip.id) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="statusFilter() === chip.id"
-              [attr.aria-pressed]="statusFilter() === chip.id"
-              (click)="statusFilter.set(chip.id)"
-            >
-              {{ chip.label }}
-            </button>
+            <ca-chip
+              variant="choice"
+              [label]="chip.label"
+              [selected]="statusFilter() === chip.id"
+              (clicked)="statusFilter.set(chip.id)"
+            />
           }
         </div>
 
@@ -199,20 +191,18 @@ export interface ChannelLanguageSection {
               description="Try adjusting your search or language filter."
             />
             @if (search().trim().length >= 2) {
-              <button
-                type="button"
-                class="pill-chip active empty-cta"
-                (click)="openModal(auth.isAdmin() ? 'add' : 'request', search().trim())"
-              >
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">
-                  {{ auth.isAdmin() ? 'add_circle' : 'playlist_add' }}
-                </span>
-                {{
+              <ca-button
+                variant="filled"
+                size="sm"
+                class="empty-cta"
+                [leadingIcon]="auth.isAdmin() ? 'add_circle' : 'playlist_add'"
+                [label]="
                   auth.isAdmin()
-                    ? 'Search "' + search().trim() + '" on YouTube to Add'
-                    : 'Request "' + search().trim() + '" on YouTube'
-                }}
-              </button>
+                    ? 'Search &quot;' + search().trim() + '&quot; on YouTube to Add'
+                    : 'Request &quot;' + search().trim() + '&quot; on YouTube'
+                "
+                (clicked)="openModal(auth.isAdmin() ? 'add' : 'request', search().trim())"
+              />
             }
           </div>
         } @else {
@@ -272,24 +262,23 @@ export interface ChannelLanguageSection {
                     {{ req.status }}
                   </span>
                   @if (req.status === 'PENDING') {
-                    <button
-                      type="button"
-                      class="pill-chip active"
-                      [attr.aria-busy]="isRequestBusy(req.id)"
+                    <ca-button
+                      variant="filled"
+                      size="sm"
+                      [loading]="isRequestBusy(req.id)"
                       [disabled]="isRequestBusy(req.id)"
-                      (click)="approveRequest(req)"
+                      (clicked)="approveRequest(req)"
                     >
                       {{ isRequestBusy(req.id) ? 'Working...' : 'Approve' }}
-                    </button>
-                    <button
-                      type="button"
-                      class="pill-chip"
-                      [attr.aria-busy]="isRequestBusy(req.id)"
+                    </ca-button>
+                    <ca-button
+                      variant="outlined"
+                      size="sm"
                       [disabled]="isRequestBusy(req.id)"
-                      (click)="openRejectModal(req)"
+                      (clicked)="openRejectModal(req)"
                     >
                       Reject
-                    </button>
+                    </ca-button>
                   }
                 </div>
               </div>
@@ -299,71 +288,48 @@ export interface ChannelLanguageSection {
       }
 
       @if (channelToDelete(); as target) {
-        <div class="confirm-backdrop" (click)="channelToDelete.set(null)">
-          <div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-channel-title" (click)="$event.stopPropagation()">
-            <h3 id="delete-channel-title">Delete Channel?</h3>
-            <p>
-              Are you sure you want to permanently delete
-              <strong>{{ target.title }}</strong> and all of its videos?
-            </p>
-            <div class="confirm-actions">
-              <button type="button" class="pill-chip" (click)="channelToDelete.set(null)">
-                Cancel
-              </button>
-              <button type="button" class="pill-chip danger-btn" (click)="confirmDelete()">
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
+        <ca-dialog
+          [open]="true"
+          tone="danger"
+          icon="delete_forever"
+          title="Delete Channel?"
+          confirmLabel="Delete"
+          cancelLabel="Cancel"
+          (confirmed)="confirmDelete()"
+          (cancelled)="channelToDelete.set(null)"
+        >
+          <p class="confirm-body-copy">
+            Are you sure you want to permanently delete
+            <strong>{{ target.title }}</strong> and all of its videos?
+          </p>
+        </ca-dialog>
       }
 
       @if (requestToReject(); as req) {
-        <div
-          class="confirm-backdrop"
-          (click)="!isRequestBusy(req.id) && requestToReject.set(null)"
+        <ca-dialog
+          [open]="true"
+          tone="danger"
+          icon="block"
+          title="Reject Channel Request"
+          [confirmLabel]="isRequestBusy(req.id) ? 'Rejecting...' : 'Reject'"
+          cancelLabel="Cancel"
+          [loading]="isRequestBusy(req.id)"
+          (confirmed)="confirmReject()"
+          (cancelled)="requestToReject.set(null)"
         >
-          <form
-            class="confirm-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reject-request-title"
-            (click)="$event.stopPropagation()"
-            (ngSubmit)="confirmReject()"
-          >
-            <h3 id="reject-request-title">Reject Channel Request</h3>
-            <p>
+          <div class="reject-dialog-body">
+            <p class="confirm-body-copy">
               Reject <strong>{{ req.channelName }}</strong>?
             </p>
-            <input
-              type="text"
-              name="rejectReason"
-              class="reject-input"
-              aria-label="Reason for rejection"
-              placeholder="Reason for rejection (optional)"
-              [ngModel]="rejectReason()"
-              (ngModelChange)="rejectReason.set($event)"
+            <ca-text-field
+              label="Reason for rejection (optional)"
+              placeholder="Optional note for requester..."
+              [value]="rejectReason()"
               [disabled]="isRequestBusy(req.id)"
+              (valueChange)="rejectReason.set($event)"
             />
-            <div class="confirm-actions">
-              <button
-                type="button"
-                class="pill-chip"
-                [disabled]="isRequestBusy(req.id)"
-                (click)="requestToReject.set(null)"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                class="pill-chip danger-btn"
-                [disabled]="isRequestBusy(req.id)"
-              >
-                {{ isRequestBusy(req.id) ? 'Rejecting...' : 'Reject' }}
-              </button>
-            </div>
-          </form>
-        </div>
+          </div>
+        </ca-dialog>
       }
 
       @if (modalMode(); as mode) {

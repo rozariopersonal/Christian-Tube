@@ -31,7 +31,7 @@ describe('LibraryLanguageChipsComponent', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
-    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('button.lang-chip'));
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('ca-chip.lang-chip button.chip-main'));
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(['English', 'हिन्दी', 'தமிழ்']);
     expect(buttons.every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
     expect(root.textContent).not.toContain('All');
@@ -42,13 +42,16 @@ describe('LibraryLanguageChipsComponent', () => {
     const fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
 
+    const chips = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('ca-chip.lang-chip .ca-chip'),
+    );
     const buttons = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button.lang-chip'),
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('ca-chip.lang-chip button.chip-main'),
     );
     buttons[2].click();
     fixture.detectChanges();
 
-    expect(buttons[2].classList.contains('active')).toBe(true);
+    expect(chips[2].classList.contains('is-selected')).toBe(true);
     expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
     expect(fixture.componentInstance.languages.effective()).toEqual(['ta']);
   });

@@ -9,7 +9,7 @@ import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { AudioLibraryService } from '../../audio/services/audio-library.service';
 import { ChannelService } from '../../channels/services/channel.service';
@@ -270,7 +270,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     const videoService = TestBed.inject(VideoService);
     vi.spyOn(TestBed.inject(AudioLibraryService), 'findTrackByYoutubeId').mockResolvedValue(null);
     const userSync = TestBed.inject(UserSyncService);
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     const auth = TestBed.inject(AuthService);
 
     const sample = makeVideo('v-fav-1', '2026-01-10T00:00:00Z');
@@ -320,7 +320,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     });
     httpMock = TestBed.inject(HttpTestingController);
     const userSync = TestBed.inject(UserSyncService);
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     const auth = TestBed.inject(AuthService);
 
     vi.spyOn(userSync, 'pullAndFlush').mockResolvedValue();

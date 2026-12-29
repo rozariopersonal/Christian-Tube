@@ -56,6 +56,7 @@ import { BibleCompareSheetComponent } from '../components/bible-compare-sheet.co
 import { BibleCopyrightFooterComponent } from '../components/bible-copyright-footer.component';
 import { BibleCrossRefsSheetComponent } from '../components/bible-cross-refs-sheet.component';
 import { BibleNoteSheetComponent } from '../components/bible-note-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { BibleSidebarComponent } from '../components/bible-sidebar.component';
 import { BibleStudySheetComponent } from '../components/bible-study-sheet.component';
 import {
@@ -98,6 +99,7 @@ interface AppendedBibleChapter {
     BibleCrossRefsSheetComponent,
     BibleStudySheetComponent,
     BibleNoteSheetComponent,
+    CaButtonComponent,
     BibleCompareSheetComponent,
     DictionarySheetComponent,
   ],
@@ -292,13 +294,9 @@ interface AppendedBibleChapter {
               </span>
               <p class="error-text">{{ bible.error() }}</p>
               <div class="error-actions">
-                <button type="button" class="pill-chip active" (click)="retryChapter()">
-                  Retry
-                </button>
+                <ca-button variant="filled" size="sm" label="Retry" (clicked)="retryChapter()" />
                 @if (bible.version() !== 'kjv') {
-                  <button type="button" class="pill-chip" (click)="selectVersion('kjv')">
-                    Switch to KJV
-                  </button>
+                  <ca-button variant="outlined" size="sm" label="Switch to KJV" (clicked)="selectVersion('kjv')" />
                 }
               </div>
             </div>

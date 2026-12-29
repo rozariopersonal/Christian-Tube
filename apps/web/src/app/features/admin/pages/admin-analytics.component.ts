@@ -15,6 +15,7 @@ import {
 import { CaProgressComponent } from '../../../shared/ui/feedback/ca-progress.component';
 import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import { UsageTrendsPanelComponent } from '../components/usage-trends-panel.component';
 import {
   featureDisplayLabel,
@@ -38,7 +39,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 @Component({
   selector: 'app-admin-analytics',
   standalone: true,
-  imports: [RouterLink, CaButtonComponent, CaProgressComponent, CaSkeletonComponent, UsageTrendsPanelComponent],
+  imports: [RouterLink, CaButtonComponent, CaChipComponent, CaProgressComponent, CaSkeletonComponent, UsageTrendsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="analytics-page max-width-box">
@@ -91,17 +92,15 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         <div class="filter-group" role="group" aria-label="Time window">
           <span class="filter-label">Window</span>
           @for (d of dayOptions; track d) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="analytics.days() === d"
+            <ca-chip
+              variant="filter"
+              size="sm"
+              [label]="d + 'd'"
               [disabled]="analytics.isLoading() || analytics.isRollingUp()"
+              [selected]="analytics.days() === d"
               [attr.data-days]="d"
-              [attr.aria-pressed]="analytics.days() === d"
-              (click)="selectDays(d)"
-            >
-              {{ d }}d
-            </button>
+              (clicked)="selectDays(d)"
+            />
           }
         </div>
       </section>
@@ -121,18 +120,18 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
           </div>
           <div class="state-actions">
             @if (analytics.heatmap()) {
-              <button
-                type="button"
-                class="pill-chip"
+              <ca-button
+                variant="outlined"
+                size="sm"
                 data-testid="dismiss-error-btn"
-                (click)="analytics.clearError()"
+                (clicked)="analytics.clearError()"
               >
                 Dismiss
-              </button>
+              </ca-button>
             }
-            <button type="button" class="pill-chip active" (click)="analytics.loadAll()">
+            <ca-button variant="filled" size="sm" (clicked)="analytics.loadAll()">
               Retry
-            </button>
+            </ca-button>
           </div>
         </div>
       }
@@ -175,12 +174,12 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
             </p>
           </div>
           <div class="state-actions">
-            <button type="button" class="pill-chip" (click)="analytics.loadAll()">
+            <ca-button variant="outlined" size="sm" (clicked)="analytics.loadAll()">
               Refresh
-            </button>
-            <button type="button" class="pill-chip active" (click)="analytics.runRollup()">
+            </ca-button>
+            <ca-button variant="filled" size="sm" (clicked)="analytics.runRollup()">
               Run Rollup
-            </button>
+            </ca-button>
           </div>
         </div>
       } @else if (analytics.heatmap(); as hm) {

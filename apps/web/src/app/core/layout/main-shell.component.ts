@@ -30,7 +30,7 @@ import { AiSearchLauncherService } from '../services/ai-search-launcher.service'
 import { AskAiLanguageDialogComponent } from '../../features/settings/pages/ask-ai-settings.component';
 import { FeedbackModalComponent } from '../../shared/ui/feedback/feedback-modal.component';
 import { SaveToPlaylistModalComponent } from '../../shared/ui/save-to-playlist-modal.component';
-import { ToastHostComponent } from '../../shared/ui/toast-host.component';
+import { CaToastHostComponent } from '../../shared/ui/feedback/ca-toast-host.component';
 
 interface NavDestination {
   label: string;
@@ -99,7 +99,7 @@ const ROOT_TAB_PATHS = new Set<string>([
     SaveToPlaylistModalComponent,
     AskAiLanguageDialogComponent,
     FeedbackModalComponent,
-    ToastHostComponent,
+    CaToastHostComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -405,7 +405,7 @@ const ROOT_TAB_PATHS = new Set<string>([
         <app-ask-ai-language-dialog />
       }
       <app-feedback-modal />
-      <app-toast-host />
+      <ca-toast-host />
 
       @if (showBottomBar()) {
         <nav class="bottom-nav" aria-label="Primary navigation">

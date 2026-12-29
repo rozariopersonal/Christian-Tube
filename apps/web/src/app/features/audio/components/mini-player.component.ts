@@ -1,7 +1,10 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import { AudioTrack, formatDuration } from '../models/audio.model';
 import { AudioPlayerService } from '../services/audio-player.service';
 import { PlaybackQueueModalComponent } from './playback-queue-modal.component';
@@ -10,7 +13,14 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
 @Component({
   selector: 'app-mini-player',
   standalone: true,
-  imports: [FormsModule, PlaybackQueueModalComponent, SleepTimerModalComponent],
+  imports: [
+    FormsModule,
+    CaModalSheetComponent,
+    CaButtonComponent,
+    CaChipComponent,
+    PlaybackQueueModalComponent,
+    SleepTimerModalComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (player.currentTrack(); as track) {
@@ -100,37 +110,27 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       </div>
 
       @if (player.expanded()) {
-        <div class="modal-backdrop" (click)="player.expanded.set(false)">
-          <div
-            class="modal-panel full-player"
-            role="dialog"
-            aria-modal="true"
-            [attr.aria-label]="'Now playing: ' + track.title"
-            (click)="$event.stopPropagation()"
-          >
-            <div class="fp-head">
-              <span class="fp-series">{{ track.seriesTitle }}</span>
-              <button
-                type="button"
-                class="icon-btn"
-                aria-label="Collapse player"
-                (click)="player.expanded.set(false)"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">keyboard_arrow_down</span>
-              </button>
-            </div>
-
+        <ca-modal-sheet
+          class="full-player"
+          [open]="true"
+          [title]="track.seriesTitle || 'Now Playing'"
+          [accessibleLabel]="'Now playing: ' + track.title"
+          [maxWidth]="440"
+          [dismissible]="!showQueue() && !showSleepTimer()"
+          (closed)="player.expanded.set(false)"
+        >
             @if (player.error(); as err) {
               <div class="fp-error-banner" role="alert">
                 <span class="material-symbols-rounded" aria-hidden="true">error_outline</span>
                 <span class="fp-error-text">{{ err }}</span>
-                <button
-                  type="button"
-                  class="pill-chip retry-btn"
-                  (click)="player.retry()"
+                <ca-button
+                  variant="outlined"
+                  size="sm"
+                  class="retry-btn"
+                  (clicked)="player.retry()"
                 >
                   Retry
-                </button>
+                </ca-button>
               </div>
             }
 
@@ -219,92 +219,90 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
 
             <div class="rate-row" role="group" aria-label="Playback speed">
               @for (r of player.playbackRates; track r) {
-                <button
-                  type="button"
-                  class="pill-chip"
-                  [class.active]="player.playbackRate() === r"
-                  [attr.aria-pressed]="player.playbackRate() === r"
-                  (click)="player.setRate(r)"
-                >
-                  {{ r }}x
-                </button>
+                <ca-chip
+                  variant="choice"
+                  size="sm"
+                  [label]="r + 'x'"
+                  [selected]="player.playbackRate() === r"
+                  (clicked)="player.setRate(r)"
+                />
               }
             </div>
 
             <div class="fp-utility-row">
-              <button
-                type="button"
-                class="pill-chip utility-chip"
-                [class.active]="player.sleepTimerActive()"
-                [attr.aria-pressed]="player.sleepTimerActive()"
-                (click)="showSleepTimer.set(true)"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">bedtime</span>
-                @if (player.sleepTimerMode() === 'end_of_track') {
-                  <span>End</span>
-                } @else if (player.sleepTimerRemaining(); as rem) {
-                  <span>{{ formatTime(rem) }}</span>
-                } @else {
-                  <span>Sleep Timer</span>
-                }
-              </button>
+              <ca-chip
+                class="utility-chip"
+                variant="filter"
+                size="sm"
+                leadingIcon="bedtime"
+                [selected]="player.sleepTimerActive()"
+                [label]="
+                  player.sleepTimerMode() === 'end_of_track'
+                    ? 'End'
+                    : player.sleepTimerRemaining()
+                      ? formatTime(player.sleepTimerRemaining()!)
+                      : 'Sleep Timer'
+                "
+                (clicked)="showSleepTimer.set(true)"
+              />
 
-              <button
-                type="button"
-                class="pill-chip utility-chip"
-                (click)="showQueue.set(true)"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
-                <span>Queue ({{ player.queueCount() }})</span>
-              </button>
+              <ca-chip
+                class="utility-chip"
+                variant="action"
+                size="sm"
+                leadingIcon="queue_music"
+                [label]="'Queue (' + player.queueCount() + ')'"
+                (clicked)="showQueue.set(true)"
+              />
 
-              <button
-                type="button"
-                class="pill-chip utility-chip"
-                (click)="shareTrack(track)"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">share</span>
-                <span>{{ shareLabel() }}</span>
-              </button>
+              <ca-chip
+                class="utility-chip"
+                variant="action"
+                size="sm"
+                leadingIcon="share"
+                [label]="shareLabel()"
+                (clicked)="shareTrack(track)"
+              />
 
               @if (track.seriesId) {
-                <button
-                  type="button"
-                  class="pill-chip utility-chip"
-                  (click)="viewSeries(track.seriesId)"
-                >
-                  <span class="material-symbols-rounded" aria-hidden="true">library_music</span>
-                  <span>View Series</span>
-                </button>
+                <ca-chip
+                  class="utility-chip"
+                  variant="action"
+                  size="sm"
+                  leadingIcon="library_music"
+                  label="View Series"
+                  (clicked)="viewSeries(track.seriesId)"
+                />
               }
             </div>
 
             @if (track.youtubeVideoId || hasScripture(track)) {
               <div class="fp-cta-row">
                 @if (track.youtubeVideoId) {
-                  <button
-                    type="button"
-                    class="pill-chip cta-chip"
-                    (click)="watchVideo(track)"
+                  <ca-button
+                    class="cta-chip"
+                    variant="tonal"
+                    size="sm"
+                    leadingIcon="play_circle"
+                    (clicked)="watchVideo(track)"
                   >
-                    <span class="material-symbols-rounded filled" aria-hidden="true">play_circle</span>
-                    <span>Watch Video</span>
-                  </button>
+                    Watch Video
+                  </ca-button>
                 }
                 @if (hasScripture(track)) {
-                  <button
-                    type="button"
-                    class="pill-chip cta-chip"
-                    (click)="openBibleReader(track)"
+                  <ca-button
+                    class="cta-chip"
+                    variant="tonal"
+                    size="sm"
+                    leadingIcon="menu_book"
+                    (clicked)="openBibleReader(track)"
                   >
-                    <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
-                    <span>Read {{ scriptureRef(track) }} in Bible Reader</span>
-                  </button>
+                    Read {{ scriptureRef(track) }} in Bible Reader
+                  </ca-button>
                 }
               </div>
             }
-          </div>
-        </div>
+        </ca-modal-sheet>
       }
 
       @if (showQueue()) {
@@ -706,7 +704,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
 export class MiniPlayerComponent {
   readonly player = inject(AudioPlayerService);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   readonly showQueue = signal(false);
   readonly showSleepTimer = signal(false);

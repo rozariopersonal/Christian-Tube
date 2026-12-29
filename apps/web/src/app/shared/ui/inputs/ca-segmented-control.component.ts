@@ -34,6 +34,8 @@ export interface CaSegment<T = string> {
         >
           @if (seg.icon) {
             <span class="material-symbols-rounded seg-icon" aria-hidden="true">{{ seg.icon }}</span>
+          } @else if (seg.value === value()) {
+            <span class="material-symbols-rounded seg-icon" aria-hidden="true">check</span>
           }
           @if (seg.label) {
             <span>{{ seg.label }}</span>
@@ -46,20 +48,19 @@ export interface CaSegment<T = string> {
     `
       :host {
         display: inline-flex;
+        min-width: 0;
         max-width: 100%;
       }
 
       .ca-segmented {
         display: inline-flex;
-        align-items: center;
-        gap: 2px;
+        align-items: stretch;
         max-width: 100%;
-        padding: 3px;
         overflow-x: auto;
         scrollbar-width: none;
-        border-radius: var(--radius-md);
-        background-color: var(--surface-variant);
-        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-pill);
+        background-color: transparent;
+        border: var(--border-hairline) solid var(--surface-border-strong);
       }
 
       .ca-segmented::-webkit-scrollbar {
@@ -80,30 +81,33 @@ export interface CaSegment<T = string> {
         justify-content: center;
         gap: 6px;
         flex-shrink: 0;
-        padding-inline: var(--space-3);
-        border-radius: calc(var(--radius-md) - 2px);
-        color: var(--on-surface-muted);
-        font-weight: 600;
+        padding-inline: var(--space-4);
+        color: var(--on-surface);
+        font-weight: 500;
         white-space: nowrap;
+        border-inline-end: var(--border-hairline) solid var(--surface-border-strong);
         transition:
           background-color var(--dur-fast) var(--ease-standard),
-          color var(--dur-fast) var(--ease-standard),
-          box-shadow var(--dur-fast) var(--ease-standard);
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .seg-btn:last-child {
+        border-inline-end: none;
       }
 
       .seg-btn:focus-visible {
         position: relative;
         z-index: 1;
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 1px;
+        outline: var(--border-focus) solid var(--accent-text);
+        outline-offset: -2px;
       }
 
       .size-sm .seg-btn {
-        height: 28px;
+        height: 32px;
         font-size: var(--text-label-md);
       }
       .size-md .seg-btn {
-        height: 34px;
+        height: 40px;
         font-size: var(--text-label-lg);
       }
 
@@ -120,14 +124,14 @@ export interface CaSegment<T = string> {
 
       @media (hover: hover) {
         .seg-btn:hover:not(.is-active):not(:disabled) {
-          color: var(--on-surface);
+          background-color: var(--surface-hover);
         }
       }
 
       .seg-btn.is-active {
-        background-color: var(--surface);
-        color: var(--on-surface);
-        box-shadow: var(--shadow-1);
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+        font-weight: 600;
       }
 
       .seg-btn:disabled {

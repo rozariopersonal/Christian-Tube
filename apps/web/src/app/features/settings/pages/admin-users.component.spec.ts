@@ -7,7 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { AdminUser, AdminUsersService } from '../services/admin-users.service';
 import { AdminUsersComponent } from './admin-users.component';
 
@@ -47,7 +47,7 @@ describe('AdminUsersComponent', () => {
   let httpMock: HttpTestingController;
   let auth: AuthService;
   let usersService: AdminUsersService;
-  let toast: ToastService;
+  let toast: CaToastService;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -62,7 +62,7 @@ describe('AdminUsersComponent', () => {
     httpMock = TestBed.inject(HttpTestingController);
     auth = TestBed.inject(AuthService);
     usersService = TestBed.inject(AdminUsersService);
-    toast = TestBed.inject(ToastService);
+    toast = TestBed.inject(CaToastService);
     toast.clear();
   });
 
@@ -156,10 +156,9 @@ describe('AdminUsersComponent', () => {
     blockBtn!.click();
     fixture.detectChanges();
 
-    const dialog = root.querySelector('[role="dialog"]');
+    const dialog = root.querySelector('[role="alertdialog"], [role="dialog"]');
     expect(dialog).not.toBeNull();
-    expect(dialog!.getAttribute('aria-labelledby')).toBe('block-dialog-title');
-    expect(dialog!.getAttribute('aria-describedby')).toBe('block-dialog-desc');
+    expect(dialog!.getAttribute('aria-label')).toBe('Block User?');
     expect(dialog!.textContent).toContain('Block User?');
 
     const confirmBtn = [...dialog!.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -176,7 +175,7 @@ describe('AdminUsersComponent', () => {
 
     expect(usersService.users().find((u) => u.id === 'user-1')?.isBlocked).toBe(true);
     expect(toast.toasts().some((t) => t.message === 'User blocked')).toBe(true);
-    expect(root.querySelector('[role="dialog"]')).toBeNull();
+    expect(root.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
   });
 
   it('disables block and remove actions for admin and self accounts', async () => {
@@ -260,10 +259,10 @@ describe('AdminUsersComponent', () => {
       .querySelector<HTMLButtonElement>('button[aria-label="Remove Bob Blocked"]')!
       .click();
     fixture.detectChanges();
-    expect(root.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(root.querySelector('[role="alertdialog"], [role="dialog"]')).not.toBeNull();
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
-    expect(root.querySelector('[role="dialog"]')).toBeNull();
+    expect(root.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
   });
 });

@@ -9,8 +9,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { Video } from '../models/video.model';
 import { PlaylistService } from '../services/playlist.service';
 import { VideoLibraryService } from '../services/video-library.service';
@@ -25,7 +26,7 @@ interface RemovedPlaylistTrack {
 @Component({
   selector: 'app-playlist-detail-page',
   standalone: true,
-  imports: [RouterLink, FormsModule, ModalSheetComponent],
+  imports: [RouterLink, FormsModule, CaModalSheetComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="playlist-detail max-width-box">
@@ -34,7 +35,7 @@ interface RemovedPlaylistTrack {
           <span class="material-symbols-rounded state-icon" aria-hidden="true">playlist_remove</span>
           <h2>Playlist not found</h2>
           <p class="muted">This playlist may have been deleted or has not synced yet.</p>
-          <a class="pill-chip active" routerLink="/playlists">Back to Playlists</a>
+          <a class="ca-link-btn variant-filled size-sm" routerLink="/playlists">Back to Playlists</a>
         </div>
       } @else {
         @let pl = playlist()!;
@@ -64,38 +65,38 @@ interface RemovedPlaylistTrack {
             </p>
 
             <div class="head-actions">
-              <button
-                type="button"
-                class="pill-chip active"
+              <ca-button
+                variant="filled"
+                size="sm"
+                leadingIcon="play_arrow"
+                label="Play All"
                 [disabled]="pl.videos.length === 0"
-                [attr.aria-label]="'Play all videos in ' + pl.title"
-                (click)="playAll()"
-              >
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">play_arrow</span>
-                Play All
-              </button>
-              <button
-                type="button"
-                class="pill-chip"
+                [ariaLabel]="'Play all videos in ' + pl.title"
+                (clicked)="playAll()"
+              />
+              <ca-button
+                variant="outlined"
+                size="sm"
+                leadingIcon="queue_music"
+                label="Queue All"
                 [disabled]="pl.videos.length === 0"
-                [attr.aria-label]="'Queue all videos in ' + pl.title"
-                (click)="queueAll()"
-              >
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">queue_music</span>
-                Queue All
-              </button>
-              <button type="button" class="pill-chip" (click)="openEdit()">
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">edit</span>
-                Edit
-              </button>
-              <button
-                type="button"
-                class="pill-chip danger-outline"
-                (click)="deleteConfirmOpen.set(true)"
-              >
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">delete</span>
-                Delete
-              </button>
+                [ariaLabel]="'Queue all videos in ' + pl.title"
+                (clicked)="queueAll()"
+              />
+              <ca-button
+                variant="outlined"
+                size="sm"
+                leadingIcon="edit"
+                label="Edit"
+                (clicked)="openEdit()"
+              />
+              <ca-button
+                variant="danger"
+                size="sm"
+                leadingIcon="delete"
+                label="Delete"
+                (clicked)="deleteConfirmOpen.set(true)"
+              />
             </div>
           </div>
         </header>
@@ -106,9 +107,9 @@ interface RemovedPlaylistTrack {
               Removed <strong>{{ removed.video.title }}</strong> from {{ removed.playlistTitle }}.
             </span>
             <div class="undo-actions">
-              <button type="button" class="pill-chip active undo-btn" (click)="undoRemove()">
+              <ca-button variant="filled" size="sm" class="undo-btn" (clicked)="undoRemove()">
                 Undo
-              </button>
+              </ca-button>
               <button
                 type="button"
                 class="icon-btn small-btn"
@@ -150,16 +151,16 @@ interface RemovedPlaylistTrack {
             <span class="material-symbols-rounded state-icon" aria-hidden="true">video_library</span>
             <h2>No videos in this playlist</h2>
             <p class="muted">Use "Save to playlist" on any video to add it here.</p>
-            <a class="pill-chip active" routerLink="/feed">Browse Videos</a>
+            <a class="ca-link-btn variant-filled size-sm" routerLink="/feed">Browse Videos</a>
           </div>
         } @else if (filteredTracks().length === 0) {
           <div class="state-card" role="status">
             <span class="material-symbols-rounded state-icon" aria-hidden="true">search_off</span>
             <h2>No matching videos</h2>
             <p class="muted">No videos match "{{ searchQuery().trim() }}".</p>
-            <button type="button" class="pill-chip" (click)="searchQuery.set('')">
+            <ca-button variant="outlined" size="sm" (clicked)="searchQuery.set('')">
               Clear filter
-            </button>
+            </ca-button>
           </div>
         } @else {
           <div class="track-list" role="list" [attr.aria-label]="'Videos in ' + pl.title">
@@ -228,7 +229,7 @@ interface RemovedPlaylistTrack {
         }
 
         @if (editOpen()) {
-          <app-modal-sheet title="Edit Playlist" (closed)="editOpen.set(false)">
+          <ca-modal-sheet [open]="true" title="Edit Playlist" (closed)="editOpen.set(false)">
             <form class="playlist-form" (ngSubmit)="saveEdit()" novalidate>
               <label class="field">
                 <span>Title</span>
@@ -262,21 +263,15 @@ interface RemovedPlaylistTrack {
                 ></textarea>
               </label>
               <div class="modal-actions">
-                <button
-                  type="button"
-                  class="pill-chip"
-                  (click)="editOpen.set(false)"
-                >
-                  Cancel
-                </button>
-                <button type="submit" class="pill-chip active">Save</button>
+                <ca-button variant="ghost" size="sm" label="Cancel" (clicked)="editOpen.set(false)" />
+                <ca-button type="submit" variant="filled" size="sm" label="Save" />
               </div>
             </form>
-          </app-modal-sheet>
+          </ca-modal-sheet>
         }
 
         @if (deleteConfirmOpen()) {
-          <app-modal-sheet
+          <ca-modal-sheet [open]="true"
             title="Delete Playlist"
             (closed)="deleteConfirmOpen.set(false)"
           >
@@ -285,23 +280,11 @@ interface RemovedPlaylistTrack {
                 Delete <strong>{{ pl.title }}</strong>? This cannot be undone.
               </p>
               <div class="modal-actions">
-                <button
-                  type="button"
-                  class="pill-chip"
-                  (click)="deleteConfirmOpen.set(false)"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  class="pill-chip danger-chip"
-                  (click)="deletePlaylist()"
-                >
-                  Delete
-                </button>
+                <ca-button variant="ghost" size="sm" label="Cancel" (clicked)="deleteConfirmOpen.set(false)" />
+                <ca-button variant="danger" size="sm" label="Delete" (clicked)="deletePlaylist()" />
               </div>
             </div>
-          </app-modal-sheet>
+          </ca-modal-sheet>
         }
       }
     </div>
@@ -681,7 +664,7 @@ export class PlaylistDetailComponent {
   private readonly router = inject(Router);
   readonly playlistService = inject(PlaylistService);
   private readonly library = inject(VideoLibraryService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   readonly playlistId = toSignal(
     this.route.paramMap.pipe(map((p) => p.get('id') ?? '')),

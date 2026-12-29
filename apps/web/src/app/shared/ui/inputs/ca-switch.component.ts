@@ -59,11 +59,11 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 
       .switch-track {
         position: relative;
-        width: 44px;
-        height: 24px;
+        width: 52px;
+        height: 32px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: var(--border-hairline) solid var(--surface-border-strong);
+        border: 2px solid var(--surface-border-strong);
         flex-shrink: 0;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
@@ -72,35 +72,40 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 
       @media (hover: hover) {
         .ca-switch-row:hover:not(.is-disabled) .switch-track:not(.is-checked) {
-          border-color: var(--accent);
+          border-color: var(--accent-text);
         }
       }
 
       .switch-track:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
+        outline: var(--border-focus) solid var(--accent-text);
         outline-offset: 2px;
       }
 
       .switch-track.is-checked {
-        background-color: var(--accent);
-        border-color: var(--accent);
+        background-color: var(--accent-text);
+        border-color: transparent;
       }
 
       .switch-thumb {
         position: absolute;
-        inset-block-start: 2px;
-        inset-inline-start: 2px;
-        width: 18px;
-        height: 18px;
+        inset-block-start: 50%;
+        inset-inline-start: 6px;
+        width: 16px;
+        height: 16px;
+        transform: translateY(-50%);
         border-radius: 50%;
         background-color: var(--on-surface-muted);
         transition:
           inset-inline-start var(--dur-fast) var(--ease-standard),
+          width var(--dur-fast) var(--ease-standard),
+          height var(--dur-fast) var(--ease-standard),
           background-color var(--dur-fast) var(--ease-standard);
       }
 
       .switch-track.is-checked .switch-thumb {
-        inset-inline-start: 22px;
+        inset-inline-start: 24px;
+        width: 24px;
+        height: 24px;
         background-color: var(--on-accent);
       }
 

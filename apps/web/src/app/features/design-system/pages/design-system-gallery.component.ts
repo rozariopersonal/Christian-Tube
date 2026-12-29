@@ -120,7 +120,7 @@ interface NavGroup {
           <div class="nav-title font-display">Design System</div>
           <div class="nav-sub">
             <ca-badge label="ca-*" variant="accent" size="sm" />
-            <ca-badge label="v1.2" variant="neutral" size="sm" />
+            <ca-badge label="v1.3" variant="neutral" size="sm" />
           </div>
         </div>
 
@@ -1215,7 +1215,10 @@ interface NavGroup {
       }
 
       .accent-bar {
+        display: flex;
+        flex-wrap: wrap;
         gap: 6px;
+        max-width: 100%;
       }
 
       .swatch-dot {
@@ -1323,6 +1326,11 @@ interface NavGroup {
         padding: var(--space-3) var(--space-5);
         background-color: var(--surface);
         border-top: var(--border-hairline) solid var(--surface-border);
+      }
+
+      .spec-controls > * {
+        min-width: 0;
+        max-width: 100%;
       }
 
       .stage-stack {
@@ -1756,7 +1764,7 @@ export class DesignSystemGalleryComponent {
   ];
   protected readonly playBtnVariant = signal<CaButtonVariant>('filled');
   protected readonly playBtnSize = signal<CaButtonSize>('md');
-  protected readonly playBtnPill = signal(false);
+  protected readonly playBtnPill = signal(true);
   protected readonly playBtnLoading = signal(false);
   protected readonly playBtnDisabled = signal(false);
 

@@ -1,48 +1,33 @@
 import { ChangeDetectionStrategy, Component, HostListener, inject, output } from '@angular/core';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { AudioTrack, formatDuration } from '../models/audio.model';
 import { AudioPlayerService } from '../services/audio-player.service';
 
 @Component({
   selector: 'app-playback-queue-modal',
   standalone: true,
+  imports: [CaModalSheetComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="modal-backdrop" (click)="closed.emit()">
-      <div
-        class="modal-panel queue-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Playback Queue"
-        (click)="$event.stopPropagation()"
-      >
-        <div class="queue-head">
-          <div class="queue-title-wrap">
-            <h2 class="font-display">
-              Playback Queue ({{ player.queue().length }} {{ player.queue().length === 1 ? 'Track' : 'Tracks' }})
-            </h2>
-          </div>
-          <div class="queue-head-actions">
-            @if (player.queue().length > 0) {
-              <button
-                type="button"
-                class="pill-chip clear-btn"
-                (click)="player.clearQueue()"
-              >
-                Clear
-              </button>
-            }
-            <button
-              type="button"
-              class="icon-btn"
-              aria-label="Close queue"
-              (click)="closed.emit()"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">close</span>
-            </button>
-          </div>
-        </div>
+    <ca-modal-sheet
+      [open]="true"
+      [title]="'Playback Queue (' + player.queue().length + ' ' + (player.queue().length === 1 ? 'Track' : 'Tracks') + ')'"
+      (closed)="closed.emit()"
+    >
+      @if (player.queue().length > 0) {
+        <ca-button
+          sheetHeaderActions
+          class="clear-btn"
+          variant="outlined"
+          size="sm"
+          (clicked)="player.clearQueue()"
+        >
+          Clear
+        </ca-button>
+      }
 
-        @if (player.queue().length === 0) {
+      @if (player.queue().length === 0) {
           <div class="queue-empty">
             <span class="material-symbols-rounded" aria-hidden="true">queue_music</span>
             <p>Your queue is empty.</p>
@@ -122,8 +107,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
             }
           </ul>
         }
-      </div>
-    </div>
+    </ca-modal-sheet>
   `,
   styles: [
     `

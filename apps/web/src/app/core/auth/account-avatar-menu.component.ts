@@ -11,12 +11,13 @@ import {
 import { RouterLink } from '@angular/router';
 import { ChannelService } from '../../features/channels/services/channel.service';
 import { FeedbackModalService } from '../../shared/ui/feedback/feedback-modal.service';
+import { CaDialogComponent } from '../../shared/ui/feedback/ca-dialog.component';
 import { AuthService } from './auth.service';
 
 @Component({
   selector: 'app-account-avatar-menu',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, CaDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="avatar-menu-root">
@@ -321,45 +322,23 @@ import { AuthService } from './auth.service';
       }
 
       @if (auth.pendingAccountSwitch(); as sw) {
-        <div
-          class="switch-modal-backdrop"
-          role="presentation"
-          (click)="auth.resolveAccountSwitch(false)"
+        <ca-dialog
+          [open]="true"
+          tone="danger"
+          icon="swap_horiz"
+          title="Switch Google account?"
+          confirmLabel="Switch account"
+          cancelLabel="Cancel"
+          (confirmed)="auth.resolveAccountSwitch(true)"
+          (cancelled)="auth.resolveAccountSwitch(false)"
         >
-          <div
-            class="switch-modal"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="switch-title"
-            aria-describedby="switch-desc"
-            (click)="$event.stopPropagation()"
-          >
-            <h2 id="switch-title" class="switch-title">Switch Google account?</h2>
-            <p id="switch-desc" class="switch-desc">
-              Continue as <strong>{{ sw.nextUser.email || sw.nextUser.displayName }}</strong>?
-              This removes local data saved for
-              <strong>{{ sw.currentUser.email || sw.currentUser.displayName }}</strong>
-              on this device.
-            </p>
-            <div class="confirm-row">
-              <button
-                #switchCancelBtn
-                type="button"
-                class="ghost-btn"
-                (click)="auth.resolveAccountSwitch(false)"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="primary-btn inline"
-                (click)="auth.resolveAccountSwitch(true)"
-              >
-                Switch account
-              </button>
-            </div>
-          </div>
-        </div>
+          <p class="switch-desc">
+            Continue as <strong>{{ sw.nextUser.email || sw.nextUser.displayName }}</strong>?
+            This removes local data saved for
+            <strong>{{ sw.currentUser.email || sw.currentUser.displayName }}</strong>
+            on this device.
+          </p>
+        </ca-dialog>
       }
     </div>
   `,
@@ -855,12 +834,6 @@ export class AccountAvatarMenuComponent {
 
   @ViewChild('popoverEl') popoverEl?: ElementRef<HTMLElement>;
   @ViewChild('triggerBtn') triggerBtn?: ElementRef<HTMLButtonElement>;
-  @ViewChild('switchCancelBtn')
-  set switchCancelBtn(ref: ElementRef<HTMLButtonElement> | undefined) {
-    if (ref) {
-      queueMicrotask(() => ref.nativeElement.focus());
-    }
-  }
 
   private gsiHostRef: ElementRef<HTMLElement> | undefined;
 

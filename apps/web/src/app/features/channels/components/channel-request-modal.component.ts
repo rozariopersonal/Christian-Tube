@@ -8,7 +8,8 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { YouTubeChannelResult } from '../models/channel.model';
 import { ChannelService } from '../services/channel.service';
 
@@ -20,13 +21,13 @@ export interface ChannelModalCompletedEvent {
 @Component({
   selector: 'app-channel-request-modal',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent],
+  imports: [FormsModule, CaModalSheetComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:keydown.escape)': 'handleClose()',
   },
   template: `
-    <app-modal-sheet
+    <ca-modal-sheet [open]="true"
       [title]="mode() === 'add' ? 'Add YouTube Channel' : 'Request a Channel'"
       (closed)="handleClose()"
     >
@@ -51,14 +52,15 @@ export interface ChannelModalCompletedEvent {
             [disabled]="isBusy()"
           />
         </div>
-        <button
+        <ca-button
           type="submit"
-          class="pill-chip active"
-          [attr.aria-busy]="searching()"
+          variant="filled"
+          size="md"
+          [loading]="searching()"
           [disabled]="searching() || searchQuery().trim().length < 2"
         >
           {{ searching() ? 'Searching...' : 'Search' }}
-        </button>
+        </ca-button>
       </form>
 
       @if (errorMessage()) {
@@ -106,19 +108,20 @@ export interface ChannelModalCompletedEvent {
               @if (ch.isExisting) {
                 <span class="existing-badge">Already Added</span>
               } @else {
-                <button
-                  type="button"
-                  class="pill-chip active action-btn"
-                  [attr.aria-busy]="submittingId() === ch.id"
+                <ca-button
+                  class="action-btn"
+                  variant="filled"
+                  size="sm"
+                  [loading]="submittingId() === ch.id"
                   [disabled]="submittingId() !== null || submittingManual()"
-                  (click)="selectResult(ch)"
+                  (clicked)="selectResult(ch)"
                 >
                   @if (submittingId() === ch.id) {
                     {{ mode() === 'add' ? 'Adding...' : 'Requesting...' }}
                   } @else {
                     {{ mode() === 'add' ? 'Add' : 'Request' }}
                   }
-                </button>
+                </ca-button>
               }
             </div>
           }
@@ -176,18 +179,19 @@ export interface ChannelModalCompletedEvent {
               </label>
             }
             <div class="modal-actions">
-              <button
-                type="button"
-                class="pill-chip"
-                (click)="handleClose()"
+              <ca-button
+                variant="outlined"
+                size="md"
+                (clicked)="handleClose()"
                 [disabled]="isBusy()"
               >
                 Cancel
-              </button>
-              <button
+              </ca-button>
+              <ca-button
                 type="submit"
-                class="pill-chip active"
-                [attr.aria-busy]="submittingManual()"
+                variant="filled"
+                size="md"
+                [loading]="submittingManual()"
                 [disabled]="isBusy() || !manualUrl().trim()"
               >
                 @if (submittingManual()) {
@@ -195,12 +199,12 @@ export interface ChannelModalCompletedEvent {
                 } @else {
                   {{ mode() === 'add' ? 'Add Channel' : 'Submit Request' }}
                 }
-              </button>
+              </ca-button>
             </div>
           </form>
         }
       </div>
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `

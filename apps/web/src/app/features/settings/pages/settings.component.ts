@@ -15,8 +15,12 @@ import {
   APP_FONT_FAMILIES,
   ThemeService,
 } from '../../../core/theme/theme.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import { FeedbackModalService } from '../../../shared/ui/feedback/feedback-modal.service';
+import { CaSliderComponent } from '../../../shared/ui/inputs/ca-slider.component';
+import { CaSwitchComponent } from '../../../shared/ui/inputs/ca-switch.component';
 import { SUPPORTED_LANGUAGES } from '../../../shared/ui/language-meta';
 import { BIBLE_VERSIONS } from '../../bible/models/bible.model';
 import { ChannelService } from '../../channels/services/channel.service';
@@ -33,6 +37,10 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
     RouterLink,
     GoogleSignInButtonComponent,
     EnvironmentSwitcherComponent,
+    CaButtonComponent,
+    CaChipComponent,
+    CaSwitchComponent,
+    CaSliderComponent,
     CaModalSheetComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,24 +66,21 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
               </div>
             </div>
             <div class="chip-wrap account-btns">
-              <button
-                type="button"
-                class="pill-chip"
-                [disabled]="auth.isSwitchingAccount() || auth.isLoading()"
-                [attr.aria-busy]="auth.isSwitchingAccount() || auth.isLoading()"
-                (click)="switchAccount()"
-              >
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">switch_account</span>
-                {{ auth.isSwitchingAccount() ? 'Opening account chooser…' : 'Switch Account' }}
-              </button>
-              <button
-                type="button"
-                class="pill-chip danger-chip"
-                (click)="signOutModalOpen.set(true)"
-              >
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">logout</span>
-                Sign Out
-              </button>
+              <ca-button
+                variant="outlined"
+                size="sm"
+                leadingIcon="switch_account"
+                [label]="auth.isSwitchingAccount() ? 'Opening account chooser…' : 'Switch Account'"
+                [loading]="auth.isSwitchingAccount() || auth.isLoading()"
+                (clicked)="switchAccount()"
+              />
+              <ca-button
+                variant="danger"
+                size="sm"
+                leadingIcon="logout"
+                label="Sign Out"
+                (clicked)="signOutModalOpen.set(true)"
+              />
             </div>
           </div>
           @if (auth.isSwitchingAccount()) {
@@ -96,9 +101,12 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <div class="account-actions">
             <p class="muted">Sign in with Google to sync followed channels &amp; preferences.</p>
             <div class="chip-wrap">
-              <button type="button" class="pill-chip active" (click)="auth.promptGoogleSignIn()">
-                Sign in with Google
-              </button>
+              <ca-button
+                variant="filled"
+                size="sm"
+                label="Sign in with Google"
+                (clicked)="auth.promptGoogleSignIn()"
+              />
             </div>
           </div>
         }
@@ -111,25 +119,19 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <span class="label" id="theme-mode-label">Theme Mode</span>
           <div class="chip-wrap" role="group" aria-labelledby="theme-mode-label">
             @for (mode of ['system', 'light', 'dark']; track mode) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="theme.themeMode() === mode"
-                [attr.aria-pressed]="theme.themeMode() === mode"
-                (click)="theme.setThemeMode($any(mode))"
-              >
-                {{ mode[0].toUpperCase() + mode.slice(1) }}
-              </button>
+              <ca-chip
+                variant="choice"
+                [label]="mode[0].toUpperCase() + mode.slice(1)"
+                [selected]="theme.themeMode() === mode"
+                (clicked)="theme.setThemeMode($any(mode))"
+              />
             }
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="theme.isAmoled()"
-              [attr.aria-pressed]="theme.isAmoled()"
-              (click)="theme.setAmoled(!theme.isAmoled())"
-            >
-              AMOLED Black
-            </button>
+            <ca-chip
+              variant="filter"
+              label="AMOLED Black"
+              [selected]="theme.isAmoled()"
+              (clicked)="theme.setAmoled(!theme.isAmoled())"
+            />
           </div>
         </div>
 
@@ -155,15 +157,12 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <span class="label" id="app-font-label">App Font Family</span>
           <div class="chip-wrap" role="group" aria-labelledby="app-font-label">
             @for (f of appFonts; track f) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="theme.appFont() === f"
-                [attr.aria-pressed]="theme.appFont() === f"
-                (click)="theme.setAppFont(f)"
-              >
-                {{ f }}
-              </button>
+              <ca-chip
+                variant="choice"
+                [label]="f"
+                [selected]="theme.appFont() === f"
+                (clicked)="theme.setAppFont(f)"
+              />
             }
           </div>
         </div>
@@ -176,11 +175,11 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
             <p class="muted">{{ followedChannelsSummary() }}</p>
           </div>
           <div class="chip-wrap">
-            <a class="pill-chip" routerLink="/subscriptions">
+            <a class="ca-link-btn variant-outlined size-sm" routerLink="/subscriptions">
               <span class="material-symbols-rounded btn-icon" aria-hidden="true">subscriptions</span>
               Subscriptions
             </a>
-            <a class="pill-chip" routerLink="/channels">
+            <a class="ca-link-btn variant-outlined size-sm" routerLink="/channels">
               <span class="material-symbols-rounded btn-icon" aria-hidden="true">video_library</span>
               Browse Channels
             </a>
@@ -194,16 +193,13 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <span class="label" id="default-page-label">Choose which page opens first when you launch the app</span>
           <div class="chip-wrap" role="group" aria-labelledby="default-page-label">
             @for (opt of defaultPageOptions; track opt.id) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="prefs.defaultPage() === opt.id"
-                [attr.aria-pressed]="prefs.defaultPage() === opt.id"
-                (click)="prefs.setDefaultPage(opt.id)"
-              >
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">{{ opt.icon }}</span>
-                {{ opt.label }}
-              </button>
+              <ca-chip
+                variant="choice"
+                [leadingIcon]="opt.icon"
+                [label]="opt.label"
+                [selected]="prefs.defaultPage() === opt.id"
+                (clicked)="prefs.setDefaultPage(opt.id)"
+              />
             }
           </div>
         </div>
@@ -215,15 +211,12 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <span class="label" id="preferred-languages-label">Preferred Content Languages</span>
           <div class="chip-wrap" role="group" aria-labelledby="preferred-languages-label">
             @for (lang of languages; track lang.code) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="prefs.preferredLanguages().includes(lang.code)"
-                [attr.aria-pressed]="prefs.preferredLanguages().includes(lang.code)"
-                (click)="prefs.toggleLanguage(lang.code)"
-              >
-                {{ lang.englishName }}
-              </button>
+              <ca-chip
+                variant="filter"
+                [label]="lang.englishName"
+                [selected]="prefs.preferredLanguages().includes(lang.code)"
+                (clicked)="prefs.toggleLanguage(lang.code)"
+              />
             }
           </div>
         </div>
@@ -258,7 +251,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
             <h2>Ask AI</h2>
             <p class="muted">{{ askAiSummary() }}</p>
           </div>
-          <a class="pill-chip" routerLink="/profile/ask-ai">
+          <a class="ca-link-btn variant-outlined size-sm" routerLink="/profile/ask-ai">
             <span class="material-symbols-rounded btn-icon" aria-hidden="true">auto_awesome</span>
             Configure Ask AI
           </a>
@@ -267,27 +260,27 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
 
       <section class="settings-card">
         <h2>Playback</h2>
-        <label class="toggle-row">
+        <div class="toggle-row">
           <div>
             <strong>Autoplay Next Video</strong>
             <p class="muted">Automatically play the next queued or related video when playback ends</p>
           </div>
-          <input
-            type="checkbox"
-            role="switch"
-            class="app-selection-control"
-            [ngModel]="library.autoplay()"
-            (ngModelChange)="library.setAutoplay($event)"
+          <ca-switch
+            [checked]="library.autoplay()"
+            (changed)="library.setAutoplay($event)"
           />
-        </label>
+        </div>
       </section>
 
       <section class="settings-card">
         <div class="account-row">
           <h2>Reader Typography</h2>
-          <button type="button" class="pill-chip" (click)="resetReaderTypography()">
-            Reset Defaults
-          </button>
+          <ca-button
+            variant="outlined"
+            size="sm"
+            label="Reset Defaults"
+            (clicked)="resetReaderTypography()"
+          />
         </div>
         @if (typographyStatus()) {
           <p class="status-text" role="status" aria-live="polite">{{ typographyStatus() }}</p>
@@ -296,16 +289,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <div class="account-row">
             <span class="label">Reader Fonts (Grouped by Language)</span>
             @if (appearance.canQueryLocalFonts()) {
-              <button
-                type="button"
-                class="pill-chip"
-                [disabled]="appearance.scanningSystemFonts()"
-                [attr.aria-busy]="appearance.scanningSystemFonts()"
-                (click)="appearance.scanLocalSystemFonts()"
-              >
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">computer</span>
-                {{ appearance.scanningSystemFonts() ? 'Scanning...' : 'Load System Fonts' }}
-              </button>
+              <ca-button
+                variant="outlined"
+                size="sm"
+                leadingIcon="computer"
+                [label]="appearance.scanningSystemFonts() ? 'Scanning...' : 'Load System Fonts'"
+                [loading]="appearance.scanningSystemFonts()"
+                (clicked)="appearance.scanLocalSystemFonts()"
+              />
             }
           </div>
           @for (grp of appearance.fontsByLanguage(); track grp.code) {
@@ -318,34 +309,29 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
                   }
                 </span>
                 @if (grp.downloadedCount < grp.onDemandCount) {
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [disabled]="appearance.isLanguageDownloading(grp.code)"
-                    [attr.aria-busy]="appearance.isLanguageDownloading(grp.code)"
-                    (click)="appearance.downloadLanguageFonts(grp.code)"
-                  >
-                    <span class="material-symbols-rounded btn-icon" aria-hidden="true">download</span>
-                    {{
+                  <ca-button
+                    variant="tonal"
+                    size="sm"
+                    leadingIcon="download"
+                    [label]="
                       appearance.isLanguageDownloading(grp.code)
                         ? 'Downloading...'
                         : 'Download All (' + (grp.onDemandCount - grp.downloadedCount) + ')'
-                    }}
-                  </button>
+                    "
+                    [loading]="appearance.isLanguageDownloading(grp.code)"
+                    (clicked)="appearance.downloadLanguageFonts(grp.code)"
+                  />
                 }
               </div>
               <div class="chip-wrap" role="group" [attr.aria-label]="grp.label + ' fonts'">
                 @for (f of grp.fonts; track f.id) {
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [class.active]="appearance.fontId() === f.id"
-                    [attr.aria-pressed]="appearance.fontId() === f.id"
+                  <ca-chip
+                    variant="choice"
+                    [label]="f.label"
                     [style.font-family]="f.cssFamily"
-                    (click)="appearance.setFont(f.id)"
-                  >
-                    {{ f.label }}
-                  </button>
+                    [selected]="appearance.fontId() === f.id"
+                    (clicked)="appearance.setFont(f.id)"
+                  />
                 }
               </div>
             </div>
@@ -354,26 +340,27 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
 
         <div class="field-group">
           <label class="label" for="font-size-slider">Font Size: {{ appearance.fontSize() }}px</label>
-          <input
-            id="font-size-slider"
-            type="range"
-            min="13"
-            max="28"
-            [ngModel]="appearance.fontSize()"
-            (ngModelChange)="appearance.setFontSize($event)"
+          <ca-slider
+            inputId="font-size-slider"
+            [min]="13"
+            [max]="28"
+            [step]="1"
+            [showValue]="false"
+            [value]="appearance.fontSize()"
+            (valueChange)="appearance.setFontSize($event)"
           />
         </div>
 
         <div class="field-group">
           <label class="label" for="line-height-slider">Line Spacing: {{ appearance.lineHeight() }}</label>
-          <input
-            id="line-height-slider"
-            type="range"
-            min="1.3"
-            max="2.2"
-            step="0.05"
-            [ngModel]="appearance.lineHeight()"
-            (ngModelChange)="appearance.setLineHeight($event)"
+          <ca-slider
+            inputId="line-height-slider"
+            [min]="1.3"
+            [max]="2.2"
+            [step]="0.05"
+            [showValue]="false"
+            [value]="appearance.lineHeight()"
+            (valueChange)="appearance.setLineHeight($event)"
           />
         </div>
 
@@ -381,14 +368,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <label class="label" for="letter-spacing-slider">
             Letter Spacing: {{ appearance.formatLetterSpacing() }}
           </label>
-          <input
-            id="letter-spacing-slider"
-            type="range"
-            min="-0.04"
-            max="0.12"
-            step="0.01"
-            [ngModel]="appearance.letterSpacing()"
-            (ngModelChange)="appearance.setLetterSpacing($event)"
+          <ca-slider
+            inputId="letter-spacing-slider"
+            [min]="-0.04"
+            [max]="0.12"
+            [step]="0.01"
+            [showValue]="false"
+            [value]="appearance.letterSpacing()"
+            (valueChange)="appearance.setLetterSpacing($event)"
           />
         </div>
 
@@ -406,18 +393,27 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       <section class="settings-card">
         <h2>Share, Feedback &amp; Setup</h2>
         <div class="chip-wrap">
-          <button type="button" class="pill-chip" (click)="shareApp()">
-            <span class="material-symbols-rounded btn-icon" aria-hidden="true">share</span>
-            {{ shareCopied() ? 'Link Copied' : 'Share App' }}
-          </button>
-          <button type="button" class="pill-chip" (click)="openFeedback()">
-            <span class="material-symbols-rounded btn-icon" aria-hidden="true">feedback</span>
-            Send Feedback
-          </button>
-          <a class="pill-chip" routerLink="/onboarding">Re-run Onboarding</a>
-          <button type="button" class="pill-chip" (click)="clearCache()">
-            Clear Cached Data
-          </button>
+          <ca-button
+            variant="outlined"
+            size="sm"
+            leadingIcon="share"
+            [label]="shareCopied() ? 'Link Copied' : 'Share App'"
+            (clicked)="shareApp()"
+          />
+          <ca-button
+            variant="outlined"
+            size="sm"
+            leadingIcon="feedback"
+            label="Send Feedback"
+            (clicked)="openFeedback()"
+          />
+          <a class="ca-link-btn variant-outlined size-sm" routerLink="/onboarding">Re-run Onboarding</a>
+          <ca-button
+            variant="outlined"
+            size="sm"
+            label="Clear Cached Data"
+            (clicked)="clearCache()"
+          />
         </div>
         @if (actionStatus()) {
           <p class="status-text" [class.error]="actionStatusIsError()" role="status" aria-live="polite">
@@ -440,20 +436,17 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           Signing out removes cached data and offline downloads from this browser.
         </p>
         <div sheetFooter class="modal-footer-actions">
-          <button
-            type="button"
-            class="pill-chip"
-            (click)="signOutModalOpen.set(false)"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
+          <ca-button
+            variant="ghost"
+            label="Cancel"
+            (clicked)="signOutModalOpen.set(false)"
+          />
+          <ca-button
+            variant="danger"
             class="danger-btn"
-            (click)="confirmSignOut()"
-          >
-            Sign out
-          </button>
+            label="Sign out"
+            (clicked)="confirmSignOut()"
+          />
         </div>
       </ca-modal-sheet>
     </div>

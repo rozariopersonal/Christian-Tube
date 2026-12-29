@@ -153,8 +153,7 @@ describe('AccountAvatarMenuComponent', () => {
     const dialog = root.querySelector<HTMLElement>('[role="alertdialog"]');
     expect(dialog).toBeTruthy();
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
-    expect(dialog?.getAttribute('aria-labelledby')).toBe('switch-title');
-    expect(dialog?.getAttribute('aria-describedby')).toBe('switch-desc');
+    expect(dialog?.getAttribute('aria-label')).toBe('Switch Google account?');
     expect(dialog?.textContent).toContain('new@example.com');
     expect(dialog?.textContent).toContain('old@example.com');
 

@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { BibleBook } from '../models/bible.model';
 import { BibleSearchSession } from '../services/bible-search-session.service';
 import { BibleSearchHit, BibleSearchSheetComponent } from './bible-search-sheet.component';

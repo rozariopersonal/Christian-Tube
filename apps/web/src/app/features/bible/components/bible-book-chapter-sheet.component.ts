@@ -8,7 +8,8 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { BibleBook, BibleVerse } from '../models/bible.model';
 import { BibleReaderStateService } from '../services/bible-reader-state.service';
 
@@ -23,10 +24,10 @@ export interface BibleSelectionTarget {
 @Component({
   selector: 'app-bible-book-chapter-sheet',
   standalone: true,
-  imports: [ModalSheetComponent],
+  imports: [CaModalSheetComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet title="Go to passage" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" title="Go to passage" (closed)="closed.emit()">
       <div class="picker-tabs" role="tablist" aria-label="Passage selector tabs">
         <button
           type="button"
@@ -89,13 +90,12 @@ export interface BibleSelectionTarget {
         <div id="picker-panel-chapters" role="tabpanel" aria-labelledby="picker-tab-chapters">
           <div class="chapter-pick-head">
             <strong>{{ draftBook().name }}</strong>
-            <button
-              type="button"
-              class="pill-chip active"
-              (click)="apply(draftBook().bookNumber, draftChapter())"
-            >
-              Open Ch. {{ draftChapter() }}
-            </button>
+            <ca-button
+              variant="filled"
+              size="sm"
+              [label]="'Open Ch. ' + draftChapter()"
+              (clicked)="apply(draftBook().bookNumber, draftChapter())"
+            />
           </div>
           <div class="chapters-grid" role="group" [attr.aria-label]="draftBook().name + ' chapters'">
             @for (ch of chapterNumbers(); track ch) {
@@ -117,13 +117,12 @@ export interface BibleSelectionTarget {
         <div id="picker-panel-verses" role="tabpanel" aria-labelledby="picker-tab-verses">
           <div class="chapter-pick-head">
             <strong>{{ draftBook().name }} {{ draftChapter() }}</strong>
-            <button
-              type="button"
-              class="pill-chip active"
-              (click)="apply(draftBook().bookNumber, draftChapter())"
-            >
-              Read Chapter
-            </button>
+            <ca-button
+              variant="filled"
+              size="sm"
+              label="Read Chapter"
+              (clicked)="apply(draftBook().bookNumber, draftChapter())"
+            />
           </div>
           @if (loadingVerses()) {
             <p class="status-msg" role="status" aria-live="polite" aria-busy="true">
@@ -132,7 +131,7 @@ export interface BibleSelectionTarget {
           } @else if (versesError()) {
             <div class="status-error" role="alert">
               <p class="status-msg">{{ versesError() }}</p>
-              <button type="button" class="pill-chip" (click)="openVersesTab()">Retry</button>
+              <ca-button variant="outlined" size="sm" label="Retry" (clicked)="openVersesTab()" />
             </div>
           } @else if (pickerVerses().length === 0) {
             <p class="status-msg" role="status" aria-live="polite">
@@ -158,7 +157,7 @@ export interface BibleSelectionTarget {
           }
         </div>
       }
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `

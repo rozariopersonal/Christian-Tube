@@ -25,10 +25,12 @@ import {
 } from '../../../shared/ui/content-filter-sheet.component';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import { GroupAvatarComponent } from '../../../shared/ui/group-avatar.component';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
@@ -50,6 +52,8 @@ import { normalizeVideo } from '../models/video.model';
     RouterLink,
     CaEmptyStateComponent,
     CaErrorStateComponent,
+    CaModalSheetComponent,
+    CaChipComponent,
     ContentFilterSheetComponent,
     GroupAvatarComponent,
     InfiniteScrollTriggerDirective,
@@ -390,55 +394,42 @@ import { normalizeVideo } from '../models/video.model';
         </div>
       </div>
       @if (detailsOpen()) {
-        <div class="modal-backdrop details-backdrop" (click)="detailsOpen.set(false)">
-          <div
-            class="modal-panel details-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Short details"
-            (click)="$event.stopPropagation()"
-          >
-            <div class="details-head">
-              <h2>Short Details</h2>
-              <button
-                type="button"
-                class="icon-btn"
-                aria-label="Close details"
+        <ca-modal-sheet
+          class="details-modal"
+          [open]="true"
+          title="Short Details"
+          [maxWidth]="520"
+          (closed)="detailsOpen.set(false)"
+        >
+          <div class="details-body">
+            <h3 class="details-title">{{ current.title }}</h3>
+            <p class="details-meta">
+              {{ current.channelTitle }}
+              @if (current.groupName) {
+                • {{ current.groupName }}
+              }
+              @if (current.viewCount > 0) {
+                • {{ formatViews(current.viewCount) }}
+              }
+            </p>
+            @if (current.description) {
+              <p class="details-desc">{{ current.description }}</p>
+            } @else {
+              <p class="details-desc muted">No description available for this Short.</p>
+            }
+            @if (current.sourceVideoId) {
+              <a
+                class="details-source-link"
+                [routerLink]="['/watch', current.sourceVideoId]"
+                [queryParams]="sermonStartParam(current)"
                 (click)="detailsOpen.set(false)"
               >
-                <span class="material-symbols-rounded" aria-hidden="true">close</span>
-              </button>
-            </div>
-            <div class="details-body">
-              <h3 class="details-title">{{ current.title }}</h3>
-              <p class="details-meta">
-                {{ current.channelTitle }}
-                @if (current.groupName) {
-                  • {{ current.groupName }}
-                }
-                @if (current.viewCount > 0) {
-                  • {{ formatViews(current.viewCount) }}
-                }
-              </p>
-              @if (current.description) {
-                <p class="details-desc">{{ current.description }}</p>
-              } @else {
-                <p class="details-desc muted">No description available for this Short.</p>
-              }
-              @if (current.sourceVideoId) {
-                <a
-                  class="details-source-link"
-                  [routerLink]="['/watch', current.sourceVideoId]"
-                  [queryParams]="sermonStartParam(current)"
-                  (click)="detailsOpen.set(false)"
-                >
-                  <span class="material-symbols-rounded" aria-hidden="true">play_circle</span>
-                  Watch Full Sermon
-                </a>
-              }
-            </div>
+                <span class="material-symbols-rounded" aria-hidden="true">play_circle</span>
+                Watch Full Sermon
+              </a>
+            }
           </div>
-        </div>
+        </ca-modal-sheet>
       }
       @if (noteOpen()) {
         <app-note-editor-modal
@@ -501,58 +492,55 @@ import { normalizeVideo } from '../models/video.model';
           </button>
           <span class="filter-divider" aria-hidden="true"></span>
           <div class="shorts-filter-strip" role="group" aria-label="Filter shorts by channel or group">
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="selectedChannelIds().size === 0 && selectedGroupIds().size === 0 && statusFilter() === 'all'"
-              [attr.aria-pressed]="selectedChannelIds().size === 0 && selectedGroupIds().size === 0 && statusFilter() === 'all'"
-              (click)="selectShortStatus('all')"
-            >
-              All
-            </button>
-            <button
-              type="button"
-              class="pill-chip chip-favourite"
-              [class.active]="statusFilter() === 'favourite'"
-              [attr.aria-pressed]="statusFilter() === 'favourite'"
-              (click)="selectShortStatus('favourite')"
-            >
-              <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'" aria-hidden="true">favorite</span> Favourite
-            </button>
+            <ca-chip
+              variant="filter"
+              size="sm"
+              label="All"
+              [selected]="selectedChannelIds().size === 0 && selectedGroupIds().size === 0 && statusFilter() === 'all'"
+              (clicked)="selectShortStatus('all')"
+            />
+            <ca-chip
+              class="chip-favourite"
+              variant="filter"
+              size="sm"
+              leadingIcon="favorite"
+              label="Favourite"
+              [selected]="statusFilter() === 'favourite'"
+              (clicked)="selectShortStatus('favourite')"
+            />
             @for (g of shortGroups(); track g.id) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="selectedGroupIds().has(g.id)"
-                [attr.aria-pressed]="selectedGroupIds().has(g.id)"
-                (click)="selectShortGroup(g.id)"
+              <ca-chip
+                variant="filter"
+                size="sm"
+                [label]="g.name"
+                [selected]="selectedGroupIds().has(g.id)"
+                (clicked)="selectShortGroup(g.id)"
               >
                 <app-group-avatar
+                  chipAvatar
                   [iconName]="g.iconName"
                   [iconColor]="g.iconColor"
                   [label]="g.name"
                   [size]="16"
                 />
-                {{ g.name }}
-              </button>
+              </ca-chip>
             }
             @for (ch of topShortChannels(); track ch.id) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="selectedChannelIds().has(ch.id)"
-                [attr.aria-pressed]="selectedChannelIds().has(ch.id)"
-                (click)="selectShortChannel(ch.id)"
+              <ca-chip
+                variant="filter"
+                size="sm"
+                [label]="ch.title"
+                [selected]="selectedChannelIds().has(ch.id)"
+                (clicked)="selectShortChannel(ch.id)"
               >
                 @if (ch.avatarUrl) {
-                  <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                  <img chipAvatar class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
                 } @else {
-                  <span class="chip-avatar fallback">
+                  <span chipAvatar class="chip-avatar fallback">
                     {{ ch.title.slice(0, 1).toUpperCase() }}
                   </span>
                 }
-                {{ ch.title }}
-              </button>
+              </ca-chip>
             }
           </div>
         </div>
@@ -1832,7 +1820,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
   readonly notes = inject(VideoNotesService);
   private readonly audioPlayer = inject(AudioPlayerService);
   private readonly playerService = inject(VideoPlayerService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
   private readonly analytics = inject(WebAnalyticsService);
   @ViewChild('shortVideo') private shortVideoRef?: ElementRef<HTMLVideoElement>;
   private readonly shellVisibility = inject(ShellVisibilityService);

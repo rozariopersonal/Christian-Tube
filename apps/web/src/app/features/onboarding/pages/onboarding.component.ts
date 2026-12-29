@@ -31,6 +31,9 @@ import {
 import { getVersionsForLanguages } from '../../bible/models/bible.model';
 import { Channel } from '../../channels/models/channel.model';
 import { ChannelService } from '../../channels/services/channel.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
 
 const LANGUAGES = Object.values(SUPPORTED_LANGUAGES)
   .filter((l) => l.code !== 'All')
@@ -63,6 +66,7 @@ const DEFAULT_START_PAGE_OPTIONS = [
 @Component({
   selector: 'app-onboarding',
   standalone: true,
+  imports: [CaButtonComponent, CaChipComponent, CaSearchBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="onboarding-wrap max-width-box">
@@ -89,25 +93,24 @@ const DEFAULT_START_PAGE_OPTIONS = [
             <div class="signed-in-pill">
               <span class="material-symbols-rounded" aria-hidden="true">verified_user</span>
               <span class="signed-in-label">Signed in as {{ auth.currentUser()!.displayName }}</span>
-              <button
-                type="button"
+              <ca-button
+                variant="ghost"
+                size="sm"
                 class="sign-out-btn"
-                (click)="signOut()"
-              >
-                Sign out
-              </button>
+                label="Sign out"
+                (clicked)="signOut()"
+              />
             </div>
           } @else {
             <div class="auth-actions">
               <div #gsiHost class="gsi-host"></div>
               @if (!gsiRendered()) {
-                <button
-                  type="button"
-                  class="pill-chip"
-                  (click)="auth.promptGoogleSignIn()"
-                >
-                  Sign in with Google
-                </button>
+                <ca-button
+                  variant="outlined"
+                  size="sm"
+                  label="Sign in with Google"
+                  (clicked)="auth.promptGoogleSignIn()"
+                />
               }
             </div>
           }
@@ -121,39 +124,22 @@ const DEFAULT_START_PAGE_OPTIONS = [
             </p>
           </div>
 
-          <div class="search-row">
-            <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
-            <input
-              type="search"
-              class="lang-search-input"
-              placeholder="Search languages..."
-              aria-label="Search languages"
-              [value]="languageSearch()"
-              (input)="onLanguageSearchInput($event)"
-            />
-            @if (languageSearch()) {
-              <button
-                type="button"
-                class="clear-search-btn"
-                aria-label="Clear language search"
-                (click)="languageSearch.set('')"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">close</span>
-              </button>
-            }
-          </div>
+          <ca-search-bar
+            class="lang-search-bar"
+            placeholder="Search languages..."
+            ariaLabel="Search languages"
+            [value]="languageSearch()"
+            (valueChange)="languageSearch.set($event)"
+          />
 
           <div class="chip-grid" role="group" aria-label="Preferred languages">
             @for (lang of filteredLanguages(); track lang.code) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="selectedLanguages().has(lang.code)"
-                [attr.aria-pressed]="selectedLanguages().has(lang.code)"
-                (click)="toggleLanguage(lang.code)"
-              >
-                {{ lang.name }}
-              </button>
+              <ca-chip
+                variant="filter"
+                [label]="lang.name"
+                [selected]="selectedLanguages().has(lang.code)"
+                (clicked)="toggleLanguage(lang.code)"
+              />
             } @empty {
               <p class="muted" role="status" aria-live="polite">No languages match "{{ languageSearch() }}".</p>
             }
@@ -206,57 +192,39 @@ const DEFAULT_START_PAGE_OPTIONS = [
                   <div class="group-header-row">
                     <span class="group-label">Starter Channels</span>
                     <div class="bulk-actions">
-                      <button
-                        type="button"
+                      <ca-button
+                        variant="ghost"
+                        size="sm"
                         class="bulk-btn"
-                        (click)="selectAllChannels()"
-                      >
-                        Select All
-                      </button>
-                      <button
-                        type="button"
+                        label="Select All"
+                        (clicked)="selectAllChannels()"
+                      />
+                      <ca-button
+                        variant="ghost"
+                        size="sm"
                         class="bulk-btn"
-                        (click)="clearAllChannels()"
-                      >
-                        Clear
-                      </button>
+                        label="Clear"
+                        (clicked)="clearAllChannels()"
+                      />
                     </div>
                   </div>
-                  <div class="search-row">
-                    <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
-                    <input
-                      type="search"
-                      class="lang-search-input channel-search-input"
-                      placeholder="Search channels..."
-                      aria-label="Search starter channels"
-                      [value]="channelSearch()"
-                      (input)="onChannelSearchInput($event)"
-                    />
-                    @if (channelSearch()) {
-                      <button
-                        type="button"
-                        class="clear-search-btn"
-                        aria-label="Clear channel search"
-                        (click)="channelSearch.set('')"
-                      >
-                        <span class="material-symbols-rounded" aria-hidden="true">close</span>
-                      </button>
-                    }
-                  </div>
+                  <ca-search-bar
+                    class="channel-search-bar"
+                    placeholder="Search channels..."
+                    ariaLabel="Search starter channels"
+                    [value]="channelSearch()"
+                    (valueChange)="channelSearch.set($event)"
+                  />
                   <div class="chip-grid" role="group" aria-label="Starter channels">
                     @for (ch of filteredSuggestedChannels(); track ch.id) {
-                      <button
-                        type="button"
-                        class="pill-chip channel-chip"
-                        [class.active]="effectiveSelectedChannelIds().has(ch.id)"
-                        [attr.aria-pressed]="effectiveSelectedChannelIds().has(ch.id)"
-                        (click)="toggleChannel(ch.id)"
-                      >
-                        <span class="material-symbols-rounded chip-icon" aria-hidden="true">
-                          {{ effectiveSelectedChannelIds().has(ch.id) ? 'check_circle' : 'add_circle' }}
-                        </span>
-                        <span>{{ ch.title }}</span>
-                      </button>
+                      <ca-chip
+                        variant="filter"
+                        class="channel-chip"
+                        [leadingIcon]="effectiveSelectedChannelIds().has(ch.id) ? 'check_circle' : 'add_circle'"
+                        [label]="ch.title"
+                        [selected]="effectiveSelectedChannelIds().has(ch.id)"
+                        (clicked)="toggleChannel(ch.id)"
+                      />
                     } @empty {
                       <p class="muted" role="status" aria-live="polite">
                         No channels match "{{ channelSearch() }}".
@@ -270,16 +238,14 @@ const DEFAULT_START_PAGE_OPTIONS = [
                 <span class="group-label" id="default-start-page-label">Default Start Page</span>
                 <div class="chip-grid" role="group" aria-labelledby="default-start-page-label">
                   @for (opt of defaultStartPageOptions; track opt.id) {
-                    <button
-                      type="button"
-                      class="pill-chip channel-chip"
-                      [class.active]="selectedDefaultPage() === opt.id"
-                      [attr.aria-pressed]="selectedDefaultPage() === opt.id"
-                      (click)="selectDefaultPage(opt.id)"
-                    >
-                      <span class="material-symbols-rounded chip-icon" aria-hidden="true">{{ opt.icon }}</span>
-                      <span>{{ opt.label }}</span>
-                    </button>
+                    <ca-chip
+                      variant="choice"
+                      class="channel-chip"
+                      [leadingIcon]="opt.icon"
+                      [label]="opt.label"
+                      [selected]="selectedDefaultPage() === opt.id"
+                      (clicked)="selectDefaultPage(opt.id)"
+                    />
                   }
                 </div>
               </div>
@@ -288,25 +254,19 @@ const DEFAULT_START_PAGE_OPTIONS = [
                 <span class="group-label">Appearance</span>
                 <div class="theme-mode-row" role="group" aria-label="Theme mode">
                   @for (mode of themeModes; track mode.id) {
-                    <button
-                      type="button"
-                      class="pill-chip"
-                      [class.active]="selectedThemeMode() === mode.id"
-                      [attr.aria-pressed]="selectedThemeMode() === mode.id"
-                      (click)="selectThemeMode(mode.id)"
-                    >
-                      {{ mode.label }}
-                    </button>
+                    <ca-chip
+                      variant="choice"
+                      [label]="mode.label"
+                      [selected]="selectedThemeMode() === mode.id"
+                      (clicked)="selectThemeMode(mode.id)"
+                    />
                   }
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [class.active]="selectedAmoled()"
-                    [attr.aria-pressed]="selectedAmoled()"
-                    (click)="toggleAmoled()"
-                  >
-                    AMOLED Black
-                  </button>
+                  <ca-chip
+                    variant="filter"
+                    label="AMOLED Black"
+                    [selected]="selectedAmoled()"
+                    (clicked)="toggleAmoled()"
+                  />
                 </div>
                 <div class="swatch-row" role="group" aria-label="Accent color">
                   @for (swatch of colorThemes; track swatch.id) {
@@ -332,15 +292,15 @@ const DEFAULT_START_PAGE_OPTIONS = [
         </section>
 
         <footer class="cta-footer">
-          <button
-            type="button"
+          <ca-button
+            variant="filled"
+            size="lg"
             class="start-btn"
-            [disabled]="saving()"
-            [attr.aria-busy]="saving()"
-            (click)="startExploring()"
-          >
-            {{ saving() ? 'Setting up...' : 'Start Exploring' }}
-          </button>
+            [fullWidth]="true"
+            [loading]="saving()"
+            [label]="saving() ? 'Setting up...' : 'Start Exploring'"
+            (clicked)="startExploring()"
+          />
         </footer>
       </main>
     </div>

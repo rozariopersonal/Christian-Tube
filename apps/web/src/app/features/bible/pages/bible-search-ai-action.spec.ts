@@ -31,7 +31,7 @@ describe('Bible search AI action', () => {
         reference: 'Deuteronomy 10:12-13', text: 'What does the Lord require?' },
     ]);
     fixture.detectChanges();
-    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button.active');
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.search-ai-action button');
     expect(button.textContent).toContain('Ask AI about these verses');
     button.click();
     expect(launchBibleSearch).toHaveBeenCalledWith({

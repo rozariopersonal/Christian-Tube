@@ -54,9 +54,9 @@ describe('ScriptureVerseSheetComponent', () => {
 
   it('renders menu_book icon in the header next to the reference title', () => {
     const el = fixture.nativeElement as HTMLElement;
-    const icon = el.querySelector('.modal-head h2 .modal-title-icon');
+    const icon = el.querySelector('.sheet-header h2 .sheet-title-icon');
     expect(icon?.textContent?.trim()).toBe('menu_book');
-    expect(el.querySelector('.modal-head h2')?.textContent).toContain('John 3:16');
+    expect(el.querySelector('.sheet-header h2')?.textContent).toContain('John 3:16');
   });
 
   it('renders a Retry button in the error state and reloads verses when clicked', async () => {

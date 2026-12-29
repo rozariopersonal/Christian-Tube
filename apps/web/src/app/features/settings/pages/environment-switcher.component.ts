@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { AppEnvironment, ENVIRONMENTS } from '../../../core/config/app-config';
 import { EnvironmentSwitchService } from '../../../core/config/environment-switch.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 
 @Component({
   selector: 'app-environment-switcher',
   standalone: true,
-  imports: [CaChipComponent],
+  imports: [CaButtonComponent, CaChipComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .field-group {
@@ -84,8 +85,8 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
           >
             <p id="env-switch-desc">Switch to {{ env }}? This signs you out, clears this app's browser data and reloads the page.</p>
             <div class="chip-wrap">
-              <button type="button" class="pill-chip" (click)="pending.set(null)">Cancel</button>
-              <button type="button" class="pill-chip active" (click)="confirm()">Switch environment</button>
+              <ca-button variant="outlined" size="sm" (clicked)="pending.set(null)">Cancel</ca-button>
+              <ca-button variant="filled" size="sm" (clicked)="confirm()">Switch environment</ca-button>
             </div>
           </div>
         }

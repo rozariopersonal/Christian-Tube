@@ -207,11 +207,11 @@ describe('ChannelsComponent', () => {
 
   it('renders Follow button with add/check icon in ChannelCardComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
-    const followBtns = [...el.querySelectorAll<HTMLButtonElement>('app-channel-card .follow-btn')];
+    const followBtns = [...el.querySelectorAll<HTMLElement>('app-channel-card ca-button.follow-btn')];
     expect(followBtns.length).toBeGreaterThan(0);
-    const unfollowed = followBtns.find((b) => b.getAttribute('aria-pressed') === 'false')!;
+    const unfollowed = followBtns.find((b) => b.getAttribute('data-subscribed') === 'false')!;
     expect(unfollowed.classList.contains('active')).toBe(true);
-    expect(unfollowed.querySelector('.follow-icon')?.textContent?.trim()).toBe('add');
+    expect(unfollowed.querySelector('.btn-icon')?.textContent?.trim()).toBe('add');
   });
 
   it('reads tab and kind query params cleanly for admins and non-admins', async () => {
@@ -281,5 +281,59 @@ describe('ChannelsComponent', () => {
     localFixture.detectChanges();
     expect(localComp.activeTab()).toBe('browse');
     expect(localComp.statusFilter()).toBe('suspended');
+  });
+
+  it('opens Delete Channel and Reject Request ca-dialogs and exercises admin request actions', async () => {
+    isAdminSig.set(true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Trigger Delete Channel dialog directly
+    component.channelToDelete.set(sampleChannels[0]);
+    fixture.detectChanges();
+
+    let dialog = el.querySelector('ca-dialog dialog');
+    expect(dialog?.textContent).toContain('Delete Channel?');
+    const confirmDel = Array.from(el.querySelectorAll<HTMLButtonElement>('ca-dialog button')).find(
+      (b) => b.textContent?.trim() === 'Delete',
+    )!;
+    confirmDel.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.channelToDelete()).toBeNull();
+
+    // Switch to requests tab and open/confirm Reject dialog
+    component.activeTab.set('requests');
+    component.rejectReason.set('Duplicate channel');
+    component.openRejectModal({
+      id: 'req-1',
+      channelName: 'New Ministry',
+      channelUrl: 'https://youtube.com/@new',
+      submittedBy: 'member@example.com',
+      status: 'PENDING',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    fixture.detectChanges();
+
+    dialog = el.querySelector('ca-dialog dialog');
+    expect(dialog?.textContent).toContain('Reject Channel Request');
+    const confirmRejectBtn = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('ca-dialog button'),
+    ).find((b) => b.textContent?.trim() === 'Reject')!;
+    confirmRejectBtn.click();
+    await fixture.whenStable();
+    expect(component.requestToReject()).toBeNull();
+
+    await component.approveRequest({
+      id: 'req-2',
+      channelName: 'Second Ministry',
+      channelUrl: 'https://youtube.com/@second',
+      submittedBy: 'member@example.com',
+      status: 'PENDING',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    component.openModal('add');
+    fixture.detectChanges();
+    expect(el.querySelector('app-channel-request-modal')).not.toBeNull();
   });
 });

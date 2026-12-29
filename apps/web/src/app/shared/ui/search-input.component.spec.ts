@@ -1,13 +1,13 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
-import { SearchInputComponent } from './search-input.component';
+import { CaSearchBarComponent } from './inputs/ca-search-bar.component';
 
 @Component({
-  imports: [FormsModule, SearchInputComponent],
+  imports: [FormsModule, CaSearchBarComponent],
   template: `
     <form (ngSubmit)="submissions.push(query())">
-      <app-search-input
+      <ca-search-bar
         label="Search Bible"
         placeholder="e.g. John 3:16"
         [value]="query()"
@@ -22,7 +22,7 @@ class SearchHost {
   readonly submissions: string[] = [];
 }
 
-describe('SearchInputComponent', () => {
+describe('CaSearchBarComponent inline & focus parity', () => {
   it('keeps query edits separate from form submission and restores focus after clear', async () => {
     const fixture = TestBed.createComponent(SearchHost);
     await fixture.whenStable();
@@ -57,7 +57,7 @@ describe('SearchInputComponent', () => {
   });
 
   it('supports icon-only inline submit mode without a leading icon and exposes focus()', async () => {
-    const fixture = TestBed.createComponent(SearchInputComponent);
+    const fixture = TestBed.createComponent(CaSearchBarComponent);
     fixture.componentRef.setInput('label', 'Search moments');
     fixture.componentRef.setInput('inlineSubmitIcon', true);
     fixture.componentRef.setInput('value', '');
@@ -65,7 +65,7 @@ describe('SearchInputComponent', () => {
     await fixture.whenStable();
 
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.search-ico')).toBeNull();
+    expect(root.querySelector('.search-icon')).toBeNull();
     expect(root.querySelector('.clear-btn')).toBeNull();
     const submit = root.querySelector<HTMLButtonElement>('button[type="submit"]');
     expect(submit?.classList.contains('inline-submit-icon')).toBe(true);

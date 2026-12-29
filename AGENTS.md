@@ -790,6 +790,71 @@ All user-owned state (channel follows, preferences, watch later, video history, 
 
 ---
 
+## Cross-Platform Design System & Web UI Parity Standard
+
+Both the Flutter client (`apps/mobile`) and the Angular web client (`apps/web`)
+**must** share one visual language so widgets look consistent across Android,
+iOS, and Web.
+
+### 1. Single source of truth
+
+- **Tokens:** `packages/design-tokens/tokens.json` (v1.3+) is the canonical
+  source for colors, contrast math, spacing, radii, breakpoints, and component
+  defaults. Both `apps/mobile/lib/core/theme/app_tokens.dart` + `dimens.dart`
+  and `apps/web/src/styles/tokens.css` + `theme.service.ts` **must** mirror it
+  exactly.
+- **Specification:** `docs/design-system-spec.md` (§5.0 *Cross-Platform Material
+  3 Parity Contract* and component specs) is normative for both platforms. When
+  updating a token, theme rule, or default widget shape, update `tokens.json`
+  and `design-system-spec.md` **first** before changing platform code.
+
+### 2. Web UI component rules (`apps/web`)
+
+- **Must** compose feature screens from the canonical `ca-*` library under
+  `apps/web/src/app/shared/ui/{primitives,inputs,feedback,navigation,data}/`
+  (exported from `shared/ui/index.ts`).
+- **Must not** add new raw `<button>`, `<input>`, `<select>`, `<textarea>`, or
+  `<dialog>` elements with ad-hoc CSS directly inside
+  `apps/web/src/app/features/` when a `ca-*` equivalent exists. Native elements
+  belong inside `shared/ui/` primitive implementations (or specialized
+  media/canvas hit zones with a clear comment).
+- **Must not** introduce duplicate legacy components alongside `ca-*` (consolidate
+  away from legacy `modal-sheet`, `toast-host`, `search-input`, and utility
+  classes `.pill-chip` / `.modal-panel` during migration).
+- **Must** resolve all colors via CSS custom properties (`var(--bg)`,
+  `var(--surface)`, `var(--accent-text)`, etc.) — no raw hex codes outside
+  `styles/tokens.css`, `styles/reader-themes.css`, and curated art palettes.
+
+### 3. Shared Material 3 default widget contract
+
+- **Contrast math:** Both platforms compute `--on-accent` / `tokens.onAccent`
+  using the **same** WCAG relative luminance threshold (`0.179`). Filled primary
+  buttons and solid selected chips use `accentText` (contrast-adjusted `>= 4.5:1`
+  against `bg`, `surface`, and `surfaceVariant`).
+- **All 13 accents** defined in `tokens.json` must stay synchronized across
+  Flutter `AppColorTheme` and Web `APP_COLOR_THEMES`.
+- **Default shapes & surfaces:** Buttons and chips default to pill/stadium
+  shape; selected chips use solid filled primary (tinted outline is opt-in);
+  dialogs and modal sheets default to **opaque `surface`** (glassmorphism is
+  strictly opt-in via `[surface]="'glass'"` / `GlassDialogFrame`); switches,
+  checkboxes, radios, and outlined text fields follow M3 geometry and
+  state-layer overlays (`8%` hover, `12%` focus/pressed).
+- **Platform-specific extra components are allowed:** Either platform may have
+  components the other does not need (e.g., `ca-data-table` on Web,
+  `double_tap_dictionary_area` on Mobile) as long as they compose the shared
+  tokens and canonical primitives and match the exact same visual language.
+
+### 4. Definition of done for UI changes
+
+- Token or component contract changes update `packages/design-tokens/tokens.json`
+  and `docs/design-system-spec.md` in the same PR.
+- Web screens render without overflow at `320`, `600`, `840`, and `1400` px in
+  Light, Dark, and AMOLED themes (`ng test` + Playwright where applicable).
+- Flutter screens pass `flutter analyze --no-fatal-infos` and `flutter test` at
+  the same breakpoints and themes.
+
+---
+
 ## General repository rules
 
 - Run `flutter analyze` and `flutter test` in `apps/mobile` after any UI change;

@@ -10,7 +10,9 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import {
   Song,
   formatSongShareText,
@@ -23,7 +25,7 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
 @Component({
   selector: 'app-song-reader',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, CaButtonComponent, CaChipComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-width-box song-reader-page ca-page-forward">
@@ -38,10 +40,10 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
           <h3>Song not found</h3>
           <p class="muted">{{ loadError() || 'This song could not be loaded.' }}</p>
           <div class="state-actions">
-            <button type="button" class="pill-chip active" (click)="retryLoad()">
+            <ca-button variant="filled" size="sm" (clicked)="retryLoad()">
               Retry
-            </button>
-            <a class="pill-chip" routerLink="/songs">Browse Songbook</a>
+            </ca-button>
+            <a class="ca-link-btn variant-outlined size-sm" routerLink="/songs">Browse Songbook</a>
           </div>
         </div>
       } @else {
@@ -57,26 +59,25 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
 
               <div class="toolbar-pills">
                 @if (hasRoman()) {
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [class.active]="showRoman()"
-                    [attr.aria-pressed]="showRoman()"
-                    (click)="toggleRoman()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">translate</span>
-                    <span>{{ showRoman() ? 'Native' : 'Romanized' }}</span>
-                  </button>
+                  <ca-chip
+                    variant="filter"
+                    size="sm"
+                    leadingIcon="translate"
+                    [label]="showRoman() ? 'Native' : 'Romanized'"
+                    [selected]="showRoman()"
+                    (clicked)="toggleRoman()"
+                  />
                 }
-                <button
-                  type="button"
-                  class="pill-chip share-btn"
-                  aria-label="Share song"
-                  (click)="shareSong()"
+                <ca-button
+                  class="share-btn"
+                  variant="outlined"
+                  size="sm"
+                  leadingIcon="share"
+                  ariaLabel="Share song"
+                  (clicked)="shareSong()"
                 >
-                  <span class="material-symbols-rounded" aria-hidden="true">share</span>
-                  <span>Share</span>
-                </button>
+                  Share
+                </ca-button>
                 <div class="font-stepper" role="group" aria-label="Font size">
                   <button
                     type="button"
@@ -364,7 +365,7 @@ export class SongReaderComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly songsService = inject(SongsService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
   readonly appearance = inject(ReaderAppearanceService);
 
   private activeSongId = '';

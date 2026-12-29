@@ -8,7 +8,8 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { canonicalBookName } from '../../books/services/scripture-ref-parser.service';
 import { BibleBookmark } from '../models/bible.model';
 import { BibleService } from '../services/bible.service';
@@ -28,10 +29,10 @@ export interface BibleNoteEntry {
 @Component({
   selector: 'app-bible-bookmarks-sheet',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent],
+  imports: [FormsModule, CaModalSheetComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet [title]="sheetTitle()" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" [title]="sheetTitle()" (closed)="closed.emit()">
       <div class="sheet-tabs" role="tablist" aria-label="Saved Bible annotations">
         <button
           type="button"
@@ -104,20 +105,8 @@ export interface BibleNoteEntry {
             <div class="confirm-bar" role="alertdialog" aria-label="Clear all bookmarks confirmation">
               <p class="confirm-text">Remove all {{ bookmarks().length }} saved bookmarks?</p>
               <div class="confirm-actions">
-                <button
-                  type="button"
-                  class="pill-chip"
-                  (click)="confirmingClearAll.set(false)"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  class="pill-chip danger"
-                  (click)="confirmClearAllBookmarks()"
-                >
-                  Clear All
-                </button>
+                <ca-button variant="ghost" size="sm" label="Cancel" (clicked)="confirmingClearAll.set(false)" />
+                <ca-button variant="danger" size="sm" label="Clear All" (clicked)="confirmClearAllBookmarks()" />
               </div>
             </div>
           }
@@ -139,9 +128,7 @@ export interface BibleNoteEntry {
               <span class="material-symbols-rounded empty-icon" aria-hidden="true">search_off</span>
               <p class="empty-title">No matching bookmarks</p>
               <p class="empty-desc">No bookmarks match "{{ filterQuery().trim() }}".</p>
-              <button type="button" class="pill-chip" (click)="filterQuery.set('')">
-                Clear filter
-              </button>
+              <ca-button variant="outlined" size="sm" label="Clear filter" (clicked)="filterQuery.set('')" />
             </div>
           } @else {
             <div class="ref-list" role="list" aria-label="Saved bookmarks">
@@ -236,9 +223,7 @@ export interface BibleNoteEntry {
               <span class="material-symbols-rounded empty-icon" aria-hidden="true">search_off</span>
               <p class="empty-title">No matching notes</p>
               <p class="empty-desc">No notes match "{{ filterQuery().trim() }}".</p>
-              <button type="button" class="pill-chip" (click)="filterQuery.set('')">
-                Clear filter
-              </button>
+              <ca-button variant="outlined" size="sm" label="Clear filter" (clicked)="filterQuery.set('')" />
             </div>
           } @else {
             <div class="ref-list" role="list" aria-label="Saved notes">
@@ -289,7 +274,7 @@ export interface BibleNoteEntry {
           }
         </div>
       }
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `

@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { Video } from '../models/video.model';
 import { WatchHistoryEntry, VideoLibraryService } from '../services/video-library.service';
 import { HistoryComponent } from './history.component';
@@ -64,7 +64,7 @@ describe('HistoryComponent', () => {
           },
         },
         {
-          provide: ToastService,
+          provide: CaToastService,
           useValue: { show: toastShow },
         },
       ],
@@ -125,7 +125,7 @@ describe('HistoryComponent', () => {
     text = fixture.nativeElement.textContent as string;
     expect(text).toContain('No matching videos');
 
-    const clearBtn = fixture.nativeElement.querySelector('.clear-search-btn') as HTMLButtonElement;
+    const clearBtn = fixture.nativeElement.querySelector('.clear-btn') as HTMLButtonElement;
     clearBtn.click();
     fixture.detectChanges();
 
@@ -143,17 +143,17 @@ describe('HistoryComponent', () => {
     clearBtn!.click();
     fixture.detectChanges();
 
-    const modal = fixture.nativeElement.querySelector('app-modal-sheet');
+    const modal = fixture.nativeElement.querySelector('ca-modal-sheet');
     expect(modal).toBeTruthy();
     expect(clearHistory).not.toHaveBeenCalled();
 
-    const confirmBtn = fixture.nativeElement.querySelector('.confirm-danger') as HTMLButtonElement;
+    const confirmBtn = fixture.nativeElement.querySelector('.confirm-danger button') as HTMLButtonElement;
     confirmBtn.click();
     fixture.detectChanges();
 
     expect(clearHistory).toHaveBeenCalledTimes(1);
     expect(toastShow).toHaveBeenCalledWith('Watch history cleared', 'success');
-    expect(fixture.nativeElement.querySelector('app-modal-sheet')).toBeNull();
+    expect(fixture.nativeElement.querySelector('ca-modal-sheet')).toBeNull();
   });
 
   it('removes a single item and shows toast feedback', () => {

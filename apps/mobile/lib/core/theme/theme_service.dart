@@ -198,7 +198,7 @@ class ThemeService extends ChangeNotifier {
     final AppTokens tokens = AppTokens.dark.copyWith(
       background: bgColor,
       surface: cardColor,
-      surfaceVariant: _isAmoled ? const Color(0xFF141414) : const Color(0xFF1E293B),
+      surfaceVariant: _isAmoled ? const Color(0xFF141414) : const Color(0xFF162032),
       surfaceElevated: _isAmoled ? const Color(0xFF1C1C1C) : const Color(0xFF283548),
       surfaceBorder: _isAmoled ? const Color(0x24FFFFFF) : null,
       accent: primaryColor,

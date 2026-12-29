@@ -1,16 +1,16 @@
 import { ChangeDetectionStrategy, Component, output } from '@angular/core';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import { ReaderAppearanceControlsComponent } from '../../../shared/ui/reader-appearance-controls.component';
 
 @Component({
   selector: 'app-bible-appearance-sheet',
   standalone: true,
-  imports: [ModalSheetComponent, ReaderAppearanceControlsComponent],
+  imports: [CaModalSheetComponent, ReaderAppearanceControlsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet title="Reader Appearance" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" title="Reader Appearance" (closed)="closed.emit()">
       <app-reader-appearance-controls reader="bible" />
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
 })
 export class BibleAppearanceSheetComponent {

@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import { BookTocChapter, BookTocSubtitle } from '../models/book.model';
 
 export interface TocSubtitleTarget {
@@ -19,10 +19,10 @@ export interface TocSubtitleTarget {
 @Component({
   selector: 'app-book-toc-sheet',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent],
+  imports: [FormsModule, CaModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet title="Table of Contents" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" title="Table of Contents" (closed)="closed.emit()">
       <div class="sheet-search">
         <span class="material-symbols-rounded" aria-hidden="true">search</span>
         <input
@@ -98,7 +98,7 @@ export interface TocSubtitleTarget {
           </div>
         }
       </div>
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `

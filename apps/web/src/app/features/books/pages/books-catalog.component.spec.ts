@@ -240,7 +240,7 @@ describe('BooksCatalogComponent', () => {
   it('refreshes catalog bypassing cache when Refresh button is clicked', () => {
     loadCatalog.mockClear();
     const refreshBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-      '.refresh-btn',
+      '.refresh-btn button',
     );
     expect(refreshBtn).toBeTruthy();
     refreshBtn?.click();
@@ -302,7 +302,7 @@ describe('BooksCatalogComponent', () => {
     ]);
     fixture.detectChanges();
 
-    const chips = Array.from(el.querySelectorAll<HTMLButtonElement>('app-library-language-chips button.lang-chip'));
+    const chips = Array.from(el.querySelectorAll<HTMLButtonElement>('app-library-language-chips ca-chip.lang-chip button.chip-main'));
     expect(chips.map((c) => c.textContent?.trim())).toEqual(['English', 'தமிழ்']);
 
     chips[1].click();

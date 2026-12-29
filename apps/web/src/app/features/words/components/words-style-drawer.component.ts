@@ -8,7 +8,12 @@ import {
   signal,
 } from '@angular/core';
 import { ThemeService } from '../../../core/theme/theme.service';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import {
+  CaSegment,
+  CaSegmentedControlComponent,
+} from '../../../shared/ui/inputs/ca-segmented-control.component';
+import { CaSliderComponent } from '../../../shared/ui/inputs/ca-slider.component';
 import {
   TextAlignOption,
   WordFeedItem,
@@ -30,10 +35,10 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 @Component({
   selector: 'app-words-style-drawer',
   standalone: true,
-  imports: [ModalSheetComponent],
+  imports: [CaModalSheetComponent, CaSegmentedControlComponent, CaSliderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet title="Style Studio" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" title="Style Studio" (closed)="closed.emit()">
       <div class="style-scroll">
         <div
           class="mini-preview"
@@ -60,24 +65,14 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
         <div class="scope-row">
           <span class="scope-label">Apply changes to</span>
-          <div class="seg-mini" role="group" aria-label="Apply style scope">
-            <button
-              type="button"
-              [class.active]="applyToAll()"
-              [attr.aria-pressed]="applyToAll()"
-              (click)="applyToAll.set(true)"
-            >
-              All Cards
-            </button>
-            <button
-              type="button"
-              [class.active]="!applyToAll()"
-              [attr.aria-pressed]="!applyToAll()"
-              (click)="applyToAll.set(false)"
-            >
-              This Card
-            </button>
-          </div>
+          <ca-segmented-control
+            class="seg-mini"
+            size="sm"
+            ariaLabel="Apply style scope"
+            [segments]="scopeSegments"
+            [value]="applyToAll()"
+            (valueChange)="applyToAll.set($event)"
+          />
         </div>
 
         <section class="sec">
@@ -86,15 +81,16 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
             <span class="scale-val">{{ (effectiveAppearance().fontSizeScale * 100).toFixed(0) }}%</span>
           </div>
           <div class="typo-controls">
-            <input
-              type="range"
-              min="0.8"
-              max="1.5"
-              step="0.1"
-              aria-label="Quote font size scale"
-              [attr.aria-valuetext]="(effectiveAppearance().fontSizeScale * 100).toFixed(0) + '%'"
-              [value]="effectiveAppearance().fontSizeScale"
-              (input)="onScaleInput($event)"
+            <ca-slider
+              class="scale-slider"
+              ariaLabel="Quote font size scale"
+              [min]="80"
+              [max]="150"
+              [step]="10"
+              unit="%"
+              [showValue]="false"
+              [value]="scalePercent()"
+              (valueChange)="onScalePercent($event)"
             />
             <div class="fmt-btns" role="group" aria-label="Text formatting and alignment">
               <button
@@ -200,7 +196,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
           </div>
         </section>
       </div>
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `
@@ -566,6 +562,10 @@ export class WordsStyleDrawerComponent {
   readonly closed = output<void>();
 
   readonly applyToAll = signal<boolean>(true);
+  readonly scopeSegments: readonly CaSegment<boolean>[] = [
+    { value: true, label: 'All Cards' },
+    { value: false, label: 'This Card' },
+  ];
   readonly appearance = this.prefs.appearance;
   readonly colors = COLOR_PALETTE;
   readonly presets = BACKGROUND_PRESETS;
@@ -624,6 +624,21 @@ export class WordsStyleDrawerComponent {
   presetBg(id: string): string {
     const p = BACKGROUND_PRESETS.find((x) => x.id === id) ?? BACKGROUND_PRESETS[0];
     return resolvePresetCssBackground(p, this.theme.isDark());
+  }
+
+  readonly scalePercent = computed(() =>
+    Math.round(this.effectiveAppearance().fontSizeScale * 100),
+  );
+
+  onScalePercent(pct: number): void {
+    const val = pct / 100;
+    const clamped = Number(Math.min(1.5, Math.max(0.8, val)).toFixed(1));
+    if (this.applyToAll()) {
+      this.emitOverride({ fontSizeScale: undefined });
+      this.prefs.setFontScale(clamped);
+    } else {
+      this.emitOverride({ fontSizeScale: clamped });
+    }
   }
 
   onScaleInput(event: Event): void {

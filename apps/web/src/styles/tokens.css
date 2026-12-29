@@ -151,6 +151,9 @@
   --state-focus: 0.12;
   --state-pressed: 0.12;
   --state-dragged: 0.16;
+  --state-layer-hover: color-mix(in srgb, currentColor 8%, transparent);
+  --state-layer-focus: color-mix(in srgb, currentColor 12%, transparent);
+  --state-layer-pressed: color-mix(in srgb, currentColor 12%, transparent);
   --opacity-disabled-bg: 0.12;
   --opacity-disabled-fg: 0.38;
 

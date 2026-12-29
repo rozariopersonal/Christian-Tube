@@ -13,7 +13,8 @@ import { Router } from '@angular/router';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { SearchRecentsComponent } from '../../../shared/ui/search-recents.component';
 import { ScriptureRefParserService } from '../../books/services/scripture-ref-parser.service';
 import { BibleBook, BibleVerse } from '../models/bible.model';
@@ -38,10 +39,10 @@ export interface BibleSearchHit {
 @Component({
   selector: 'app-bible-search-sheet',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent, BibleVersionPickerComponent, SearchRecentsComponent],
+  imports: [FormsModule, CaModalSheetComponent, CaButtonComponent, BibleVersionPickerComponent, SearchRecentsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet title="Search Bible" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" title="Search Bible" (closed)="closed.emit()">
       <form class="search-form" (submit)="runSearch($event)">
         <div class="sheet-search">
           <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
@@ -70,7 +71,7 @@ export interface BibleSearchHit {
           [alignRight]="true"
           (selectionChanged)="onVersionChange($event.primary)"
         />
-        <button type="submit" class="pill-chip active">Search</button>
+        <ca-button type="submit" variant="filled" size="sm" label="Search" />
       </form>
 
       @if (showsRecents()) {
@@ -103,10 +104,14 @@ export interface BibleSearchHit {
         </div>
       } @else if (results().length > 0) {
         <div class="search-ai-action">
-          <button type="button" class="pill-chip active ask-ai-btn" (click)="askAiAboutResults()">
-            <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
-            Ask AI about these verses
-          </button>
+          <ca-button
+            variant="filled"
+            size="sm"
+            class="ask-ai-btn"
+            leadingIcon="auto_awesome"
+            label="Ask AI about these verses"
+            (clicked)="askAiAboutResults()"
+          />
         </div>
         <div class="results-meta">
           <span class="results-count" role="status">
@@ -146,7 +151,7 @@ export interface BibleSearchHit {
           </button>
         }
       }
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `

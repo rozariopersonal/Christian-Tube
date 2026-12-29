@@ -55,6 +55,7 @@ import { DictionaryService } from '../../../core/services/dictionary.service';
 import { DictionarySheetComponent } from '../components/dictionary-sheet.component';
 import { ScriptureVerseSheetComponent } from '../components/scripture-verse-sheet.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { BookLine, BookToc, BookTocChapter, BookTocSubtitle } from '../models/book.model';
 import {
   BookBookmark,
@@ -119,6 +120,7 @@ interface ImageSpread {
     DictionarySheetComponent,
     ScriptureVerseSheetComponent,
     CaErrorStateComponent,
+    CaButtonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -651,14 +653,14 @@ interface ImageSpread {
                 retryLabel="Retry"
                 (retry)="retryLoad()"
               />
-              <button
-                type="button"
-                class="pill-chip"
-                (click)="returnToLibrary()"
+              <ca-button
+                variant="outlined"
+                size="sm"
+                leadingIcon="arrow_back"
+                (clicked)="returnToLibrary()"
               >
-                <span class="material-symbols-rounded">arrow_back</span>
                 Return to Library
-              </button>
+              </ca-button>
             </div>
           } @else if (isImageBook()) {
             @if (activeImageSpread(); as spread) {
@@ -690,13 +692,13 @@ interface ImageSpread {
                           <div class="img-error-card">
                             <span class="material-symbols-rounded">broken_image</span>
                             <span>Page {{ p.pageNumber ?? '' }} unavailable</span>
-                            <button
-                              type="button"
-                              class="pill-chip"
-                              (click)="retryPageImage(p.fileName)"
+                            <ca-button
+                              variant="outlined"
+                              size="sm"
+                              (clicked)="retryPageImage(p.fileName)"
                             >
                               Retry
-                            </button>
+                            </ca-button>
                           </div>
                         } @else {
                           <img

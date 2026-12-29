@@ -8,15 +8,16 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 
 @Component({
   selector: 'app-bible-note-sheet',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent],
+  imports: [FormsModule, CaModalSheetComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet [title]="sheetTitle()" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" [title]="sheetTitle()" (closed)="closed.emit()">
       @if (verseText().trim()) {
         <blockquote class="verse-preview">{{ verseText() }}</blockquote>
       }
@@ -42,20 +43,8 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         <div class="confirm-bar" role="alertdialog" aria-label="Delete note confirmation">
           <p class="confirm-text">Delete this note permanently?</p>
           <div class="confirm-actions">
-            <button
-              type="button"
-              class="pill-chip"
-              (click)="confirmingDelete.set(false)"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              class="pill-chip danger"
-              (click)="confirmDelete()"
-            >
-              Delete Note
-            </button>
+            <ca-button variant="ghost" size="sm" label="Cancel" (clicked)="confirmingDelete.set(false)" />
+            <ca-button variant="danger" size="sm" label="Delete Note" (clicked)="confirmDelete()" />
           </div>
         </div>
       }
@@ -73,20 +62,17 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
           </button>
         }
         <div class="primary-actions">
-          <button type="button" class="pill-chip" (click)="closed.emit()">
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="pill-chip active"
+          <ca-button variant="ghost" size="sm" label="Cancel" (clicked)="closed.emit()" />
+          <ca-button
+            variant="filled"
+            size="sm"
+            [label]="hasExistingNote() ? 'Update Note' : 'Save Note'"
             [disabled]="!canSave()"
-            (click)="save()"
-          >
-            {{ hasExistingNote() ? 'Update Note' : 'Save Note' }}
-          </button>
+            (clicked)="save()"
+          />
         </div>
       </div>
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `

@@ -22,6 +22,7 @@ export type CaChipSize = 'sm' | 'md';
         } @else if (leadingIcon()) {
           <span class="material-symbols-rounded chip-icon" aria-hidden="true">{{ leadingIcon() }}</span>
         }
+        <ng-content select="[chipAvatar]" />
         <span class="chip-label">{{ label() }}</span>
       </button>
       @if (removable() && !disabled()) {
@@ -96,11 +97,11 @@ export type CaChipSize = 'sm' | 'md';
           border-color: var(--surface-border-strong);
         }
         .ca-chip.is-selected:hover:not(.is-disabled):not(.is-filled) {
-          background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+          background-color: color-mix(in srgb, var(--accent-text) 92%, var(--on-accent));
         }
         .ca-chip.is-filled:hover:not(.is-disabled) {
-          background-color: var(--accent-hover);
-          border-color: var(--accent-hover);
+          background-color: color-mix(in srgb, var(--accent-text) 92%, var(--on-accent));
+          border-color: color-mix(in srgb, var(--accent-text) 92%, var(--on-accent));
         }
       }
 
@@ -108,22 +109,22 @@ export type CaChipSize = 'sm' | 'md';
         background-color: color-mix(in srgb, var(--on-surface) 10%, transparent);
       }
       .ca-chip.is-selected:active:not(.is-disabled):not(.is-filled) {
-        background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+        background-color: color-mix(in srgb, var(--accent-text) 88%, var(--on-accent));
       }
       .ca-chip.is-filled:active:not(.is-disabled) {
-        background-color: var(--accent-pressed);
-        border-color: var(--accent-pressed);
+        background-color: color-mix(in srgb, var(--accent-text) 88%, var(--on-accent));
+        border-color: color-mix(in srgb, var(--accent-text) 88%, var(--on-accent));
       }
 
       .ca-chip.is-selected {
-        background-color: var(--accent-soft);
-        border-color: var(--accent);
-        color: var(--accent-text);
+        background-color: var(--accent-text);
+        border-color: var(--accent-text);
+        color: var(--on-accent);
       }
 
       .ca-chip.is-filled {
-        background-color: var(--accent);
-        border-color: var(--accent);
+        background-color: var(--accent-text);
+        border-color: var(--accent-text);
         color: var(--on-accent);
       }
 

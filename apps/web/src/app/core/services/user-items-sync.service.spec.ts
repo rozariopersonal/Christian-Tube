@@ -5,7 +5,7 @@ import {
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../auth/auth.service';
-import { ToastService } from '../../shared/ui/toast.service';
+import { CaToastService } from '../../shared/ui/feedback/ca-toast.service';
 import { BookHighlightsService } from '../../features/books/services/book-highlights.service';
 import { SyncUserItem, UserItemsSyncService } from './user-items-sync.service';
 
@@ -14,7 +14,7 @@ describe('UserItemsSyncService & BookHighlightsService', () => {
   let authService: AuthService;
   let itemsSync: UserItemsSyncService;
   let bookHighlights: BookHighlightsService;
-  let toast: ToastService;
+  let toast: CaToastService;
 
   beforeEach(() => {
     localStorage.clear();
@@ -25,7 +25,7 @@ describe('UserItemsSyncService & BookHighlightsService', () => {
     authService = TestBed.inject(AuthService);
     itemsSync = TestBed.inject(UserItemsSyncService);
     bookHighlights = TestBed.inject(BookHighlightsService);
-    toast = TestBed.inject(ToastService);
+    toast = TestBed.inject(CaToastService);
   });
 
   afterEach(() => {

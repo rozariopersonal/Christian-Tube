@@ -5,7 +5,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angul
 import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { AudioTrack } from '../../audio/models/audio.model';
 import { AudioLibraryService } from '../../audio/services/audio-library.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
@@ -174,10 +174,9 @@ describe('WatchVideoComponent Play Now', () => {
     const buttons = (fixture.nativeElement as HTMLElement)
       .querySelectorAll<HTMLButtonElement>('.bar-actions button');
     expect(buttons[0].textContent).toContain('Ask AI');
-    expect(buttons[0].classList.contains('active')).toBe(true);
-    // Ignore the Material icon ligature when counting visible button labels.
-    const labels = [...buttons].map((button) => [...button.childNodes]
-      .filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join('').trim());
+    expect(buttons[0].classList.contains('variant-filled')).toBe(true);
+    const labels = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.bar-actions .btn-label')]
+      .map((el) => el.textContent?.trim() ?? '');
     expect(labels.filter((label) => label === 'Ask AI')).toHaveLength(1);
     expect(labels).not.toContain('Read');
     buttons[0].click();
@@ -279,7 +278,7 @@ describe('WatchVideoComponent Play Now', () => {
     );
     vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(current);
     const seek = vi.spyOn(component, 'seekTo').mockImplementation(() => {});
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     const toastSpy = vi.spyOn(toast, 'show');
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
@@ -341,7 +340,7 @@ describe('WatchVideoComponent Play Now', () => {
     );
     const audioPlayer = TestBed.inject(AudioPlayerService);
     const handoffSpy = vi.spyOn(audioPlayer, 'handoffFromVideo').mockReturnValue(matchedTrack);
-    const toastSpy = vi.spyOn(TestBed.inject(ToastService), 'show');
+    const toastSpy = vi.spyOn(TestBed.inject(CaToastService), 'show');
 
     fixture.detectChanges();
     await fixture.whenStable();
@@ -350,7 +349,7 @@ describe('WatchVideoComponent Play Now', () => {
     fixture.detectChanges();
 
     const listenBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-      '.listen-audio-btn',
+      '.listen-audio-btn button',
     );
     expect(listenBtn).not.toBeNull();
     expect(listenBtn!.textContent).toContain('Listen');
@@ -404,14 +403,14 @@ describe('WatchVideoComponent Play Now', () => {
 
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.ch-subs')?.textContent).toContain('Sermons');
-    const followBtn = root.querySelector<HTMLButtonElement>('.follow-btn');
-    expect(followBtn?.classList.contains('active')).toBe(true);
-    expect(followBtn?.querySelector('.follow-icon')?.textContent?.trim()).toBe('add');
+    const followBtn = root.querySelector<HTMLButtonElement>('.follow-btn button');
+    expect(root.querySelector('ca-button.follow-btn')?.textContent).toContain('Follow');
+    expect(followBtn?.querySelector('.btn-icon')?.textContent?.trim()).toBe('add');
     expect(root.querySelector('.desc-meta .meta-sep')?.textContent?.trim()).toBe('•');
 
     component.openShare();
     fixture.detectChanges();
-    const dialog = root.querySelector('.share-modal[role="dialog"][aria-modal="true"]');
+    const dialog = root.querySelector('ca-modal-sheet.share-modal dialog[role="dialog"][aria-modal="true"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.querySelector('input.share-input')?.getAttribute('aria-label')).toBe('Share link');
     component.onKeyDown(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
@@ -475,5 +474,33 @@ describe('WatchVideoComponent Play Now', () => {
     expect(component.playlistShuffle()).toBe(false);
     component.togglePlaylistShuffle();
     expect(component.playlistShuffle()).toBe(true);
+  });
+
+  it('toggles share timestamp checkbox, copies share URL, and handles autoplay countdown buttons', async () => {
+    vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(current);
+    fixture.detectChanges();
+    component.loading.set(false);
+    component.video.set(current);
+    component.openShare();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const cb = root.querySelector<HTMLInputElement>('ca-modal-sheet.share-modal ca-checkbox input[type="checkbox"]')!;
+    expect(cb).not.toBeNull();
+    cb.checked = true;
+    cb.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(component.shareAtCurrent()).toBe(true);
+
+    const copyBtn = root.querySelector<HTMLButtonElement>('ca-modal-sheet.share-modal ca-button button')!;
+    copyBtn.click();
+    await Promise.resolve();
+
+    component.related.set([next]);
+    component.countdown.set(5);
+    fixture.detectChanges();
+    const apCancel = Array.from(root.querySelectorAll<HTMLButtonElement>('.ap-actions ca-button button'))[0];
+    apCancel?.click();
+    expect(component.countdown()).toBeNull();
   });
 });

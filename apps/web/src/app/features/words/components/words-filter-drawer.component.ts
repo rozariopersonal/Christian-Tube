@@ -7,8 +7,14 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
-import { SearchInputComponent } from '../../../shared/ui/search-input.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
+import {
+  CaSegment,
+  CaSegmentedControlComponent,
+} from '../../../shared/ui/inputs/ca-segmented-control.component';
 import {
   BIBLE_BOOK_LIST,
   CATEGORY_DEFINITIONS,
@@ -35,10 +41,16 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
 @Component({
   selector: 'app-words-filter-drawer',
   standalone: true,
-  imports: [ModalSheetComponent, SearchInputComponent],
+  imports: [
+    CaModalSheetComponent,
+    CaButtonComponent,
+    CaChipComponent,
+    CaSearchBarComponent,
+    CaSegmentedControlComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet title="Feed Filters & Order" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" title="Feed Filters & Order" (closed)="closed.emit()">
       <div class="filter-scroll">
         <section class="filter-section">
           <h3 class="sec-title">Reading Order</h3>
@@ -60,19 +72,15 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
 
         <section class="filter-section">
           <h3 class="sec-title">Testament</h3>
-          <div class="seg-row" role="group" aria-label="Testament filter">
-            @for (t of testamentOptions; track t.id) {
-              <button
-                type="button"
-                class="seg-btn"
-                [class.active]="testamentFilter() === t.id"
-                [attr.aria-pressed]="testamentFilter() === t.id"
-                (click)="setTestament(t.id)"
-              >
-                {{ t.label }}
-              </button>
-            }
-          </div>
+          <ca-segmented-control
+            class="seg-row"
+            [segments]="testamentSegments"
+            [value]="testamentFilter()"
+            [fullWidth]="true"
+            size="sm"
+            ariaLabel="Testament filter"
+            (valueChange)="setTestament($event)"
+          />
         </section>
 
         <section class="filter-section">
@@ -92,7 +100,7 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
               }
             </span>
           </div>
-          <app-search-input
+          <ca-search-bar
             placeholder="Search 66 books..."
             [value]="bookQuery()"
             (valueChange)="bookQuery.set($event)"
@@ -140,16 +148,14 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
           </div>
           <div class="chip-grid" role="group" aria-label="Categories">
             @for (c of categories; track c.id) {
-              <button
-                type="button"
-                class="choice-chip"
-                [class.active]="selectedCategories().includes(c.id)"
-                [attr.aria-pressed]="selectedCategories().includes(c.id)"
-                (click)="toggleCategory(c.id)"
-              >
-                <span class="material-symbols-rounded chip-icon" aria-hidden="true">{{ c.icon }}</span>
-                <span>{{ c.label }}</span>
-              </button>
+              <ca-chip
+                variant="filter"
+                size="sm"
+                [label]="c.label"
+                [leadingIcon]="c.icon"
+                [selected]="selectedCategories().includes(c.id)"
+                (clicked)="toggleCategory(c.id)"
+              />
             }
           </div>
         </section>
@@ -169,32 +175,27 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
           </div>
           <div class="chip-grid" role="group" aria-label="Tags">
             @for (tag of tags; track tag) {
-              <button
-                type="button"
-                class="choice-chip"
-                [class.active]="selectedTags().includes(tag)"
-                [attr.aria-pressed]="selectedTags().includes(tag)"
-                (click)="toggleTag(tag)"
-              >
-                {{ formatTag(tag) }}
-              </button>
+              <ca-chip
+                variant="filter"
+                size="sm"
+                [label]="formatTag(tag)"
+                [selected]="selectedTags().includes(tag)"
+                (clicked)="toggleTag(tag)"
+              />
             }
           </div>
         </section>
       </div>
 
       <div class="sheet-footer">
-        <button type="button" class="btn-secondary" (click)="resetAll()">
+        <ca-button variant="outlined" size="md" (clicked)="resetAll()">
           Reset All
-        </button>
-        <button type="button" class="btn-primary" (click)="apply()">
-          Apply Filters
-          @if (draftCount() > 0) {
-            <span class="count-pill">{{ draftCount() }}</span>
-          }
-        </button>
+        </ca-button>
+        <ca-button variant="filled" size="md" (clicked)="apply()">
+          Apply Filters{{ draftCount() > 0 ? ' (' + draftCount() + ')' : '' }}
+        </ca-button>
       </div>
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `
@@ -554,6 +555,9 @@ export class WordsFilterDrawerComponent implements OnInit {
 
   readonly orderOptions = ORDER_OPTIONS;
   readonly testamentOptions = TESTAMENT_OPTIONS;
+  readonly testamentSegments: readonly CaSegment<TestamentFilter>[] = TESTAMENT_OPTIONS.map(
+    (t) => ({ value: t.id, label: t.label }),
+  );
   readonly categories = CATEGORY_DEFINITIONS;
   readonly tags = TAG_DEFINITIONS;
 

@@ -125,7 +125,7 @@ export function computeAccentText(accentHex: string, dark: boolean, amoled: bool
 }
 
 function contrastOnColor(hex: string): string {
-  return relativeLuminance(hex) > 0.35 ? '#0F172A' : '#FFFFFF';
+  return relativeLuminance(hex) > 0.179 ? '#0F172A' : '#FFFFFF';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -173,12 +173,14 @@ export class ThemeService {
             : '#F8FAFC'
           : accent.color;
 
+      const accentText = computeAccentText(effectiveAccent, dark, amoled);
+
       root.setAttribute('data-theme', dark ? 'dark' : 'light');
       root.setAttribute('data-amoled', dark && amoled ? 'true' : 'false');
       root.setAttribute('data-accent', accent.id);
       root.style.setProperty('--accent', effectiveAccent);
-      root.style.setProperty('--accent-text', computeAccentText(effectiveAccent, dark, amoled));
-      root.style.setProperty('--on-accent', contrastOnColor(effectiveAccent));
+      root.style.setProperty('--accent-text', accentText);
+      root.style.setProperty('--on-accent', contrastOnColor(accentText));
 
       this.ensureFontLoaded(font);
       this.doc.body.style.fontFamily = `'${font}', system-ui, -apple-system, sans-serif`;

@@ -485,7 +485,7 @@ describe('AudioLibraryComponent', () => {
     expect(component.displayedSeries().map((s) => s.id)).toEqual(['song-1', 'song-2']);
 
     const chips = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('.sub-filter-strip .pill-chip'),
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.sub-filter-strip ca-chip button.chip-main'),
     ) as HTMLButtonElement[];
     const inProgressChip = chips.find((c) => c.textContent?.trim() === 'In Progress');
     expect(inProgressChip).toBeDefined();

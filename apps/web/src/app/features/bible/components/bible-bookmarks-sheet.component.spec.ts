@@ -137,7 +137,7 @@ describe('BibleBookmarksSheetComponent', () => {
     expect(root.querySelector('[role="alertdialog"]')).not.toBeNull();
     expect(clearedSpy).not.toHaveBeenCalled();
 
-    root.querySelector<HTMLButtonElement>('.confirm-actions .danger')!.click();
+    root.querySelector<HTMLButtonElement>('.confirm-actions ca-button[variant="danger"] button')!.click();
     fixture.detectChanges();
     expect(clearedSpy).toHaveBeenCalledOnce();
     expect(toggleBookmark).toHaveBeenCalledTimes(2);

@@ -40,4 +40,22 @@ describe('SleepTimerModalComponent', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(closedSpy).toHaveBeenCalledOnce();
   });
+
+  it('selects preset and turns off active sleep timer', () => {
+    const fixture = TestBed.createComponent(SleepTimerModalComponent);
+    const player = TestBed.inject(AudioPlayerService);
+
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const presetBtn = root.querySelector<HTMLButtonElement>('.sleep-opt');
+    presetBtn?.click();
+    fixture.detectChanges();
+    expect(player.sleepTimerActive()).toBe(true);
+
+    const turnOffBtn = root.querySelector<HTMLButtonElement>('.sleep-opt.turn-off');
+    expect(turnOffBtn).not.toBeNull();
+    turnOffBtn?.click();
+    fixture.detectChanges();
+    expect(player.sleepTimerActive()).toBe(false);
+  });
 });

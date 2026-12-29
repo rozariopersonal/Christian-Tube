@@ -12,7 +12,11 @@ import {
   SyncUserItem,
   UserItemsSyncService,
 } from '../../../core/services/user-items-sync.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 
 export type UserItemTypeFilter = 'all' | SyncUserItem['itemType'];
 export type UserItemFeatureFilter = 'all' | SyncUserItem['feature'];
@@ -49,7 +53,7 @@ const FEATURE_OPTIONS: ReadonlyArray<{
 @Component({
   selector: 'app-user-items',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, CaButtonComponent, CaChipComponent, CaSearchBarComponent, CaEmptyStateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-width-box user-items-page max-width-box--standard">
@@ -85,16 +89,15 @@ const FEATURE_OPTIONS: ReadonlyArray<{
               <span>{{ syncStatusLabel() }}</span>
             </span>
 
-            <button
-              type="button"
-              class="sync-btn"
-              [disabled]="itemsSync.isSyncing()"
-              aria-label="Sync saved items"
-              (click)="syncNow()"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
-              <span>Sync</span>
-            </button>
+            <ca-button
+              variant="outlined"
+              size="sm"
+              leadingIcon="refresh"
+              label="Sync"
+              ariaLabel="Sync saved items"
+              [loading]="itemsSync.isSyncing()"
+              (clicked)="syncNow()"
+            />
           </div>
         }
       </header>
@@ -108,7 +111,7 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           <p class="muted">
             Your Bible highlights, bookmarks, book annotations, and video notes sync automatically when you sign in.
           </p>
-          <a class="pill-chip active" routerLink="/bible">Open Bible</a>
+          <a class="ca-link-btn variant-filled size-sm" routerLink="/bible">Open Bible</a>
         </section>
       } @else {
         @if (itemsSync.syncError(); as errMsg) {
@@ -116,20 +119,18 @@ const FEATURE_OPTIONS: ReadonlyArray<{
             <span class="material-symbols-rounded error-ico" aria-hidden="true">error</span>
             <p class="error-text">{{ errMsg }}</p>
             <div class="error-actions">
-              <button
-                type="button"
-                class="pill-chip"
-                (click)="itemsSync.clearSyncError()"
-              >
-                Dismiss
-              </button>
-              <button
-                type="button"
-                class="pill-chip active"
-                (click)="syncNow()"
-              >
-                Retry
-              </button>
+              <ca-button
+                variant="ghost"
+                size="sm"
+                label="Dismiss"
+                (clicked)="itemsSync.clearSyncError()"
+              />
+              <ca-button
+                variant="filled"
+                size="sm"
+                label="Retry"
+                (clicked)="syncNow()"
+              />
             </div>
           </div>
         }
@@ -137,41 +138,25 @@ const FEATURE_OPTIONS: ReadonlyArray<{
         @if (lastDeletedItem(); as deleted) {
           <div class="undo-bar" role="status" aria-live="polite">
             <span>Removed "{{ itemReference(deleted) }}".</span>
-            <button type="button" class="undo-btn" (click)="undoDelete()">
-              Undo
-            </button>
+            <ca-button variant="ghost" size="sm" class="undo-btn" label="Undo" (clicked)="undoDelete()" />
           </div>
         }
 
         <div class="controls-bar">
-          <div class="filter-box">
-            <span class="material-symbols-rounded filter-ico" aria-hidden="true">search</span>
-            <input
-              type="search"
-              class="filter-input"
-              placeholder="Search saved items..."
-              aria-label="Search saved items"
-              [ngModel]="searchQuery()"
-              (ngModelChange)="searchQuery.set($event)"
-            />
-            @if (searchQuery()) {
-              <button
-                type="button"
-                class="clear-btn"
-                aria-label="Clear search"
-                (click)="searchQuery.set('')"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">close</span>
-              </button>
-            }
-          </div>
+          <ca-search-bar
+            class="filter-search"
+            placeholder="Search saved items..."
+            ariaLabel="Search saved items"
+            [value]="searchQuery()"
+            (valueChange)="searchQuery.set($event)"
+          />
 
           <div class="type-tabs" role="tablist" aria-label="Filter by item type">
             @for (opt of typeOptions; track opt.value) {
               <button
                 type="button"
                 role="tab"
-                class="pill-chip tab-chip"
+                class="tab-chip"
                 [class.active]="typeFilter() === opt.value"
                 [attr.aria-selected]="typeFilter() === opt.value"
                 (click)="typeFilter.set(opt.value)"
@@ -184,15 +169,12 @@ const FEATURE_OPTIONS: ReadonlyArray<{
 
           <div class="feature-strip" role="group" aria-label="Filter by source">
             @for (opt of featureOptions; track opt.value) {
-              <button
-                type="button"
-                class="feature-chip"
-                [class.active]="featureFilter() === opt.value"
-                [attr.aria-pressed]="featureFilter() === opt.value"
-                (click)="featureFilter.set(opt.value)"
-              >
-                {{ opt.label }}
-              </button>
+              <ca-chip
+                variant="filter"
+                [label]="opt.label"
+                [selected]="featureFilter() === opt.value"
+                (clicked)="featureFilter.set(opt.value)"
+              />
             }
           </div>
         </div>
@@ -213,21 +195,18 @@ const FEATURE_OPTIONS: ReadonlyArray<{
               Highlight verses, bookmark chapters, or save notes while reading and watching. They will appear here automatically.
             </p>
             <div class="empty-links">
-              <a class="pill-chip active" routerLink="/bible">Read Bible</a>
-              <a class="pill-chip" routerLink="/library">Browse Library</a>
+              <a class="ca-link-btn variant-filled size-sm" routerLink="/bible">Read Bible</a>
+              <a class="ca-link-btn variant-outlined size-sm" routerLink="/library">Browse Library</a>
             </div>
           </section>
         } @else if (filteredItems().length === 0) {
-          <section class="state-card" aria-label="No matching items">
-            <span class="material-symbols-rounded state-ico" aria-hidden="true">
-              search_off
-            </span>
-            <h2>No matching items</h2>
-            <p class="muted">Try adjusting your search or filter selections.</p>
-            <button type="button" class="pill-chip active" (click)="clearFilters()">
-              Clear Filters
-            </button>
-          </section>
+          <ca-empty-state
+            icon="search_off"
+            title="No matching items"
+            description="Try adjusting your search or filter selections."
+            actionLabel="Clear Filters"
+            (actionClick)="clearFilters()"
+          />
         } @else {
           <section class="items-list" aria-label="Saved items list">
             @for (item of filteredItems(); track item.id) {
@@ -534,10 +513,24 @@ const FEATURE_OPTIONS: ReadonlyArray<{
         display: inline-flex;
         align-items: center;
         gap: 6px;
+        min-height: var(--control-sm, 32px);
+        padding: 0 var(--space-3);
+        border-radius: var(--radius-pill);
+        border: var(--border-hairline) solid var(--surface-border);
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+        font-size: var(--text-label-md);
+        font-weight: 500;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
-      .pill-chip.active {
-        color: var(--accent-text);
+      .tab-chip.active {
+        background-color: var(--accent-text);
+        border-color: var(--accent-text);
+        color: var(--on-accent);
       }
 
       .count-badge {
@@ -791,7 +784,7 @@ const FEATURE_OPTIONS: ReadonlyArray<{
 export class UserItemsComponent {
   readonly auth = inject(AuthService);
   readonly itemsSync = inject(UserItemsSyncService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   readonly typeOptions = TYPE_OPTIONS;
   readonly featureOptions = FEATURE_OPTIONS;

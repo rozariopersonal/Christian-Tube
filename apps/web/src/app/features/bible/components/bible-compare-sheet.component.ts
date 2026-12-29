@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import { BIBLE_VERSIONS, BibleVerse } from '../models/bible.model';
 
 interface ComparedTranslation {
@@ -25,10 +25,10 @@ const COMPARE_IDS = ['nasb', 'kjv', 'asv', 'nlt', 'web', 'msg', 'ylt'];
 @Component({
   selector: 'app-bible-compare-sheet',
   standalone: true,
-  imports: [ModalSheetComponent],
+  imports: [CaModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet [title]="sheetTitle()" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" [title]="sheetTitle()" (closed)="closed.emit()">
       @if (loading()) {
         <div class="status-state" role="status" aria-live="polite" aria-busy="true">
           <span class="material-symbols-rounded status-icon spin" aria-hidden="true">
@@ -92,7 +92,7 @@ const COMPARE_IDS = ['nasb', 'kjv', 'asv', 'nlt', 'web', 'msg', 'ylt'];
           }
         </div>
       }
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `
