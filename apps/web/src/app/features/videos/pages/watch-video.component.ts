@@ -245,7 +245,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                         class="ch-avatar"
                         [src]="video()!.channelAvatarUrl"
                         [alt]="video()!.channelTitle"
-                      />
+                      (error)="$any($event.target).style.display='none'" />
                     } @else {
                       <span class="ch-avatar fallback">
                         {{ video()!.channelTitle.slice(0, 1).toUpperCase() }}
@@ -265,7 +265,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                         class="ch-avatar"
                         [src]="video()!.channelAvatarUrl"
                         [alt]="video()!.channelTitle"
-                      />
+                      (error)="$any($event.target).style.display='none'" />
                     } @else {
                       <span class="ch-avatar fallback">
                         {{ video()!.channelTitle.slice(0, 1).toUpperCase() }}
@@ -505,7 +505,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                           [src]="track.thumbnailUrl"
                           [alt]="track.title"
                           loading="lazy"
-                        />
+                        (error)="$any($event.target).style.display='none'" />
                         @if (track.id === video()!.id) {
                           <span class="rel-playing">Playing</span>
                         } @else if (track.duration && track.duration !== '0:00') {
@@ -571,7 +571,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                           [src]="item.thumbnailUrl"
                           [alt]="item.title"
                           loading="lazy"
-                        />
+                        (error)="$any($event.target).style.display='none'" />
                         <app-video-watched-overlays [videoId]="item.id" />
                         @if (item.id === video()!.id) {
                           <span class="rel-playing">Playing</span>

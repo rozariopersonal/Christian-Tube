@@ -163,7 +163,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
         alignment: Alignment.center,
         heightFactor: 1.0,
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.symmetric(vertical: 24),
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: kSheetMaxWidth,

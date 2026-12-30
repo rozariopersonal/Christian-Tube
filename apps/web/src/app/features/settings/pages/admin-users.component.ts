@@ -190,7 +190,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
                       class="avatar"
                       [src]="u.photoUrl"
                       [alt]="u.displayName || u.email"
-                    />
+                    (error)="$any($event.target).style.display='none'" />
                   } @else {
                     <span class="avatar fallback" [class.blocked]="u.isBlocked" aria-hidden="true">
                       {{ (u.displayName || u.email).slice(0, 1).toUpperCase() }}

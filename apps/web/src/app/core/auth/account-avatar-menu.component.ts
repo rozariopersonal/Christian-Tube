@@ -41,7 +41,7 @@ import { AuthService } from './auth.service';
             class="avatar-img"
             [src]="auth.currentUser()!.photoUrl"
             [alt]="auth.currentUser()!.displayName"
-          />
+          (error)="$any($event.target).style.display='none'" />
         } @else if (auth.currentUser()) {
           <span class="avatar-initials" aria-hidden="true">
             {{ initials(auth.currentUser()!.displayName) }}
@@ -78,7 +78,7 @@ import { AuthService } from './auth.service';
           @if (auth.currentUser(); as user) {
             <div class="popover-header">
               @if (user.photoUrl) {
-                <img class="popover-avatar" [src]="user.photoUrl" [alt]="user.displayName" />
+                <img class="popover-avatar" [src]="user.photoUrl" [alt]="user.displayName" (error)="$any($event.target).style.display='none'" />
               } @else {
                 <span class="popover-avatar initials">{{ initials(user.displayName) }}</span>
               }

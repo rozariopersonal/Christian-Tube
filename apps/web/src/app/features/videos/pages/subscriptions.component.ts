@@ -105,7 +105,7 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
               (clicked)="selectChannel(ch.id)"
             >
               @if (ch.avatarUrl) {
-                <img chipAvatar class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                <img chipAvatar class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" (error)="$any($event.target).style.display='none'" />
               } @else {
                 <span chipAvatar class="chip-avatar fallback" aria-hidden="true">
                   {{ ch.title.slice(0, 1).toUpperCase() }}

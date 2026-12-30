@@ -76,13 +76,13 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         }
       } @else {
         @if (channel()!.bannerUrl) {
-          <img class="banner" [src]="channel()!.bannerUrl" [alt]="channel()!.title" />
+          <img class="banner" [src]="channel()!.bannerUrl" [alt]="channel()!.title" (error)="$any($event.target).style.display='none'" />
         }
 
         <div class="header">
           <div class="header-left">
             @if (channel()!.avatarUrl) {
-              <img class="avatar" [src]="channel()!.avatarUrl" [alt]="channel()!.title" />
+              <img class="avatar" [src]="channel()!.avatarUrl" [alt]="channel()!.title" (error)="$any($event.target).style.display='none'" />
             } @else {
               <span class="avatar fallback">
                 {{ (channel()!.title || 'C').slice(0, 1).toUpperCase() }}
@@ -152,7 +152,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         @if (activeTab() === 'home') {
           @if (featuredVideo(); as feat) {
             <a class="featured-card" [routerLink]="['/watch', feat.id]">
-              <img class="featured-thumb" [src]="feat.thumbnailUrl" [alt]="feat.title" />
+              <img class="featured-thumb" [src]="feat.thumbnailUrl" [alt]="feat.title" (error)="$any($event.target).style.display='none'" />
               <div class="featured-meta">
                 <span class="featured-badge">Latest</span>
                 <h2 class="featured-title">{{ feat.title }}</h2>
@@ -193,7 +193,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
                 @for (s of homeShorts(); track s.id) {
                   <a class="short-tile" [routerLink]="['/shorts']" [queryParams]="{ shortId: s.id }">
                     <div class="short-thumb-wrap">
-                      <img class="short-thumb" [src]="s.thumbnailUrl" [alt]="s.title" loading="lazy" />
+                      <img class="short-thumb" [src]="s.thumbnailUrl" [alt]="s.title" loading="lazy" (error)="$any($event.target).style.display='none'" />
                       @if (s.duration && s.duration !== '0:00') {
                         <span class="short-dur-badge">{{ s.duration }}</span>
                       }
@@ -265,7 +265,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
               @for (s of visibleItems(); track s.id) {
                 <a class="short-tile" [routerLink]="['/shorts']" [queryParams]="{ shortId: s.id }">
                   <div class="short-thumb-wrap">
-                    <img class="short-thumb" [src]="s.thumbnailUrl" [alt]="s.title" loading="lazy" />
+                    <img class="short-thumb" [src]="s.thumbnailUrl" [alt]="s.title" loading="lazy" (error)="$any($event.target).style.display='none'" />
                     @if (s.duration && s.duration !== '0:00') {
                       <span class="short-dur-badge">{{ s.duration }}</span>
                     }

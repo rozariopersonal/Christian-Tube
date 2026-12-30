@@ -209,7 +209,7 @@ const ROOT_TAB_PATHS = new Set<string>([
                     (mousedown)="$event.preventDefault(); goToChannel(ch.id)"
                   >
                     @if (ch.avatarUrl) {
-                      <img class="dropdown-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                      <img class="dropdown-avatar" [src]="ch.avatarUrl" [alt]="ch.title" (error)="$any($event.target).style.display='none'" />
                     } @else {
                       <span class="material-symbols-rounded" aria-hidden="true">tv</span>
                     }
