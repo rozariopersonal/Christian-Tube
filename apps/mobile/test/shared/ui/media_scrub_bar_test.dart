@@ -146,6 +146,43 @@ void main() {
       expect(committed, closeTo(75, 1));
     });
 
+    testWidgets('horizontal drag cancel commits last drag position',
+        (tester) async {
+      _setSurfaceSize(tester, 400, 300);
+      double? committed;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(AppTokens.light, Brightness.light),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 300,
+                child: MediaScrubBar(
+                  positionSeconds: 0,
+                  durationSeconds: 100,
+                  onScrubEnd: (e) => committed = e,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final rect = tester.getRect(find.byType(GestureDetector));
+      final gesture = await tester.startGesture(
+        Offset(rect.left + 60, rect.center.dy),
+      );
+      await gesture.moveBy(const Offset(30, 0));
+      await gesture.moveBy(const Offset(60, 0));
+      await tester.pump();
+      await gesture.cancel();
+      await tester.pump();
+
+      expect(committed, isNotNull);
+      expect(committed!, greaterThan(30));
+    });
+
     testWidgets('vertical drag does not hijack scroll gestures', (tester) async {
       _setSurfaceSize(tester, 400, 300);
       final scrollController = ScrollController();

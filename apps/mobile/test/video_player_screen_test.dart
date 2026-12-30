@@ -553,5 +553,38 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('dragging MediaScrubBar previews position and settles seek',
+        (tester) async {
+      setSurfaceSize(tester, 390, 844);
+      await tester.pumpWidget(createSubject());
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final barFinder = find.byKey(const ValueKey('video-scrub-bar'));
+      final gestureFinder = find.descendant(
+        of: barFinder,
+        matching: find.byType(GestureDetector),
+      );
+      final rect = tester.getRect(gestureFinder);
+
+      final gesture = await tester.startGesture(
+        Offset(rect.left + rect.width * 0.2, rect.center.dy),
+      );
+      await gesture.moveBy(const Offset(30, 0));
+      await gesture.moveBy(const Offset(60, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+
+      // Advance past the 700ms seek-settle timer and 4s debounced save timer.
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump(const Duration(seconds: 4));
+
+      // Tap near halfway on the bar as well.
+      await tester.tapAt(Offset(rect.left + rect.width * 0.5, rect.center.dy));
+      await tester.pump(const Duration(milliseconds: 800));
+
+      expect(tester.takeException(), isNull);
+    });
   });
 }
