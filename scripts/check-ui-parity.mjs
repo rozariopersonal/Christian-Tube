@@ -103,13 +103,35 @@ if (!/--surface-elevated:\s*#ffffff;/i.test(webTokensCss)) {
 }
 
 const lightSuccess = (tokens.colors?.status?.light?.success ?? '').toUpperCase();
-if (lightSuccess !== '#15803D') {
-  fail(`tokens.json status.light.success expected #15803D, got ${lightSuccess}`);
-} else if (!/--success:\s*#15803d;/i.test(webTokensCss) || !/success\s*=\s*const Color\(0xFF15803D\)/.test(flutterTokens)) {
-  fail('Web tokens.css and Flutter app_tokens.dart light success must match #15803D');
+if (lightSuccess !== '#166534') {
+  fail(`tokens.json status.light.success expected #166534, got ${lightSuccess}`);
+} else if (!/--success:\s*#166534;/i.test(webTokensCss) || !/success\s*=\s*const Color\(0xFF166534\)/.test(flutterTokens)) {
+  fail('Web tokens.css and Flutter app_tokens.dart light success must match #166534');
 } else {
-  ok('Light success matches #15803D across tokens.json, Web, and Flutter');
+  ok('Light success matches #166534 across tokens.json, Web, and Flutter');
 }
+
+// Round-3 status color parity checks (WCAG AA >= 4.5:1 across solid & soft)
+const statusPairs = [
+  ['light', 'error', '#B91C1C', '0xFFB91C1C'],
+  ['light', 'warning', '#92400E', '0xFF92400E'],
+  ['light', 'info', '#1D4ED8', '0xFF1D4ED8'],
+  ['light', 'favourite', '#BE123C', '0xFFBE123C'],
+  ['light', 'watchLater', '#92400E', '0xFF92400E'],
+  ['dark', 'error', '#FCA5A5', '0xFFFCA5A5'],
+  ['dark', 'info', '#93C5FD', '0xFF93C5FD'],
+  ['dark', 'favourite', '#FDA4AF', '0xFFFDA4AF'],
+  ['dark', 'watchLater', '#FBBF24', '0xFFFBBF24'],
+];
+let statusOk = true;
+for (const [mode, key, hex, dart] of statusPairs) {
+  const tok = (tokens.colors?.status?.[mode]?.[key] ?? '').toUpperCase();
+  if (tok !== hex || !webTokensCss.toLowerCase().includes(`${hex.toLowerCase()};`) || !flutterTokens.includes(dart)) {
+    fail(`Status token ${mode}.${key} must be ${hex} across tokens.json, Web, and Flutter (got ${tok})`);
+    statusOk = false;
+  }
+}
+if (statusOk) ok('All WCAG AA status & semantic tokens match across tokens.json, Web, and Flutter');
 
 if (!/data-amoled='true'[\s\S]*?--on-surface-muted:\s*rgba\(255,\s*255,\s*255,\s*0\.68\)/i.test(webTokensCss)) {
   fail('Web tokens.css AMOLED block must explicitly define --on-surface-muted: rgba(255, 255, 255, 0.68)');

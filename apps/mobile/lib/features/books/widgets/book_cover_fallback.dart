@@ -119,14 +119,14 @@ class BookCoverFallback extends StatelessWidget {
                       maxLines: 4,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: tokens.onSurface,
+                        color: tokens.onScrim,
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
                         height: 1.25,
                         letterSpacing: 0.2,
                         shadows: [
                           Shadow(
-                            color: Colors.black.withValues(alpha: 0.6),
+                            color: tokens.scrim.withValues(alpha: 0.6),
                             blurRadius: 3,
                           ),
                         ],

@@ -369,6 +369,7 @@ class ShortsDialogService {
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Close',
                     icon: Icon(
                       Icons.close,
                       color: ctx.tokens.onSurfaceMuted,
@@ -453,13 +454,9 @@ class ShortsDialogService {
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: ctx.accent,
-                      foregroundColor: ctx.accent.computeLuminance() > 0.45
-                          ? ctx.tokens.scrim
-                          : ctx.tokens.onSurface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                      backgroundColor: ctx.tokens.accentText,
+                      foregroundColor:
+                          AppTokens.foregroundOn(ctx.tokens.accentText),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                     onPressed: () {

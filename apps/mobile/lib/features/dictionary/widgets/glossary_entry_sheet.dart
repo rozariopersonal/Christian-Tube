@@ -257,6 +257,7 @@ class _GlossaryEntrySheetState extends State<GlossaryEntrySheet> {
                 ),
               ),
               IconButton(
+                tooltip: 'Close',
                 visualDensity: VisualDensity.compact,
                 splashRadius: 20,
                 icon: Icon(Icons.close_rounded, size: 20, color: tokens.onSurfaceMuted),

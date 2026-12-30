@@ -48,7 +48,7 @@ interface SubjectShelf {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="books-page max-width-box">
+    <div class="books-page max-width-box max-width-box--standard">
       <header class="page-head">
         <div class="page-title-group">
           <h1 class="font-display">Books Library</h1>

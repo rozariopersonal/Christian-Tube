@@ -29,7 +29,7 @@ interface RemovedPlaylistTrack {
   imports: [RouterLink, FormsModule, CaModalSheetComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="playlist-detail max-width-box">
+    <div class="playlist-detail max-width-box max-width-box--standard">
       @if (!playlist()) {
         <div class="state-card">
           <span class="material-symbols-rounded state-icon" aria-hidden="true">playlist_remove</span>

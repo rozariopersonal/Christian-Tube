@@ -61,7 +61,8 @@ class ScriptureShareModal extends StatelessWidget {
           ],
         ),
         padding: const EdgeInsets.all(20),
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             // Header
@@ -84,11 +85,10 @@ class ScriptureShareModal extends StatelessWidget {
                   ],
                 ),
                 IconButton(
+                  tooltip: 'Close',
                   icon: Icon(Icons.close_rounded,
                       color: tokens.onSurfaceMuted, size: 20),
                   onPressed: () => Navigator.pop(context),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
                 ),
               ],
             ),
@@ -192,6 +192,7 @@ class ScriptureShareModal extends StatelessWidget {
               ],
             ),
           ],
+        ),
         ),
       ),
     );

@@ -209,6 +209,7 @@ interface ImageSpread {
           type="button"
           class="tb-action-btn"
           title="Search inside book"
+          aria-label="Search inside book"
           (click)="showSearch.set(true)"
         >
           <span class="material-symbols-rounded">search</span>
@@ -351,6 +352,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn"
                   title="Search inside book"
+                  aria-label="Search inside book"
                   (click)="showSearch.set(true)"
                 >
                   <span class="material-symbols-rounded">search</span>
@@ -359,6 +361,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn aa-btn"
                   title="Display & Layout"
+                  aria-label="Display & Layout"
                   (click)="showAppearance.set(true)"
                 >
                   Aa
@@ -370,6 +373,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn"
                   title="Bookmark this chapter"
+                  aria-label="Bookmark this chapter"
                   (click)="toggleChapterBookmark()"
                 >
                   <span
@@ -384,6 +388,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn"
                   title="Notebook (Highlights & Bookmarks)"
+                  aria-label="Notebook"
                   (click)="showHighlights.set(true)"
                 >
                   <span class="material-symbols-rounded">border_color</span>
@@ -392,6 +397,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn"
                   title="Share book link"
+                  aria-label="Share book link"
                   (click)="shareLocation()"
                 >
                   <span class="material-symbols-rounded">share</span>
@@ -400,6 +406,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn"
                   title="Focus mode (F)"
+                  aria-label="Focus mode"
                   (click)="immersive.set(true)"
                 >
                   <span class="material-symbols-rounded">fullscreen</span>
@@ -455,6 +462,7 @@ interface ImageSpread {
           type="button"
           class="exit-focus-btn"
           title="Exit focus mode (Esc / F)"
+          aria-label="Exit focus mode"
           (click)="immersive.set(false)"
         >
           <span class="material-symbols-rounded">fullscreen_exit</span>

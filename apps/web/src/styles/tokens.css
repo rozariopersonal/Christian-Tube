@@ -3,6 +3,7 @@
  */
 
 :root {
+  color-scheme: light;
   /* Surface & Foreground — Light */
   --bg: #f8fafc;
   --surface: #ffffff;
@@ -25,22 +26,22 @@
   --on-accent: #000000;
 
   /* Semantic Status & Feature Accents — Light */
-  --favourite: #e11d48;
-  --favourite-soft: rgba(225, 29, 72, 0.12);
-  --watch-later: #d97706;
-  --watch-later-soft: rgba(217, 119, 6, 0.12);
-  --error: #dc2626;
-  --error-soft: rgba(220, 38, 38, 0.12);
+  --favourite: #be123c;
+  --favourite-soft: rgba(190, 18, 60, 0.12);
+  --watch-later: #92400e;
+  --watch-later-soft: rgba(146, 64, 14, 0.12);
+  --error: #b91c1c;
+  --error-soft: rgba(185, 28, 28, 0.12);
   --error-hover: color-mix(in srgb, var(--error) 88%, var(--on-surface));
   --on-error: #ffffff;
-  --success: #15803d;
-  --success-soft: rgba(21, 128, 61, 0.12);
+  --success: #166534;
+  --success-soft: rgba(22, 101, 52, 0.12);
   --on-success: #ffffff;
-  --warning: #d97706;
-  --warning-soft: rgba(217, 119, 6, 0.12);
+  --warning: #92400e;
+  --warning-soft: rgba(146, 64, 14, 0.12);
   --on-warning: #ffffff;
-  --info: #2563eb;
-  --info-soft: rgba(37, 99, 235, 0.12);
+  --info: #1d4ed8;
+  --info-soft: rgba(29, 78, 216, 0.12);
   --on-info: #ffffff;
 
   /* Immersive Media & Chrome */
@@ -189,6 +190,7 @@
 
 /* Dark Slate Theme */
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --bg: #0f172a;
   --surface: #1e293b;
   --surface-variant: #162032;
@@ -202,12 +204,12 @@
   --on-surface-disabled: rgba(255, 255, 255, 0.38);
 
   --accent-text: color-mix(in srgb, var(--accent) 72%, var(--on-surface));
-  --favourite: #f43f5e;
-  --favourite-soft: rgba(244, 63, 94, 0.16);
-  --watch-later: #f59e0b;
-  --watch-later-soft: rgba(245, 158, 11, 0.16);
-  --error: #f87171;
-  --error-soft: rgba(248, 113, 113, 0.16);
+  --favourite: #fda4af;
+  --favourite-soft: rgba(253, 164, 175, 0.16);
+  --watch-later: #fbbf24;
+  --watch-later-soft: rgba(251, 191, 36, 0.16);
+  --error: #fca5a5;
+  --error-soft: rgba(252, 165, 165, 0.16);
   --on-error: #450a0a;
   --success: #4ade80;
   --success-soft: rgba(74, 222, 128, 0.16);
@@ -215,8 +217,8 @@
   --warning: #fbbf24;
   --warning-soft: rgba(251, 191, 36, 0.16);
   --on-warning: #451a03;
-  --info: #60a5fa;
-  --info-soft: rgba(96, 165, 250, 0.16);
+  --info: #93c5fd;
+  --info-soft: rgba(147, 197, 253, 0.16);
   --on-info: #172554;
 
   --barrier: rgba(0, 0, 0, 0.56);

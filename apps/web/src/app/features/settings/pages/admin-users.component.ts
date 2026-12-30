@@ -37,7 +37,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   imports: [FormsModule, RouterLink, CaDialogComponent, CaButtonComponent, CaChipComponent, CaSearchBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="admin-users max-width-box">
+    <div class="admin-users max-width-box max-width-box--standard">
       @if (!auth.isAdmin()) {
         <div class="state-card" role="alert">
           <span class="material-symbols-rounded state-icon" aria-hidden="true">lock</span>

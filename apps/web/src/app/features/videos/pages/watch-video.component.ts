@@ -148,10 +148,10 @@ function ensureYouTubeIframeApi(): Promise<void> {
   template: `
     <div
       class="watch-shell"
-      [class.two-col]="screen.isDesktop()"
+      [class.two-col]="screen.isMediumOrExpanded()"
     >
       @if (loading()) {
-        <div class="watch-columns" [class.two-col]="screen.isDesktop()" aria-busy="true">
+        <div class="watch-columns" [class.two-col]="screen.isMediumOrExpanded()" aria-busy="true">
           <span class="sr-only" role="status" aria-live="polite">Loading video...</span>
           <div class="primary-col">
             <ca-skeleton preset="rect" height="0" class="skeleton-player" />
@@ -185,7 +185,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
           />
         </div>
       } @else {
-        <div class="watch-columns" [class.two-col]="screen.isDesktop()">
+        <div class="watch-columns" [class.two-col]="screen.isMediumOrExpanded()">
           <div class="primary-col">
             <div class="player-frame" #playerContainer>
               @if (video()!.streamUrl) {
@@ -755,9 +755,15 @@ function ensureYouTubeIframeApi(): Promise<void> {
 
       .watch-columns.two-col {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 360px;
+        grid-template-columns: minmax(0, 1fr) 240px;
         align-items: start;
         padding: 20px clamp(20px, 2.5vw, 32px);
+      }
+
+      @media (min-width: 840px) {
+        .watch-columns.two-col {
+          grid-template-columns: minmax(0, 1fr) 360px;
+        }
       }
 
       .primary-col {

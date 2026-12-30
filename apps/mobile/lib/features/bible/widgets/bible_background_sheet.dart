@@ -109,6 +109,7 @@ class BibleBackgroundSheet extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Close',
                   icon: Icon(Icons.close, color: tokens.onSurfaceMuted),
                   onPressed: () => Navigator.of(context).pop(),
                 ),

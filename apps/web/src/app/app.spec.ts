@@ -172,10 +172,7 @@ describe('App & Phase 1 Core Services', () => {
 
     const shell = fixture.componentInstance;
     const miniRoutes = shell.miniRailNav.map((d) => d.route);
-    const channelsMiniIdx = miniRoutes.indexOf('/channels');
-    const settingsMiniIdx = miniRoutes.indexOf('/settings');
-    expect(channelsMiniIdx).toBeGreaterThan(-1);
-    expect(channelsMiniIdx).toBe(settingsMiniIdx - 1);
+    expect(miniRoutes).toEqual(['/feed', '/shorts', '/bible', '/library', '/words', '/audio']);
 
     const studyRoutes = shell.studyNav.map((d) => d.route);
     const channelsStudyIdx = studyRoutes.indexOf('/channels');

@@ -173,6 +173,7 @@ class _BookTocSheetState extends State<BookTocSheet> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Close',
                   icon: Icon(Icons.close, color: tokens.onSurfaceMuted, size: 20),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
@@ -223,10 +224,7 @@ class _BookTocSheetState extends State<BookTocSheet> {
                                 '${ch.chapterIndex}',
                                 style: TextStyle(
                                   color: isCurrentChapter
-                                      ? (tokens.accent.computeLuminance() >
-                                            0.45
-                                          ? tokens.scrim
-                                          : tokens.onSurface)
+                                      ? AppTokens.foregroundOn(tokens.accent)
                                       : tokens.onSurfaceMuted,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12,

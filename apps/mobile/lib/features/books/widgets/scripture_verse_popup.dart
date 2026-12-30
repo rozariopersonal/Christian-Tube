@@ -428,6 +428,7 @@ class _ScriptureVersePopupState extends State<ScriptureVersePopup> {
                 ),
               ),
               IconButton(
+                tooltip: 'Close',
                 icon: Icon(Icons.close, color: tokens.onSurfaceMuted, size: 20),
                 onPressed: () => Navigator.of(context).pop(),
               ),

@@ -1190,7 +1190,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final tokens = context.tokens;
     final screenClass = ScreenClass.of(context);
     final isExpanded = screenClass == ScreenClass.expanded;
-    final sidebarWidth = isExpanded ? 380.0 : 240.0;
+    final sidebarWidth = isExpanded ? 360.0 : 240.0;
     final outerPadding = isExpanded ? 24.0 : 16.0;
 
     return Center(

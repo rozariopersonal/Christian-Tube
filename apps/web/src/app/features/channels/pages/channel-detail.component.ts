@@ -42,7 +42,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="channel-detail max-width-box">
+    <div class="channel-detail max-width-box max-width-box--standard">
       @if (loading()) {
         <div class="channel-skeleton" aria-busy="true">
           <span class="sr-only" role="status" aria-live="polite">Loading channel...</span>

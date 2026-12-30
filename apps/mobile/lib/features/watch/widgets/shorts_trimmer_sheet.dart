@@ -325,6 +325,7 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Close',
                   icon: Icon(Icons.close, color: tokens.onSurfaceMuted),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
@@ -936,17 +937,15 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                       return SliderTheme(
                         data: SliderTheme.of(context).copyWith(
                           trackHeight: 6,
-                          activeTrackColor: tokens.accent,
+                          activeTrackColor: tokens.accentText,
                           inactiveTrackColor: tokens.surfaceBorder,
-                          thumbColor: tokens.accent,
+                          thumbColor: tokens.accentText,
                           thumbShape: const RoundSliderThumbShape(
                               enabledThumbRadius: 10),
-                          overlayColor: tokens.accent.withValues(alpha: 0.2),
-                          valueIndicatorColor: tokens.accent,
+                          overlayColor: tokens.accentSoft,
+                          valueIndicatorColor: tokens.accentText,
                           valueIndicatorTextStyle: TextStyle(
-                            color: tokens.accent.computeLuminance() > 0.45
-                                ? tokens.scrim
-                                : tokens.onScrim,
+                            color: AppTokens.foregroundOn(tokens.accentText),
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -1055,9 +1054,7 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                               height: 18,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: tokens.accent.computeLuminance() > 0.45
-                                    ? tokens.scrim
-                                    : tokens.onScrim,
+                                color: AppTokens.foregroundOn(tokens.accentText),
                               ),
                             )
                           else

@@ -71,7 +71,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
     CaIconButtonComponent,
   ],
   template: `
-    <div class="audio-page max-width-box">
+    <div class="audio-page max-width-box max-width-box--standard">
       <header class="page-head">
         <div class="head-title-row">
           <h1 class="font-display">Audio Library</h1>

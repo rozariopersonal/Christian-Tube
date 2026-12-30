@@ -220,6 +220,7 @@ interface AppendedBibleChapter {
                   type="button"
                   class="icon-btn"
                   title="Bookmarks"
+                  aria-label="Bookmarks"
                   (click)="showBookmarks.set(true)"
                 >
                   <span class="material-symbols-rounded">bookmarks</span>
@@ -258,6 +259,7 @@ interface AppendedBibleChapter {
           type="button"
           class="exit-focus-btn"
           title="Exit focus mode (Esc / F)"
+          aria-label="Exit focus mode"
           (click)="immersive.set(false)"
         >
           <span class="material-symbols-rounded">fullscreen_exit</span>

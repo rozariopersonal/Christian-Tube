@@ -434,9 +434,6 @@ const ROOT_TAB_PATHS = new Set<string>([
         flex-direction: column;
         background-color: var(--bg);
         color: var(--on-surface);
-        transition:
-          background-color var(--dur-normal) var(--ease-standard),
-          color var(--dur-normal) var(--ease-standard);
       }
 
       .yt-topbar {
@@ -451,9 +448,6 @@ const ROOT_TAB_PATHS = new Set<string>([
         align-items: center;
         justify-content: space-between;
         gap: var(--space-4);
-        transition:
-          background-color var(--dur-normal) var(--ease-standard),
-          border-color var(--dur-normal) var(--ease-standard);
       }
 
       .topbar-left {
@@ -1137,18 +1131,7 @@ export class MainShellComponent implements OnInit {
   readonly youNav = YOU_NAV;
   readonly studyNav = STUDY_NAV;
   readonly compactNav = COMPACT_BOTTOM_NAV;
-  readonly miniRailNav: readonly NavDestination[] = [
-    ...PRIMARY_NAV,
-    { label: 'Words', route: '/words', icon: 'auto_awesome' },
-    { label: 'Bible', route: '/bible', icon: 'menu_book' },
-    { label: 'Library', route: '/library', icon: 'local_library' },
-    { label: 'Books', route: '/books', icon: 'auto_stories' },
-    { label: 'Articles', route: '/articles', icon: 'article' },
-    { label: 'Songs', route: '/songs', icon: 'music_note' },
-    { label: 'Audio', route: '/audio', icon: 'headphones' },
-    { label: 'Channels', route: '/channels', icon: 'video_library' },
-    { label: 'Settings', route: '/settings', icon: 'tune' },
-  ];
+  readonly miniRailNav: readonly NavDestination[] = COMPACT_BOTTOM_NAV;
 
   readonly sidebarExpanded = signal<boolean>(false);
   readonly drawerOpen = signal<boolean>(false);

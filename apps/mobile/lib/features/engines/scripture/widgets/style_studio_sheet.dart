@@ -127,6 +127,7 @@ class _StyleStudioSheetState extends State<StyleStudioSheet> {
                     ],
                   ),
                   IconButton(
+                    tooltip: 'Close',
                     icon: Icon(Icons.close_rounded,
                         color: tokens.onSurfaceMuted, size: 22),
                     onPressed: () => Navigator.pop(context),

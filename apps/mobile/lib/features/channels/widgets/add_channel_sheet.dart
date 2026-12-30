@@ -141,6 +141,7 @@ class _AddChannelBottomSheetState extends State<AddChannelBottomSheet> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Close',
                   onPressed: isBusy ? null : () => Navigator.pop(context),
                   icon: const Icon(Icons.close),
                 ),

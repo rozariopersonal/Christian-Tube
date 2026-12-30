@@ -172,6 +172,7 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
                 type="button"
                 class="icon-btn"
                 title="Share article link"
+                aria-label="Share article link"
                 (click)="shareArticle()"
               >
                 <span class="material-symbols-rounded">share</span>
@@ -180,6 +181,7 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
                 type="button"
                 class="icon-btn aa-btn"
                 title="Display & Layout"
+                aria-label="Display & Layout"
                 (click)="showAppearance.set(true)"
               >
                 Aa
@@ -188,6 +190,7 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
                 type="button"
                 class="icon-btn"
                 title="Focus mode (F)"
+                aria-label="Focus mode"
                 (click)="immersive.set(true)"
               >
                 <span class="material-symbols-rounded">fullscreen</span>
@@ -201,6 +204,7 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
           type="button"
           class="exit-focus-btn"
           title="Exit focus mode (Esc / F)"
+          aria-label="Exit focus mode"
           (click)="immersive.set(false)"
         >
           <span class="material-symbols-rounded">fullscreen_exit</span>

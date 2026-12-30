@@ -37,7 +37,7 @@ const MAX_BG_PAGES = 20;
     CaSelectComponent,
   ],
   template: `
-    <div class="series-detail max-width-box">
+    <div class="series-detail max-width-box max-width-box--standard">
       @if (loading()) {
         <div class="series-skeleton" role="status" aria-label="Loading series">
           <div class="hero-skeleton">

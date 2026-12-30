@@ -29,7 +29,7 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="subs-page max-width-box">
+    <div class="subs-page max-width-box max-width-box--standard">
       <header class="page-head">
         <div>
           <h1 class="font-display">Following</h1>

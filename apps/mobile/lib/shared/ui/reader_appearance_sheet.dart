@@ -120,6 +120,7 @@ void showReaderAppearanceSheet(BuildContext context, ReaderAppearance appearance
                                 ),
                                 if (!screen.isCompact)
                                   IconButton(
+                                    tooltip: 'Close',
                                     icon: Icon(Icons.close, size: 20, color: mutedCol),
                                     onPressed: () => Navigator.of(ctx).pop(),
                                   ),

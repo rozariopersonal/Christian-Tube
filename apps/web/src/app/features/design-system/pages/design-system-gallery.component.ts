@@ -49,7 +49,6 @@ import {
   CaTableColumn,
   CaTabsComponent,
   CaTextFieldComponent,
-  CaToastHostComponent,
   CaToastService,
   CaTopBarComponent,
 } from '../../../shared/ui';
@@ -108,7 +107,6 @@ interface NavGroup {
     CaSwitchComponent,
     CaTabsComponent,
     CaTextFieldComponent,
-    CaToastHostComponent,
     CaTopBarComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -1031,8 +1029,6 @@ interface NavGroup {
         (cancelled)="dangerDialogOpen.set(false)"
         (confirmed)="dangerDialogOpen.set(false); toast.show('Downloads removed', { variant: 'error' })"
       />
-
-      <ca-toast-host />
     </div>
   `,
   styles: [
@@ -1865,13 +1861,13 @@ export class DesignSystemGalleryComponent {
   protected setSurfacePreset(preset: 'light' | 'dark' | 'amoled'): void {
     if (preset === 'light') {
       this.theme.setThemeMode('light', false);
-      this.theme.setAmoled(false);
+      this.theme.setAmoled(false, false);
     } else if (preset === 'dark') {
       this.theme.setThemeMode('dark', false);
-      this.theme.setAmoled(false);
+      this.theme.setAmoled(false, false);
     } else {
       this.theme.setThemeMode('dark', false);
-      this.theme.setAmoled(true);
+      this.theme.setAmoled(true, false);
     }
   }
 

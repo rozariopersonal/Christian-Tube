@@ -151,6 +151,7 @@ class _RequestChannelBottomSheetState extends State<RequestChannelBottomSheet> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Close',
                   onPressed: isBusy ? null : () => Navigator.pop(context),
                   icon: const Icon(Icons.close),
                 ),

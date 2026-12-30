@@ -153,6 +153,7 @@ class AudioContinueListeningCard extends StatelessWidget {
                     ],
                   ),
                   child: IconButton(
+                    tooltip: 'Play or pause',
                     padding: EdgeInsets.zero,
                     icon: Icon(
                       isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
