@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/services/ai_search_options.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/profile/user_service.dart';
 import 'package:mobile/shared/ui/glass_dialog_frame.dart';
 import 'package:mobile/features/watch/video_player_screen.dart';
 import 'package:mobile/features/watch/widgets/video_action_bar.dart';
@@ -585,6 +586,200 @@ void main() {
       await tester.pump(const Duration(milliseconds: 800));
 
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'paused seek to 9:55 on unwatched 10:00 video does not mark it Watched',
+        (tester) async {
+      const id = 'unwatched_10min';
+      await UserService().clearPlaybackDataForSignOut();
+      final tenMinVideo = Video(
+        hasCaptions: false,
+        id: id,
+        title: 'Ten Minute Teaching',
+        description: '',
+        thumbnailUrl: '',
+        channelTitle: 'Grace Community',
+        channelId: 'channel_1',
+        viewCount: 100,
+        publishedAt: DateTime.now().subtract(const Duration(days: 1)),
+        duration: '10:00',
+      );
+
+      setSurfaceSize(tester, 390, 844);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: testTheme(),
+          home: VideoPlayerScreen(
+            videoId: id,
+            initialVideo: tenMinVideo,
+            autoPlay: false,
+            startSeconds: 0,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final gestureFinder = find.descendant(
+        of: find.byKey(const ValueKey('video-scrub-bar')),
+        matching: find.byType(GestureDetector),
+      );
+      final rect = tester.getRect(gestureFinder);
+      // 595 / 600 = 0.9917 (9:55 on a 10:00 video)
+      await tester.tapAt(
+        Offset(rect.left + rect.width * (595.0 / 600.0), rect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 800));
+
+      // Exit screen (triggers dispose persistence).
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+
+      expect(UserService().isWatched(id, duration: '10:00'), isFalse);
+      expect(await UserService().getVideoPosition(id), 0.0);
+    });
+
+    testWidgets('seeking back to 0 and exiting overwrites saved resume position',
+        (tester) async {
+      const id = 'reset_to_zero_vid';
+      await UserService().clearPlaybackDataForSignOut();
+      await UserService().saveVideoPosition(id, 300, durationSeconds: 600);
+      final tenMinVideo = Video(
+        hasCaptions: false,
+        id: id,
+        title: 'Ten Minute Teaching',
+        description: '',
+        thumbnailUrl: '',
+        channelTitle: 'Grace Community',
+        channelId: 'channel_1',
+        viewCount: 100,
+        publishedAt: DateTime.now().subtract(const Duration(days: 1)),
+        duration: '10:00',
+      );
+
+      setSurfaceSize(tester, 390, 844);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: testTheme(),
+          home: VideoPlayerScreen(
+            videoId: id,
+            initialVideo: tenMinVideo,
+            autoPlay: false,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final gestureFinder = find.descendant(
+        of: find.byKey(const ValueKey('video-scrub-bar')),
+        matching: find.byType(GestureDetector),
+      );
+      final rect = tester.getRect(gestureFinder);
+      await tester.tapAt(Offset(rect.left, rect.center.dy));
+      await tester.pump(const Duration(milliseconds: 800));
+
+      // Exit screen (triggers dispose persistence).
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+
+      expect(await UserService().getVideoPosition(id), 0.0);
+      expect(UserService().isVideoInProgress(id, duration: '10:00'), isFalse);
+    });
+
+    testWidgets('exiting before any play or seek preserves saved resume position',
+        (tester) async {
+      const id = 'preserve_saved_vid';
+      await UserService().clearPlaybackDataForSignOut();
+      await UserService().saveVideoPosition(id, 300, durationSeconds: 600);
+      final tenMinVideo = Video(
+        hasCaptions: false,
+        id: id,
+        title: 'Ten Minute Teaching',
+        description: '',
+        thumbnailUrl: '',
+        channelTitle: 'Grace Community',
+        channelId: 'channel_1',
+        viewCount: 100,
+        publishedAt: DateTime.now().subtract(const Duration(days: 1)),
+        duration: '10:00',
+      );
+
+      setSurfaceSize(tester, 390, 844);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: testTheme(),
+          home: VideoPlayerScreen(
+            videoId: id,
+            initialVideo: tenMinVideo,
+            autoPlay: false,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+
+      expect(await UserService().getVideoPosition(id), 300.0);
+    });
+
+    test('resolveDurationSeconds and shouldPersistPosition handle edge cases', () {
+      expect(VideoPlayerScreen.resolveDurationSeconds('10:00', 500), 600);
+      expect(VideoPlayerScreen.resolveDurationSeconds('', 600.4), 600);
+      expect(VideoPlayerScreen.resolveDurationSeconds(null, 0), 0);
+
+      expect(VideoPlayerScreen.isTerminalPosition(589, 600), isFalse);
+      expect(VideoPlayerScreen.isTerminalPosition(590, 600), isTrue);
+      expect(VideoPlayerScreen.isTerminalPosition(595, 600), isTrue);
+
+      // Paused seek into end zone without playing -> do not persist
+      expect(
+        VideoPlayerScreen.shouldPersistPosition(
+          positionSeconds: 595,
+          durationSeconds: 600,
+          positionDirty: true,
+          playbackEnded: false,
+          isPlaying: false,
+          playedIntoEndZone: false,
+        ),
+        isFalse,
+      );
+      // Seek back to 0 -> must persist to clear saved resume
+      expect(
+        VideoPlayerScreen.shouldPersistPosition(
+          positionSeconds: 0,
+          durationSeconds: 600,
+          positionDirty: true,
+          playbackEnded: false,
+          isPlaying: false,
+          playedIntoEndZone: false,
+        ),
+        isTrue,
+      );
+      // Not dirty -> do not clobber saved resume
+      expect(
+        VideoPlayerScreen.shouldPersistPosition(
+          positionSeconds: 0,
+          durationSeconds: 600,
+          positionDirty: false,
+          playbackEnded: false,
+          isPlaying: false,
+          playedIntoEndZone: false,
+        ),
+        isFalse,
+      );
+      // Actively playing or previously played into end zone -> persist
+      expect(
+        VideoPlayerScreen.shouldPersistPosition(
+          positionSeconds: 595,
+          durationSeconds: 600,
+          positionDirty: true,
+          playbackEnded: false,
+          isPlaying: false,
+          playedIntoEndZone: true,
+        ),
+        isTrue,
+      );
     });
   });
 }

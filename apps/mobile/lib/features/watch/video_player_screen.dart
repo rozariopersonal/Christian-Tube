@@ -94,6 +94,35 @@ class VideoPlayerScreen extends StatefulWidget {
     return duration <= 0 || saved < endThreshold ? saved : null;
   }
 
+  /// True when [positionSeconds] is inside the final completion zone.
+  static bool isTerminalPosition(double positionSeconds, int durationSec) =>
+      durationSec > 0 &&
+      positionSeconds >= (durationSec > 10 ? durationSec - 10 : durationSec - 1);
+
+  /// Prefers metadata duration and falls back to live iframe duration.
+  static int resolveDurationSeconds(String? metadataDuration, double liveSeconds) {
+    final meta = UserService.parseDurationSeconds(metadataDuration);
+    if (meta > 0) return meta;
+    final live = liveSeconds.round();
+    return live > 0 ? live : 0;
+  }
+
+  /// Guards against clobbering saved progress before play/seek and against
+  /// marking an unwatched video Watched from a paused seek near the end.
+  static bool shouldPersistPosition({
+    required double positionSeconds,
+    required int durationSeconds,
+    required bool positionDirty,
+    required bool playbackEnded,
+    required bool isPlaying,
+    required bool playedIntoEndZone,
+  }) =>
+      positionDirty &&
+      !playbackEnded &&
+      (playedIntoEndZone ||
+          isPlaying ||
+          !isTerminalPosition(positionSeconds, durationSeconds));
+
   @override
   State<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
@@ -136,6 +165,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   final ValueNotifier<double> _positionNotifier = ValueNotifier<double>(0.0);
   final ValueNotifier<double> _durationNotifier = ValueNotifier<double>(0.0);
   bool _isScrubbing = false;
+  bool _positionDirty = false;
+  bool _playedIntoEndZone = false;
   Timer? _seekSettleTimer;
   double? _activeStartSeconds;
   int _playbackSession = 0;
@@ -650,6 +681,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _isVideoActivelyPlaying = false;
     _playbackEnded = false;
     _isScrubbing = false;
+    _positionDirty = false;
+    _playedIntoEndZone = false;
     _seekSettleTimer?.cancel();
     _seekSettleTimer = null;
     _activeStartSeconds = explicitStartSeconds;
@@ -756,23 +789,40 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
   }
 
+  int _effectiveDurationSeconds() => VideoPlayerScreen.resolveDurationSeconds(
+        _video?.duration,
+        _durationNotifier.value,
+      );
+
+  void _persistCurrentPosition() {
+    final dur = _effectiveDurationSeconds();
+    if (!VideoPlayerScreen.shouldPersistPosition(
+      positionSeconds: _currentPositionSeconds,
+      durationSeconds: dur,
+      positionDirty: _positionDirty,
+      playbackEnded: _playbackEnded,
+      isPlaying: _isVideoActivelyPlaying,
+      playedIntoEndZone: _playedIntoEndZone,
+    )) {
+      return;
+    }
+    _positionDirty = false;
+    unawaited(UserService().saveVideoPosition(
+      _activeVideoId,
+      _currentPositionSeconds,
+      durationSeconds: dur > 0 ? dur : null,
+    ));
+  }
+
   void _saveAndResetPosition() {
     _positionSaveTimer?.cancel();
     _positionSaveTimer = null;
-    if (_currentPositionSeconds > 0) {
-      final durationSec = _video != null
-          ? Short.parseDurationInSeconds(_video!.duration)
-          : null;
-      UserService().saveVideoPosition(
-        _activeVideoId,
-        _currentPositionSeconds,
-        durationSeconds:
-            durationSec != null && durationSec > 0 ? durationSec : null,
-      );
-    }
+    _persistCurrentPosition();
     _currentPositionSeconds = 0;
     _positionNotifier.value = 0.0;
     _isScrubbing = false;
+    _positionDirty = false;
+    _playedIntoEndZone = false;
     _seekSettleTimer?.cancel();
     _seekSettleTimer = null;
   }
@@ -805,6 +855,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _isScrubbing = false;
     _currentPositionSeconds = target;
     _positionNotifier.value = target;
+    _positionDirty = true;
+    final dur = _effectiveDurationSeconds();
+    if (!VideoPlayerScreen.isTerminalPosition(target, dur)) {
+      _playedIntoEndZone = false;
+    }
     seekPlatformMainVideoTo(target);
     _seekSettleTimer = Timer(const Duration(milliseconds: 700), () {
       _seekSettleTimer = null;
@@ -817,15 +872,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final videoId = _activeVideoId;
     final session = _playbackSession;
     _positionSaveTimer = Timer(const Duration(seconds: 4), () {
-      if (!mounted || session != _playbackSession || _currentPositionSeconds <= 0) {
+      if (!mounted || session != _playbackSession || videoId != _activeVideoId) {
         return;
       }
-      final dur = UserService.parseDurationSeconds(_video?.duration);
-      unawaited(UserService().saveVideoPosition(
-        videoId,
-        _currentPositionSeconds,
-        durationSeconds: dur > 0 ? dur : null,
-      ));
+      _persistCurrentPosition();
     });
   }
 
@@ -1035,14 +1085,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _watchScrollController
       ..removeListener(_onWatchScroll)
       ..dispose();
-    if (_currentPositionSeconds > 0) {
-      final dur = UserService.parseDurationSeconds(_video?.duration);
-      UserService().saveVideoPosition(
-        _activeVideoId,
-        _currentPositionSeconds,
-        durationSeconds: dur > 0 ? dur : null,
-      );
-    }
+    _persistCurrentPosition();
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -1168,8 +1211,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         onPositionChanged: (pos) {
           if (!isCurrent() || _playbackEnded) return;
           if (_isScrubbing || _seekSettleTimer != null) return;
-          _currentPositionSeconds = pos.inMilliseconds / 1000.0;
-          _positionNotifier.value = _currentPositionSeconds;
+          final sec = pos.inMilliseconds / 1000.0;
+          _currentPositionSeconds = sec;
+          _positionNotifier.value = sec;
+          if (sec > 0 || _isVideoActivelyPlaying) {
+            _positionDirty = true;
+          }
+          if (_isVideoActivelyPlaying &&
+              VideoPlayerScreen.isTerminalPosition(sec, _effectiveDurationSeconds())) {
+            _playedIntoEndZone = true;
+          }
           _schedulePositionSave();
         },
         onDurationChanged: (dur) {
