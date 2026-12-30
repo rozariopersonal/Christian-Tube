@@ -1,3 +1,5 @@
+import { decodeHtmlEntities } from '../../../shared/utils/html-entities';
+
 export interface Video {
   id: string;
   title: string;
@@ -31,8 +33,10 @@ export function normalizeVideo(raw: Record<string, unknown>): Video {
     : '';
   return {
     id,
-    title: String(raw['title'] ?? ''),
-    description: raw['description'] ? String(raw['description']) : undefined,
+    title: decodeHtmlEntities(String(raw['title'] ?? '')),
+    description: raw['description']
+      ? decodeHtmlEntities(String(raw['description']))
+      : undefined,
     thumbnailUrl: String(
       raw['thumbnailUrl'] ??
         raw['thumbnail_url'] ??
@@ -40,12 +44,14 @@ export function normalizeVideo(raw: Record<string, unknown>): Video {
         defaultThumb,
     ),
     channelId: String(raw['channelId'] ?? raw['channel_id'] ?? ''),
-    channelTitle: String(
-      raw['channelTitle'] ??
-        raw['channel_title'] ??
-        raw['channelName'] ??
-        raw['channel_name'] ??
-        'Channel',
+    channelTitle: decodeHtmlEntities(
+      String(
+        raw['channelTitle'] ??
+          raw['channel_title'] ??
+          raw['channelName'] ??
+          raw['channel_name'] ??
+          'Channel',
+      ),
     ),
     channelAvatarUrl:
       raw['channelAvatarUrl'] ??

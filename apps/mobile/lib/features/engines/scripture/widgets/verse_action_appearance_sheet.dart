@@ -250,7 +250,7 @@ class _VerseActionAppearanceSheetState
           // 1. Drag Handle
           Center(
             child: Container(
-              width: 38,
+              width: 32,
               height: 4,
               decoration: BoxDecoration(
                 color: tokens.onSurfaceDisabled.withValues(alpha: 0.4),
@@ -827,9 +827,7 @@ class _VerseActionAppearanceSheetState
             ? Icon(
                 Icons.check,
                 size: 16,
-                color: colorOption.hex == '#FFFFFF'
-                    ? Colors.black
-                    : Colors.white,
+                color: AppTokens.foregroundOn(colorOption.color),
               )
             : null,
       ),

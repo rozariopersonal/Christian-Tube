@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { Channel, channelLanguageCodes } from '../models/channel.model';
 
 @Component({
   selector: 'app-channel-card',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="channel-card">
@@ -14,24 +15,26 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
         class="banner-stack"
         [attr.aria-label]="channel().title"
       >
-        @if (channel().bannerUrl) {
+        @if (showBanner()) {
           <img
             class="banner"
             [src]="channel().bannerUrl"
             alt=""
             loading="lazy"
+            (error)="onBannerError(channel().bannerUrl)"
           />
         } @else {
           <div class="banner fallback" aria-hidden="true"></div>
         }
         <div class="banner-scrim" aria-hidden="true"></div>
         <div class="overlapping-avatar" aria-hidden="true">
-          @if (channel().avatarUrl) {
+          @if (showAvatar()) {
             <img
               class="avatar"
               [src]="channel().avatarUrl"
               alt=""
               loading="lazy"
+              (error)="onAvatarError(channel().avatarUrl)"
             />
           } @else {
             <span class="avatar fallback">
@@ -48,12 +51,13 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
           [attr.aria-label]="channel().title"
           tabindex="-1"
         >
-          @if (channel().avatarUrl) {
+          @if (showAvatar()) {
             <img
               class="avatar compact-avatar"
               [src]="channel().avatarUrl"
               [alt]="channel().title"
               loading="lazy"
+              (error)="onAvatarError(channel().avatarUrl)"
             />
           } @else {
             <span class="avatar fallback compact-avatar" aria-hidden="true">
@@ -87,16 +91,17 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
 
         <div class="card-footer">
           <div class="primary-actions">
-            <button
-              type="button"
-              class="pill-chip follow-btn"
+            <ca-button
+              class="follow-btn"
               [class.active]="!channel().isSubscribed"
-              [attr.aria-pressed]="channel().isSubscribed"
-              (click)="subscribeToggled.emit(channel().id)"
+              [variant]="channel().isSubscribed ? 'outlined' : 'filled'"
+              size="sm"
+              [leadingIcon]="channel().isSubscribed ? 'check' : 'add'"
+              [attr.data-subscribed]="channel().isSubscribed ? 'true' : 'false'"
+              (clicked)="subscribeToggled.emit(channel().id)"
             >
-              <span class="material-symbols-rounded follow-icon" aria-hidden="true">{{ channel().isSubscribed ? 'check' : 'add' }}</span>
               {{ channel().isSubscribed ? 'Following' : 'Follow' }}
-            </button>
+            </ca-button>
             <button
               type="button"
               class="fav-btn"
@@ -112,24 +117,22 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
 
           @if (isAdmin()) {
             <div class="admin-actions">
-              <button
-                type="button"
-                class="pill-chip"
-                [attr.aria-label]="(channel().isActive ? 'Suspend ' : 'Activate ') + channel().title"
-                [title]="channel().isActive ? 'Suspend channel' : 'Activate channel'"
-                (click)="suspendToggled.emit(channel())"
+              <ca-button
+                variant="outlined"
+                size="sm"
+                [ariaLabel]="(channel().isActive ? 'Suspend ' : 'Activate ') + channel().title"
+                (clicked)="suspendToggled.emit(channel())"
               >
                 {{ channel().isActive ? 'Suspend' : 'Activate' }}
-              </button>
-              <button
-                type="button"
-                class="pill-chip danger-chip"
-                [attr.aria-label]="'Delete ' + channel().title"
-                title="Delete channel"
-                (click)="deleteRequested.emit(channel())"
+              </ca-button>
+              <ca-button
+                variant="danger"
+                size="sm"
+                [ariaLabel]="'Delete ' + channel().title"
+                (clicked)="deleteRequested.emit(channel())"
               >
                 Delete
-              </button>
+              </ca-button>
             </div>
           }
         </div>
@@ -173,12 +176,10 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
         display: block;
         background-color: var(--surface-variant);
       }
-
-      .banner-stack:focus-visible,
-      .title-link:focus-visible,
-      .follow-btn:focus-visible,
-      .fav-btn:focus-visible,
-      .admin-actions .pill-chip:focus-visible {
+.banner-stack:focus-visible,
+.title-link:focus-visible,
+.follow-btn:focus-visible,
+.fav-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
@@ -325,7 +326,7 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
       }
 
       .follow-btn.active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border-color: var(--accent);
         color: var(--on-accent);
       }
@@ -352,16 +353,12 @@ import { Channel, channelLanguageCodes } from '../models/channel.model';
           border-color var(--dur-fast) var(--ease-standard),
           background-color var(--dur-fast) var(--ease-standard);
       }
-
-      .follow-btn:active:not(:disabled),
-      .fav-btn:active:not(:disabled),
-      .admin-actions .pill-chip:active:not(:disabled) {
+.follow-btn:active:not(:disabled),
+.fav-btn:active:not(:disabled) {
         transform: scale(0.97);
       }
-
-      .follow-btn:disabled,
-      .fav-btn:disabled,
-      .admin-actions .pill-chip:disabled {
+.follow-btn:disabled,
+.fav-btn:disabled {
         opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
@@ -460,6 +457,26 @@ export class ChannelCardComponent {
   readonly deleteRequested = output<Channel>();
 
   readonly languageCodes = computed(() => channelLanguageCodes(this.channel()));
+  private readonly failedBannerUrl = signal<string | null>(null);
+  private readonly failedAvatarUrl = signal<string | null>(null);
+
+  readonly showBanner = computed(() => {
+    const url = this.channel().bannerUrl;
+    return Boolean(url) && this.failedBannerUrl() !== url;
+  });
+
+  readonly showAvatar = computed(() => {
+    const url = this.channel().avatarUrl;
+    return Boolean(url) && this.failedAvatarUrl() !== url;
+  });
+
+  onBannerError(url?: string): void {
+    if (url) this.failedBannerUrl.set(url);
+  }
+
+  onAvatarError(url?: string): void {
+    if (url) this.failedAvatarUrl.set(url);
+  }
 
   formatCount(n: number): string {
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;

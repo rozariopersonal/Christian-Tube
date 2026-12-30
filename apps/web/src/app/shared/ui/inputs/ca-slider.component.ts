@@ -31,12 +31,13 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         <input
           type="range"
           class="slider-input"
+          [attr.id]="inputId() || null"
           [min]="min()"
           [max]="max()"
           [step]="step()"
           [value]="value()"
           [disabled]="disabled()"
-          [attr.aria-label]="label() || null"
+          [attr.aria-label]="ariaLabel() || label() || null"
           [attr.aria-valuetext]="unit() ? formattedValue() : null"
           [style.--pct.%]="percent()"
           (input)="onInput($event)"
@@ -159,8 +160,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         border-radius: var(--radius-pill);
         background: linear-gradient(
           to right,
-          var(--accent) 0%,
-          var(--accent) var(--pct, 0%),
+          var(--accent-text) 0%,
+          var(--accent-text) var(--pct, 0%),
           var(--surface-border) var(--pct, 0%),
           var(--surface-border) 100%
         );
@@ -169,11 +170,11 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       .slider-input::-webkit-slider-thumb {
         -webkit-appearance: none;
         appearance: none;
-        width: 18px;
-        height: 18px;
-        margin-top: -7px;
+        width: 20px;
+        height: 20px;
+        margin-top: -8px;
         border-radius: 50%;
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border: 2px solid var(--surface);
         box-shadow: var(--shadow-1);
       }
@@ -183,18 +184,18 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         border-radius: var(--radius-pill);
         background: linear-gradient(
           to right,
-          var(--accent) 0%,
-          var(--accent) var(--pct, 0%),
+          var(--accent-text) 0%,
+          var(--accent-text) var(--pct, 0%),
           var(--surface-border) var(--pct, 0%),
           var(--surface-border) 100%
         );
       }
 
       .slider-input::-moz-range-thumb {
-        width: 18px;
-        height: 18px;
+        width: 20px;
+        height: 20px;
         border-radius: 50%;
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border: 2px solid var(--surface);
         box-shadow: var(--shadow-1);
       }
@@ -214,6 +215,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 })
 export class CaSliderComponent {
   readonly label = input<string | undefined>(undefined);
+  readonly ariaLabel = input<string | undefined>(undefined);
   readonly min = input(0);
   readonly max = input(100);
   readonly step = input(1);
@@ -222,6 +224,7 @@ export class CaSliderComponent {
   readonly showValue = input(true);
   readonly showStepper = input(false);
   readonly disabled = input(false);
+  readonly inputId = input<string | undefined>(undefined);
 
   readonly valueChange = output<number>();
   readonly changeEnd = output<number>();

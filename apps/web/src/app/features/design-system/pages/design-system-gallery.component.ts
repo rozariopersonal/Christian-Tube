@@ -49,7 +49,6 @@ import {
   CaTableColumn,
   CaTabsComponent,
   CaTextFieldComponent,
-  CaToastHostComponent,
   CaToastService,
   CaTopBarComponent,
 } from '../../../shared/ui';
@@ -108,7 +107,6 @@ interface NavGroup {
     CaSwitchComponent,
     CaTabsComponent,
     CaTextFieldComponent,
-    CaToastHostComponent,
     CaTopBarComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -120,7 +118,7 @@ interface NavGroup {
           <div class="nav-title font-display">Design System</div>
           <div class="nav-sub">
             <ca-badge label="ca-*" variant="accent" size="sm" />
-            <ca-badge label="v1.2" variant="neutral" size="sm" />
+            <ca-badge label="v1.3" variant="neutral" size="sm" />
           </div>
         </div>
 
@@ -166,7 +164,7 @@ interface NavGroup {
               <p class="studio-lead">{{ categoryDescription() }}</p>
             </div>
             <div class="header-pills">
-              <ca-badge label="37 Components" variant="neutral" size="md" />
+              <ca-badge label="36 Components" variant="neutral" size="md" />
               <ca-badge [label]="theme.colorTheme().name" variant="accent" size="md" />
             </div>
           </div>
@@ -1031,8 +1029,6 @@ interface NavGroup {
         (cancelled)="dangerDialogOpen.set(false)"
         (confirmed)="dangerDialogOpen.set(false); toast.show('Downloads removed', { variant: 'error' })"
       />
-
-      <ca-toast-host />
     </div>
   `,
   styles: [
@@ -1110,7 +1106,7 @@ interface NavGroup {
 
       .nav-group-btn.is-active {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .group-icon {
@@ -1215,7 +1211,10 @@ interface NavGroup {
       }
 
       .accent-bar {
+        display: flex;
+        flex-wrap: wrap;
         gap: 6px;
+        max-width: 100%;
       }
 
       .swatch-dot {
@@ -1226,7 +1225,7 @@ interface NavGroup {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        color: #ffffff;
+        color: var(--on-scrim);
         transition: transform var(--dur-fast) var(--ease-standard);
       }
       .swatch-dot:hover {
@@ -1294,7 +1293,7 @@ interface NavGroup {
         padding: 2px 8px;
         border-radius: var(--radius-xs);
         background-color: var(--surface-variant);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .spec-desc {
@@ -1325,6 +1324,11 @@ interface NavGroup {
         border-top: var(--border-hairline) solid var(--surface-border);
       }
 
+      .spec-controls > * {
+        min-width: 0;
+        max-width: 100%;
+      }
+
       .stage-stack {
         display: flex;
         flex-direction: column;
@@ -1343,7 +1347,7 @@ interface NavGroup {
         grid-template-columns: 1fr;
         gap: var(--space-5);
       }
-      @media (min-width: 720px) {
+      @media (min-width: 600px) {
         .two-col {
           grid-template-columns: 1fr 1fr;
         }
@@ -1436,7 +1440,7 @@ interface NavGroup {
       .type-role {
         font-family: var(--font-mono);
         font-size: 12px;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .type-specs {
@@ -1756,7 +1760,7 @@ export class DesignSystemGalleryComponent {
   ];
   protected readonly playBtnVariant = signal<CaButtonVariant>('filled');
   protected readonly playBtnSize = signal<CaButtonSize>('md');
-  protected readonly playBtnPill = signal(false);
+  protected readonly playBtnPill = signal(true);
   protected readonly playBtnLoading = signal(false);
   protected readonly playBtnDisabled = signal(false);
 
@@ -1857,13 +1861,13 @@ export class DesignSystemGalleryComponent {
   protected setSurfacePreset(preset: 'light' | 'dark' | 'amoled'): void {
     if (preset === 'light') {
       this.theme.setThemeMode('light', false);
-      this.theme.setAmoled(false);
+      this.theme.setAmoled(false, false);
     } else if (preset === 'dark') {
       this.theme.setThemeMode('dark', false);
-      this.theme.setAmoled(false);
+      this.theme.setAmoled(false, false);
     } else {
       this.theme.setThemeMode('dark', false);
-      this.theme.setAmoled(true);
+      this.theme.setAmoled(true, false);
     }
   }
 

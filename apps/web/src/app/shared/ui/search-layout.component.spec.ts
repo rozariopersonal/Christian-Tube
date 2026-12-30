@@ -66,8 +66,8 @@ describe('SearchLayoutComponent', () => {
       const root = fixture.nativeElement as HTMLElement;
       const input = root.querySelector('input');
       expect(document.activeElement).toBe(input);
-      expect(root.querySelector('form app-search-input button[type="submit"]')).not.toBeNull();
-      expect(root.querySelector('form .search-ico')).toBeNull();
+      expect(root.querySelector('form ca-search-bar button[type="submit"]')).not.toBeNull();
+      expect(root.querySelector('form .search-icon')).toBeNull();
     } finally {
       fixture.destroy();
       vi.unstubAllGlobals();
@@ -111,10 +111,10 @@ describe('SearchLayoutComponent', () => {
     await fixture.whenStable();
 
     const root = fixture.nativeElement as HTMLElement;
-    const submitBtn = root.querySelector<HTMLButtonElement>('form app-search-input button[type="submit"]');
+    const submitBtn = root.querySelector<HTMLButtonElement>('form ca-search-bar button[type="submit"]');
     expect(submitBtn?.classList.contains('inline-submit-icon')).toBe(true);
     expect(submitBtn?.getAttribute('aria-label')).toBe('Search');
-    expect(root.querySelector('form .search-ico')).toBeNull();
+    expect(root.querySelector('form .search-icon')).toBeNull();
     expect(document.activeElement).toBe(root.querySelector('input'));
   });
 });

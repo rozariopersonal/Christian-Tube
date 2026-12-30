@@ -64,12 +64,16 @@ export class CuratedVideosService {
 
   async fetchPublicGroups(force = false): Promise<VideoGroup[]> {
     if (!force && this.publicGroups().length > 0) return this.publicGroups();
-    const res = await firstValueFrom(
-      this.api.get<VideoGroup[]>('/api/video-groups'),
-    );
-    const list = Array.isArray(res) ? res : [];
-    this.publicGroups.set(list);
-    return list;
+    try {
+      const res = await firstValueFrom(
+        this.api.get<VideoGroup[]>('/api/video-groups'),
+      );
+      const list = Array.isArray(res) ? res : [];
+      this.publicGroups.set(list);
+      return list;
+    } catch {
+      return [];
+    }
   }
 
   async fetchAdminGroups(): Promise<VideoGroup[]> {

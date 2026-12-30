@@ -17,7 +17,7 @@
 Single-line and multiline text input (notes, channel requests, watch plans, search filters, feedback, admin forms).
 
 ### Anatomy & Measurements
-- Label: `labelMd` (`--on-surface`), `6px` gap above box.
+- **Default appearance (M3 parity):** `outlined` with floating/resting label transition (`appearance: 'outlined' | 'filled' = 'outlined'`). Static label-above-box (`labelStyle: 'static'`) is opt-in only for dense forms.
 - Input container: min-height `40px` (`md`, Web) / `48dp` (`lg`, Mobile), padding `10px 12px`, radius `--radius-sm` (`8px`), gap `8px`.
 - Multiline (`textarea`): `minLines: 3`, optional `maxLines: 8` auto-grow with internal vertical scroll thereafter.
 - Bottom row (`4px` below box): `helperText` or `errorText` (`bodySm`, left) + `charCount` (`labelMd`, right, `tabular-nums`).
@@ -79,10 +79,10 @@ Single- or multi-select dropdown (accent/theme pickers, sort order, Bible versio
 Boolean toggles (AMOLED mode, autoplay, notifications), multi-select checkboxes (languages, admin bulk actions), and mutually exclusive radio groups (theme mode, quality).
 
 ### Anatomy & Measurements
-- **`AppSwitch`:** Track `44×24px` (`--radius-pill`), thumb `18px` circle (`--on-accent` when on, `--on-surface-muted` when off). On: track `--accent`; Off: track `--surface-variant` + `1px solid --surface-border-strong`.
-- **`AppCheckbox`:** Box `20×20px` (`--radius-xs: 4px`), border `2px solid --surface-border-strong`. Checked/indeterminate: bg `--accent`, border `--accent`, `14px` white/on-accent check or minus icon.
-- **`AppRadio`:** Outer circle `20×20px`, border `2px solid --surface-border-strong`. Selected: border `2px solid --accent`, inner `10×10px` `--accent` dot.
-- **Hit Area:** Always wrapped in a `48dp` minimum touch target on Mobile and full-row `<label>` on Web.
+- **`AppSwitch` (`ca-switch`):** M3 track `52×32px` (`--radius-pill`), unchecked thumb `16px` circle growing to `24px` checked (`--on-accent` when on, `--on-surface-muted` when off). On: track `--accent-text`; Off: track `--surface-variant` + `2px solid --surface-border-strong`.
+- **`AppCheckbox` (`ca-checkbox`):** Visual box `18×18px` (`--radius-xs: 4px`), border `2px solid --surface-border-strong`, centered inside `40px` desktop / `48px` coarse state-layer halo. Checked/indeterminate: bg `--accent-text`, border `--accent-text`, `14px` `--on-accent` check or minus icon.
+- **`AppRadio` (`ca-radio`):** Visual circle `18×18px`, border `2px solid --surface-border-strong`, centered inside `40px` desktop / `48px` coarse state-layer halo. Selected: border `2px solid --accent-text`, inner `10×10px` `--accent-text` dot.
+- **Hit Area:** Always wrapped in a `48dp` minimum touch target on Mobile / coarse pointers and full-row `<label>` on Web.
 
 ### Functional API & Accessibility
 - **Inputs:** `label: string`, `description?: string`, `checked` / `value`, `indeterminate: bool` (checkbox), `disabled: bool = false`, `labelPosition: 'end' | 'start' = 'end'`.

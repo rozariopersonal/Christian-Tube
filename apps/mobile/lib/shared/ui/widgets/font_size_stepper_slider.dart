@@ -89,11 +89,11 @@ class FontSizeStepperSlider extends StatelessWidget {
                     child: SliderTheme(
                       data: SliderTheme.of(context).copyWith(
                         trackHeight: 4,
-                        activeTrackColor: tokens.accent,
+                        activeTrackColor: tokens.accentText,
                         inactiveTrackColor: tokens.surfaceBorder,
-                        thumbColor: tokens.accent,
-                        overlayColor: tokens.accent.withValues(alpha: 0.15),
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                        thumbColor: tokens.accentText,
+                        overlayColor: tokens.accentSoft,
+                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
                       ),
                       child: Slider(
                         value: currentSize,

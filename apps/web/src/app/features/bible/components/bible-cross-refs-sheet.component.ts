@@ -9,17 +9,17 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import { BOOK_ABBREVS, BibleVerse, CrossRefTarget } from '../models/bible.model';
 import { BibleService } from '../services/bible.service';
 
 @Component({
   selector: 'app-bible-cross-refs-sheet',
   standalone: true,
-  imports: [ModalSheetComponent],
+  imports: [CaModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet [title]="sheetTitle()" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" [title]="sheetTitle()" (closed)="closed.emit()">
       @if (effectiveLoading()) {
         <div class="status-state" role="status" aria-live="polite" aria-busy="true">
           <span class="material-symbols-rounded status-icon spin" aria-hidden="true">
@@ -80,7 +80,7 @@ import { BibleService } from '../services/bible.service';
           }
         </div>
       }
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `

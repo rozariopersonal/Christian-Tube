@@ -13,7 +13,11 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
+import { CaDialogComponent } from '../../../shared/ui/feedback/ca-dialog.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
 import { AdminUser, AdminUsersService } from '../services/admin-users.service';
 
 export type UserStatusFilter = 'all' | 'active' | 'blocked';
@@ -30,16 +34,16 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
 @Component({
   selector: 'app-admin-users-page',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, CaDialogComponent, CaButtonComponent, CaChipComponent, CaSearchBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="admin-users max-width-box">
+    <div class="admin-users max-width-box max-width-box--standard">
       @if (!auth.isAdmin()) {
         <div class="state-card" role="alert">
           <span class="material-symbols-rounded state-icon" aria-hidden="true">lock</span>
           <h2>Admin access required</h2>
           <p class="muted">Sign in with an administrator account to manage users.</p>
-          <a class="pill-chip active" routerLink="/feed">Back to Home</a>
+          <a class="ca-link-btn variant-filled size-sm" routerLink="/feed">Back to Home</a>
         </div>
       } @else {
         <header class="page-head">
@@ -53,25 +57,24 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
           </div>
           <div class="head-actions">
             <nav class="console-links" aria-label="Admin navigation">
-              <a class="pill-chip" routerLink="/admin/analytics">
+              <a class="ca-link-btn variant-outlined size-sm" routerLink="/admin/analytics">
                 <span class="material-symbols-rounded btn-icon" aria-hidden="true">analytics</span>
                 Analytics
               </a>
-              <a class="pill-chip" routerLink="/settings">
+              <a class="ca-link-btn variant-outlined size-sm" routerLink="/settings">
                 <span class="material-symbols-rounded btn-icon" aria-hidden="true">settings</span>
                 Settings
               </a>
             </nav>
-            <button
-              type="button"
-              class="pill-chip"
-              [disabled]="usersService.isLoading()"
-              aria-label="Refresh users list"
-              (click)="refresh()"
-            >
-              <span class="material-symbols-rounded btn-icon" aria-hidden="true">refresh</span>
-              Refresh
-            </button>
+            <ca-button
+              variant="outlined"
+              size="sm"
+              leadingIcon="refresh"
+              label="Refresh"
+              ariaLabel="Refresh users list"
+              [loading]="usersService.isLoading()"
+              (clicked)="refresh()"
+            />
           </div>
         </header>
 
@@ -95,55 +98,35 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         </section>
 
         @if (screen.isCompact()) {
-          <div class="search-box">
-            <span class="material-symbols-rounded" aria-hidden="true">search</span>
-            <input
-              type="search"
-              aria-label="Search users by name or email"
-              placeholder="Search by name or email..."
-              [ngModel]="search()"
-              (ngModelChange)="onSearchChange($event)"
-            />
-            @if (search()) {
-              <button
-                type="button"
-                class="search-clear"
-                aria-label="Clear search"
-                (click)="onSearchChange('')"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">close</span>
-              </button>
-            }
-          </div>
+          <ca-search-bar
+            placeholder="Search by name or email..."
+            ariaLabel="Search users by name or email"
+            [value]="search()"
+            (valueChange)="onSearchChange($event)"
+          />
         }
 
         <section class="filter-bar" aria-label="User filters">
           <div class="filter-group" role="group" aria-label="Filter by status">
             <span class="filter-label">Status</span>
             @for (opt of statusOptions; track opt.value) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="statusFilter() === opt.value"
-                [attr.aria-pressed]="statusFilter() === opt.value"
-                (click)="setStatusFilter(opt.value)"
-              >
-                {{ opt.label }}
-              </button>
+              <ca-chip
+                variant="choice"
+                [label]="opt.label"
+                [selected]="statusFilter() === opt.value"
+                (clicked)="setStatusFilter(opt.value)"
+              />
             }
           </div>
           <div class="filter-group" role="group" aria-label="Filter by role">
             <span class="filter-label">Role</span>
             @for (opt of roleOptions; track opt.value) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="roleFilter() === opt.value"
-                [attr.aria-pressed]="roleFilter() === opt.value"
-                (click)="setRoleFilter(opt.value)"
-              >
-                {{ opt.label }}
-              </button>
+              <ca-chip
+                variant="choice"
+                [label]="opt.label"
+                [selected]="roleFilter() === opt.value"
+                (clicked)="setRoleFilter(opt.value)"
+              />
             }
           </div>
         </section>
@@ -153,9 +136,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
             <span class="material-symbols-rounded state-icon error-icon" aria-hidden="true">error</span>
             <h2>Unable to load users</h2>
             <p class="muted">{{ usersService.error() }}</p>
-            <button type="button" class="pill-chip active" (click)="refresh()">
-              Retry
-            </button>
+            <ca-button variant="filled" size="sm" label="Retry" (clicked)="refresh()" />
           </div>
         } @else if (usersService.isLoading() && usersService.users().length === 0) {
           <div class="state-card" role="status" aria-busy="true" aria-live="polite">
@@ -175,9 +156,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
               }
             </p>
             @if (search().trim()) {
-              <button type="button" class="pill-chip active" (click)="clearAllFilters()">
-                Clear search
-              </button>
+              <ca-button variant="filled" size="sm" label="Clear search" (clicked)="clearAllFilters()" />
             }
           </div>
         } @else if (filteredUsers().length === 0) {
@@ -185,9 +164,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
             <span class="material-symbols-rounded state-icon" aria-hidden="true">filter_alt_off</span>
             <h2>No matching users</h2>
             <p class="muted">Try adjusting the status or role filters.</p>
-            <button type="button" class="pill-chip active" (click)="clearAllFilters()">
-              Clear filters
-            </button>
+            <ca-button variant="filled" size="sm" label="Clear filters" (clicked)="clearAllFilters()" />
           </div>
         } @else {
           <div class="results-meta" aria-live="polite">
@@ -213,7 +190,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
                       class="avatar"
                       [src]="u.photoUrl"
                       [alt]="u.displayName || u.email"
-                    />
+                    (error)="$any($event.target).style.display='none'" />
                   } @else {
                     <span class="avatar fallback" [class.blocked]="u.isBlocked" aria-hidden="true">
                       {{ (u.displayName || u.email).slice(0, 1).toUpperCase() }}
@@ -246,28 +223,24 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
                 </div>
 
                 <div class="user-actions">
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [class.unblock-chip]="u.isBlocked"
-                    [class.block-chip]="!u.isBlocked"
+                  <ca-button
+                    [variant]="u.isBlocked ? 'tonal' : 'outlined'"
+                    size="sm"
+                    [label]="u.isBlocked ? 'Unblock' : 'Block'"
                     [disabled]="isProtectedAccount(u) || usersService.isPending(u.id)"
-                    [attr.aria-label]="(u.isBlocked ? 'Unblock ' : 'Block ') + (u.displayName || u.email)"
+                    [ariaLabel]="(u.isBlocked ? 'Unblock ' : 'Block ') + (u.displayName || u.email)"
                     [attr.title]="protectedReason(u)"
-                    (click)="requestToggleBlock(u)"
-                  >
-                    {{ u.isBlocked ? 'Unblock' : 'Block' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="pill-chip danger-chip"
+                    (clicked)="requestToggleBlock(u)"
+                  />
+                  <ca-button
+                    variant="danger"
+                    size="sm"
+                    label="Remove"
                     [disabled]="isProtectedAccount(u) || usersService.isPending(u.id)"
-                    [attr.aria-label]="'Remove ' + (u.displayName || u.email)"
+                    [ariaLabel]="'Remove ' + (u.displayName || u.email)"
                     [attr.title]="protectedReason(u)"
-                    (click)="requestRemove(u)"
-                  >
-                    Remove
-                  </button>
+                    (clicked)="requestRemove(u)"
+                  />
                 </div>
               </article>
             }
@@ -275,126 +248,76 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
 
           @if (totalPages() > 1) {
             <nav class="pagination" aria-label="Users pagination">
-              <button
-                type="button"
-                class="pill-chip"
+              <ca-button
+                variant="outlined"
+                size="sm"
+                leadingIcon="chevron_left"
+                label="Previous"
+                ariaLabel="Previous page"
                 [disabled]="currentPage() <= 1"
-                aria-label="Previous page"
-                (click)="goToPage(currentPage() - 1)"
-              >
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">chevron_left</span>
-                Previous
-              </button>
+                (clicked)="goToPage(currentPage() - 1)"
+              />
               <span class="page-indicator" aria-live="polite">
                 Page {{ currentPage() }} of {{ totalPages() }}
               </span>
-              <button
-                type="button"
-                class="pill-chip"
+              <ca-button
+                variant="outlined"
+                size="sm"
+                trailingIcon="chevron_right"
+                label="Next"
+                ariaLabel="Next page"
                 [disabled]="currentPage() >= totalPages()"
-                aria-label="Next page"
-                (click)="goToPage(currentPage() + 1)"
-              >
-                Next
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">chevron_right</span>
-              </button>
+                (clicked)="goToPage(currentPage() + 1)"
+              />
             </nav>
           }
         }
       }
 
       @if (userToToggleBlock(); as target) {
-        <div
-          class="confirm-backdrop"
-          (click)="closeBlockDialog()"
+        <ca-dialog
+          [open]="true"
+          [tone]="target.isBlocked ? 'default' : 'danger'"
+          [icon]="target.isBlocked ? 'lock_open' : 'block'"
+          [title]="target.isBlocked ? 'Unblock User?' : 'Block User?'"
+          [confirmLabel]="target.isBlocked ? 'Unblock' : 'Block'"
+          cancelLabel="Cancel"
+          [loading]="usersService.isPending(target.id)"
+          (confirmed)="confirmToggleBlock()"
+          (cancelled)="closeBlockDialog()"
         >
-          <div
-            class="confirm-modal"
-            role="dialog"
-            tabindex="-1"
-            aria-modal="true"
-            aria-labelledby="block-dialog-title"
-            aria-describedby="block-dialog-desc"
-            (click)="$event.stopPropagation()"
-          >
-            <h3 id="block-dialog-title">
-              {{ target.isBlocked ? 'Unblock User?' : 'Block User?' }}
-            </h3>
-            <p id="block-dialog-desc">
-              @if (target.isBlocked) {
-                Are you sure you want to unblock
-                <strong>{{ target.displayName || target.email }}</strong>?
-                They will regain access to the platform.
-              } @else {
-                Are you sure you want to block
-                <strong>{{ target.displayName || target.email }}</strong>?
-                They will be immediately suspended from the platform.
-              }
-            </p>
-            <div class="confirm-actions">
-              <button
-                type="button"
-                class="pill-chip"
-                [disabled]="usersService.isPending(target.id)"
-                (click)="closeBlockDialog()"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="pill-chip"
-                [class.success-btn]="target.isBlocked"
-                [class.danger-btn]="!target.isBlocked"
-                [disabled]="usersService.isPending(target.id)"
-                (click)="confirmToggleBlock()"
-              >
-                {{ target.isBlocked ? 'Unblock' : 'Block' }}
-              </button>
-            </div>
-          </div>
-        </div>
+          <p>
+            @if (target.isBlocked) {
+              Are you sure you want to unblock
+              <strong>{{ target.displayName || target.email }}</strong>?
+              They will regain access to the platform.
+            } @else {
+              Are you sure you want to block
+              <strong>{{ target.displayName || target.email }}</strong>?
+              They will be immediately suspended from the platform.
+            }
+          </p>
+        </ca-dialog>
       }
 
       @if (userToRemove(); as target) {
-        <div
-          class="confirm-backdrop"
-          (click)="closeRemoveDialog()"
+        <ca-dialog
+          [open]="true"
+          tone="danger"
+          icon="person_remove"
+          title="Remove User?"
+          confirmLabel="Remove"
+          cancelLabel="Cancel"
+          [loading]="usersService.isPending(target.id)"
+          (confirmed)="confirmRemove()"
+          (cancelled)="closeRemoveDialog()"
         >
-          <div
-            class="confirm-modal"
-            role="dialog"
-            tabindex="-1"
-            aria-modal="true"
-            aria-labelledby="remove-dialog-title"
-            aria-describedby="remove-dialog-desc"
-            (click)="$event.stopPropagation()"
-          >
-            <h3 id="remove-dialog-title">Remove User?</h3>
-            <p id="remove-dialog-desc">
-              Are you sure you want to permanently remove
-              <strong>{{ target.displayName || target.email }}</strong>?
-              This cannot be undone.
-            </p>
-            <div class="confirm-actions">
-              <button
-                type="button"
-                class="pill-chip"
-                [disabled]="usersService.isPending(target.id)"
-                (click)="closeRemoveDialog()"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="pill-chip danger-btn"
-                [disabled]="usersService.isPending(target.id)"
-                (click)="confirmRemove()"
-              >
-                Remove
-              </button>
-            </div>
-          </div>
-        </div>
+          <p>
+            Are you sure you want to permanently remove
+            <strong>{{ target.displayName || target.email }}</strong>?
+            This cannot be undone.
+          </p>
+        </ca-dialog>
       }
     </div>
   `,
@@ -467,31 +390,6 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         font-size: 18px;
       }
 
-      @media (hover: hover) {
-        .admin-users .pill-chip:hover:not(:disabled):not(.active) {
-          background-color: var(--surface-hover);
-        }
-      }
-
-      .admin-users .pill-chip:active:not(:disabled) {
-        background-color: var(--surface-hover);
-        transform: scale(0.98);
-      }
-
-      .admin-users .pill-chip.active,
-      .admin-users .pill-chip[aria-pressed='true'] {
-        color: var(--accent-text);
-      }
-
-      .admin-users .pill-chip:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .admin-users .pill-chip:disabled {
-        opacity: var(--opacity-disabled-fg);
-        cursor: not-allowed;
-      }
 
       .stats-row {
         display: grid;
@@ -863,30 +761,6 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         color: var(--error);
       }
 
-      .confirm-backdrop {
-        position: fixed;
-        inset: 0;
-        background: var(--barrier);
-        display: grid;
-        place-items: center;
-        padding: var(--space-4);
-        z-index: var(--z-modal-backdrop);
-      }
-
-      .confirm-modal {
-        width: 100%;
-        max-width: 420px;
-        background: var(--surface-elevated);
-        border: var(--border-hairline) solid var(--surface-border);
-        border-radius: var(--radius-lg);
-        padding: var(--space-5);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-        box-shadow: var(--shadow-3);
-        z-index: var(--z-modal);
-      }
-
       .confirm-modal h3 {
         margin: 0;
         font-size: var(--text-title-lg);
@@ -940,9 +814,6 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
       }
 
       @media (pointer: coarse) {
-        .admin-users .pill-chip {
-          min-height: 44px;
-        }
 
         .search-box {
           min-height: 44px;
@@ -960,7 +831,7 @@ export class AdminUsersComponent implements OnInit {
   readonly usersService = inject(AdminUsersService);
   readonly auth = inject(AuthService);
   readonly screen = inject(ScreenClassService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
   private readonly headerSearch = inject(HeaderSearchService);
   private readonly destroyRef = inject(DestroyRef);
 

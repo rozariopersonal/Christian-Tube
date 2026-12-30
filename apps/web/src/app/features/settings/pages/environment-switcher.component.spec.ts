@@ -35,7 +35,7 @@ describe('EnvironmentSwitcherComponent', () => {
     expect(fixture.nativeElement.querySelector('[role="alertdialog"]')).toBeNull();
     buttons[2].click();
     fixture.detectChanges();
-    const confirm = fixture.nativeElement.querySelector('[role="alertdialog"] button:last-child') as HTMLButtonElement;
+    const confirm = fixture.nativeElement.querySelectorAll('[role="alertdialog"] button')[1] as HTMLButtonElement;
     confirm.click();
     expect(switcher.switchTo).toHaveBeenCalledWith('prod');
   });

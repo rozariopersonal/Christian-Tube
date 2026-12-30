@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { UserPlaylist } from '../models/playlist.model';
 import { Video } from '../models/video.model';
 import { PlaylistService } from '../services/playlist.service';
@@ -123,7 +123,7 @@ describe('SearchComponent Bulk Actions', () => {
             createPlaylist,
           },
         },
-        { provide: ToastService, useValue: { show: toastShow } },
+        { provide: CaToastService, useValue: { show: toastShow } },
         { provide: WebAnalyticsService, useValue: { trackFeatureAction: vi.fn() } },
         {
           provide: SermonRagService,
@@ -149,7 +149,7 @@ describe('SearchComponent Bulk Actions', () => {
     const { fixture, component, root } = await renderLoaded();
 
     expect(root.querySelector('.play-all-btn')).not.toBeNull();
-    const selectBtn = root.querySelector<HTMLButtonElement>('.select-mode-btn')!;
+    const selectBtn = root.querySelector<HTMLButtonElement>('.select-mode-btn button')!;
     expect(selectBtn).not.toBeNull();
     selectBtn.click();
     fixture.detectChanges();
@@ -164,9 +164,9 @@ describe('SearchComponent Bulk Actions', () => {
       (b) => b.textContent?.replace(/\s+/g, ' ').trim(),
     );
     expect(actionLabels).toEqual([
-      'play_arrow Play Now',
-      'watch_later Watch Later',
-      'playlist_add Create Playlist',
+      'play_arrowPlay Now',
+      'watch_laterWatch Later',
+      'playlist_addCreate Playlist',
     ]);
 
     const rows = [...root.querySelectorAll<HTMLElement>('.result-row-selectable')];
@@ -221,10 +221,10 @@ describe('SearchComponent Bulk Actions', () => {
     component.toggleSelectAllVideos();
     fixture.detectChanges();
 
-    root.querySelector<HTMLButtonElement>('.bulk-create-playlist-btn')!.click();
+    root.querySelector<HTMLButtonElement>('.bulk-create-playlist-btn button')!.click();
     fixture.detectChanges();
 
-    const dialog = root.querySelector<HTMLElement>('.playlist-modal')!;
+    const dialog = root.querySelector<HTMLElement>('ca-modal-sheet.playlist-modal dialog')!;
     expect(dialog).not.toBeNull();
     expect(dialog.getAttribute('role')).toBe('dialog');
     expect(dialog.getAttribute('aria-modal')).toBe('true');
@@ -260,7 +260,7 @@ describe('SearchComponent Bulk Actions', () => {
     const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     const { fixture, component, root } = await renderLoaded();
 
-    const playAllBtn = root.querySelector<HTMLButtonElement>('.play-all-btn')!;
+    const playAllBtn = root.querySelector<HTMLButtonElement>('.play-all-btn button')!;
     playAllBtn.click();
     expect(queueSig().map((v) => v.id)).toEqual(['v1', 'v2']);
     expect(nav).toHaveBeenCalledWith(['/watch', 'v1']);
@@ -269,7 +269,7 @@ describe('SearchComponent Bulk Actions', () => {
     component.enterSelectionMode();
     component.toggleVideoSelection('v2');
     fixture.detectChanges();
-    root.querySelector<HTMLButtonElement>('.bulk-play-now-btn')!.click();
+    root.querySelector<HTMLButtonElement>('.bulk-play-now-btn button')!.click();
     expect(queueSig().map((v) => v.id)).toEqual(['v2']);
     expect(nav).toHaveBeenCalledWith(['/watch', 'v2']);
     expect(component.selectionMode()).toBe(false);

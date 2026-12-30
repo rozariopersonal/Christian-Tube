@@ -3,7 +3,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { Video } from '../models/video.model';
 import { VideoLibraryService } from '../services/video-library.service';
 import { PlaylistService } from '../services/playlist.service';
@@ -25,7 +25,7 @@ function makeVideo(id = 'v1'): Video {
 describe('PlaylistsComponent', () => {
   let fixture: ComponentFixture<PlaylistsComponent>;
   let playlistService: PlaylistService;
-  let toast: ToastService;
+  let toast: CaToastService;
   let router: Router;
 
   beforeEach(async () => {
@@ -40,7 +40,7 @@ describe('PlaylistsComponent', () => {
     }).compileComponents();
 
     playlistService = TestBed.inject(PlaylistService);
-    toast = TestBed.inject(ToastService);
+    toast = TestBed.inject(CaToastService);
     router = TestBed.inject(Router);
     fixture = TestBed.createComponent(PlaylistsComponent);
     fixture.detectChanges();

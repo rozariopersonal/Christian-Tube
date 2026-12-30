@@ -12,8 +12,9 @@ import {
   canonicalLanguageCode,
   languageMetaFromCode,
 } from '../../../shared/ui/language-meta';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
-import { SearchInputComponent } from '../../../shared/ui/search-input.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
 import { rankChannels } from '../../channels/models/channel-ranking';
 import { ChannelService } from '../../channels/services/channel.service';
 import { VideoLibraryService } from '../../videos/services/video-library.service';
@@ -64,12 +65,13 @@ const CATEGORY_PREVIEW_LIMIT = 6;
     CaSkeletonComponent,
     GroupAvatarComponent,
     PlaybackQueueModalComponent,
-    SearchInputComponent,
+    CaSearchBarComponent,
     RouterLink,
+    CaChipComponent,
     CaIconButtonComponent,
   ],
   template: `
-    <div class="audio-page max-width-box">
+    <div class="audio-page max-width-box max-width-box--standard">
       <header class="page-head">
         <div class="head-title-row">
           <h1 class="font-display">Audio Library</h1>
@@ -93,7 +95,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 
         <div class="header-filters">
           @if (screen.isCompact()) {
-            <app-search-input
+            <ca-search-bar
               class="search-box"
               label="Search audio"
               placeholder="Search series, tracks, or speakers..."
@@ -106,90 +108,67 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 
       <div class="mode-strip" role="tablist" aria-label="Audio format">
         @for (fmt of ['youtube', 'archive', 'songs']; track fmt) {
-          <button
-            type="button"
-            role="tab"
-            class="pill-chip"
-            [class.active]="format() === fmt"
-            [attr.aria-selected]="format() === fmt"
-            (click)="setFormat($any(fmt))"
-          >
-            {{ formatLabel(fmt) }}
-          </button>
+          <ca-chip
+            variant="choice"
+            [label]="formatLabel(fmt)"
+            [selected]="format() === fmt"
+            (clicked)="setFormat($any(fmt))"
+          />
         }
       </div>
 
       @if (format() === 'youtube') {
         <div class="sub-filter-strip" role="tablist" aria-label="Sort audio series">
           @for (opt of sortOptions; track opt.id) {
-            <button
-              type="button"
-              role="tab"
-              class="pill-chip"
-              [class.active]="sortBy() === opt.id"
-              [attr.aria-selected]="sortBy() === opt.id"
-              (click)="sortBy.set(opt.id)"
-            >
-              {{ opt.label }}
-            </button>
+            <ca-chip
+              variant="choice"
+              [label]="opt.label"
+              [selected]="sortBy() === opt.id"
+              (clicked)="sortBy.set(opt.id)"
+            />
           }
         </div>
       }
 
       @if (format() === 'archive') {
         <div class="sub-filter-strip" role="group" aria-label="Archive category filters">
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="archiveStatus() === 'in_progress'"
-            [attr.aria-pressed]="archiveStatus() === 'in_progress'"
-            (click)="toggleInProgress()"
-          >
-            In Progress
-          </button>
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="selectedCategory() === 'All' && archiveStatus() === 'all'"
-            [attr.aria-pressed]="selectedCategory() === 'All' && archiveStatus() === 'all'"
-            (click)="selectCategory('All')"
-          >
-            All Categories
-          </button>
+          <ca-chip
+            variant="choice"
+            label="In Progress"
+            [selected]="archiveStatus() === 'in_progress'"
+            (clicked)="toggleInProgress()"
+          />
+          <ca-chip
+            variant="choice"
+            label="All Categories"
+            [selected]="selectedCategory() === 'All' && archiveStatus() === 'all'"
+            (clicked)="selectCategory('All')"
+          />
           @for (cat of archiveCategories; track cat) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="selectedCategory() === cat"
-              [attr.aria-pressed]="selectedCategory() === cat"
-              (click)="selectCategory(cat)"
-            >
-              {{ cat }}
-            </button>
+            <ca-chip
+              variant="choice"
+              [label]="cat"
+              [selected]="selectedCategory() === cat"
+              (clicked)="selectCategory(cat)"
+            />
           }
         </div>
       }
 
       @if (format() === 'songs') {
         <div class="sub-filter-strip" role="group" aria-label="Songs filters">
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="songsStatus() === 'all'"
-            [attr.aria-pressed]="songsStatus() === 'all'"
-            (click)="songsStatus.set('all')"
-          >
-            All
-          </button>
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="songsStatus() === 'in_progress'"
-            [attr.aria-pressed]="songsStatus() === 'in_progress'"
-            (click)="toggleSongsInProgress()"
-          >
-            In Progress
-          </button>
+          <ca-chip
+            variant="choice"
+            label="All"
+            [selected]="songsStatus() === 'all'"
+            (clicked)="songsStatus.set('all')"
+          />
+          <ca-chip
+            variant="choice"
+            label="In Progress"
+            [selected]="songsStatus() === 'in_progress'"
+            (clicked)="toggleSongsInProgress()"
+          />
         </div>
       }
 
@@ -428,7 +407,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         height: 16px;
         padding: 0 var(--space-1);
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 10px;
         font-weight: 700;
@@ -524,7 +503,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 
       .continue-icon {
         font-size: 38px;
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
@@ -582,7 +561,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         justify-content: center;
         padding: 10px var(--space-5);
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-weight: 600;
         font-size: var(--text-body-md);
@@ -660,11 +639,9 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
-
-      .continue-card:focus-visible,
-      .see-all-btn:focus-visible,
-      .follow-channels-cta:focus-visible,
-      .pill-chip:focus-visible {
+.continue-card:focus-visible,
+.see-all-btn:focus-visible,
+.follow-channels-cta:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
@@ -749,7 +726,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         width: 28px;
         height: 28px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         display: grid;
         place-items: center;
@@ -792,16 +769,9 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         .series-card:hover .cover-wrap {
           border-color: var(--surface-border-strong);
         }
-
-        .pill-chip:hover {
-          background-color: var(--surface-hover);
-        }
       }
 
       @media (pointer: coarse) {
-        .pill-chip {
-          min-height: var(--control-md);
-        }
 
         .follow-channels-cta {
           min-height: var(--touch-min);

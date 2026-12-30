@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { ModalSheetComponent } from '../modal-sheet.component';
+import { CaModalSheetComponent } from './ca-modal-sheet.component';
 import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_MAX_LENGTH,
@@ -10,11 +10,11 @@ import {
 @Component({
   selector: 'app-feedback-modal',
   standalone: true,
-  imports: [ModalSheetComponent],
+  imports: [CaModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (feedback.isOpen()) {
-      <app-modal-sheet
+      <ca-modal-sheet [open]="true"
         title="Send Feedback"
         accessibleLabel="Send feedback"
         (closed)="feedback.close()"
@@ -195,7 +195,7 @@ import {
             </div>
           </form>
         }
-      </app-modal-sheet>
+      </ca-modal-sheet>
     }
   `,
   styles: [
@@ -204,8 +204,6 @@ import {
         display: flex;
         flex-direction: column;
         gap: var(--space-3);
-        max-height: 75dvh;
-        overflow-y: auto;
       }
 
       .context-chip {
@@ -507,7 +505,7 @@ import {
       }
 
       .btn-primary {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         padding-inline: 24px;
       }

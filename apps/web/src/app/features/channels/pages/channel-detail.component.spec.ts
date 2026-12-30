@@ -119,14 +119,15 @@ describe('ChannelDetailComponent', () => {
   it('renders Follow button with add/check icon and routes home Shorts strip to /shorts?shortId=...', async () => {
     const { fixture, root } = await renderLoaded();
 
-    const followBtn = root.querySelector<HTMLButtonElement>('.follow-btn')!;
-    expect(followBtn.classList.contains('active')).toBe(true);
-    expect(followBtn.querySelector('.follow-icon')?.textContent?.trim()).toBe('add');
+    const followHost = root.querySelector<HTMLElement>('ca-button.follow-btn')!;
+    const followBtn = followHost.querySelector<HTMLButtonElement>('button')!;
+    expect(followHost.classList.contains('active')).toBe(true);
+    expect(followHost.querySelector('.btn-icon')?.textContent?.trim()).toBe('add');
 
     followBtn.click();
     fixture.detectChanges();
-    expect(followBtn.classList.contains('active')).toBe(false);
-    expect(followBtn.querySelector('.follow-icon')?.textContent?.trim()).toBe('check');
+    expect(followHost.classList.contains('active')).toBe(false);
+    expect(followHost.querySelector('.btn-icon')?.textContent?.trim()).toBe('check');
 
     const homeShortLink = root.querySelector<HTMLAnchorElement>('.shorts-strip .short-tile')!;
     expect(homeShortLink.getAttribute('href')).toContain('/shorts?shortId=s1');
@@ -173,5 +174,18 @@ describe('ChannelDetailComponent', () => {
     fixture.detectChanges();
 
     expect(root.querySelector('ca-empty-state')?.textContent).toContain('No shorts found.');
+  });
+
+  it('switches video sort order via ca-chip sort selector on Videos tab', async () => {
+    const { fixture, component, root } = await renderLoaded();
+    component.selectTab('videos');
+    await vi.waitFor(() => expect(component.tabLoading()).toBe(false));
+    fixture.detectChanges();
+
+    const sortBtns = root.querySelectorAll<HTMLButtonElement>('.sort-row ca-chip button.chip-main');
+    expect(sortBtns.length).toBeGreaterThan(1);
+    sortBtns[1].click();
+    fixture.detectChanges();
+    expect(component.sort()).not.toBe('latest');
   });
 });

@@ -63,7 +63,7 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
     @media (hover: hover) {
       button:hover:not([aria-pressed="true"]) { background: var(--surface-hover); }
     }
-    button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+    button[aria-pressed="true"] { background: var(--accent-text); color: var(--on-accent); }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     span { margin-inline-start: .45rem; color: var(--on-surface-muted); }
     button[aria-pressed="true"] span { color: inherit; opacity: 0.85; }
@@ -126,9 +126,9 @@ export class ReadingLanguagePickerComponent {
     </dialog>
   `,
   styles: [`
-    dialog { box-sizing: border-box; width: min(27rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.35rem;
-      border: 1px solid var(--surface-border); border-radius: 1rem; color: var(--on-surface); background: var(--surface-elevated); }
-    dialog::backdrop { background: var(--barrier); backdrop-filter: blur(4px); }
+    dialog { box-sizing: border-box; width: min(27rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: var(--space-5);
+      border: 1px solid var(--surface-border); border-radius: var(--radius-xl); color: var(--on-surface); background: var(--surface); }
+    dialog::backdrop { background: var(--barrier); backdrop-filter: blur(var(--blur-sm)); }
     h2 { margin: 0; } p { margin: .5rem 0 1rem; color: var(--on-surface-muted); }
     footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
     button { min-height: 44px; padding: .5rem .85rem; border-radius: .65rem; border: 1px solid var(--surface-border);
@@ -139,7 +139,7 @@ export class ReadingLanguagePickerComponent {
       .primary:hover:not(:disabled) { background: var(--accent-hover); }
     }
     button:active:not(:disabled) { transform: scale(0.98); }
-    .primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+    .primary { background: var(--accent-text); color: var(--on-accent); border-color: transparent; }
     .primary:active:not(:disabled) { background: var(--accent-pressed); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button:disabled { opacity: .55; cursor: not-allowed; }
@@ -170,7 +170,7 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
       <header>
         <span class="material-symbols-rounded badge" aria-hidden="true">auto_awesome</span>
         <h2 id="video-ai-title">Ask AI</h2>
-        <button type="button" class="icon-button" aria-label="Close Ask AI" (click)="launcher.cancelFirstLanguage()">×</button>
+        <button type="button" class="icon-button" aria-label="Close Ask AI" (click)="launcher.cancelFirstLanguage()"><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
       </header>
       <p id="video-ai-language">Response language</p>
       <button type="button" class="language-chip" aria-haspopup="dialog"
@@ -186,8 +186,8 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
     </dialog>
     <dialog #picker class="picker" aria-labelledby="video-ai-picker-title" (cancel)="dismissPicker($event)">
       <header>
-        <button type="button" class="icon-button" aria-label="Back to Ask AI" (click)="closePicker()">‹</button>
         <h2 id="video-ai-picker-title">Response language</h2>
+        <button type="button" class="icon-button" aria-label="Close language picker" (click)="closePicker()"><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
       </header>
       @if (picking()) {
         <app-reading-language-picker class="picker-content" [selected]="chosen()" [allowSource]="true" [sourceLast]="true"
@@ -197,22 +197,22 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
   `,
   styles: [`
     dialog { box-sizing: border-box; width: min(27rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
-      padding: 1.25rem; border: 1px solid var(--surface-border); border-radius: 1rem;
-      color: var(--on-surface); background: var(--surface-elevated); }
-    dialog::backdrop { background: var(--barrier); backdrop-filter: blur(4px); }
+      padding: var(--space-5); border: 1px solid var(--surface-border); border-radius: var(--radius-xl);
+      color: var(--on-surface); background: var(--surface); }
+    dialog::backdrop { background: var(--barrier); backdrop-filter: blur(var(--blur-sm)); }
     header { display: flex; align-items: center; gap: .65rem; }
     h2 { flex: 1; margin: 0; font-size: 1.2rem; }
     p { margin: 1rem 0 .45rem; color: var(--on-surface-muted); }
     button { min-height: 44px; border: 0; border-radius: 2rem; font: inherit; cursor: pointer;
       transition: background-color var(--dur-fast) var(--ease-standard), transform var(--dur-instant) var(--ease-standard); }
     button:active:not(:disabled) { transform: scale(0.98); }
-    .badge { padding: .55rem; border-radius: .8rem; color: var(--accent); background: var(--accent-soft); }
-    .icon-button { min-width: 44px; padding: 0; color: inherit; background: transparent; font-size: 1.6rem; }
+    .badge { padding: .55rem; border-radius: var(--radius-md); color: var(--accent-text); background: var(--accent-soft); }
+    .icon-button { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; color: inherit; background: transparent; }
     .language-chip { display: flex; align-items: center; width: 100%; gap: .6rem; padding: .55rem .85rem;
       color: var(--on-surface); background: var(--surface-variant); border: 1px solid var(--surface-border); text-align: start; }
     .language-chip span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
     .actions { display: grid; gap: .55rem; margin-top: 1rem; }
-    .actions button { min-height: 48px; padding: .55rem .85rem; background: var(--accent); color: var(--on-accent); }
+    .actions button { min-height: 48px; padding: .55rem .85rem; background: var(--accent-text); color: var(--on-accent); }
     .actions button:active:not(:disabled) { background: var(--accent-pressed); }
     @media (hover: hover) {
       .icon-button:hover:not(:disabled) { background: var(--surface-hover); }

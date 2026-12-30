@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
 import { AppConfig } from '../../../core/config/app-config';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
-import { ToastService } from '../toast.service';
+import { CaToastService } from './ca-toast.service';
 
 export type FeedbackCategory = 'bug' | 'feature' | 'content' | 'general';
 
@@ -94,7 +94,7 @@ export class FeedbackModalService {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly screenClass = inject(ScreenClassService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   readonly isOpen = signal(false);
   readonly category = signal<FeedbackCategory>('general');

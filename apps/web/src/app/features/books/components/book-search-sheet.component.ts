@@ -7,7 +7,9 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { BookToc } from '../models/book.model';
 import { BooksService } from '../services/books.service';
 
@@ -21,34 +23,31 @@ export interface BookSearchResult {
 @Component({
   selector: 'app-book-search-sheet',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent],
+  imports: [FormsModule, CaModalSheetComponent, CaSearchBarComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet title="Search Inside Book" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" title="Search Inside Book" (closed)="closed.emit()">
       <form
         class="search-form"
         role="search"
         aria-label="Search inside book"
         (submit)="runSearch($event)"
       >
-        <div class="sheet-search">
-          <span class="material-symbols-rounded" aria-hidden="true">search</span>
-          <input
-            type="search"
-            placeholder="Search phrases or words..."
-            aria-label="Search phrases or words inside book"
-            [ngModel]="query()"
-            name="q"
-            (ngModelChange)="query.set($event)"
-          />
-        </div>
-        <button
+        <ca-search-bar
+          class="sheet-search-bar"
+          placeholder="Search phrases or words..."
+          label="Search phrases or words inside book"
+          [value]="query()"
+          (valueChange)="query.set($event)"
+        />
+        <ca-button
           type="submit"
-          class="pill-chip active search-submit"
+          variant="filled"
+          size="md"
           [disabled]="searching() || query().trim().length < 2"
         >
           Search
-        </button>
+        </ca-button>
       </form>
 
       @if (searching()) {
@@ -75,7 +74,7 @@ export interface BookSearchResult {
           }
         </div>
       }
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `
@@ -85,38 +84,9 @@ export interface BookSearchResult {
         align-items: center;
       }
 
-      .sheet-search {
+      .sheet-search-bar {
         flex: 1;
         min-width: 0;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 40px;
-        padding: 0 12px;
-        border-radius: var(--radius-pill);
-        background-color: var(--surface-variant);
-        border: var(--border-hairline) solid var(--surface-border);
-        transition: border-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .sheet-search:focus-within {
-        border-color: var(--accent);
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 1px;
-      }
-
-      .sheet-search input {
-        flex: 1;
-        border: none;
-        outline: none;
-        background: transparent;
-        min-width: 0;
-        color: var(--on-surface);
-      }
-
-      .search-submit:disabled {
-        opacity: var(--opacity-disabled-fg);
-        cursor: not-allowed;
       }
 
       .search-submit:focus-visible,
@@ -184,7 +154,7 @@ export interface BookSearchResult {
         display: block;
         font-size: 12px;
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-bottom: 4px;
       }
 

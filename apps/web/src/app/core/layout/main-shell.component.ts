@@ -30,7 +30,7 @@ import { AiSearchLauncherService } from '../services/ai-search-launcher.service'
 import { AskAiLanguageDialogComponent } from '../../features/settings/pages/ask-ai-settings.component';
 import { FeedbackModalComponent } from '../../shared/ui/feedback/feedback-modal.component';
 import { SaveToPlaylistModalComponent } from '../../shared/ui/save-to-playlist-modal.component';
-import { ToastHostComponent } from '../../shared/ui/toast-host.component';
+import { CaToastHostComponent } from '../../shared/ui/feedback/ca-toast-host.component';
 
 interface NavDestination {
   label: string;
@@ -99,7 +99,7 @@ const ROOT_TAB_PATHS = new Set<string>([
     SaveToPlaylistModalComponent,
     AskAiLanguageDialogComponent,
     FeedbackModalComponent,
-    ToastHostComponent,
+    CaToastHostComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -209,7 +209,7 @@ const ROOT_TAB_PATHS = new Set<string>([
                     (mousedown)="$event.preventDefault(); goToChannel(ch.id)"
                   >
                     @if (ch.avatarUrl) {
-                      <img class="dropdown-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                      <img class="dropdown-avatar" [src]="ch.avatarUrl" [alt]="ch.title" (error)="$any($event.target).style.display='none'" />
                     } @else {
                       <span class="material-symbols-rounded" aria-hidden="true">tv</span>
                     }
@@ -405,7 +405,7 @@ const ROOT_TAB_PATHS = new Set<string>([
         <app-ask-ai-language-dialog />
       }
       <app-feedback-modal />
-      <app-toast-host />
+      <ca-toast-host />
 
       @if (showBottomBar()) {
         <nav class="bottom-nav" aria-label="Primary navigation">
@@ -434,9 +434,6 @@ const ROOT_TAB_PATHS = new Set<string>([
         flex-direction: column;
         background-color: var(--bg);
         color: var(--on-surface);
-        transition:
-          background-color var(--dur-normal) var(--ease-standard),
-          color var(--dur-normal) var(--ease-standard);
       }
 
       .yt-topbar {
@@ -451,9 +448,6 @@ const ROOT_TAB_PATHS = new Set<string>([
         align-items: center;
         justify-content: space-between;
         gap: var(--space-4);
-        transition:
-          background-color var(--dur-normal) var(--ease-standard),
-          border-color var(--dur-normal) var(--ease-standard);
       }
 
       .topbar-left {
@@ -543,8 +537,8 @@ const ROOT_TAB_PATHS = new Set<string>([
       }
 
       .search-input-wrap:focus-within {
-        border-color: var(--accent);
-        box-shadow: 0 0 0 1px var(--accent);
+        border-color: var(--accent-text);
+        box-shadow: 0 0 0 1px var(--accent-text);
       }
 
       .search-leading {
@@ -723,7 +717,7 @@ const ROOT_TAB_PATHS = new Set<string>([
         height: 16px;
         padding: 0 4px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         border: 2px solid var(--surface);
         font-size: 10px;
@@ -871,7 +865,7 @@ const ROOT_TAB_PATHS = new Set<string>([
         height: 20px;
         padding: 0 6px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-label-sm);
         font-weight: 700;
@@ -1137,18 +1131,7 @@ export class MainShellComponent implements OnInit {
   readonly youNav = YOU_NAV;
   readonly studyNav = STUDY_NAV;
   readonly compactNav = COMPACT_BOTTOM_NAV;
-  readonly miniRailNav: readonly NavDestination[] = [
-    ...PRIMARY_NAV,
-    { label: 'Words', route: '/words', icon: 'auto_awesome' },
-    { label: 'Bible', route: '/bible', icon: 'menu_book' },
-    { label: 'Library', route: '/library', icon: 'local_library' },
-    { label: 'Books', route: '/books', icon: 'auto_stories' },
-    { label: 'Articles', route: '/articles', icon: 'article' },
-    { label: 'Songs', route: '/songs', icon: 'music_note' },
-    { label: 'Audio', route: '/audio', icon: 'headphones' },
-    { label: 'Channels', route: '/channels', icon: 'video_library' },
-    { label: 'Settings', route: '/settings', icon: 'tune' },
-  ];
+  readonly miniRailNav: readonly NavDestination[] = COMPACT_BOTTOM_NAV;
 
   readonly sidebarExpanded = signal<boolean>(false);
   readonly drawerOpen = signal<boolean>(false);

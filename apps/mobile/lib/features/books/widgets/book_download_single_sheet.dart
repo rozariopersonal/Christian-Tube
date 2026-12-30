@@ -64,7 +64,7 @@ class BookDownloadSingleSheet extends StatelessWidget {
           children: [
             Center(
               child: Container(
-                width: 36,
+                width: 32,
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 16),
                 decoration: BoxDecoration(
@@ -152,11 +152,9 @@ class BookDownloadSingleSheet extends StatelessWidget {
               width: double.infinity,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: tokens.accent,
+                  backgroundColor: tokens.accentText,
+                  foregroundColor: AppTokens.foregroundOn(tokens.accentText),
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
                 ),
                 onPressed: onDownloadSingle,
                 icon: const Icon(Icons.download_rounded, size: 18),

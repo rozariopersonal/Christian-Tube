@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.model';
 
 @Component({
   selector: 'app-bible-copyright-footer',
   standalone: true,
-  imports: [ModalSheetComponent],
+  imports: [CaModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <footer class="copyright-footer" aria-label="Translation copyright and attribution">
@@ -25,7 +25,7 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
     </footer>
 
     @if (sheetOpen()) {
-      <app-modal-sheet [title]="version().fullName" (closed)="sheetOpen.set(false)">
+      <ca-modal-sheet [open]="true" [title]="version().fullName" (closed)="sheetOpen.set(false)">
         <div class="attribution-body">
           <div class="attribution-meta">
             <span class="meta-badge">{{ version().label }}</span>
@@ -80,7 +80,7 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
             <button type="button" class="close-btn" (click)="sheetOpen.set(false)">Close</button>
           </div>
         </div>
-      </app-modal-sheet>
+      </ca-modal-sheet>
     }
   `,
   styles: [
@@ -101,7 +101,7 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
         border-radius: var(--radius-pill);
         background-color: color-mix(
           in srgb,
-          var(--reader-surface, var(--surface-variant)) 65%,
+          var(--reader-bg, var(--surface-variant)) 65%,
           transparent
         );
         border: 1px solid
@@ -120,7 +120,7 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
         .copyright-pill:hover {
           border-color: var(--accent);
           color: var(--reader-fg, var(--on-surface));
-          background-color: var(--reader-surface, var(--surface-variant));
+          background-color: var(--reader-bg, var(--surface-variant));
         }
       }
 
@@ -261,7 +261,7 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
       }
 
       .close-btn:active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
       }
 

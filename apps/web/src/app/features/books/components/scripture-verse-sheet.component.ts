@@ -13,7 +13,8 @@ import { Router } from '@angular/router';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
 import { BibleVersionSelectionService } from '../../../core/services/bible-version-selection.service';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import {
   BOOK_ABBREVS,
   BibleVerse,
@@ -25,10 +26,10 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
 @Component({
   selector: 'app-scripture-verse-sheet',
   standalone: true,
-  imports: [ModalSheetComponent, BibleVersionPickerComponent],
+  imports: [CaModalSheetComponent, CaButtonComponent, BibleVersionPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet [title]="sheetTitle()" titleIcon="menu_book" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" [title]="sheetTitle()" titleIcon="menu_book" (closed)="closed.emit()">
       <div class="ver-row">
         <app-bible-version-picker
           contextKey="books"
@@ -42,10 +43,9 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
       } @else if (error()) {
         <div class="status-box" role="alert">
           <p class="status-msg status-error">{{ error() }}</p>
-          <button type="button" class="pill-chip active" (click)="retry()">
-            <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+          <ca-button variant="filled" size="sm" leadingIcon="refresh" (clicked)="retry()">
             Retry
-          </button>
+          </ca-button>
         </div>
       } @else if (matchedVerses().length === 0) {
         <p class="status-msg" role="status">
@@ -68,24 +68,21 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
         </div>
 
         <div class="sheet-actions">
-          <button
-            type="button"
-            class="pill-chip"
+          <ca-button
+            variant="outlined"
+            size="sm"
+            [leadingIcon]="copied() ? 'check' : 'content_copy'"
             aria-live="polite"
-            (click)="copyVerses()"
+            (clicked)="copyVerses()"
           >
-            <span class="material-symbols-rounded" aria-hidden="true">
-              {{ copied() ? 'check' : 'content_copy' }}
-            </span>
             {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
-          <button type="button" class="pill-chip active" (click)="openInBible()">
-            <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
+          </ca-button>
+          <ca-button variant="filled" size="sm" leadingIcon="menu_book" (clicked)="openInBible()">
             Open in Bible
-          </button>
+          </ca-button>
         </div>
       }
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `
@@ -148,7 +145,7 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
 
       .v-num {
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-right: 4px;
       }
 
@@ -160,33 +157,7 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
         margin-top: var(--space-3);
       }
 
-      @media (hover: hover) {
-        .pill-chip:not(.active):hover {
-          background-color: var(--surface-hover);
-          border-color: var(--surface-border-strong);
-        }
 
-        .pill-chip.active:hover {
-          border-color: var(--accent-hover);
-        }
-      }
-
-      .pill-chip:active {
-        opacity: 0.85;
-      }
-
-      .pill-chip:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      @media (pointer: coarse) {
-        .sheet-actions .pill-chip,
-        .status-box .pill-chip {
-          min-height: var(--touch-min);
-          padding-inline: var(--space-4);
-        }
-      }
     `,
   ],
 })

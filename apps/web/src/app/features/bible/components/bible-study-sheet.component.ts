@@ -10,7 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import {
   BOOK_ABBREVS,
   BibleVerse,
@@ -22,10 +22,10 @@ import { BibleService } from '../services/bible.service';
 @Component({
   selector: 'app-bible-study-sheet',
   standalone: true,
-  imports: [ModalSheetComponent],
+  imports: [CaModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet [title]="sheetTitle()" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" [title]="sheetTitle()" (closed)="closed.emit()">
       <div class="study-tabs" role="tablist" aria-label="Study sections">
         <button
           type="button"
@@ -262,7 +262,7 @@ import { BibleService } from '../services/bible.service';
       }
         </div>
       }
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `

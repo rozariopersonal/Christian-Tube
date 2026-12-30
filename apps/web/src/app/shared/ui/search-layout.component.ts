@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { SearchInputComponent } from './search-input.component';
+import { CaSearchBarComponent } from './inputs/ca-search-bar.component';
 
 @Component({
   selector: 'app-search-layout',
-  imports: [FormsModule, SearchInputComponent],
+  imports: [FormsModule, CaSearchBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.is-docked]': 'docked()',
@@ -14,7 +14,7 @@ import { SearchInputComponent } from './search-input.component';
     <div class="search-spacing" aria-hidden="true"></div>
     <div class="search-controls">
       <form role="search" [attr.aria-label]="label()" (ngSubmit)="submitted.emit()">
-        <app-search-input
+        <ca-search-bar
           [label]="label()"
           [placeholder]="placeholder()"
           [submitButton]="true"
@@ -66,7 +66,7 @@ import { SearchInputComponent } from './search-input.component';
       min-inline-size: 0;
     }
     form { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
-    app-search-input { flex: 1; min-inline-size: 0; }
+    ca-search-bar { flex: 1; min-inline-size: 0; }
 
     @media (max-width: 599px), (max-height: 560px), (prefers-reduced-motion: reduce) {
       .search-spacing { transition: none; }
@@ -92,7 +92,7 @@ export class SearchLayoutComponent {
   readonly submitted = output<void>();
   readonly cleared = output<void>();
   protected readonly keyboardOpen = signal(false);
-  private readonly searchInput = viewChild(SearchInputComponent);
+  private readonly searchInput = viewChild(CaSearchBarComponent);
 
   focus(): void {
     this.searchInput()?.focus();

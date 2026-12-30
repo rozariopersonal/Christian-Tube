@@ -9,18 +9,19 @@ import { UserPlaylist } from '../../features/videos/models/playlist.model';
 import { Video } from '../../features/videos/models/video.model';
 import { PlaylistService } from '../../features/videos/services/playlist.service';
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
-import { ModalSheetComponent } from './modal-sheet.component';
+import { CaModalSheetComponent } from './feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from './primitives/ca-button.component';
 import { SaveToPlaylistModalService } from './save-to-playlist-modal.service';
-import { ToastService } from './toast.service';
+import { CaToastService } from './feedback/ca-toast.service';
 
 @Component({
   selector: 'app-save-to-playlist-modal',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent],
+  imports: [FormsModule, CaModalSheetComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (modal.activeVideo(); as video) {
-      <app-modal-sheet title="Save video to..." (closed)="close()">
+      <ca-modal-sheet [open]="true" title="Save video to..." (closed)="close()">
         <div class="save-body">
           <p class="video-caption">{{ video.title }}</p>
 
@@ -86,22 +87,22 @@ import { ToastService } from './toast.service';
                   (ngModelChange)="newDescription.set($event)"
                 />
                 <div class="form-actions">
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    (click)="cancelCreate()"
+                  <ca-button
+                    variant="outlined"
+                    size="sm"
+                    (clicked)="cancelCreate()"
                   >
                     Cancel
-                  </button>
-                  <button type="submit" class="pill-chip active">
+                  </ca-button>
+                  <ca-button type="submit" variant="filled" size="sm">
                     Create &amp; Add
-                  </button>
+                  </ca-button>
                 </div>
               </form>
             }
           </div>
         </div>
-      </app-modal-sheet>
+      </ca-modal-sheet>
     }
   `,
   styles: [
@@ -295,7 +296,7 @@ export class SaveToPlaylistModalComponent {
   readonly modal = inject(SaveToPlaylistModalService);
   readonly library = inject(VideoLibraryService);
   readonly playlistService = inject(PlaylistService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   readonly creating = signal<boolean>(false);
   readonly newTitle = signal<string>('');

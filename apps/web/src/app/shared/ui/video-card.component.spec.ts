@@ -8,7 +8,7 @@ import { Video, parseDurationSeconds } from '../../features/videos/models/video.
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { WatchQueueService } from '../../features/videos/services/watch-queue.service';
 import { SaveToPlaylistModalService } from './save-to-playlist-modal.service';
-import { ToastService } from './toast.service';
+import { CaToastService } from './feedback/ca-toast.service';
 import { VideoCardComponent } from './video-card.component';
 
 function makeVideo(overrides: Partial<Video> = {}): Video {
@@ -207,7 +207,7 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
 
   it('opens Save to playlist modal and shows toast on Watch Later toggle', () => {
     const saveModal = TestBed.inject(SaveToPlaylistModalService);
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     const video = makeVideo({ id: 'vid-save' });
     fixture.componentRef.setInput('video', video);
     fixture.detectChanges();
@@ -243,7 +243,7 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
   });
 
   it('toggles Favourite and Watch Later quick-action buttons with toast and ARIA state', () => {
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     const video = makeVideo({ id: 'vid-quick' });
     fixture.componentRef.setInput('video', video);
     fixture.detectChanges();
@@ -286,7 +286,7 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
   });
 
   it('adds video to queue and shows confirmation toast', () => {
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     const video = makeVideo({ id: 'vid-queue' });
     fixture.componentRef.setInput('video', video);
     fixture.detectChanges();
@@ -306,7 +306,7 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
 
   it('queues video as Play next right after the current video', () => {
     const watchQueue = TestBed.inject(WatchQueueService);
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     const current = makeVideo({ id: 'vid-curr', title: 'Current' });
     const later = makeVideo({ id: 'vid-later', title: 'Later' });
     const target = makeVideo({ id: 'vid-next', title: 'Next Up' });

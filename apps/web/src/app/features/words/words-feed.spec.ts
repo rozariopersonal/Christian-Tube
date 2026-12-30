@@ -3,7 +3,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ReleaseDataService } from '../../core/api/release-data.service';
-import { ToastService } from '../../shared/ui/toast.service';
+import { CaToastService } from '../../shared/ui/feedback/ca-toast.service';
 import {
   LANGUAGE_TO_BIBLE_VERSIONS,
   getVersionsForLanguages,
@@ -399,11 +399,14 @@ describe('Web Word Feed Feature', () => {
     drawer.selectFont('Lora');
     drawer.selectPreset('obsidian_slate');
     drawer.onScaleInput({ target: { value: '1.3' } } as unknown as Event);
+    drawer.onScalePercent(140);
+    drawer.applyToAll.set(true);
+    drawer.onScalePercent(120);
 
     expect(prefs.appearance().isBold).toBe(false);
     expect(prefs.appearance().isItalic).toBe(false);
-    expect(prefs.appearance().fontSizeScale).toBe(1.0);
-    expect(emitted.length).toBe(7);
+    expect(prefs.appearance().fontSizeScale).toBe(1.2);
+    expect(emitted.length).toBe(9);
 
     const preview = fixture.nativeElement.querySelector('.mini-preview') as HTMLElement | null;
     expect(preview).not.toBeNull();
@@ -413,9 +416,11 @@ describe('Web Word Feed Feature', () => {
     expect(slider.getAttribute('aria-label')).toBe('Quote font size scale');
     expect(slider.getAttribute('aria-valuetext')).toBe('100%');
     const thisCardBtn = Array.from(
-      fixture.nativeElement.querySelectorAll('.seg-mini button') as NodeListOf<HTMLButtonElement>,
+      fixture.nativeElement.querySelectorAll(
+        'ca-segmented-control button[role="radio"]',
+      ) as NodeListOf<HTMLButtonElement>,
     )[1];
-    expect(thisCardBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(thisCardBtn.getAttribute('aria-checked')).toBe('true');
   });
 
   it('exposes ARIA pressed states and empty book search feedback in WordsFilterDrawerComponent', () => {
@@ -433,10 +438,10 @@ describe('Web Word Feed Feature', () => {
 
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.order-card.active')?.getAttribute('aria-pressed')).toBe('true');
-    expect(root.querySelector('.seg-btn.active')?.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('.seg-btn.is-active')?.getAttribute('aria-checked')).toBe('true');
     const segBtns = Array.from(
       root.querySelectorAll('.seg-btn') as NodeListOf<HTMLButtonElement>,
-    ).map((b) => b.textContent?.trim());
+    ).map((b) => b.textContent?.replace(/^check/, '').trim());
     expect(segBtns).toEqual(['All (66)', 'Old Testament (39)', 'New Testament (27)']);
 
     drawer.bookQuery.set('zzzz-no-book');
@@ -444,6 +449,9 @@ describe('Web Word Feed Feature', () => {
     const empty = root.querySelector('.book-empty');
     expect(empty?.getAttribute('role')).toBe('status');
     expect(empty?.textContent).toContain('No books match');
+
+    root.querySelector<HTMLButtonElement>('.chip-grid ca-chip button.chip-main')?.click();
+    root.querySelector<HTMLButtonElement>('.sheet-footer ca-button:last-child button')?.click();
   });
 
   it('falls back to scriptures.json for topic chips, daily feed, and missing topic files', async () => {
@@ -542,6 +550,17 @@ describe('Web Word Feed Feature', () => {
     expect(drawer.filteredCards().map((c) => c.id)).toEqual(['19_23_1_1']);
     expect(fixture.nativeElement.querySelectorAll('.saved-row').length).toBe(1);
 
+    drawer.query.set('no-match-zz');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.saved-row').length).toBe(0);
+    (fixture.nativeElement.querySelector('.empty-state ca-button button') as HTMLButtonElement | null)?.click();
+    fixture.detectChanges();
+    expect(drawer.query()).toBe('');
+    expect(fixture.nativeElement.querySelectorAll('.saved-row').length).toBe(2);
+
+    drawer.query.set('shepherd');
+    fixture.detectChanges();
+
     (fixture.nativeElement.querySelector('.saved-main') as HTMLButtonElement).click();
     expect(selected).toEqual(['19_23_1_1']);
 
@@ -556,7 +575,7 @@ describe('Web Word Feed Feature', () => {
     expect(opened).toEqual(['19_23_1_1']);
     expect(removed).toEqual(['19_23_1_1']);
 
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     const toastSpy = vi.spyOn(toast, 'show');
     const writeText = vi.fn().mockResolvedValue(undefined);
     const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
@@ -603,13 +622,21 @@ describe('Web Word Feed Feature', () => {
       }
     }
 
-    (fixture.nativeElement.querySelector('.btn-primary') as HTMLButtonElement).click();
+    const findFooterButton = (label: string): HTMLButtonElement => {
+      const btn = Array.from(
+        fixture.nativeElement.querySelectorAll('.footer-btns button') as NodeListOf<HTMLButtonElement>,
+      ).find((el) => el.textContent?.trim() === label);
+      expect(btn).toBeTruthy();
+      return btn!;
+    };
+
+    findFooterButton('Browse Saved Deck').click();
     expect(browseAllCount).toBe(1);
 
-    (fixture.nativeElement.querySelector('.danger-outline') as HTMLButtonElement).click();
+    findFooterButton('Clear All').click();
     fixture.detectChanges();
     expect(drawer.confirmingClear()).toBe(true);
-    (fixture.nativeElement.querySelector('.btn-danger') as HTMLButtonElement).click();
+    findFooterButton('Confirm Clear').click();
     expect(clearedCount).toBe(1);
     expect(drawer.confirmingClear()).toBe(false);
 
@@ -663,6 +690,13 @@ describe('Web Word Feed Feature', () => {
     const chips = fixture.nativeElement.querySelectorAll('.topic-chip');
     expect(chips.length).toBe(3); // Daily + Comfort + Salvation
 
+    const comfortChipBtn = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+      'ca-chip.topic-chip button.chip-main',
+    )[1];
+    comfortChipBtn?.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
     const firstItem = comp.words.items()[0];
     const secondItem = comp.words.items()[1];
     prefs.toggleSave(firstItem);
@@ -677,5 +711,24 @@ describe('Web Word Feed Feature', () => {
 
     await comp.onSavedCleared();
     expect(prefs.savedCards().length).toBe(0);
+
+    // Exercise Open in Bible CTA, empty state Browse Daily Word, and error Retry
+    const { Router } = await import('@angular/router');
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    comp.openInBible(firstItem);
+    comp.words.error.set('Temporary fetch error');
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.status-msg ca-button button')?.click();
+    comp.words.error.set(null);
+
+    const emptyDrawerFix = TestBed.createComponent(WordsSavedDrawerComponent);
+    emptyDrawerFix.componentRef.setInput('savedCards', []);
+    let emptyClosed = false;
+    emptyDrawerFix.componentInstance.closed.subscribe(() => (emptyClosed = true));
+    emptyDrawerFix.detectChanges();
+    (emptyDrawerFix.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('.empty-cta button')
+      ?.click();
+    expect(emptyClosed).toBe(true);
   });
 });

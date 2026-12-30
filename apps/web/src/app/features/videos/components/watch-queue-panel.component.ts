@@ -347,7 +347,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
       }
 
       .rel-playing {
-        background: var(--accent);
+        background: var(--accent-text);
         color: var(--on-accent);
       }
 

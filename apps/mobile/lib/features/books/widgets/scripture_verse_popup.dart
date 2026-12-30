@@ -382,7 +382,7 @@ class _ScriptureVersePopupState extends State<ScriptureVersePopup> {
           if (screen.isCompact)
             Center(
               child: Container(
-                width: 36,
+                width: 32,
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
@@ -428,6 +428,7 @@ class _ScriptureVersePopupState extends State<ScriptureVersePopup> {
                 ),
               ),
               IconButton(
+                tooltip: 'Close',
                 icon: Icon(Icons.close, color: tokens.onSurfaceMuted, size: 20),
                 onPressed: () => Navigator.of(context).pop(),
               ),

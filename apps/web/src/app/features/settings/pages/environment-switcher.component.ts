@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { AppEnvironment, ENVIRONMENTS } from '../../../core/config/app-config';
 import { EnvironmentSwitchService } from '../../../core/config/environment-switch.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 
 @Component({
   selector: 'app-environment-switcher',
   standalone: true,
-  imports: [CaChipComponent],
+  imports: [CaButtonComponent, CaChipComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .field-group {
@@ -38,29 +39,6 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
       line-height: 1.45;
       overflow-wrap: anywhere;
     }
-    .pill-chip:active:not(:disabled) {
-      transform: scale(0.98);
-    }
-    @media (hover: hover) {
-      .pill-chip:hover:not(:disabled):not(.active) {
-        background: var(--surface-hover);
-      }
-      .pill-chip.active:hover:not(:disabled) {
-        background: color-mix(in srgb, var(--accent) 22%, transparent);
-      }
-    }
-    .pill-chip:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-    .pill-chip.active {
-      color: var(--accent-text);
-    }
-    @media (pointer: coarse) {
-      .pill-chip {
-        min-height: 44px;
-      }
-    }
   `],
   template: `
     @if (switcher.canSwitch()) {
@@ -84,8 +62,8 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
           >
             <p id="env-switch-desc">Switch to {{ env }}? This signs you out, clears this app's browser data and reloads the page.</p>
             <div class="chip-wrap">
-              <button type="button" class="pill-chip" (click)="pending.set(null)">Cancel</button>
-              <button type="button" class="pill-chip active" (click)="confirm()">Switch environment</button>
+              <ca-button variant="outlined" size="sm" (clicked)="pending.set(null)">Cancel</ca-button>
+              <ca-button variant="filled" size="sm" (clicked)="confirm()">Switch environment</ca-button>
             </div>
           </div>
         }

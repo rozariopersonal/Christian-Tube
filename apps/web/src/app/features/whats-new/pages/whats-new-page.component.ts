@@ -217,7 +217,7 @@ import { WhatsNewService } from '../services/whats-new.service';
         padding: 0 14px;
         border: 0;
         border-radius: var(--radius-pill);
-        background: var(--accent);
+        background: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-label-lg);
         font-weight: 600;

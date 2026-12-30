@@ -15,15 +15,17 @@ import {
   DictionaryService,
   GlossaryEntry,
 } from '../../../core/services/dictionary.service';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 
 @Component({
   selector: 'app-dictionary-sheet',
   standalone: true,
-  imports: [ModalSheetComponent],
+  imports: [CaModalSheetComponent, CaButtonComponent, CaChipComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet [title]="sheetTitle()" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" [title]="sheetTitle()" (closed)="closed.emit()">
       <div class="dict-body">
         <div class="dict-toolbar">
           <div class="lang-chips" role="group" aria-label="Dictionary language">
@@ -168,17 +170,16 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
             </span>
             <p class="status-msg">{{ error() }}</p>
             <div class="status-actions">
-              <button type="button" class="retry-btn" (click)="retry()">
+              <ca-button class="retry-btn" variant="outlined" size="sm" (clicked)="retry()">
                 Retry
-              </button>
+              </ca-button>
               @if (selectedLang() !== 'en') {
-                <button
-                  type="button"
-                  class="lang-chip"
-                  (click)="selectLanguage('en')"
-                >
-                  Try English
-                </button>
+                <ca-chip
+                  variant="action"
+                  size="sm"
+                  label="Try English"
+                  (clicked)="selectLanguage('en')"
+                />
               }
             </div>
           </div>
@@ -214,17 +215,15 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
               }
               <span class="source-pill">{{ res.source }}</span>
               @if (res.audioUrl) {
-                <button
-                  type="button"
-                  class="pill-chip"
-                  [attr.aria-label]="'Listen to pronunciation of ' + res.word"
-                  (click)="playPronunciation(res.audioUrl!)"
+                <ca-button
+                  variant="outlined"
+                  size="sm"
+                  leadingIcon="volume_up"
+                  [ariaLabel]="'Listen to pronunciation of ' + res.word"
+                  (clicked)="playPronunciation(res.audioUrl!)"
                 >
-                  <span class="material-symbols-rounded" aria-hidden="true">
-                    volume_up
-                  </span>
                   Listen
-                </button>
+                </ca-button>
               }
             </div>
           </div>
@@ -263,7 +262,7 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
           </div>
         }
       </div>
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `
@@ -316,7 +315,7 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
       .lang-chip.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .lang-chip:focus-visible,
@@ -373,7 +372,7 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         padding: 8px 14px;
         border-radius: var(--radius-pill);
         border: none;
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-label-md);
         font-weight: 600;
@@ -417,11 +416,9 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
           width: var(--touch-min);
           height: var(--touch-min);
         }
-
-        .search-input,
-        .search-btn,
-        .retry-btn,
-        .pill-chip {
+.search-input,
+.search-btn,
+.retry-btn {
           min-height: var(--touch-min);
         }
       }
@@ -528,7 +525,7 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         padding: 2px 8px;
         border-radius: 999px;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-family: var(--font-mono);
         font-size: var(--text-label-sm);
         font-weight: 700;
@@ -557,7 +554,7 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         margin: 0;
         font-size: var(--text-title-sm);
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .origin-box,
@@ -582,7 +579,7 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-bottom: 4px;
       }
 

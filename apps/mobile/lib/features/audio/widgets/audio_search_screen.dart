@@ -34,6 +34,7 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
     return Scaffold(
       backgroundColor: tokens.background,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         backgroundColor: tokens.background,
         toolbarHeight: 64,
         titleSpacing: 0,

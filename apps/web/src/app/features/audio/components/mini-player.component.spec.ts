@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { vi } from 'vitest';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { AudioTrack } from '../models/audio.model';
 import { AudioPlayerService } from '../services/audio-player.service';
 import { MiniPlayerComponent } from './mini-player.component';
@@ -24,7 +24,7 @@ describe('MiniPlayerComponent audio-to-video handoff', () => {
     const component = fixture.componentInstance;
     const player = TestBed.inject(AudioPlayerService);
     const router = TestBed.inject(Router);
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
 
     const track: AudioTrack = {
       id: 't-1',
@@ -90,10 +90,10 @@ describe('MiniPlayerComponent audio-to-video handoff', () => {
     expect(playBtn?.getAttribute('aria-label')).toBe('Pause');
     expect(playBtn?.getAttribute('aria-pressed')).toBe('true');
 
-    const dialog = root.querySelector('.full-player');
+    const dialog = root.querySelector('ca-modal-sheet.full-player dialog');
     expect(dialog?.getAttribute('role')).toBe('dialog');
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
-    expect(dialog?.getAttribute('aria-label')).toBe('Now playing: Grace Alone');
+    expect(root.textContent).toContain('Grace Alone');
 
     const seek = root.querySelector('.fp-seek input[type="range"]') as HTMLInputElement | null;
     expect(seek?.getAttribute('aria-label')).toBe('Seek position');
@@ -160,5 +160,59 @@ describe('MiniPlayerComponent audio-to-video handoff', () => {
     fixture.detectChanges();
     expect(prevBtn.disabled).toBe(false);
     expect(nextBtn.disabled).toBe(true);
+  });
+
+  it('triggers playback rate, sleep timer, queue, retry, and CTA actions in expanded sheet', () => {
+    const fixture = TestBed.createComponent(MiniPlayerComponent);
+    const component = fixture.componentInstance;
+    const player = TestBed.inject(AudioPlayerService);
+
+    const track: AudioTrack = {
+      id: 't-3',
+      seriesId: 's-1',
+      seriesTitle: 'Grace Series',
+      title: 'Faith Work',
+      speaker: 'Speaker C',
+      durationSeconds: 200,
+      audioUrl: 'https://example.com/c.mp3',
+      youtubeVideoId: 'yt-123',
+      scriptureBook: 'John',
+      scriptureChapter: 3,
+      scriptureVerse: 16,
+    };
+
+    fixture.detectChanges();
+    player.currentTrack.set(track);
+    player.error.set('Stream interrupted');
+    player.expanded.set(true);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const rateBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.rate-row ca-chip button.chip-main'))
+      .find((b) => b.textContent?.includes('1.5x'));
+    rateBtn?.click();
+
+    const retryBtn = root.querySelector<HTMLButtonElement>('.retry-btn button');
+    retryBtn?.click();
+
+    const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('.fp-utility-row ca-chip button.chip-main'));
+    chips[0]?.click(); // Sleep timer
+    expect(component.showSleepTimer()).toBe(true);
+    chips[1]?.click(); // Queue
+    expect(component.showQueue()).toBe(true);
+    chips[2]?.click(); // Share
+    const router = (component as unknown as { router: { navigate: (...a: unknown[]) => unknown } }).router;
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    chips[3]?.click(); // View Series
+    fixture.detectChanges();
+    expect(player.expanded()).toBe(false);
+    expect(navSpy).toHaveBeenCalled();
+
+    player.expanded.set(true);
+    fixture.detectChanges();
+    const ctaBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('.fp-cta-row ca-button button'));
+    ctaBtns[0]?.click(); // Watch Video
+    ctaBtns[1]?.click(); // Open Bible Reader
+    expect(navSpy).toHaveBeenCalledTimes(3);
   });
 });

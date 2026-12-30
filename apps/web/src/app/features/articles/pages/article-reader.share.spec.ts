@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { EMPTY } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { BookHighlightsService } from '../../books/services/book-highlights.service';
 import { ArticleCollectionsService } from '../services/article-collections.service';
 import { ArticlesService } from '../services/articles.service';
@@ -27,7 +27,7 @@ describe('article reader sharing', () => {
         { provide: ArticlesService, useValue: {} },
         { provide: ArticleCollectionsService, useValue: {} },
         { provide: BookHighlightsService, useValue: { textRanges: signal({}) } },
-        { provide: ToastService, useValue: { show } },
+        { provide: CaToastService, useValue: { show } },
       ],
     }).overrideComponent(ArticleReaderComponent, { set: { template: '' } }).compileComponents();
   });

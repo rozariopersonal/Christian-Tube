@@ -107,8 +107,8 @@ export interface CaSelectOption<T = string> {
         min-height: var(--control-md);
         padding: 0 var(--space-3);
         border-radius: var(--radius-sm);
-        background-color: var(--surface-variant);
-        border: var(--border-hairline) solid var(--surface-border);
+        background-color: var(--surface);
+        border: var(--border-hairline) solid var(--surface-border-strong);
         color: var(--on-surface);
         text-align: start;
         transition:
@@ -119,14 +119,14 @@ export interface CaSelectOption<T = string> {
 
       @media (hover: hover) {
         .select-trigger:hover:not(:disabled):not(.is-open) {
-          border-color: var(--surface-border-strong);
+          border-color: var(--on-surface);
         }
       }
 
       .select-trigger.is-open {
         background-color: var(--surface);
-        border-color: var(--accent);
-        box-shadow: inset 0 0 0 1px var(--accent);
+        border-color: var(--accent-text);
+        box-shadow: inset 0 0 0 1px var(--accent-text);
       }
 
       .has-error .select-trigger {
@@ -135,7 +135,7 @@ export interface CaSelectOption<T = string> {
       }
 
       .select-trigger:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
+        outline: var(--border-focus) solid var(--accent-text);
         outline-offset: 2px;
       }
 
@@ -173,7 +173,10 @@ export interface CaSelectOption<T = string> {
       .select-menu {
         position: absolute;
         inset-block-start: calc(100% + 6px);
-        inset-inline: 0;
+        inset-inline-start: 0;
+        min-width: 100%;
+        width: max-content;
+        max-width: min(320px, calc(100vw - 24px));
         z-index: var(--z-popover);
         background-color: var(--surface-elevated);
         border: var(--border-hairline) solid var(--surface-border);

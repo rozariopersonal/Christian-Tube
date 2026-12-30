@@ -8,11 +8,13 @@ import {
 import { ReaderFullscreenService } from '../../core/services/reader-fullscreen.service';
 import { ReaderColumnsToggleComponent } from './reader-columns-toggle.component';
 import { ReaderFontPickerComponent } from './reader-font-picker.component';
+import { CaChipComponent } from './primitives/ca-chip.component';
+import { CaSliderComponent } from './inputs/ca-slider.component';
 
 @Component({
   selector: 'app-reader-appearance-controls',
   standalone: true,
-  imports: [FormsModule, ReaderColumnsToggleComponent, ReaderFontPickerComponent],
+  imports: [FormsModule, ReaderColumnsToggleComponent, ReaderFontPickerComponent, CaChipComponent, CaSliderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (browsingFonts()) {
@@ -43,24 +45,18 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
         <div class="appearance-section">
           <span class="label">Reading Layout</span>
           <div class="chip-wrap" role="group" aria-label="Reading layout">
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="appearance.bibleLayout() === 'verses'"
-              [attr.aria-pressed]="appearance.bibleLayout() === 'verses'"
-              (click)="appearance.setBibleLayout('verses')"
-            >
-              Verse by Verse
-            </button>
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="appearance.bibleLayout() === 'paragraph'"
-              [attr.aria-pressed]="appearance.bibleLayout() === 'paragraph'"
-              (click)="appearance.setBibleLayout('paragraph')"
-            >
-              Paragraph Flow
-            </button>
+            <ca-chip
+              variant="choice"
+              label="Verse by Verse"
+              [selected]="appearance.bibleLayout() === 'verses'"
+              (clicked)="appearance.setBibleLayout('verses')"
+            />
+            <ca-chip
+              variant="choice"
+              label="Paragraph Flow"
+              [selected]="appearance.bibleLayout() === 'paragraph'"
+              (clicked)="appearance.setBibleLayout('paragraph')"
+            />
           </div>
         </div>
       }
@@ -110,13 +106,14 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
 
       <div class="appearance-section">
         <span class="label">Font Size: {{ appearance.fontSize() }}px</span>
-        <input
-          type="range"
-          aria-label="Font size"
-          min="13"
-          max="28"
-          [ngModel]="appearance.fontSize()"
-          (ngModelChange)="appearance.setFontSize($event)"
+        <ca-slider
+          ariaLabel="Font size"
+          [min]="13"
+          [max]="28"
+          [step]="1"
+          [showValue]="false"
+          [value]="appearance.fontSize()"
+          (valueChange)="appearance.setFontSize($event)"
         />
       </div>
 
@@ -146,25 +143,22 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
         </div>
         <div class="chip-wrap" role="group" aria-label="Line spacing presets">
           @for (p of linePresets; track p.id) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="Math.abs(appearance.lineHeight() - p.value) < 0.03"
-              [attr.aria-pressed]="Math.abs(appearance.lineHeight() - p.value) < 0.03"
-              (click)="appearance.setLineHeight(p.value)"
-            >
-              {{ p.label }}
-            </button>
+            <ca-chip
+              variant="choice"
+              [label]="p.label"
+              [selected]="Math.abs(appearance.lineHeight() - p.value) < 0.03"
+              (clicked)="appearance.setLineHeight(p.value)"
+            />
           }
         </div>
-        <input
-          type="range"
-          aria-label="Line spacing"
-          min="1.3"
-          max="2.2"
-          step="0.05"
-          [ngModel]="appearance.lineHeight()"
-          (ngModelChange)="appearance.setLineHeight($event)"
+        <ca-slider
+          ariaLabel="Line spacing"
+          [min]="1.3"
+          [max]="2.2"
+          [step]="0.05"
+          [showValue]="false"
+          [value]="appearance.lineHeight()"
+          (valueChange)="appearance.setLineHeight($event)"
         />
       </div>
 
@@ -194,25 +188,22 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
         </div>
         <div class="chip-wrap" role="group" aria-label="Letter spacing presets">
           @for (p of letterPresets; track p.id) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="Math.abs(appearance.letterSpacing() - p.value) < 0.005"
-              [attr.aria-pressed]="Math.abs(appearance.letterSpacing() - p.value) < 0.005"
-              (click)="appearance.setLetterSpacing(p.value)"
-            >
-              {{ p.label }}
-            </button>
+            <ca-chip
+              variant="choice"
+              [label]="p.label"
+              [selected]="Math.abs(appearance.letterSpacing() - p.value) < 0.005"
+              (clicked)="appearance.setLetterSpacing(p.value)"
+            />
           }
         </div>
-        <input
-          type="range"
-          aria-label="Letter spacing"
-          min="-0.04"
-          max="0.12"
-          step="0.01"
-          [ngModel]="appearance.letterSpacing()"
-          (ngModelChange)="appearance.setLetterSpacing($event)"
+        <ca-slider
+          ariaLabel="Letter spacing"
+          [min]="-0.04"
+          [max]="0.12"
+          [step]="0.01"
+          [showValue]="false"
+          [value]="appearance.letterSpacing()"
+          (valueChange)="appearance.setLetterSpacing($event)"
         />
       </div>
 
@@ -220,24 +211,18 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
         <div class="appearance-section">
           <span class="label">Alignment</span>
           <div class="chip-wrap" role="group" aria-label="Text alignment">
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="appearance.bookAlign() === 'left'"
-              [attr.aria-pressed]="appearance.bookAlign() === 'left'"
-              (click)="appearance.setBookAlign('left')"
-            >
-              Left
-            </button>
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="appearance.bookAlign() === 'justify'"
-              [attr.aria-pressed]="appearance.bookAlign() === 'justify'"
-              (click)="appearance.setBookAlign('justify')"
-            >
-              Justify
-            </button>
+            <ca-chip
+              variant="choice"
+              label="Left"
+              [selected]="appearance.bookAlign() === 'left'"
+              (clicked)="appearance.setBookAlign('left')"
+            />
+            <ca-chip
+              variant="choice"
+              label="Justify"
+              [selected]="appearance.bookAlign() === 'justify'"
+              (clicked)="appearance.setBookAlign('justify')"
+            />
           </div>
         </div>
 
@@ -245,15 +230,12 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
           <span class="label">Margins</span>
           <div class="chip-wrap" role="group" aria-label="Page margins">
             @for (m of margins; track m) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="appearance.bookMargin() === m"
-                [attr.aria-pressed]="appearance.bookMargin() === m"
-                (click)="appearance.setBookMargin(m)"
-              >
-                {{ m[0].toUpperCase() + m.slice(1) }}
-              </button>
+              <ca-chip
+                variant="choice"
+                [label]="m[0].toUpperCase() + m.slice(1)"
+                [selected]="appearance.bookMargin() === m"
+                (clicked)="appearance.setBookMargin(m)"
+              />
             }
           </div>
         </div>
@@ -270,15 +252,13 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
         <span class="label">Auto-Fullscreen (Idle)</span>
         <div class="chip-wrap" role="group" aria-label="Auto-fullscreen delay">
           @for (opt of autoFullscreenOptions; track opt.value) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="fullscreen.autoFullscreenSeconds() === opt.value"
-              [attr.aria-pressed]="fullscreen.autoFullscreenSeconds() === opt.value"
-              (click)="fullscreen.setAutoFullscreenSeconds(opt.value)"
-            >
-              {{ opt.label }}
-            </button>
+            <ca-chip
+              variant="choice"
+              size="sm"
+              [label]="opt.label"
+              [selected]="fullscreen.autoFullscreenSeconds() === opt.value"
+              (clicked)="fullscreen.setAutoFullscreenSeconds(opt.value)"
+            />
           }
         </div>
       </div>

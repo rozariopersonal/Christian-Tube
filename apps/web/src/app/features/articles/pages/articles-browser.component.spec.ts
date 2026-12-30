@@ -295,7 +295,7 @@ describe('ArticlesBrowserComponent', () => {
     getJson.mockRejectedValueOnce(new Error('Refresh failed'));
 
     const refreshBtn = fixture.nativeElement.querySelector(
-      '.refresh-btn',
+      '.refresh-btn button',
     ) as HTMLButtonElement;
     refreshBtn.click();
     await fixture.whenStable();
@@ -356,7 +356,7 @@ describe('ArticlesBrowserComponent', () => {
     expect(el.querySelector('.year-strip')?.getAttribute('role')).toBe('group');
 
     const yearButtons = Array.from(
-      el.querySelectorAll<HTMLButtonElement>('.year-strip .pill-chip'),
+      el.querySelectorAll<HTMLButtonElement>('.year-strip ca-chip button.chip-main'),
     );
     expect(yearButtons[0].getAttribute('aria-pressed')).toBe('true');
     component.selectedYear.set('2025');

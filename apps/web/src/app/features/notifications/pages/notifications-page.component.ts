@@ -107,7 +107,7 @@ import { NotificationsService } from '../services/notifications.service';
 
                   <span class="item-avatar" aria-hidden="true">
                     @if (item.channelThumbnail) {
-                      <img [src]="item.channelThumbnail" alt="" loading="lazy" />
+                      <img [src]="item.channelThumbnail" alt="" loading="lazy" (error)="$any($event.target).style.display='none'" />
                     } @else if (item.notice) {
                       <span class="material-symbols-rounded">
                         {{ item.notice.kind === 'article_added' ? 'article' : 'notifications' }}
@@ -133,7 +133,7 @@ import { NotificationsService } from '../services/notifications.service';
 
                   @if (item.thumbnail) {
                     <span class="item-thumb" aria-hidden="true">
-                      <img [src]="item.thumbnail" alt="" loading="lazy" />
+                      <img [src]="item.thumbnail" alt="" loading="lazy" (error)="$any($event.target).style.display='none'" />
                       @if (item.duration && item.duration !== '0:00') {
                         <span class="duration-chip">{{ item.duration }}</span>
                       }
@@ -259,7 +259,7 @@ import { NotificationsService } from '../services/notifications.service';
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        background: var(--accent);
+        background: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-label-md);
         font-weight: 700;
@@ -485,7 +485,7 @@ import { NotificationsService } from '../services/notifications.service';
       }
 
       .quick-action-btn.primary {
-        background: var(--accent);
+        background: var(--accent-text);
         border-color: var(--accent);
         color: var(--on-accent);
       }

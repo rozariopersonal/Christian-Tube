@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { Video } from '../models/video.model';
 import { VideoLibraryService } from '../services/video-library.service';
 import { PlaylistService } from '../services/playlist.service';
@@ -27,7 +27,7 @@ function makeVideo(id: string): Video {
 describe('PlaylistDetailComponent', () => {
   let fixture: ComponentFixture<PlaylistDetailComponent>;
   let playlistService: PlaylistService;
-  let toast: ToastService;
+  let toast: CaToastService;
   let router: Router;
   let paramMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
@@ -52,7 +52,7 @@ describe('PlaylistDetailComponent', () => {
     }).compileComponents();
 
     playlistService = TestBed.inject(PlaylistService);
-    toast = TestBed.inject(ToastService);
+    toast = TestBed.inject(CaToastService);
     router = TestBed.inject(Router);
     fixture = TestBed.createComponent(PlaylistDetailComponent);
     fixture.detectChanges();

@@ -9,7 +9,7 @@ import {
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { WatchQueueService } from '../../features/videos/services/watch-queue.service';
 import { SaveToPlaylistModalService } from './save-to-playlist-modal.service';
-import { ToastService } from './toast.service';
+import { CaToastService } from './feedback/ca-toast.service';
 import { CaAvatarComponent } from './primitives/ca-avatar.component';
 import { CaBadgeComponent } from './primitives/ca-badge.component';
 import { VideoWatchedOverlaysComponent } from './video-watched-overlays.component';
@@ -190,11 +190,19 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
   `,
   styles: [
     `
+      :host {
+        display: block;
+        min-width: 0;
+        max-width: 100%;
+      }
+
       .video-card {
         display: flex;
         flex-direction: column;
         gap: 10px;
         position: relative;
+        min-width: 0;
+        max-width: 100%;
       }
 
       .thumb-wrap {
@@ -240,6 +248,7 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         display: flex;
         gap: 10px;
         align-items: flex-start;
+        min-width: 0;
       }
 
       .avatar-link {
@@ -448,7 +457,7 @@ export class VideoCardComponent {
   private readonly watchQueue = inject(WatchQueueService);
   private readonly userSync = inject(UserSyncService);
   private readonly saveModal = inject(SaveToPlaylistModalService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
   private readonly router = inject(Router);
 
   readonly durationLabel = computed(() => this.video().duration?.trim() ?? '');

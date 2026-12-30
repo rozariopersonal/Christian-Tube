@@ -81,12 +81,12 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
     .icon-ctrl .material-symbols-rounded { font-size:18px; }
     .icon-ctrl.is-selected {
       background-color:var(--accent-soft);
-      border-color:var(--accent);
+      border-color: var(--accent);
       color:var(--accent-text);
     }
     .icon-ctrl.is-action {
-      background-color:var(--accent);
-      border-color:var(--accent);
+      background-color:var(--accent-text);
+      border-color: var(--accent);
       color:var(--on-accent);
     }
     @media (hover: hover) {

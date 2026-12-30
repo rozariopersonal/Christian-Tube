@@ -76,7 +76,7 @@ class _BookChapterSelectorState extends State<BookChapterSelector> with SingleTi
           // Drag handle
           Container(
             margin: const EdgeInsets.symmetric(vertical: 12),
-            width: 40,
+            width: 32,
             height: 4,
             decoration: BoxDecoration(
               color: context.tokens.onSurfaceDisabled,

@@ -1,17 +1,25 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { CaButtonComponent } from './primitives/ca-button.component';
 
 @Component({
   selector: 'app-reader-spread-footer',
   standalone: true,
+  imports: [CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <footer class="spread-footer" aria-label="Page navigation">
       <div class="progress-line" [style.width.%]="progressPct()"></div>
 
-      <button type="button" class="pill-chip" [disabled]="!canPrev()" (click)="prevPage.emit()">
-        <span class="material-symbols-rounded" aria-hidden="true">chevron_left</span>
+      <ca-button
+        class="spread-nav-btn"
+        variant="outlined"
+        size="sm"
+        leadingIcon="chevron_left"
+        [disabled]="!canPrev()"
+        (clicked)="prevPage.emit()"
+      >
         Prev
-      </button>
+      </ca-button>
 
       <span class="page-status" aria-live="polite">
         @if (label()) {
@@ -32,10 +40,16 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         <span>Page {{ page() }} of {{ totalPages() }}</span>
       </span>
 
-      <button type="button" class="pill-chip" [disabled]="!canNext()" (click)="nextPage.emit()">
+      <ca-button
+        class="spread-nav-btn"
+        variant="outlined"
+        size="sm"
+        trailingIcon="chevron_right"
+        [disabled]="!canNext()"
+        (clicked)="nextPage.emit()"
+      >
         Next
-        <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
-      </button>
+      </ca-button>
     </footer>
   `,
   styles: [

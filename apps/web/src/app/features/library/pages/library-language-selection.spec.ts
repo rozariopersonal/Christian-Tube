@@ -261,12 +261,13 @@ describe('LibraryHubComponent', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
 
-    const alert = root.querySelector('.error-card[role="alert"]');
+    const errorHost = root.querySelector('ca-error-state');
+    const alert = errorHost?.querySelector('[role="alert"]');
     expect(alert).not.toBeNull();
     expect(root.textContent).not.toContain('No library content found for the selected language.');
 
-    const retryBtn = alert?.querySelector('button') as HTMLButtonElement;
-    expect(retryBtn?.textContent?.trim()).toBe('Retry');
+    const retryBtn = errorHost?.querySelector('button') as HTMLButtonElement;
+    expect(retryBtn?.textContent).toContain('Retry');
     mocks.booksLoadCatalog.mockClear();
     mocks.songsLoadCatalog.mockClear();
     mocks.articlesLoadIndex.mockClear();

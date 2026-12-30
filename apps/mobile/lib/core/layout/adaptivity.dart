@@ -60,6 +60,15 @@ class GridExtents {
   /// Shorts / micro-feed tiles.
   static const double shorts = 150;
 
+  /// Books catalog cover tiles.
+  static const double books = 150;
+
+  /// Audio library series tiles.
+  static const double audio = 170;
+
+  /// Channel directory cards.
+  static const double channels = 300;
+
   /// Video feed grid cards on `medium`+ screens.
   static const double feed = 320;
 

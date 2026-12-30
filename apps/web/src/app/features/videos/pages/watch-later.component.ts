@@ -7,7 +7,10 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
 import { VideoCardComponent } from '../../../shared/ui/video-card.component';
 import { Video } from '../models/video.model';
 import { VideoLibraryService } from '../services/video-library.service';
@@ -15,7 +18,7 @@ import { VideoLibraryService } from '../services/video-library.service';
 @Component({
   selector: 'app-watch-later-page',
   standalone: true,
-  imports: [RouterLink, FormsModule, VideoCardComponent],
+  imports: [RouterLink, FormsModule, VideoCardComponent, CaButtonComponent, CaIconButtonComponent, CaSearchBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="library-page max-width-box max-width-box--standard">
@@ -34,24 +37,22 @@ import { VideoLibraryService } from '../services/video-library.service';
         </div>
         @if (library.watchLater().length > 0) {
           <div class="head-actions">
-            <button
-              type="button"
-              class="pill-chip active"
-              aria-label="Play all Watch Later videos"
-              (click)="playAll()"
-            >
-              <span class="material-symbols-rounded btn-icon" aria-hidden="true">play_arrow</span>
-              Play All
-            </button>
-            <button
-              type="button"
-              class="pill-chip"
-              aria-label="Queue all Watch Later videos"
-              (click)="queueAll()"
-            >
-              <span class="material-symbols-rounded btn-icon" aria-hidden="true">queue_music</span>
-              Queue All
-            </button>
+            <ca-button
+              variant="filled"
+              size="sm"
+              leadingIcon="play_arrow"
+              label="Play All"
+              ariaLabel="Play all Watch Later videos"
+              (clicked)="playAll()"
+            />
+            <ca-button
+              variant="outlined"
+              size="sm"
+              leadingIcon="queue_music"
+              label="Queue All"
+              ariaLabel="Queue all Watch Later videos"
+              (clicked)="queueAll()"
+            />
           </div>
         }
       </header>
@@ -62,43 +63,24 @@ import { VideoLibraryService } from '../services/video-library.service';
             Removed <strong>{{ removed.title }}</strong> from Watch Later.
           </span>
           <div class="undo-actions">
-            <button type="button" class="pill-chip active undo-btn" (click)="undoRemove()">
-              Undo
-            </button>
-            <button
-              type="button"
-              class="icon-btn small-btn"
-              aria-label="Dismiss undo notice"
-              (click)="recentlyRemoved.set(null)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">close</span>
-            </button>
+            <ca-button variant="filled" size="sm" class="undo-btn" label="Undo" (clicked)="undoRemove()" />
+            <ca-icon-button
+              icon="close"
+              label="Dismiss undo notice"
+              size="sm"
+              (clicked)="recentlyRemoved.set(null)"
+            />
           </div>
         </div>
       }
 
       @if (library.watchLater().length > 0) {
-        <div class="filter-bar" role="search">
-          <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
-          <input
-            type="search"
-            class="search-input"
-            placeholder="Filter saved videos..."
-            aria-label="Filter Watch Later videos"
-            [ngModel]="searchQuery()"
-            (ngModelChange)="searchQuery.set($event)"
-          />
-          @if (searchQuery()) {
-            <button
-              type="button"
-              class="icon-btn small-btn"
-              aria-label="Clear filter"
-              (click)="searchQuery.set('')"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">close</span>
-            </button>
-          }
-        </div>
+        <ca-search-bar
+          placeholder="Filter saved videos..."
+          ariaLabel="Filter Watch Later videos"
+          [value]="searchQuery()"
+          (valueChange)="searchQuery.set($event)"
+        />
       }
 
       @if (library.watchLater().length === 0) {
@@ -106,16 +88,14 @@ import { VideoLibraryService } from '../services/video-library.service';
           <span class="material-symbols-rounded state-icon" aria-hidden="true">watch_later</span>
           <h2>No saved videos</h2>
           <p class="muted">Save sermons or videos to Watch Later from any card or watch page.</p>
-          <a class="pill-chip active" routerLink="/feed">Browse Videos</a>
+          <a class="ca-link-btn variant-filled size-sm" routerLink="/feed">Browse Videos</a>
         </div>
       } @else if (filteredVideos().length === 0) {
         <div class="state-card" role="status">
           <span class="material-symbols-rounded state-icon" aria-hidden="true">search_off</span>
           <h2>No matching videos</h2>
           <p class="muted">No saved videos match "{{ searchQuery().trim() }}".</p>
-          <button type="button" class="pill-chip" (click)="searchQuery.set('')">
-            Clear filter
-          </button>
+          <ca-button variant="outlined" size="sm" label="Clear filter" (clicked)="searchQuery.set('')" />
         </div>
       } @else {
         <div class="video-grid" role="list" aria-label="Watch Later videos">
@@ -306,7 +286,7 @@ import { VideoLibraryService } from '../services/video-library.service';
 })
 export class WatchLaterComponent {
   readonly library = inject(VideoLibraryService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
   private readonly router = inject(Router);
 
   readonly searchQuery = signal<string>('');

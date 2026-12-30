@@ -15,6 +15,8 @@ import {
 import { CaProgressComponent } from '../../../shared/ui/feedback/ca-progress.component';
 import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaSelectComponent } from '../../../shared/ui/inputs/ca-select.component';
 import { UsageTrendsPanelComponent } from '../components/usage-trends-panel.component';
 import {
   featureDisplayLabel,
@@ -38,7 +40,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 @Component({
   selector: 'app-admin-analytics',
   standalone: true,
-  imports: [RouterLink, CaButtonComponent, CaProgressComponent, CaSkeletonComponent, UsageTrendsPanelComponent],
+  imports: [RouterLink, CaButtonComponent, CaChipComponent, CaProgressComponent, CaSelectComponent, CaSkeletonComponent, UsageTrendsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="analytics-page max-width-box">
@@ -91,17 +93,15 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         <div class="filter-group" role="group" aria-label="Time window">
           <span class="filter-label">Window</span>
           @for (d of dayOptions; track d) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="analytics.days() === d"
+            <ca-chip
+              variant="filter"
+              size="sm"
+              [label]="d + 'd'"
               [disabled]="analytics.isLoading() || analytics.isRollingUp()"
+              [selected]="analytics.days() === d"
               [attr.data-days]="d"
-              [attr.aria-pressed]="analytics.days() === d"
-              (click)="selectDays(d)"
-            >
-              {{ d }}d
-            </button>
+              (clicked)="selectDays(d)"
+            />
           }
         </div>
       </section>
@@ -121,18 +121,18 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
           </div>
           <div class="state-actions">
             @if (analytics.heatmap()) {
-              <button
-                type="button"
-                class="pill-chip"
+              <ca-button
+                variant="outlined"
+                size="sm"
                 data-testid="dismiss-error-btn"
-                (click)="analytics.clearError()"
+                (clicked)="analytics.clearError()"
               >
                 Dismiss
-              </button>
+              </ca-button>
             }
-            <button type="button" class="pill-chip active" (click)="analytics.loadAll()">
+            <ca-button variant="filled" size="sm" (clicked)="analytics.loadAll()">
               Retry
-            </button>
+            </ca-button>
           </div>
         </div>
       }
@@ -175,12 +175,12 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
             </p>
           </div>
           <div class="state-actions">
-            <button type="button" class="pill-chip" (click)="analytics.loadAll()">
+            <ca-button variant="outlined" size="sm" (clicked)="analytics.loadAll()">
               Refresh
-            </button>
-            <button type="button" class="pill-chip active" (click)="analytics.runRollup()">
+            </ca-button>
+            <ca-button variant="filled" size="sm" (clicked)="analytics.runRollup()">
               Run Rollup
-            </button>
+            </ca-button>
           </div>
         </div>
       } @else if (analytics.heatmap(); as hm) {
@@ -533,17 +533,13 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
               </p>
             </div>
             <div class="grid-controls">
-              <select
+              <ca-select
                 class="grid-select"
-                aria-label="Filter activity grid by feature"
-                [disabled]="analytics.isLoading() || analytics.isUpdatingGrid()"
+                [options]="activityFeatureOptions"
                 [value]="analytics.activityFeatureKey()"
-                (change)="onActivityFeatureSelect($event)"
-              >
-                @for (opt of activityFeatureOptions; track opt.value) {
-                  <option [value]="opt.value">{{ opt.label }}</option>
-                }
-              </select>
+                [disabled]="analytics.isLoading() || analytics.isUpdatingGrid()"
+                (valueChange)="analytics.setActivityFeatureKey($event)"
+              />
               <div class="hover-readout" aria-live="polite">
                 @if (hoveredCell(); as cell) {
                   <span class="tabular-nums">
@@ -1043,31 +1039,6 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         margin-right: var(--space-1);
       }
 
-      @media (hover: hover) {
-        .analytics-page .pill-chip:hover:not(:disabled):not(.active) {
-          background-color: var(--surface-hover);
-        }
-      }
-
-      .analytics-page .pill-chip:active:not(:disabled) {
-        background-color: var(--surface-hover);
-        transform: scale(0.98);
-      }
-
-      .analytics-page .pill-chip.active,
-      .analytics-page .pill-chip[aria-pressed='true'] {
-        color: var(--accent-text);
-      }
-
-      .analytics-page .pill-chip:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .analytics-page .pill-chip:disabled {
-        opacity: var(--opacity-disabled-fg);
-        cursor: not-allowed;
-      }
 
       .state-card {
         min-width: 0;
@@ -1655,8 +1626,6 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
       @media (pointer: coarse) {
         .console-link,
-        .filter-bar .pill-chip,
-        .state-actions .pill-chip,
         .sort-btn,
         .grid-select {
           min-height: 44px;

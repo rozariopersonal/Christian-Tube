@@ -170,13 +170,13 @@ describe('ContentFilterSheetComponent', () => {
     fixture.componentInstance.closed.subscribe(() => closedCount++);
 
     // Select 'Unwatched'
-    const unwatchedBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.status-pill')).find(
+    const unwatchedBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.status-pill button.chip-main')).find(
       (b) => b.textContent?.trim() === 'Unwatched',
     )!;
     unwatchedBtn.click();
 
     // Multi-select both groups
-    const groupBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('.group-chip'));
+    const groupBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('.group-chip button.chip-main'));
     groupBtns[0].click();
     groupBtns[1].click();
 
@@ -226,5 +226,30 @@ describe('ContentFilterSheetComponent', () => {
       root.querySelectorAll<HTMLButtonElement>('.sheet-actions button'),
     ).find((b) => b.textContent?.trim() === 'Reset');
     expect(resetBtnAfter).toBeUndefined();
+  });
+
+  it('hides broken channel avatar images on load error', () => {
+    fixture.componentRef.setInput('channelOptions', [
+      {
+        id: 'ch-img',
+        title: 'Broken Avatar Channel',
+        description: '',
+        avatarUrl: 'https://example.invalid/missing.png',
+        bannerUrl: '',
+        subscriberCount: 10,
+        videoCount: 1,
+        isSubscribed: true,
+        hasShorts: false,
+        isActive: true,
+      },
+    ]);
+    fixture.detectChanges();
+
+    const img = (fixture.nativeElement as HTMLElement).querySelector<HTMLImageElement>(
+      '.channel-avatar',
+    )!;
+    expect(img).not.toBeNull();
+    img.dispatchEvent(new Event('error'));
+    expect(img.style.display).toBe('none');
   });
 });

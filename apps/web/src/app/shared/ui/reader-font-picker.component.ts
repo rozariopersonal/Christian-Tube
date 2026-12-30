@@ -691,7 +691,7 @@ type CategoryFilter = 'all' | ReaderFontCategory;
 
       @media (hover: hover) {
         .dl-all-btn:hover:not(:disabled) {
-          background: var(--accent);
+          background: var(--accent-text);
           color: var(--on-accent);
         }
       }

@@ -191,7 +191,7 @@ describe('SettingsComponent', () => {
 
       signOutBtn.click();
       fixture.detectChanges();
-      const confirmBtn = root.querySelector<HTMLButtonElement>('dialog.ca-sheet-panel .danger-btn')!;
+      const confirmBtn = root.querySelector<HTMLButtonElement>('dialog.ca-sheet-panel .danger-btn button')!;
       confirmBtn.click();
       fixture.detectChanges();
       expect(signOutSpy).toHaveBeenCalledTimes(1);

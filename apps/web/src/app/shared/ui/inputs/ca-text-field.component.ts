@@ -12,8 +12,11 @@ let nextFieldId = 0;
       [class.has-error]="!!errorText()"
       [class.is-disabled]="disabled()"
       [class.is-readonly]="readOnly()"
+      [class.is-floating]="labelStyle() === 'floating' && !!label()"
+      [class.has-value]="!!value() || !!placeholder()"
+      [class.has-leading-icon]="!!leadingIcon()"
     >
-      @if (label()) {
+      @if (label() && labelStyle() === 'static') {
         <label class="field-label" [attr.for]="fieldId">
           <span>{{ label() }}</span>
           @if (required()) {
@@ -23,6 +26,14 @@ let nextFieldId = 0;
       }
 
       <div class="field-box" [class.is-multiline]="multiline()">
+        @if (label() && labelStyle() === 'floating') {
+          <label class="field-float-label" [attr.for]="fieldId">
+            <span>{{ label() }}</span>
+            @if (required()) {
+              <span class="req" aria-hidden="true">*</span>
+            }
+          </label>
+        }
         @if (leadingIcon()) {
           <span class="material-symbols-rounded field-icon" aria-hidden="true">{{ leadingIcon() }}</span>
         }
@@ -129,24 +140,77 @@ let nextFieldId = 0;
       }
 
       .field-box {
+        position: relative;
         display: flex;
         align-items: center;
         gap: var(--space-2);
         min-width: 0;
-        min-height: var(--control-md);
+        min-height: 48px;
         padding: 0 var(--space-3);
         border-radius: var(--radius-sm);
-        background-color: var(--surface-variant);
-        border: var(--border-hairline) solid var(--surface-border);
+        background-color: var(--ca-field-bg, var(--surface));
+        border: var(--border-hairline) solid var(--surface-border-strong);
         transition:
           border-color var(--dur-fast) var(--ease-standard),
           background-color var(--dur-fast) var(--ease-standard),
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
+      .field-float-label {
+        position: absolute;
+        inset-inline-start: 10px;
+        inset-block-start: 50%;
+        transform: translateY(-50%);
+        padding-inline: 4px;
+        background-color: transparent;
+        color: var(--on-surface-muted);
+        font-size: var(--text-body-md);
+        line-height: 1.1;
+        pointer-events: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        max-width: calc(100% - 24px);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition:
+          inset-block-start var(--dur-fast) var(--ease-standard),
+          inset-inline-start var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard),
+          font-size var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .is-multiline .field-float-label {
+        inset-block-start: 18px;
+      }
+
+      .has-leading-icon .field-float-label {
+        inset-inline-start: 34px;
+      }
+
+      .ca-field.has-value .field-float-label,
+      .ca-field .field-box:focus-within .field-float-label {
+        inset-block-start: 0;
+        inset-inline-start: 10px;
+        transform: translateY(-50%);
+        background-color: var(--ca-field-label-bg, var(--ca-field-bg, var(--surface)));
+        font-size: var(--text-label-md);
+        font-weight: 600;
+      }
+
+      .ca-field .field-box:focus-within .field-float-label {
+        color: var(--accent-text);
+      }
+
+      .ca-field.has-error .field-float-label {
+        color: var(--error);
+      }
+
       @media (hover: hover) {
         .ca-field:not(.is-disabled):not(.is-readonly):not(.has-error) .field-box:hover:not(:focus-within) {
-          border-color: var(--surface-border-strong);
+          border-color: var(--on-surface);
         }
       }
 
@@ -161,8 +225,8 @@ let nextFieldId = 0;
 
       .field-box:focus-within {
         background-color: var(--surface);
-        border-color: var(--accent);
-        box-shadow: inset 0 0 0 1px var(--accent);
+        border-color: var(--accent-text);
+        box-shadow: inset 0 0 0 1px var(--accent-text);
       }
 
       .has-error .field-box {
@@ -170,7 +234,7 @@ let nextFieldId = 0;
         box-shadow: inset 0 0 0 1px var(--error);
       }
 
-      .is-disabled .field-box {
+      .is-disabled {
         opacity: var(--opacity-disabled-fg);
       }
 
@@ -296,6 +360,7 @@ export class CaTextFieldComponent {
   readonly clearable = input(false);
   readonly disabled = input(false);
   readonly readOnly = input(false);
+  readonly labelStyle = input<'floating' | 'static'>('floating');
 
   readonly valueChange = output<string>();
   readonly blurred = output<void>();

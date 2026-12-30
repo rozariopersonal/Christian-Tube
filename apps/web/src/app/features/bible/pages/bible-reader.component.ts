@@ -56,6 +56,7 @@ import { BibleCompareSheetComponent } from '../components/bible-compare-sheet.co
 import { BibleCopyrightFooterComponent } from '../components/bible-copyright-footer.component';
 import { BibleCrossRefsSheetComponent } from '../components/bible-cross-refs-sheet.component';
 import { BibleNoteSheetComponent } from '../components/bible-note-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { BibleSidebarComponent } from '../components/bible-sidebar.component';
 import { BibleStudySheetComponent } from '../components/bible-study-sheet.component';
 import {
@@ -98,6 +99,7 @@ interface AppendedBibleChapter {
     BibleCrossRefsSheetComponent,
     BibleStudySheetComponent,
     BibleNoteSheetComponent,
+    CaButtonComponent,
     BibleCompareSheetComponent,
     DictionarySheetComponent,
   ],
@@ -218,6 +220,7 @@ interface AppendedBibleChapter {
                   type="button"
                   class="icon-btn"
                   title="Bookmarks"
+                  aria-label="Bookmarks"
                   (click)="showBookmarks.set(true)"
                 >
                   <span class="material-symbols-rounded">bookmarks</span>
@@ -256,6 +259,7 @@ interface AppendedBibleChapter {
           type="button"
           class="exit-focus-btn"
           title="Exit focus mode (Esc / F)"
+          aria-label="Exit focus mode"
           (click)="immersive.set(false)"
         >
           <span class="material-symbols-rounded">fullscreen_exit</span>
@@ -292,13 +296,9 @@ interface AppendedBibleChapter {
               </span>
               <p class="error-text">{{ bible.error() }}</p>
               <div class="error-actions">
-                <button type="button" class="pill-chip active" (click)="retryChapter()">
-                  Retry
-                </button>
+                <ca-button variant="filled" size="sm" label="Retry" (clicked)="retryChapter()" />
                 @if (bible.version() !== 'kjv') {
-                  <button type="button" class="pill-chip" (click)="selectVersion('kjv')">
-                    Switch to KJV
-                  </button>
+                  <ca-button variant="outlined" size="sm" label="Switch to KJV" (clicked)="selectVersion('kjv')" />
                 }
               </div>
             </div>
@@ -994,8 +994,8 @@ interface AppendedBibleChapter {
         z-index: calc(var(--z-base) - 1);
         pointer-events: none;
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(var(--blur-md));
+        -webkit-backdrop-filter: blur(var(--blur-md));
       }
 
       .tb-bible-center {
@@ -1132,7 +1132,7 @@ interface AppendedBibleChapter {
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
         border: 1px solid var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 12px;
         font-weight: 700;
         flex-shrink: 0;
@@ -1275,7 +1275,7 @@ interface AppendedBibleChapter {
         min-width: 15px;
         height: 15px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 10px;
         font-weight: 700;
@@ -1356,7 +1356,7 @@ interface AppendedBibleChapter {
         z-index: calc(var(--z-topbar) + 2);
         min-height: 48px;
         padding-bottom: env(safe-area-inset-bottom, 0px);
-        background-color: var(--reader-surface, var(--surface));
+        background-color: var(--reader-bg, var(--surface));
         color: var(--reader-fg, var(--on-surface));
         border-top: 1px solid var(--reader-border, var(--surface-border));
         display: flex;
@@ -1593,7 +1593,7 @@ interface AppendedBibleChapter {
         padding: 4px 12px;
         border-radius: var(--radius-pill);
         border: 1px solid var(--reader-border, var(--surface-border));
-        background-color: var(--reader-surface, var(--surface-variant));
+        background-color: var(--reader-bg, var(--surface-variant));
         color: var(--reader-muted, var(--on-surface-muted));
         font-size: 12px;
         font-weight: 600;
@@ -2706,15 +2706,28 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       rect && rect.bottom >= 0 && rect.top <= window.innerHeight
         ? computeElementToolbarAnchor(el)
         : null;
+    const sidebarRect = document
+      .querySelector('app-bible-sidebar')
+      ?.getBoundingClientRect();
+    const sidebarRight =
+      sidebarRect &&
+      sidebarRect.right > 0 &&
+      sidebarRect.width < window.innerWidth * 0.6
+        ? sidebarRect.right
+        : 0;
+    const minCenterX = sidebarRight + 216;
+    const maxCenterX = Math.max(minCenterX, window.innerWidth - 216);
+    const clampX = (x: number) => Math.max(minCenterX, Math.min(maxCenterX, x));
+
     if (!anchor) {
       this.verseToolbarAnchor.set({
         top: Math.max(64, window.innerHeight - 172),
-        left: window.innerWidth / 2,
+        left: clampX((sidebarRight + window.innerWidth) / 2),
         placement: 'above',
       });
     } else if (rect && rect.top < 224 && rect.bottom + 172 <= window.innerHeight) {
       this.verseToolbarAnchor.set({
-        left: anchor.left,
+        left: clampX(anchor.left),
         top: Math.max(64, rect.bottom + 8),
         placement: 'below',
       });
@@ -2723,7 +2736,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
         anchor.placement === 'below'
           ? Math.min(anchor.top, Math.max(64, window.innerHeight - 172))
           : Math.max(224, anchor.top);
-      this.verseToolbarAnchor.set({ ...anchor, top });
+      this.verseToolbarAnchor.set({ ...anchor, left: clampX(anchor.left), top });
     }
   }
 

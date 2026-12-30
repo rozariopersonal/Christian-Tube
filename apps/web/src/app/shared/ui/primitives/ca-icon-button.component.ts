@@ -115,7 +115,7 @@ export type CaIconButtonSize = 'sm' | 'md' | 'lg';
       }
 
       .variant-filled {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
       }
       @media (hover: hover) {

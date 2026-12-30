@@ -115,7 +115,7 @@ describe('DictionarySheetComponent', () => {
 
     lookupMock.mockResolvedValueOnce(sampleEntry);
     const retryBtn = fixture.nativeElement.querySelector(
-      '.retry-btn',
+      '.retry-btn button',
     ) as HTMLButtonElement;
     retryBtn.click();
     await fixture.whenStable();

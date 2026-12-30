@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import {
   BookBookmark,
   BookHighlight,
@@ -31,10 +31,10 @@ interface UnifiedHighlightEntry {
 @Component({
   selector: 'app-book-highlights-sheet',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent],
+  imports: [FormsModule, CaModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet title="Notebook" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" title="Notebook" (closed)="closed.emit()">
       <div class="nb-tabs" role="tablist" aria-label="Book notebook sections">
         <button
           type="button"
@@ -206,7 +206,7 @@ interface UnifiedHighlightEntry {
           }
         </div>
       }
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `
@@ -248,7 +248,7 @@ interface UnifiedHighlightEntry {
       }
 
       .nb-tab.active {
-        color: var(--accent);
+        color: var(--accent-text);
         border-bottom-color: var(--accent);
       }
 

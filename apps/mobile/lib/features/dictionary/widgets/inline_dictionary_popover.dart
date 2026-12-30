@@ -152,7 +152,7 @@ class _InlineDictionaryPopoverState extends State<InlineDictionaryPopover> {
           // Drag handle
           Center(
             child: Container(
-              width: 36,
+              width: 32,
               height: 4,
               margin: const EdgeInsets.only(bottom: 14),
               decoration: BoxDecoration(
@@ -178,6 +178,7 @@ class _InlineDictionaryPopoverState extends State<InlineDictionaryPopover> {
                   ),
                   const SizedBox(width: 8),
                   IconButton(
+                    tooltip: 'Close',
                     icon: Icon(Icons.close, color: tokens.onSurfaceMuted, size: 20),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -218,6 +219,7 @@ class _InlineDictionaryPopoverState extends State<InlineDictionaryPopover> {
                   onPressed: () => setState(() => _showSearchBar = true),
                 ),
                 IconButton(
+                  tooltip: 'Close',
                   icon: Icon(Icons.close, color: tokens.onSurfaceMuted, size: 20),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
@@ -254,7 +256,10 @@ class _InlineDictionaryPopoverState extends State<InlineDictionaryPopover> {
                                   const SizedBox(height: 14),
                                   if (_targetLang == 'ta') ...[
                                     FilledButton.icon(
-                                      style: FilledButton.styleFrom(backgroundColor: tokens.accent),
+                                      style: FilledButton.styleFrom(
+  backgroundColor: tokens.accentText,
+  foregroundColor: AppTokens.foregroundOn(tokens.accentText),
+),
                                       onPressed: _downloadTargetDict,
                                       icon: const Icon(Icons.download_rounded, size: 16),
                                       label: Text('Update / Re-download ${_targetMeta.name} (${_targetMeta.sizeDisplay})'),
@@ -334,7 +339,10 @@ class _InlineDictionaryPopoverState extends State<InlineDictionaryPopover> {
               ),
             ] else
               FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: tokens.accent),
+                style: FilledButton.styleFrom(
+  backgroundColor: tokens.accentText,
+  foregroundColor: AppTokens.foregroundOn(tokens.accentText),
+),
                 onPressed: _downloadTargetDict,
                 icon: const Icon(Icons.download_rounded, size: 18),
                 label: Text('Download ${meta.name} (${meta.sizeDisplay})'),

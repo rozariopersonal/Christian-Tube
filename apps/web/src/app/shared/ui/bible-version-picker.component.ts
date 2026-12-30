@@ -22,7 +22,7 @@ import {
 } from '../../core/services/bible-version-selection.service';
 import { ContentPreferencesService } from '../../core/services/content-preferences.service';
 import { OnlineBibleService } from '../../features/bible/services/online-bible.service';
-import { SearchInputComponent } from './search-input.component';
+import { CaSearchBarComponent } from './inputs/ca-search-bar.component';
 
 export interface BibleVersionSelectionEvent {
   primary: string;
@@ -34,7 +34,7 @@ export interface BibleVersionSelectionEvent {
 @Component({
   selector: 'app-bible-version-picker',
   standalone: true,
-  imports: [SearchInputComponent],
+  imports: [CaSearchBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ver-dropdown-wrap">
@@ -72,7 +72,7 @@ export interface BibleVersionSelectionEvent {
           (touchstart)="$event.stopPropagation()"
           (touchend)="$event.stopPropagation()"
         >
-          <app-search-input
+          <ca-search-bar
             placeholder="Search versions or languages..."
             [value]="search()"
             (valueChange)="search.set($event)"
@@ -115,6 +115,7 @@ export interface BibleVersionSelectionEvent {
                       type="button"
                       class="pin-btn"
                       title="Make Primary (pin to top)"
+                      aria-label="Make Primary"
                       [disabled]="isUnavailable(v.id)"
                       (click)="$event.stopPropagation(); onMakePrimary(v.id)"
                     >
@@ -264,7 +265,7 @@ export interface BibleVersionSelectionEvent {
         overflow: hidden;
         padding: 0 11px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border: var(--border-hairline) solid var(--accent);
         color: var(--on-accent);
         font-size: 12.5px;
@@ -499,7 +500,7 @@ export interface BibleVersionSelectionEvent {
         text-transform: uppercase;
         padding: 2px 6px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         flex-shrink: 0;
       }

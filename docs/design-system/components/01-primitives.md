@@ -5,27 +5,27 @@
 
 ---
 
-## 1. `AppButton` (`app-button`)
+## 1. `AppButton` (`ca-button`)
 
 ### Purpose & Scope
 Primary interactive action trigger across the entire product (form submits, subscribe/follow, retry, dialog confirmations, onboarding CTAs). Replaces all raw `<button>`, `ElevatedButton`, `FilledButton`, `OutlinedButton`, and `TextButton` usages in feature code.
 
 ### Anatomy & Measurements
-| Size | Min Height | Padding Inline | Font Token | Icon Size | Icon-Label Gap | Radius (default / pill) |
+| Size | Min Height | Padding Inline | Font Token | Icon Size | Icon-Label Gap | Radius (default / rounded) |
 |---|---|---|---|---|---|---|
-| `sm` | `32px` | `12px` (`--space-3`) | `labelMd` (`12px`) | `16px` | `6px` | `--radius-sm` / `--radius-pill` |
-| `md` *(default)* | `40px` (`44dp` touch min on mobile via hit padding) | `16px` (`--space-4`) | `labelLg` (`14px`) | `18px` | `8px` | `--radius-md` / `--radius-pill` |
-| `lg` | `48px` | `20px` (`--space-5`) | `labelLg` (`14px`) | `20px` | `8px` | `--radius-md` / `--radius-pill` |
+| `sm` | `32px` | `12px` (`--space-3`) | `labelMd` (`12px`) | `16px` | `6px` | `--radius-pill` / `--radius-sm` |
+| `md` *(default)* | `40px` (`44dp` touch min on mobile via hit padding) | `16px` (`--space-4`) | `labelLg` (`14px`) | `18px` | `8px` | `--radius-pill` / `--radius-md` |
+| `lg` | `48px` | `20px` (`--space-5`) | `labelLg` (`14px`) | `20px` | `8px` | `--radius-pill` / `--radius-md` |
 
 ### Functional API
-- **Inputs:** `variant: 'filled' | 'tonal' | 'outlined' | 'ghost' | 'danger' = 'filled'`, `size: 'sm' | 'md' | 'lg' = 'md'`, `label?: string`, `leadingIcon?: IconId`, `trailingIcon?: IconId`, `loading: bool = false`, `disabled: bool = false`, `fullWidth: bool = false`, `pill: bool = false`, `type: 'button' | 'submit' | 'reset' = 'button'` (Web).
+- **Inputs:** `variant: 'filled' | 'tonal' | 'outlined' | 'ghost' | 'danger' = 'filled'`, `size: 'sm' | 'md' | 'lg' = 'md'`, `label?: string`, `leadingIcon?: IconId`, `trailingIcon?: IconId`, `loading: bool = false`, `disabled: bool = false`, `fullWidth: bool = false`, `pill: bool = true` (default M3 stadium/pill), `type: 'button' | 'submit' | 'reset' = 'button'` (Web).
 - **Outputs:** `(clicked)` / `onPressed` (never fires when `disabled` or `loading` is `true`).
 - **Slots:** Default content slot for custom inline label markup when `label` is omitted.
 
 ### State Matrix
 | Variant | Default | Hover (Web) | Focus-Visible | Pressed | Disabled |
 |---|---|---|---|---|---|
-| `filled` | bg `--accent`, fg `--on-accent` | bg `--accent-hover` | `2px` `--accent` ring, `2px` offset | bg `--accent-pressed` | bg `--on-surface` @ `12%`, fg `--on-surface-disabled` |
+| `filled` | bg `--accent-text`, fg `--on-accent` | bg `--accent-hover` (`8%` state layer) | `2px` `--accent` ring, `2px` offset | bg `--accent-pressed` (`12%` state layer) | bg `--on-surface` @ `12%`, fg `--on-surface-disabled` |
 | `tonal` | bg `--accent-soft`, fg `--accent` | bg + `--state-hover` | `2px` `--accent` ring | bg + `--state-pressed` | bg `--surface-variant`, fg `--on-surface-disabled` |
 | `outlined` | bg transparent, border `1px --surface-border-strong`, fg `--on-surface` | bg `--surface-hover` | `2px` `--accent` ring | bg `--surface-variant` | border `--surface-border`, fg `--on-surface-disabled` |
 | `ghost` | bg transparent, fg `--on-surface` (or `--accent`) | bg `--surface-hover` | `2px` `--accent` ring | bg `--surface-variant` | fg `--on-surface-disabled` |
@@ -103,7 +103,8 @@ Category filters (Feed, Audio, Words), selectable choices (Onboarding topics, Bi
 
 ### State Matrix & Behavior
 - **Unselected:** bg `--surface-variant`, border `1px solid --surface-border`, fg `--on-surface`.
-- **Selected:** bg `--accent-soft`, border `1px solid --accent`, fg `--accent` (filter variant optionally prepends `16px` `check` icon).
+- **Selected (default M3 filled):** bg `--accent-text`, border `1px solid --accent-text`, fg `--on-accent` (filter variant prepends `16px` `check` icon).
+- **Selected (opt-in tinted outline, matching `AppChoiceChip.selectionColor`):** bg `--accent-soft`, border `1px solid --accent`, fg `--accent-text`.
 - **Horizontal Chip Rows:** Scrollable with `8px` gap, hidden scrollbar, `padding-inline: 16px` (`compact`) / `0` (`medium`+ inside `MaxWidthBox`), and `scroll-snap-type: x proximity`.
 - **Accessibility:** `role="button"` + `aria-pressed` (filter) or `role="radio"` + `aria-checked` (choice group). Removable `×` has `aria-label="Remove <label>"`.
 

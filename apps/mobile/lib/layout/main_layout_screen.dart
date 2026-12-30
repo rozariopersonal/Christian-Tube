@@ -286,7 +286,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = context.isDark;
     final tokens = theme.extension<AppTokens>();
     final currentPath = GoRouterState.of(context).uri.path;
     final selectedIndex = _getSelectedIndex(currentPath);
@@ -485,7 +485,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
         );
 
         final bottomPadding = MediaQuery.paddingOf(context).bottom;
-        final barHeight = 60.0 +
+        final barHeight = 64.0 +
             (hasMiniAudio ? kMiniAudioPlayerHeight : 0.0) +
             bottomPadding;
 
@@ -494,30 +494,37 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           children: [
             if (hasMiniAudio)
               MiniAudioPlayer(state: state),
-            NavigationBarTheme(
-              data: NavigationBarThemeData(
-                height: 60,
-                indicatorColor: Colors.transparent,
-                labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                  final isSelected = states.contains(WidgetState.selected);
-                  return TextStyle(
-                    fontSize: 11,
-                    fontWeight:
-                        isSelected ? FontWeight.bold : FontWeight.normal,
-                    color: isSelected ? context.primary : tokens.onSurfaceMuted,
-                  );
-                }),
-                iconTheme: WidgetStateProperty.resolveWith((states) {
-                  final isSelected = states.contains(WidgetState.selected);
-                  return IconThemeData(
-                    size: 24,
-                    color: isSelected ? context.primary : tokens.onSurfaceMuted,
-                  );
-                }),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: tokens.surface,
+                border: Border(top: BorderSide(color: tokens.surfaceBorder)),
               ),
-              child: NavigationBar(
-                selectedIndex: selectedIndex,
-                backgroundColor: tokens.background,
+              child: NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  height: 64,
+                  backgroundColor: tokens.surface,
+                  indicatorColor: tokens.accentSoft,
+                  indicatorShape: const StadiumBorder(),
+                  labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                    final isSelected = states.contains(WidgetState.selected);
+                    return TextStyle(
+                      fontSize: 11,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected ? tokens.accentText : tokens.onSurfaceMuted,
+                    );
+                  }),
+                  iconTheme: WidgetStateProperty.resolveWith((states) {
+                    final isSelected = states.contains(WidgetState.selected);
+                    return IconThemeData(
+                      size: 24,
+                      color: isSelected ? tokens.accentText : tokens.onSurfaceMuted,
+                    );
+                  }),
+                ),
+                child: NavigationBar(
+                  selectedIndex: selectedIndex,
+                  backgroundColor: tokens.surface,
                 elevation: 0,
                 onDestinationSelected: _onTabSelected,
                 destinations: _destinations(context)
@@ -535,6 +542,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                       ),
                     )
                     .toList(),
+                ),
               ),
             ),
           ],
@@ -545,7 +553,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           duration: const Duration(milliseconds: 250),
           curve: Curves.fastOutSlowIn,
           height: targetHeight,
-          color: tokens.background,
+          color: tokens.surface,
           child: ClipRect(
             child: OverflowBox(
               alignment: Alignment.bottomCenter,
@@ -570,17 +578,18 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
   Widget _buildNavigationRail(bool isDark, int selectedIndex) {
     final tokens = Theme.of(context).extension<AppTokens>() ??
         (isDark ? AppTokens.dark : AppTokens.light);
-    final selectedColor = context.primary;
+    final selectedColor = tokens.accentText;
     final unselectedColor = tokens.onSurfaceMuted;
-    final indicator = context.primary.withValues(alpha: 0.12);
+    final indicator = tokens.accentSoft;
 
     return NavigationRail(
-      backgroundColor: tokens.background,
+      backgroundColor: tokens.surface,
       selectedIndex: selectedIndex,
       onDestinationSelected: _onTabSelected,
       labelType: NavigationRailLabelType.all,
       minWidth: 76,
       indicatorColor: indicator,
+      indicatorShape: const StadiumBorder(),
       selectedIconTheme: IconThemeData(color: selectedColor),
       unselectedIconTheme: IconThemeData(color: unselectedColor),
       selectedLabelTextStyle: TextStyle(

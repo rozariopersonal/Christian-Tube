@@ -281,7 +281,10 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              style: FilledButton.styleFrom(backgroundColor: tokens.accent),
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.accentText,
+                foregroundColor: AppTokens.foregroundOn(tokens.accentText),
+              ),
               child: const Text('Resume'),
             ),
           ],

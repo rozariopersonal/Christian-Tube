@@ -7,8 +7,11 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
 import { UserPlaylist } from '../models/playlist.model';
 import { PlaylistService } from '../services/playlist.service';
 import { VideoLibraryService } from '../services/video-library.service';
@@ -16,7 +19,7 @@ import { VideoLibraryService } from '../services/video-library.service';
 @Component({
   selector: 'app-playlists-page',
   standalone: true,
-  imports: [RouterLink, FormsModule, ModalSheetComponent],
+  imports: [RouterLink, FormsModule, CaModalSheetComponent, CaButtonComponent, CaIconButtonComponent, CaSearchBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="playlists-page max-width-box max-width-box--standard">
@@ -33,14 +36,13 @@ import { VideoLibraryService } from '../services/video-library.service';
             }
           </p>
         </div>
-        <button
-          type="button"
-          class="pill-chip active"
-          (click)="openCreate()"
-        >
-          <span class="material-symbols-rounded btn-icon" aria-hidden="true">add</span>
-          New Playlist
-        </button>
+        <ca-button
+          variant="filled"
+          size="sm"
+          leadingIcon="add"
+          label="New Playlist"
+          (clicked)="openCreate()"
+        />
       </header>
 
       @if (recentlyDeleted(); as deleted) {
@@ -49,43 +51,24 @@ import { VideoLibraryService } from '../services/video-library.service';
             Deleted <strong>{{ deleted.title }}</strong>.
           </span>
           <div class="undo-actions">
-            <button type="button" class="pill-chip active undo-btn" (click)="undoDelete()">
-              Undo
-            </button>
-            <button
-              type="button"
-              class="icon-btn small-btn"
-              aria-label="Dismiss undo notice"
-              (click)="recentlyDeleted.set(null)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">close</span>
-            </button>
+            <ca-button variant="filled" size="sm" class="undo-btn" label="Undo" (clicked)="undoDelete()" />
+            <ca-icon-button
+              icon="close"
+              label="Dismiss undo notice"
+              size="sm"
+              (clicked)="recentlyDeleted.set(null)"
+            />
           </div>
         </div>
       }
 
       @if (playlistService.playlists().length > 0) {
-        <div class="filter-bar" role="search">
-          <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
-          <input
-            type="search"
-            class="search-input"
-            placeholder="Filter playlists..."
-            aria-label="Filter playlists"
-            [ngModel]="searchQuery()"
-            (ngModelChange)="searchQuery.set($event)"
-          />
-          @if (searchQuery()) {
-            <button
-              type="button"
-              class="icon-btn small-btn"
-              aria-label="Clear filter"
-              (click)="searchQuery.set('')"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">close</span>
-            </button>
-          }
-        </div>
+        <ca-search-bar
+          placeholder="Filter playlists..."
+          ariaLabel="Filter playlists"
+          [value]="searchQuery()"
+          (valueChange)="searchQuery.set($event)"
+        />
       }
 
       @if (playlistService.playlists().length === 0) {
@@ -95,19 +78,18 @@ import { VideoLibraryService } from '../services/video-library.service';
           <p class="muted">
             Organize sermons and teachings into personal playlists synced across your devices.
           </p>
-          <button type="button" class="pill-chip active" (click)="openCreate()">
-            <span class="material-symbols-rounded btn-icon" aria-hidden="true">add</span>
+          <ca-button variant="filled" size="sm" leadingIcon="add" (clicked)="openCreate()">
             New Playlist
-          </button>
+          </ca-button>
         </div>
       } @else if (filteredPlaylists().length === 0) {
         <div class="state-card" role="status">
           <span class="material-symbols-rounded state-icon" aria-hidden="true">search_off</span>
           <h2>No matching playlists</h2>
           <p class="muted">No playlists match "{{ searchQuery().trim() }}".</p>
-          <button type="button" class="pill-chip" (click)="searchQuery.set('')">
+          <ca-button variant="outlined" size="sm" (clicked)="searchQuery.set('')">
             Clear filter
-          </button>
+          </ca-button>
         </div>
       } @else {
         <div class="playlist-grid" role="list" aria-label="Playlists">
@@ -139,16 +121,16 @@ import { VideoLibraryService } from '../services/video-library.service';
                   <p class="card-desc">{{ pl.description }}</p>
                 }
                 <div class="card-actions">
-                  <button
-                    type="button"
-                    class="pill-chip active"
+                  <ca-button
+                    variant="filled"
+                    size="sm"
+                    leadingIcon="play_arrow"
                     [disabled]="pl.videos.length === 0"
-                    [attr.aria-label]="'Play all videos in ' + pl.title"
-                    (click)="playAll(pl)"
+                    [ariaLabel]="'Play all videos in ' + pl.title"
+                    (clicked)="playAll(pl)"
                   >
-                    <span class="material-symbols-rounded btn-icon" aria-hidden="true">play_arrow</span>
                     Play All
-                  </button>
+                  </ca-button>
                   <button
                     type="button"
                     class="icon-btn small-btn"
@@ -185,7 +167,7 @@ import { VideoLibraryService } from '../services/video-library.service';
       }
 
       @if (formOpen()) {
-        <app-modal-sheet
+        <ca-modal-sheet [open]="true"
           [title]="editingPlaylist() ? 'Edit Playlist' : 'New Playlist'"
           (closed)="closeForm()"
         >
@@ -224,41 +206,25 @@ import { VideoLibraryService } from '../services/video-library.service';
               ></textarea>
             </label>
             <div class="modal-actions">
-              <button type="button" class="pill-chip" (click)="closeForm()">
-                Cancel
-              </button>
-              <button type="submit" class="pill-chip active">
-                {{ editingPlaylist() ? 'Save' : 'Create' }}
-              </button>
+              <ca-button variant="ghost" size="sm" label="Cancel" (clicked)="closeForm()" />
+              <ca-button type="submit" variant="filled" size="sm" [label]="editingPlaylist() ? 'Save' : 'Create'" />
             </div>
           </form>
-        </app-modal-sheet>
+        </ca-modal-sheet>
       }
 
       @if (deletingPlaylist(); as target) {
-        <app-modal-sheet title="Delete Playlist" (closed)="deletingPlaylist.set(null)">
+        <ca-modal-sheet [open]="true" title="Delete Playlist" (closed)="deletingPlaylist.set(null)">
           <div class="confirm-body">
             <p class="confirm-text">
               Delete <strong>{{ target.title }}</strong>? This removes the playlist but keeps all videos on the platform.
             </p>
             <div class="modal-actions">
-              <button
-                type="button"
-                class="pill-chip"
-                (click)="deletingPlaylist.set(null)"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="pill-chip danger-chip"
-                (click)="executeDelete()"
-              >
-                Delete
-              </button>
+              <ca-button variant="ghost" size="sm" label="Cancel" (clicked)="deletingPlaylist.set(null)" />
+              <ca-button variant="danger" size="sm" label="Delete" (clicked)="executeDelete()" />
             </div>
           </div>
-        </app-modal-sheet>
+        </ca-modal-sheet>
       }
     </div>
   `,
@@ -465,9 +431,7 @@ import { VideoLibraryService } from '../services/video-library.service';
         gap: 6px;
         flex-wrap: wrap;
       }
-
-      .card-actions .pill-chip:disabled,
-      .card-actions .icon-btn:disabled {
+.card-actions .icon-btn:disabled {
         opacity: 0.45;
         cursor: not-allowed;
       }
@@ -574,7 +538,7 @@ import { VideoLibraryService } from '../services/video-library.service';
 export class PlaylistsComponent {
   readonly playlistService = inject(PlaylistService);
   private readonly library = inject(VideoLibraryService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
   private readonly router = inject(Router);
 
   readonly searchQuery = signal<string>('');

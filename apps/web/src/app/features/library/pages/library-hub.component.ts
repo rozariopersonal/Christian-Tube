@@ -5,6 +5,10 @@ import {
   computed,
   inject,
 } from '@angular/core';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { RouterLink } from '@angular/router';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { SUPPORTED_LANGUAGES, canonicalLanguageCode } from '../../../shared/ui/language-meta';
@@ -16,7 +20,7 @@ import { SongsService } from '../../songs/services/songs.service';
 @Component({
   selector: 'app-library-hub',
   standalone: true,
-  imports: [RouterLink, BookCardComponent],
+  imports: [RouterLink, BookCardComponent, CaIconButtonComponent, CaErrorStateComponent, CaEmptyStateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-width-box library-page max-width-box--standard">
@@ -26,15 +30,11 @@ import { SongsService } from '../../songs/services/songs.service';
           <p class="subtitle">Books • Articles • Songbook</p>
         </div>
         <div class="header-actions">
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="Refresh library"
-            title="Refresh library"
-            (click)="refresh()"
-          >
-            <span class="material-symbols-rounded">refresh</span>
-          </button>
+          <ca-icon-button
+            icon="refresh"
+            label="Refresh library"
+            (clicked)="refresh()"
+          />
         </div>
       </header>
 
@@ -81,13 +81,11 @@ import { SongsService } from '../../songs/services/songs.service';
       }
 
       @if (allCatalogsFailed()) {
-        <div class="state-card error-card" role="alert">
-          <span class="material-symbols-rounded state-ico error-ico">error_outline</span>
-          <p class="muted">Unable to load library catalogs. Please check your connection and try again.</p>
-          <button type="button" class="pill-chip active" (click)="refresh()">
-            Retry
-          </button>
-        </div>
+        <ca-error-state
+          title="Unable to load library catalogs"
+          message="Please check your connection and try again."
+          (retry)="refresh()"
+        />
       } @else if (!hasAnyContent() && isLoading()) {
         <div class="kpi-grid" aria-hidden="true">
           @for (_ of [1, 2, 3]; track $index) {
@@ -176,10 +174,11 @@ import { SongsService } from '../../songs/services/songs.service';
         </section>
 
         @if (!hasAnyContent()) {
-          <div class="state-card">
-            <span class="material-symbols-rounded state-ico">search_off</span>
-            <p class="muted">No library content found for the selected language.</p>
-          </div>
+          <ca-empty-state
+            icon="search_off"
+            title="No library content found"
+            description="No library content found for the selected language."
+          />
         } @else {
           @if (shelfBooks().length > 0) {
             <section class="shelf-section">
@@ -413,7 +412,7 @@ import { SongsService } from '../../songs/services/songs.service';
         height: 36px;
         padding: 0 16px;
         border-radius: 10px;
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 13px;
         font-weight: 600;

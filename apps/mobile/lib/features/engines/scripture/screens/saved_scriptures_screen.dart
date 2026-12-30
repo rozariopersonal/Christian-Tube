@@ -342,7 +342,7 @@ class _SavedScripturesScreenState extends State<SavedScripturesScreen> {
                       final pngBytes = await ScriptureGraphicGenerator.generateStoryImage(
                         card: card,
                         activeVersionId: version,
-                        fontFamily: 'Playfair',
+                        fontFamily: 'Playfair Display',
                         fontSizeScale: 1.0,
                         textColorHex: '#FFFFFF',
                         isDark: context.isDark,

@@ -92,13 +92,15 @@ describe('App & Phase 1 Core Services', () => {
     TestBed.flushEffects();
     expect(root.getAttribute('data-accent')).toBe('midnightBlue');
     expect(root.style.getPropertyValue('--accent')).toBe('#1E40AF');
-    expect(root.style.getPropertyValue('--on-accent')).toBe('#FFFFFF');
+    // In dark AMOLED mode, accentText is lightened for >= 4.5:1 surface contrast,
+    // so on-accent (derived from accentText, matching Flutter) picks dark ink.
+    expect(root.style.getPropertyValue('--on-accent')).toBe('#000000');
 
     // YouTube Black uses a light foreground accent in dark/AMOLED mode
     theme.setColorTheme('youtubeBlack');
     TestBed.flushEffects();
     expect(root.style.getPropertyValue('--accent')).toBe('#FFFFFF');
-    expect(root.style.getPropertyValue('--on-accent')).toBe('#0F172A');
+    expect(root.style.getPropertyValue('--on-accent')).toBe('#000000');
 
     theme.setAmoled(false);
     TestBed.flushEffects();
@@ -170,10 +172,7 @@ describe('App & Phase 1 Core Services', () => {
 
     const shell = fixture.componentInstance;
     const miniRoutes = shell.miniRailNav.map((d) => d.route);
-    const channelsMiniIdx = miniRoutes.indexOf('/channels');
-    const settingsMiniIdx = miniRoutes.indexOf('/settings');
-    expect(channelsMiniIdx).toBeGreaterThan(-1);
-    expect(channelsMiniIdx).toBe(settingsMiniIdx - 1);
+    expect(miniRoutes).toEqual(['/feed', '/shorts', '/bible', '/library', '/words', '/audio']);
 
     const studyRoutes = shell.studyNav.map((d) => d.route);
     const channelsStudyIdx = studyRoutes.indexOf('/channels');

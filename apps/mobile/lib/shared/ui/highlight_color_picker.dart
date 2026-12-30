@@ -213,8 +213,8 @@ class _ColorSwatch extends StatelessWidget {
               shape: BoxShape.circle,
               border: selected
                   ? Border.all(
-                      color: onColor == const Color(0xFFFFFFFF)
-                          ? Colors.white
+                      color: onColor == context.tokens.onScrim
+                          ? context.tokens.onScrim
                           : Theme.of(context).colorScheme.primary,
                       width: 3,
                     )

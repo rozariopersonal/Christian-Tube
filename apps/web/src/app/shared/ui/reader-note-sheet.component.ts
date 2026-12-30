@@ -8,15 +8,16 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ModalSheetComponent } from './modal-sheet.component';
+import { CaModalSheetComponent } from './feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from './primitives/ca-button.component';
 
 @Component({
   selector: 'app-reader-note-sheet',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent],
+  imports: [FormsModule, CaModalSheetComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet [title]="title()" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" [title]="title()" (closed)="closed.emit()">
       @if (previewText().trim()) {
         <blockquote class="note-context-preview">{{ previewText() }}</blockquote>
       }
@@ -48,20 +49,20 @@ import { ModalSheetComponent } from './modal-sheet.component';
           </button>
         }
         <div class="modal-primary-actions">
-          <button type="button" class="pill-chip" (click)="closed.emit()">
+          <ca-button variant="outlined" size="sm" (clicked)="closed.emit()">
             Cancel
-          </button>
-          <button
-            type="button"
-            class="pill-chip active"
+          </ca-button>
+          <ca-button
+            variant="filled"
+            size="sm"
             [disabled]="!canSave()"
-            (click)="submit()"
+            (clicked)="submit()"
           >
             Save Note
-          </button>
+          </ca-button>
         </div>
       </div>
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `
@@ -141,7 +142,7 @@ import { ModalSheetComponent } from './modal-sheet.component';
       }
 
       .pill-chip.active {
-        background: var(--accent);
+        background: var(--accent-text);
         color: var(--on-accent);
         border-color: transparent;
       }

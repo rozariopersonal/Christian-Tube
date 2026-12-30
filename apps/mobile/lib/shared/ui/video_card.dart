@@ -92,7 +92,8 @@ class VideoCard extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            video.groupName != null && video.groupName!.isNotEmpty
+                            video.groupName != null &&
+                                    video.groupName!.isNotEmpty
                                 ? '${video.channelTitle} · ${video.groupName}'
                                 : video.channelTitle,
                             maxLines: 1,
@@ -125,8 +126,8 @@ class VideoCard extends StatelessWidget {
                         builder: (context, _) {
                           final isFavourite =
                               UserService().isVideoFavourite(video.id);
-                          final inWatchLater =
-                              WatchLaterService.instance.isWatchLater(video.id);
+                          final inWatchLater = WatchLaterService.instance
+                              .isWatchLater(video.id);
                           return Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -145,14 +146,16 @@ class VideoCard extends StatelessWidget {
                                     : 'Save to Favourites',
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(
-                                    minWidth: 28, minHeight: 36),
+                                    minWidth: 32, minHeight: 40),
                                 style: IconButton.styleFrom(
-                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  minimumSize: const Size(28, 36),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  minimumSize: const Size(32, 40),
                                   padding: EdgeInsets.zero,
                                 ),
                                 onPressed: () async {
-                                  final messenger = ScaffoldMessenger.of(context);
+                                  final messenger =
+                                      ScaffoldMessenger.of(context);
                                   final nextFavourite = !isFavourite;
                                   await UserService().setVideoFavourite(
                                     video.id,
@@ -188,14 +191,16 @@ class VideoCard extends StatelessWidget {
                                     : 'Save to Watch Later',
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(
-                                    minWidth: 28, minHeight: 36),
+                                    minWidth: 32, minHeight: 40),
                                 style: IconButton.styleFrom(
-                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  minimumSize: const Size(28, 36),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  minimumSize: const Size(32, 40),
                                   padding: EdgeInsets.zero,
                                 ),
                                 onPressed: () async {
-                                  final messenger = ScaffoldMessenger.of(context);
+                                  final messenger =
+                                      ScaffoldMessenger.of(context);
                                   final saved = await WatchLaterService.instance
                                       .toggleWatchLater(video);
                                   messenger.hideCurrentSnackBar();
@@ -221,10 +226,10 @@ class VideoCard extends StatelessWidget {
                         icon: const Icon(Icons.more_vert, size: 18),
                         padding: EdgeInsets.zero,
                         constraints:
-                            const BoxConstraints(minWidth: 28, minHeight: 36),
+                            const BoxConstraints(minWidth: 32, minHeight: 40),
                         style: IconButton.styleFrom(
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          minimumSize: const Size(28, 36),
+                          minimumSize: const Size(32, 40),
                           padding: EdgeInsets.zero,
                         ),
                         onPressed: () {

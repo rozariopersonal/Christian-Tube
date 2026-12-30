@@ -11,12 +11,13 @@ import {
 import { RouterLink } from '@angular/router';
 import { ChannelService } from '../../features/channels/services/channel.service';
 import { FeedbackModalService } from '../../shared/ui/feedback/feedback-modal.service';
+import { CaDialogComponent } from '../../shared/ui/feedback/ca-dialog.component';
 import { AuthService } from './auth.service';
 
 @Component({
   selector: 'app-account-avatar-menu',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, CaDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="avatar-menu-root">
@@ -40,7 +41,7 @@ import { AuthService } from './auth.service';
             class="avatar-img"
             [src]="auth.currentUser()!.photoUrl"
             [alt]="auth.currentUser()!.displayName"
-          />
+          (error)="$any($event.target).style.display='none'" />
         } @else if (auth.currentUser()) {
           <span class="avatar-initials" aria-hidden="true">
             {{ initials(auth.currentUser()!.displayName) }}
@@ -77,7 +78,7 @@ import { AuthService } from './auth.service';
           @if (auth.currentUser(); as user) {
             <div class="popover-header">
               @if (user.photoUrl) {
-                <img class="popover-avatar" [src]="user.photoUrl" [alt]="user.displayName" />
+                <img class="popover-avatar" [src]="user.photoUrl" [alt]="user.displayName" (error)="$any($event.target).style.display='none'" />
               } @else {
                 <span class="popover-avatar initials">{{ initials(user.displayName) }}</span>
               }
@@ -321,45 +322,23 @@ import { AuthService } from './auth.service';
       }
 
       @if (auth.pendingAccountSwitch(); as sw) {
-        <div
-          class="switch-modal-backdrop"
-          role="presentation"
-          (click)="auth.resolveAccountSwitch(false)"
+        <ca-dialog
+          [open]="true"
+          tone="danger"
+          icon="swap_horiz"
+          title="Switch Google account?"
+          confirmLabel="Switch account"
+          cancelLabel="Cancel"
+          (confirmed)="auth.resolveAccountSwitch(true)"
+          (cancelled)="auth.resolveAccountSwitch(false)"
         >
-          <div
-            class="switch-modal"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="switch-title"
-            aria-describedby="switch-desc"
-            (click)="$event.stopPropagation()"
-          >
-            <h2 id="switch-title" class="switch-title">Switch Google account?</h2>
-            <p id="switch-desc" class="switch-desc">
-              Continue as <strong>{{ sw.nextUser.email || sw.nextUser.displayName }}</strong>?
-              This removes local data saved for
-              <strong>{{ sw.currentUser.email || sw.currentUser.displayName }}</strong>
-              on this device.
-            </p>
-            <div class="confirm-row">
-              <button
-                #switchCancelBtn
-                type="button"
-                class="ghost-btn"
-                (click)="auth.resolveAccountSwitch(false)"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="primary-btn inline"
-                (click)="auth.resolveAccountSwitch(true)"
-              >
-                Switch account
-              </button>
-            </div>
-          </div>
-        </div>
+          <p class="switch-desc">
+            Continue as <strong>{{ sw.nextUser.email || sw.nextUser.displayName }}</strong>?
+            This removes local data saved for
+            <strong>{{ sw.currentUser.email || sw.currentUser.displayName }}</strong>
+            on this device.
+          </p>
+        </ca-dialog>
       }
     </div>
   `,
@@ -428,7 +407,7 @@ import { AuthService } from './auth.service';
         width: 15px;
         height: 15px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         border: 2px solid var(--surface);
         display: grid;
@@ -449,7 +428,7 @@ import { AuthService } from './auth.service';
         height: 17px;
         padding: 0 4px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         border: 2px solid var(--surface);
         font-size: 10px;
@@ -641,7 +620,7 @@ import { AuthService } from './auth.service';
         width: 100%;
         padding: var(--space-2) var(--space-4);
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-body-sm);
         font-weight: 600;
@@ -790,29 +769,6 @@ import { AuthService } from './auth.service';
         gap: var(--space-2);
       }
 
-      .switch-modal-backdrop {
-        position: fixed;
-        inset: 0;
-        background-color: var(--barrier);
-        z-index: var(--z-modal-backdrop);
-        display: grid;
-        place-items: center;
-        padding: var(--space-4);
-      }
-
-      .switch-modal {
-        width: min(380px, 100%);
-        background-color: var(--surface-elevated);
-        border: var(--border-hairline) solid var(--surface-border);
-        border-radius: var(--radius-lg);
-        box-shadow: var(--shadow-4);
-        padding: var(--space-5);
-        z-index: var(--z-modal);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-      }
-
       .switch-title {
         margin: 0;
         font-size: var(--text-title-md);
@@ -855,12 +811,6 @@ export class AccountAvatarMenuComponent {
 
   @ViewChild('popoverEl') popoverEl?: ElementRef<HTMLElement>;
   @ViewChild('triggerBtn') triggerBtn?: ElementRef<HTMLButtonElement>;
-  @ViewChild('switchCancelBtn')
-  set switchCancelBtn(ref: ElementRef<HTMLButtonElement> | undefined) {
-    if (ref) {
-      queueMicrotask(() => ref.nativeElement.focus());
-    }
-  }
 
   private gsiHostRef: ElementRef<HTMLElement> | undefined;
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/dimens.dart';
 import '../../../core/layout/content_width.dart';
+import '../../../core/theme/app_tokens.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/models/video.dart';
 import '../../playlists/services/watch_later_service.dart';
@@ -350,14 +351,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                               item.thumbnail!,
                                               fit: BoxFit.cover,
                                               errorBuilder: (_, __, ___) =>
-                                                  const ColoredBox(
-                                                color: Colors.black12,
-                                                child: Icon(Icons.play_arrow),
+                                                  ColoredBox(
+                                                color: context.tokens.surfaceVariant,
+                                                child: const Icon(Icons.play_arrow),
                                               ),
                                             )
-                                          : const ColoredBox(
-                                              color: Colors.black12,
-                                              child: Icon(Icons.play_arrow),
+                                          : ColoredBox(
+                                              color: context.tokens.surfaceVariant,
+                                              child: const Icon(Icons.play_arrow),
                                             ),
                                     ),
                                   ),
@@ -371,13 +372,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         vertical: 1,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: Colors.black.withValues(alpha: 0.78),
+                                        color: context.tokens.scrim.withValues(alpha: 0.78),
                                         borderRadius: BorderRadius.circular(3),
                                       ),
                                       child: Text(
                                         item.duration!,
-                                        style: const TextStyle(
-                                          color: Colors.white,
+                                        style: TextStyle(
+                                          color: context.tokens.onScrim,
                                           fontSize: 10,
                                           fontWeight: FontWeight.w600,
                                         ),

@@ -135,13 +135,13 @@ describe('SubscriptionsComponent', () => {
     expect(fixture.componentInstance.displayItems().map((v) => v.id)).toEqual(['v2']);
 
     // Clear search
-    root.querySelector<HTMLButtonElement>('.clear-search-btn')!.click();
+    root.querySelector<HTMLButtonElement>('.clear-btn')!.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.displayItems().length).toBe(2);
 
     // Watch status filter
     const watchedChip = Array.from(
-      root.querySelectorAll<HTMLButtonElement>('.status-strip .pill-chip'),
+      root.querySelectorAll<HTMLButtonElement>('.status-strip ca-chip button.chip-main'),
     ).find((b) => b.textContent?.trim() === 'Watched')!;
     watchedChip.click();
     fixture.detectChanges();
