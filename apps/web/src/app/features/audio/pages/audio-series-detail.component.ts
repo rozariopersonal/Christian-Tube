@@ -559,7 +559,7 @@ const MAX_BG_PAGES = 20;
       }
 
       .play-icon {
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 

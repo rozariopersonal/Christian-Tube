@@ -197,7 +197,7 @@ export interface TocSubtitleTarget {
       }
 
       .toc-row.active {
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 

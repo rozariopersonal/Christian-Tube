@@ -119,10 +119,11 @@ Future<T?> showAdaptiveBottomSheet<T>({
   AnimationStyle? sheetAnimationStyle,
 }) {
   final tokens = Theme.of(context).extension<AppTokens>();
+  final barrierAlpha = (tokens?.isDark ?? false) ? 0.56 : 0.32;
   final resolvedBarrierColor = barrierColor ??
       (tokens != null
-          ? tokens.scrim.withValues(alpha: 0.32)
-          : Colors.black.withValues(alpha: 0.32));
+          ? tokens.scrim.withValues(alpha: barrierAlpha)
+          : Colors.black.withValues(alpha: barrierAlpha));
 
   if (ScreenClass.of(context).isCompact) {
     return showModalBottomSheet<T>(

@@ -1196,8 +1196,8 @@ interface ImageSpread {
         top: var(--shell-top-offset);
         z-index: var(--z-topbar);
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(var(--blur-md));
+        -webkit-backdrop-filter: blur(var(--blur-md));
         border-bottom: 1px solid var(--reader-border, var(--surface-border));
       }
 
@@ -1238,7 +1238,7 @@ interface ImageSpread {
         flex-shrink: 0;
         border: 1px solid var(--reader-border, var(--surface-border));
         border-radius: var(--radius-pill);
-        background-color: var(--reader-surface, var(--surface));
+        background-color: var(--reader-bg, var(--surface));
         overflow: hidden;
       }
 
@@ -1529,7 +1529,7 @@ interface ImageSpread {
       }
 
       .pin-btn.active {
-        color: var(--accent);
+        color: var(--accent-text);
         background-color: var(--accent-soft);
       }
 
@@ -1546,7 +1546,7 @@ interface ImageSpread {
         padding: 6px 4px;
         border-radius: var(--radius-sm);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         width: 34px;
       }
 
@@ -1807,7 +1807,7 @@ interface ImageSpread {
         padding: 4px 12px;
         border-radius: var(--radius-pill);
         border: 1px solid var(--reader-border, var(--surface-border));
-        background-color: var(--reader-surface, var(--surface-variant));
+        background-color: var(--reader-bg, var(--surface-variant));
         color: var(--reader-muted, var(--on-surface-muted));
         font-size: 12px;
         font-weight: 600;
@@ -1858,7 +1858,7 @@ interface ImageSpread {
       }
 
       .accent-icon {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .aa-btn {

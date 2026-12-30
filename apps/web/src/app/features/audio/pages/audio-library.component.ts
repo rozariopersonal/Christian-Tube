@@ -503,7 +503,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
 
       .continue-icon {
         font-size: 38px;
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 

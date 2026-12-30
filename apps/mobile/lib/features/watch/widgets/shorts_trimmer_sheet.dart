@@ -1037,16 +1037,11 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                     child: ElevatedButton(
                       onPressed: _isSubmitting ? null : _onPublish,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: tokens.accent,
-                        foregroundColor: tokens.accent.computeLuminance() > 0.45
-                            ? tokens.scrim
-                            : tokens.onScrim,
+                        backgroundColor: tokens.accentText,
+                        foregroundColor: AppTokens.foregroundOn(tokens.accentText),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 14,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
                         ),
                         elevation: 4,
                       ),

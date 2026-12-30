@@ -219,7 +219,7 @@ class _VerseActionBarState extends State<VerseActionBar> {
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Center(
                             child: Container(
-                              width: 36,
+                              width: 32,
                               height: 4,
                               decoration: BoxDecoration(
                                 color: tokens.surfaceBorder,

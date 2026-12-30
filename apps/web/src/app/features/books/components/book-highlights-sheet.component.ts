@@ -248,7 +248,7 @@ interface UnifiedHighlightEntry {
       }
 
       .nb-tab.active {
-        color: var(--accent);
+        color: var(--accent-text);
         border-bottom-color: var(--accent);
       }
 

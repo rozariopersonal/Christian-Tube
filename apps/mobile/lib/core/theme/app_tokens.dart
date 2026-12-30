@@ -12,7 +12,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
   static Color foregroundOn(Color fill) =>
       fill.computeLuminance() > 0.179 ? Colors.black : Colors.white;
 
+  /// Contrasting foreground for raw [accent] fills. For primary filled surfaces
+  /// using [accentText], use `foregroundOn(accentText)` or `colorScheme.onPrimary`.
   Color get onAccent => foregroundOn(accent);
+
+  /// 14% translucent accent tint matching Web `--accent-soft`.
+  Color get accentSoft => accent.withValues(alpha: 0.14);
 
   /// Accent ink adjusted for readability on the app's surfaces and 14% accent-soft fills.
   Color get accentText {
@@ -122,11 +127,11 @@ class AppTokens extends ThemeExtension<AppTokens> {
     surface: Colors.white,
     surfaceVariant: Color(0xFFF1F5F9),
     surfaceElevated: Colors.white,
-    surfaceBorder: Colors.black12,
+    surfaceBorder: Color(0x1F0F172A),
     surfaceBorderStrong: Color(0x3D0F172A),
-    onSurface: Colors.black87,
-    onSurfaceMuted: Colors.black54,
-    onSurfaceDisabled: Colors.black38,
+    onSurface: Color(0xE60F172A),
+    onSurfaceMuted: Color(0x990F172A),
+    onSurfaceDisabled: Color(0x610F172A),
     accent: Color(0xFF3B82F6),
     favourite: Color(0xFFE11D48),
     watchLater: Color(0xFFD97706),
@@ -151,8 +156,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     surfaceElevated: Color(0xFF283548),
     surfaceBorder: Colors.white12,
     surfaceBorderStrong: Color(0x3DFFFFFF),
-    onSurface: Colors.white,
-    onSurfaceMuted: Colors.white60,
+    onSurface: Color(0xFFF8FAFC),
+    onSurfaceMuted: Color(0xADF8FAFC),
     onSurfaceDisabled: Colors.white38,
     accent: Color(0xFF3B82F6),
     favourite: Color(0xFFF43F5E),

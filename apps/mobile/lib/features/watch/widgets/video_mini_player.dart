@@ -193,8 +193,13 @@ class VideoMiniPlayerDock extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                 child: Material(
-                  color: tokens.surface,
-                  elevation: 6,
+                  color: tokens.surfaceElevated,
+                  elevation: 3,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: tokens.surfaceBorder),
+                  ),
                   child: SizedBox(
                     width: width,
                     child: Column(

@@ -266,7 +266,7 @@ class _CreatePlaylistPromptBodyState extends State<_CreatePlaylistPromptBody> {
             if (!widget.isDialog) ...[
               Center(
                 child: Container(
-                  width: 40,
+                  width: 32,
                   height: 4,
                   decoration: BoxDecoration(
                     color: tokens.onSurfaceDisabled.withValues(alpha: 0.4),

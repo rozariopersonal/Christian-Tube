@@ -217,7 +217,7 @@ class _GlossaryEntrySheetState extends State<GlossaryEntrySheet> {
           const SizedBox(height: 10),
           Center(
             child: Container(
-              width: 36,
+              width: 32,
               height: 4,
               decoration: BoxDecoration(
                 color: tokens.surfaceBorder,

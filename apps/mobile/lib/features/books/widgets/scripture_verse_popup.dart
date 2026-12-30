@@ -382,7 +382,7 @@ class _ScriptureVersePopupState extends State<ScriptureVersePopup> {
           if (screen.isCompact)
             Center(
               child: Container(
-                width: 36,
+                width: 32,
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(

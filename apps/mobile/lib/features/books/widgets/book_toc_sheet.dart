@@ -131,7 +131,7 @@ class _BookTocSheetState extends State<BookTocSheet> {
           const SizedBox(height: 12),
           Center(
             child: Container(
-              width: 40,
+              width: 32,
               height: 4,
               decoration: BoxDecoration(
                 color: tokens.surfaceBorder,

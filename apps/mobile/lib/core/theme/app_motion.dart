@@ -9,6 +9,9 @@ class AppMotion {
   static const Duration fast = Duration(milliseconds: 140);
   static const Duration normal = Duration(milliseconds: 220);
   static const Duration emphasis = Duration(milliseconds: 280);
+  static const Duration sheetEnter = Duration(milliseconds: 320);
+  static const Duration sheetExit = Duration(milliseconds: 240);
+  static const Duration shimmer = Duration(milliseconds: 1300);
 
   static const Curve decelerate = Cubic(0.22, 1.0, 0.36, 1.0);
   static const Curve standard = Cubic(0.2, 0.0, 0.0, 1.0);

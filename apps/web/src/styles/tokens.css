@@ -22,7 +22,7 @@
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--on-surface));
   --accent-pressed: color-mix(in srgb, var(--accent) 78%, var(--on-surface));
-  --on-accent: #ffffff;
+  --on-accent: #000000;
 
   /* Semantic Status & Feature Accents — Light */
   --favourite: #e11d48;
@@ -114,6 +114,10 @@
   --radius-lg: 16px;
   --radius-xl: 24px;
   --radius-pill: 9999px;
+
+  /* Modal / Sheet Width Caps */
+  --layout-width-dialog: 440px;
+  --layout-width-sheet: 640px;
 
   /* Borders */
   --border-hairline: 1px;

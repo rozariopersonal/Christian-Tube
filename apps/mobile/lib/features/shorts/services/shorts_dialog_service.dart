@@ -139,7 +139,7 @@ class ShortsDialogService {
               children: [
                 Center(
                   child: Container(
-                    width: 40,
+                    width: 32,
                     height: 4,
                     decoration: BoxDecoration(
                       color: tokens.surfaceBorder,
@@ -341,7 +341,7 @@ class ShortsDialogService {
             children: [
               Center(
                 child: Container(
-                  width: 40,
+                  width: 32,
                   height: 4,
                   decoration: BoxDecoration(
                     color: context.tokens.surfaceBorder,

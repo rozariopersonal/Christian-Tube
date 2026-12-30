@@ -183,12 +183,9 @@ class ScriptureShareModal extends StatelessWidget {
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: tokens.accent,
-                      foregroundColor: tokens.scrim,
+                      backgroundColor: tokens.accentText,
+                      foregroundColor: AppTokens.foregroundOn(tokens.accentText),
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                     ),
                   ),
                 ),

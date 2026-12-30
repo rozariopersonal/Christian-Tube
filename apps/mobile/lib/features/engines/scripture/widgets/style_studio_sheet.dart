@@ -566,8 +566,12 @@ class _StyleStudioSheetState extends State<StyleStudioSheet> {
                 right: 4,
                 child: CircleAvatar(
                   radius: 8,
-                  backgroundColor: context.tokens.accent,
-                  child: Icon(Icons.check, size: 11, color: context.tokens.scrim),
+                  backgroundColor: context.tokens.accentText,
+                  child: Icon(
+                    Icons.check,
+                    size: 11,
+                    color: AppTokens.foregroundOn(context.tokens.accentText),
+                  ),
                 ),
               ),
 

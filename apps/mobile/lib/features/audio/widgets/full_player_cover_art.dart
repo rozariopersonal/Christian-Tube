@@ -17,10 +17,7 @@ class FullPlayerCoverArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTokens.dark
-            : AppTokens.light);
+    final tokens = context.tokens;
 
     final hasWideThumb =
         track.thumbnailUrl != null && track.thumbnailUrl!.isNotEmpty;

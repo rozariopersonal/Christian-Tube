@@ -485,8 +485,8 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
         top: var(--shell-top-offset);
         z-index: var(--z-topbar);
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(var(--blur-md));
+        -webkit-backdrop-filter: blur(var(--blur-md));
         border-bottom: 1px solid var(--reader-border, var(--surface-border));
       }
 
@@ -1072,8 +1072,8 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
         padding: 10px 20px;
         margin-top: 8px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
-        color: var(--on-accent, var(--bg));
+        background-color: var(--accent-text);
+        color: var(--on-accent);
         font-size: 14px;
         font-weight: 600;
         cursor: pointer;

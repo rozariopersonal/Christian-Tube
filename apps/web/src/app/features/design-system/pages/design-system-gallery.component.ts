@@ -1110,7 +1110,7 @@ interface NavGroup {
 
       .nav-group-btn.is-active {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .group-icon {
@@ -1297,7 +1297,7 @@ interface NavGroup {
         padding: 2px 8px;
         border-radius: var(--radius-xs);
         background-color: var(--surface-variant);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .spec-desc {
@@ -1444,7 +1444,7 @@ interface NavGroup {
       .type-role {
         font-family: var(--font-mono);
         font-size: 12px;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .type-specs {

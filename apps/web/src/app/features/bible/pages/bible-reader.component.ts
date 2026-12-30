@@ -992,8 +992,8 @@ interface AppendedBibleChapter {
         z-index: calc(var(--z-base) - 1);
         pointer-events: none;
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(var(--blur-md));
+        -webkit-backdrop-filter: blur(var(--blur-md));
       }
 
       .tb-bible-center {
@@ -1354,7 +1354,7 @@ interface AppendedBibleChapter {
         z-index: calc(var(--z-topbar) + 2);
         min-height: 48px;
         padding-bottom: env(safe-area-inset-bottom, 0px);
-        background-color: var(--reader-surface, var(--surface));
+        background-color: var(--reader-bg, var(--surface));
         color: var(--reader-fg, var(--on-surface));
         border-top: 1px solid var(--reader-border, var(--surface-border));
         display: flex;
@@ -1591,7 +1591,7 @@ interface AppendedBibleChapter {
         padding: 4px 12px;
         border-radius: var(--radius-pill);
         border: 1px solid var(--reader-border, var(--surface-border));
-        background-color: var(--reader-surface, var(--surface-variant));
+        background-color: var(--reader-bg, var(--surface-variant));
         color: var(--reader-muted, var(--on-surface-muted));
         font-size: 12px;
         font-weight: 600;

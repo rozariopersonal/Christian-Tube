@@ -155,12 +155,9 @@ class _WhatsNewScreenState extends State<WhatsNewScreen> {
                     child: FilledButton(
                       onPressed: widget.onContinue,
                       style: FilledButton.styleFrom(
-                        backgroundColor: accent,
-                        foregroundColor: tokens.onScrim,
+                        backgroundColor: tokens.accentText,
+                        foregroundColor: AppTokens.foregroundOn(tokens.accentText),
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
                       ),
                       child: const Text(
                         'Continue to App',

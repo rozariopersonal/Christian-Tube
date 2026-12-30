@@ -125,7 +125,7 @@ class _SaveToPlaylistSheetState extends State<SaveToPlaylistSheet> {
               children: [
                 Center(
                   child: Container(
-                    width: 40,
+                    width: 32,
                     height: 4,
                     decoration: BoxDecoration(
                       color: tokens.onSurfaceDisabled.withValues(alpha: 0.4),

@@ -543,8 +543,8 @@ const ROOT_TAB_PATHS = new Set<string>([
       }
 
       .search-input-wrap:focus-within {
-        border-color: var(--accent);
-        box-shadow: 0 0 0 1px var(--accent);
+        border-color: var(--accent-text);
+        box-shadow: 0 0 0 1px var(--accent-text);
       }
 
       .search-leading {

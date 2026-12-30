@@ -172,7 +172,7 @@ class _NoteEditorSheetState extends State<NoteEditorSheet> {
               children: [
                 Center(
                   child: Container(
-                    width: 36,
+                    width: 32,
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 10),
                     decoration: BoxDecoration(

@@ -117,7 +117,7 @@ import { VideoLibraryService } from '../../features/videos/services/video-librar
       }
 
       .icon-accent {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .icon-watch-later {
