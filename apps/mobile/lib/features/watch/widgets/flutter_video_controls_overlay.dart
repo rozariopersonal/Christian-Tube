@@ -509,17 +509,17 @@ class _FlutterVideoControlsOverlayState
           // Scrub Slider with live drag
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
-              trackHeight: 3.5,
+              trackHeight: 4.5,
               trackShape: const RoundedRectSliderTrackShape(),
               activeTrackColor: context.tokens.accent,
               inactiveTrackColor: tokens.onScrim.withValues(alpha: 0.28),
               thumbColor: context.tokens.accent,
               thumbShape: RoundSliderThumbShape(
-                enabledThumbRadius: _isScrubbing ? 7.5 : 5.5,
+                enabledThumbRadius: _isScrubbing ? 11.0 : 8.0,
                 pressedElevation: 4,
               ),
               overlayColor: context.tokens.accent.withValues(alpha: 0.25),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 24),
             ),
             child: Slider(
               value: curMs,
