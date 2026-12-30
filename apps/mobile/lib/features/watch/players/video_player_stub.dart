@@ -10,6 +10,7 @@ Widget buildPlatformVideoPlayer({
   double? startSeconds,
   bool autoPlay = true,
   ValueChanged<Duration>? onPositionChanged,
+  ValueChanged<Duration>? onDurationChanged,
   ValueChanged<bool>? onPlaybackStateChanged,
   VoidCallback? onEnded,
   bool isFullScreen = false,

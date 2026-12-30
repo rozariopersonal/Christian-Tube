@@ -35,6 +35,7 @@ Widget buildPlatformVideoPlayer({
   double? startSeconds,
   bool autoPlay = true,
   ValueChanged<Duration>? onPositionChanged,
+  ValueChanged<Duration>? onDurationChanged,
   ValueChanged<bool>? onPlaybackStateChanged,
   VoidCallback? onEnded,
   bool isFullScreen = false,
@@ -46,6 +47,7 @@ Widget buildPlatformVideoPlayer({
     startSeconds: startSeconds,
     autoPlay: autoPlay,
     onPositionChanged: onPositionChanged,
+    onDurationChanged: onDurationChanged,
     onPlaybackStateChanged: onPlaybackStateChanged,
     onEnded: onEnded,
     isFullScreen: isFullScreen,
@@ -59,6 +61,7 @@ class _MobileVideoPlayerWrapper extends StatefulWidget {
   final double? startSeconds;
   final bool autoPlay;
   final ValueChanged<Duration>? onPositionChanged;
+  final ValueChanged<Duration>? onDurationChanged;
   final ValueChanged<bool>? onPlaybackStateChanged;
   final VoidCallback? onEnded;
   final bool isFullScreen;
@@ -70,6 +73,7 @@ class _MobileVideoPlayerWrapper extends StatefulWidget {
     this.startSeconds,
     this.autoPlay = true,
     this.onPositionChanged,
+    this.onDurationChanged,
     this.onPlaybackStateChanged,
     this.onEnded,
     this.isFullScreen = false,
@@ -186,6 +190,29 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
         var firstScriptTag = document.getElementsByTagName('script')[0];
         firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
         var player;
+        var lastDuration = 0;
+        function reportDuration() {
+            try {
+                if (player &&
+                    typeof player.getDuration === 'function' &&
+                    window.flutter_inappwebview) {
+                    var dur = player.getDuration();
+                    if (dur && dur > 0 && Math.abs(dur - lastDuration) > 0.25) {
+                        lastDuration = dur;
+                        window.flutter_inappwebview.callHandler('onDurationUpdate', dur);
+                    }
+                }
+            } catch(err){}
+        }
+        function reportCurrentTime() {
+            try {
+                if (player &&
+                    typeof player.getCurrentTime === 'function' &&
+                    window.flutter_inappwebview) {
+                    window.flutter_inappwebview.callHandler('onTimeUpdate', player.getCurrentTime());
+                }
+            } catch(err){}
+        }
         function onYouTubeIframeAPIReady() {
             player = new YT.Player('player', {
                 height: '100%',
@@ -214,11 +241,17 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
                                 ifr.removeAttribute('allowfullscreen');
                                 ifr.setAttribute('donotallowfullscreen', '');
                             }
+                            reportDuration();
+                            reportCurrentTime();
                             if (${widget.autoPlay}) e.target.playVideo();
                         } catch(err){}
                     },
                     'onStateChange': function(event) {
                         try {
+                            reportDuration();
+                            if (event.data === 2) {
+                                reportCurrentTime();
+                            }
                             if (window.flutter_inappwebview) {
                                 window.flutter_inappwebview.callHandler('onStateChange', event.data);
                             }
@@ -228,18 +261,18 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
             });
             setInterval(function() {
                 try {
+                    reportDuration();
                     if (player &&
                         typeof player.getPlayerState === 'function' &&
-                        player.getPlayerState() === 1 &&
-                        typeof player.getCurrentTime === 'function' &&
-                        window.flutter_inappwebview) {
-                        window.flutter_inappwebview.callHandler('onTimeUpdate', player.getCurrentTime());
+                        player.getPlayerState() === 1) {
+                        reportCurrentTime();
                     }
                 } catch(err){}
             }, 500);
         }
         function loadVideoById(id, startSec) {
             try {
+                lastDuration = 0;
                 if (player && typeof player.loadVideoById === 'function') {
                     player.loadVideoById({ videoId: id, startSeconds: startSec || 0 });
                 }
@@ -263,6 +296,9 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
             try {
                 if (player && typeof player.seekTo === 'function') {
                     player.seekTo(sec, true);
+                    if (window.flutter_inappwebview) {
+                        window.flutter_inappwebview.callHandler('onTimeUpdate', sec);
+                    }
                 }
             } catch(err){}
         }
@@ -318,6 +354,19 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
                     final sec = (args[0] as num).toDouble();
                     widget.onPositionChanged
                         ?.call(Duration(milliseconds: (sec * 1000).toInt()));
+                  }
+                },
+              );
+              controller.addJavaScriptHandler(
+                handlerName: 'onDurationUpdate',
+                callback: (args) {
+                  if (!mounted || !_routeVisible) return;
+                  if (args.isNotEmpty && args[0] is num) {
+                    final sec = (args[0] as num).toDouble();
+                    if (sec > 0) {
+                      widget.onDurationChanged
+                          ?.call(Duration(milliseconds: (sec * 1000).toInt()));
+                    }
                   }
                 },
               );

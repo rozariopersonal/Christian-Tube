@@ -525,5 +525,33 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1000));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('renders MediaScrubBar in compact, expanded, and fullscreen modes',
+        (tester) async {
+      // Compact portrait
+      setSurfaceSize(tester, 390, 844);
+      await tester.pumpWidget(createSubject());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('video-scrub-bar')), findsOneWidget);
+      expect(find.text('25:30'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Expanded two-column
+      setSurfaceSize(tester, 1280, 800);
+      await tester.pumpWidget(createSubject());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('video-scrub-bar')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Phone landscape fullscreen
+      setSurfaceSize(tester, 844, 390);
+      await tester.pumpWidget(createSubject());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const ValueKey('video-scrub-bar-fullscreen')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 }
