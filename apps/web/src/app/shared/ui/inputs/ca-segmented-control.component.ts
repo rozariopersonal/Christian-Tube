@@ -38,7 +38,7 @@ export interface CaSegment<T = string> {
             <span class="material-symbols-rounded seg-icon" aria-hidden="true">check</span>
           }
           @if (seg.label) {
-            <span>{{ seg.label }}</span>
+            <span class="seg-label">{{ seg.label }}</span>
           }
         </button>
       }
@@ -71,8 +71,14 @@ export interface CaSegment<T = string> {
         width: 100%;
       }
       .full-width .seg-btn {
-        flex: 1;
+        flex: 1 0 auto;
         min-width: 0;
+      }
+
+      .seg-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .seg-btn {
@@ -104,6 +110,7 @@ export interface CaSegment<T = string> {
 
       .size-sm .seg-btn {
         height: 32px;
+        padding-inline: var(--space-3);
         font-size: var(--text-label-md);
       }
       .size-md .seg-btn {

@@ -407,7 +407,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         height: 16px;
         padding: 0 var(--space-1);
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 10px;
         font-weight: 700;
@@ -561,7 +561,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         justify-content: center;
         padding: 10px var(--space-5);
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-weight: 600;
         font-size: var(--text-body-md);
@@ -639,11 +639,9 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
-
-      .continue-card:focus-visible,
-      .see-all-btn:focus-visible,
-      .follow-channels-cta:focus-visible,
-      .pill-chip:focus-visible {
+.continue-card:focus-visible,
+.see-all-btn:focus-visible,
+.follow-channels-cta:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
@@ -728,7 +726,7 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         width: 28px;
         height: 28px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         display: grid;
         place-items: center;
@@ -771,16 +769,9 @@ const CATEGORY_PREVIEW_LIMIT = 6;
         .series-card:hover .cover-wrap {
           border-color: var(--surface-border-strong);
         }
-
-        .pill-chip:hover {
-          background-color: var(--surface-hover);
-        }
       }
 
       @media (pointer: coarse) {
-        .pill-chip {
-          min-height: var(--control-md);
-        }
 
         .follow-channels-cta {
           min-height: var(--touch-min);

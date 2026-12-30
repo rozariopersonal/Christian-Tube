@@ -103,7 +103,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .switch-track.is-checked .switch-thumb {
-        inset-inline-start: 24px;
+        inset-inline-start: 22px;
         width: 24px;
         height: 24px;
         background-color: var(--on-accent);

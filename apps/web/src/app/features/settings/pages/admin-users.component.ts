@@ -390,31 +390,6 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         font-size: 18px;
       }
 
-      @media (hover: hover) {
-        .admin-users .pill-chip:hover:not(:disabled):not(.active) {
-          background-color: var(--surface-hover);
-        }
-      }
-
-      .admin-users .pill-chip:active:not(:disabled) {
-        background-color: var(--surface-hover);
-        transform: scale(0.98);
-      }
-
-      .admin-users .pill-chip.active,
-      .admin-users .pill-chip[aria-pressed='true'] {
-        color: var(--accent-text);
-      }
-
-      .admin-users .pill-chip:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .admin-users .pill-chip:disabled {
-        opacity: var(--opacity-disabled-fg);
-        cursor: not-allowed;
-      }
 
       .stats-row {
         display: grid;
@@ -786,30 +761,6 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         color: var(--error);
       }
 
-      .confirm-backdrop {
-        position: fixed;
-        inset: 0;
-        background: var(--barrier);
-        display: grid;
-        place-items: center;
-        padding: var(--space-4);
-        z-index: var(--z-modal-backdrop);
-      }
-
-      .confirm-modal {
-        width: 100%;
-        max-width: 420px;
-        background: var(--surface-elevated);
-        border: var(--border-hairline) solid var(--surface-border);
-        border-radius: var(--radius-lg);
-        padding: var(--space-5);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-        box-shadow: var(--shadow-3);
-        z-index: var(--z-modal);
-      }
-
       .confirm-modal h3 {
         margin: 0;
         font-size: var(--text-title-lg);
@@ -863,9 +814,6 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
       }
 
       @media (pointer: coarse) {
-        .admin-users .pill-chip {
-          min-height: 44px;
-        }
 
         .search-box {
           min-height: 44px;

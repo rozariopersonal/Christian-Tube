@@ -261,7 +261,7 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
       }
 
       .close-btn:active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
       }
 

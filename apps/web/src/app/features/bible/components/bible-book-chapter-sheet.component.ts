@@ -212,11 +212,9 @@ export interface BibleSelectionTarget {
           background-color: var(--surface-hover);
         }
       }
-
-      .picker-tab:active,
-      .book-row:active,
-      .ch-cell:active,
-      .pill-chip:active {
+.picker-tab:active,
+.book-row:active,
+.ch-cell:active {
         background-color: var(--accent-soft);
       }
 
@@ -254,7 +252,7 @@ export interface BibleSelectionTarget {
       }
 
       .ch-cell.active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         border-color: var(--accent);
       }
@@ -279,8 +277,7 @@ export interface BibleSelectionTarget {
 
       @media (pointer: coarse) {
         .picker-tab,
-        .ch-cell,
-        .pill-chip {
+        .ch-cell {
           min-height: var(--touch-min);
         }
       }

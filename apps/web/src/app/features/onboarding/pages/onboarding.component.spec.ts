@@ -204,9 +204,15 @@ describe('OnboardingComponent', () => {
     expect(host.querySelector('#customize-panel')).not.toBeNull();
 
     const comp = fixture.componentInstance;
-    const bibleSelect = host.querySelector('#bible-version-select') as HTMLSelectElement;
-    bibleSelect.value = 'KJV';
-    bibleSelect.dispatchEvent(new Event('change'));
+    const selectTrigger = host.querySelector('#customize-panel ca-select button[role="combobox"]') as HTMLButtonElement;
+    selectTrigger.click();
+    fixture.detectChanges();
+    const kjvOption = Array.from(host.querySelectorAll<HTMLButtonElement>('#customize-panel [role="option"]')).find((opt) =>
+      opt.textContent?.includes('KJV'),
+    );
+    expect(kjvOption).toBeTruthy();
+    kjvOption!.click();
+    fixture.detectChanges();
 
     comp.toggleChannel('ch-1');
     comp.selectThemeMode('dark');

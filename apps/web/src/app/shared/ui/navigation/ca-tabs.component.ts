@@ -155,7 +155,7 @@ export interface CaTabItem {
         font-size: var(--text-label-sm);
       }
       .tab-btn.is-active .tab-badge {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
       }
     `,

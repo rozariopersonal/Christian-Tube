@@ -296,13 +296,9 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
         border-color: var(--accent);
         background-color: var(--surface);
       }
-
-      .refresh-btn:focus-visible,
-      .clear-search-btn:focus-visible,
-      .discover-link:focus-visible,
-      .head-actions .pill-chip:focus-visible,
-      .status-strip .pill-chip:focus-visible,
-      .channel-strip .pill-chip:focus-visible {
+.refresh-btn:focus-visible,
+.clear-search-btn:focus-visible,
+.discover-link:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
@@ -440,7 +436,7 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
         align-items: center;
         padding: 10px 18px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 14px;
         font-weight: 600;

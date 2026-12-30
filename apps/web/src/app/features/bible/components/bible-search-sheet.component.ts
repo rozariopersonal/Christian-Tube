@@ -338,22 +338,14 @@ export interface BibleSearchHit {
         .full-results-btn:hover {
           background-color: color-mix(in srgb, var(--accent) 20%, transparent);
         }
-
-        .pill-chip:hover {
-          border-color: var(--accent);
-        }
       }
-
-      .result-row:active,
-      .full-results-btn:active,
-      .pill-chip:active {
+.result-row:active,
+.full-results-btn:active {
         opacity: 0.85;
       }
-
-      .result-row:focus-visible,
-      .full-results-btn:focus-visible,
-      .clear-btn:focus-visible,
-      .pill-chip:focus-visible {
+.result-row:focus-visible,
+.full-results-btn:focus-visible,
+.clear-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
@@ -420,9 +412,7 @@ export interface BibleSearchHit {
           width: var(--touch-min);
           height: var(--touch-min);
         }
-
-        .pill-chip,
-        .full-results-btn {
+.full-results-btn {
           min-height: var(--touch-min);
         }
       }

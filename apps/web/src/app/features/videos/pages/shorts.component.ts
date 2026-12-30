@@ -149,6 +149,7 @@ import { normalizeVideo } from '../models/video.model';
             } @else if (activeEmbedUrl(); as safeUrl) {
               <iframe
                 class="short-media"
+                [style.visibility]="detailsOpen() || noteOpen() ? 'hidden' : 'visible'"
                 [src]="safeUrl"
                 [title]="current.title"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -176,11 +177,12 @@ import { normalizeVideo } from '../models/video.model';
 
             <div class="bottom-overlay">
               <div class="channel-row">
-                @if (current.channelAvatarUrl) {
+                @if (hasVisibleAvatar(current.channelAvatarUrl)) {
                   <img
                     class="overlay-avatar"
                     [src]="current.channelAvatarUrl"
                     [alt]="current.channelTitle"
+                    (error)="markAvatarFailed(current.channelAvatarUrl)"
                   />
                 } @else {
                   <span class="overlay-avatar fallback" aria-hidden="true">
@@ -601,12 +603,13 @@ import { normalizeVideo } from '../models/video.model';
                 <div class="short-scrim">
                   <span class="short-title">{{ s.title }}</span>
                   <div class="short-meta-row">
-                    @if (s.channelAvatarUrl) {
+                    @if (hasVisibleAvatar(s.channelAvatarUrl)) {
                       <img
                         class="tile-avatar"
                         [src]="s.channelAvatarUrl"
                         [alt]="s.channelTitle"
                         loading="lazy"
+                        (error)="markAvatarFailed(s.channelAvatarUrl)"
                       />
                     } @else {
                       <span class="tile-avatar fallback" aria-hidden="true">
@@ -730,29 +733,6 @@ import { normalizeVideo } from '../models/video.model';
         display: none;
       }
 
-      .shorts-filter-strip .pill-chip {
-        flex: 0 0 auto;
-        height: var(--control-sm, 32px);
-        padding-inline: var(--space-3, 12px);
-        font-size: var(--text-body-sm, 13px);
-        font-weight: 500;
-        line-height: 1.25;
-      }
-
-      @media (hover: hover) {
-        .shorts-filter-strip .pill-chip:hover {
-          background-color: var(--surface-hover);
-          border-color: var(--surface-border-strong, var(--surface-border));
-        }
-      }
-
-      .shorts-filter-strip .pill-chip.active,
-      .shorts-filter-strip .pill-chip[aria-pressed='true'] {
-        background-color: var(--accent-soft);
-        border-color: var(--accent);
-        color: var(--accent-text);
-        font-weight: 600;
-      }
 
       .filter-count-badge {
         position: absolute;
@@ -764,7 +744,7 @@ import { normalizeVideo } from '../models/video.model';
         height: 16px;
         padding-inline: 4px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         border: 1.5px solid var(--bg);
         font-size: 10px;
@@ -772,25 +752,18 @@ import { normalizeVideo } from '../models/video.model';
         line-height: 1;
       }
 
-      .shorts-filter-strip .pill-chip.chip-favourite.active,
-      .shorts-filter-strip .pill-chip.chip-favourite[aria-pressed='true'] {
-        background-color: var(--favourite-soft, color-mix(in srgb, var(--favourite) 14%, transparent));
-        border-color: var(--favourite);
-        color: var(--favourite);
+      .shorts-filter-strip ca-chip.chip-favourite {
+        --ca-chip-selected-bg: var(--favourite-soft, color-mix(in srgb, var(--favourite) 14%, transparent));
+        --ca-chip-selected-border: var(--favourite);
+        --ca-chip-selected-fg: var(--favourite);
       }
-
-      .shorts-filter-strip .pill-chip .material-symbols-rounded {
-        font-size: 16px;
-      }
-
-      .shorts-filter-strip .pill-chip:focus-visible,
-      .icon-btn:focus-visible,
-      .short-tile:focus-visible,
-      .stage-pill:focus-visible,
-      .rail-btn:focus-visible,
-      .follow-btn:focus-visible,
-      .channel-link:focus-visible,
-      .player-recovery-btn:focus-visible {
+.icon-btn:focus-visible,
+.short-tile:focus-visible,
+.stage-pill:focus-visible,
+.rail-btn:focus-visible,
+.follow-btn:focus-visible,
+.channel-link:focus-visible,
+.player-recovery-btn:focus-visible {
         outline: var(--border-focus, 2px) solid var(--accent);
         outline-offset: 2px;
       }
@@ -1335,7 +1308,7 @@ import { normalizeVideo } from '../models/video.model';
       }
 
       .player-recovery-btn.primary {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border-color: var(--accent);
         color: var(--on-accent);
       }
@@ -1510,7 +1483,7 @@ import { normalizeVideo } from '../models/video.model';
       }
 
       .follow-btn.active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border-color: var(--accent);
         color: var(--on-accent);
       }
@@ -1532,7 +1505,7 @@ import { normalizeVideo } from '../models/video.model';
         margin-top: 8px;
         padding: 6px 12px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 12px;
         font-weight: 700;
@@ -1693,9 +1666,7 @@ import { normalizeVideo } from '../models/video.model';
           min-width: var(--touch-min);
           min-height: var(--touch-min);
         }
-
-        .stage-pill,
-        .shorts-filter-strip .pill-chip {
+.stage-pill {
           min-height: var(--control-md);
         }
 
@@ -1737,31 +1708,6 @@ import { normalizeVideo } from '../models/video.model';
         color: var(--on-surface-muted);
       }
 
-      .details-backdrop {
-        z-index: var(--z-modal-backdrop);
-      }
-
-      .details-modal {
-        max-width: 460px;
-        width: calc(100% - 32px);
-        padding: 16px;
-        gap: 12px;
-        z-index: var(--z-modal);
-      }
-
-      .details-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-      }
-
-      .details-head h2 {
-        margin: 0;
-        font-size: 16px;
-        font-weight: 700;
-      }
-
       .details-body {
         display: flex;
         flex-direction: column;
@@ -1800,7 +1746,7 @@ import { normalizeVideo } from '../models/video.model';
         margin-top: 4px;
         padding: 10px 16px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 13px;
         font-weight: 700;
@@ -1926,7 +1872,21 @@ export class ShortsComponent implements OnInit, OnDestroy {
   readonly detailsOpen = signal(false);
   readonly filterSheetOpen = signal(false);
   readonly heartBurstVisible = signal(false);
+  private readonly failedAvatarUrls = signal<ReadonlySet<string>>(new Set());
   private heartBurstTimer: ReturnType<typeof setTimeout> | null = null;
+
+  hasVisibleAvatar(url?: string): boolean {
+    return Boolean(url) && !this.failedAvatarUrls().has(url!);
+  }
+
+  markAvatarFailed(url?: string): void {
+    if (!url || this.failedAvatarUrls().has(url)) return;
+    this.failedAvatarUrls.update((set) => {
+      const next = new Set(set);
+      next.add(url);
+      return next;
+    });
+  }
   private lastTapAt = 0;
 
   readonly currentShortNote = computed(() => {

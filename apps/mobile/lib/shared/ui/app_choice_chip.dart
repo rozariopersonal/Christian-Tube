@@ -49,7 +49,9 @@ class AppChoiceChip extends StatelessWidget {
               : Icon(
                   icon,
                   size: 16,
-                  color: selected ? scheme.onPrimary : scheme.primary,
+                  color: selected
+                      ? (outlineSelection ? tokens.onSurface : scheme.onPrimary)
+                      : scheme.primary,
                 )),
       selected: selected,
       onSelected: onSelected,

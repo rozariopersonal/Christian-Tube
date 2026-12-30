@@ -7,6 +7,7 @@ import '../../shared/ui/language_meta.dart';
 import '../../shared/ui/language_selection_row.dart';
 import '../../shared/ui/glass_dialog_frame.dart';
 import '../dimens.dart';
+import '../layout/content_width.dart';
 export '../../features/profile/widgets/ask_ai_settings_page.dart';
 import 'reading_languages.dart';
 
@@ -381,7 +382,7 @@ Future<String?> _showResponseLanguagePicker(
 }) {
   final preferred =
       LibraryLanguagesController.instance.state.selectedLanguages;
-  return showModalBottomSheet<String>(
+  return showAdaptiveBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

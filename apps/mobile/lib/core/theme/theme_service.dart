@@ -143,20 +143,36 @@ class ThemeService extends ChangeNotifier {
     }
   }
 
-  ThemeData get lightTheme {
-    final primaryColor = _accentFor(AppTokens.light);
-
-    final AppTokens tokens = AppTokens.light.copyWith(accent: primaryColor);
+  ThemeData _buildTheme({
+    required Brightness brightness,
+    required Color primaryColor,
+    required AppTokens tokens,
+    required Color navBackground,
+    required TextTheme baseTextTheme,
+  }) {
+    final accentText = tokens.accentText;
+    final onAccent = AppTokens.foregroundOn(accentText);
+    const pillShape = StadiumBorder();
+    final dialogShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(24),
+      side: BorderSide(color: tokens.surfaceBorder),
+    );
+    final outlineBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: tokens.surfaceBorderStrong),
+    );
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      brightness: brightness,
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryColor,
-        brightness: Brightness.light,
-        primary: tokens.accentText,
-        onPrimary: AppTokens.foregroundOn(tokens.accentText),
+        brightness: brightness,
+        primary: accentText,
+        onPrimary: onAccent,
         surface: tokens.surface,
+        error: tokens.error,
+        onError: AppTokens.foregroundOn(tokens.error),
       ),
       scaffoldBackgroundColor: tokens.background,
       extensions: [tokens],
@@ -168,9 +184,131 @@ class ThemeService extends ChangeNotifier {
           side: BorderSide(color: tokens.surfaceBorder),
         ),
       ),
-      textTheme: _getTextTheme(ThemeData.light().textTheme),
-      appBarTheme: AppBarTheme(
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: accentText,
+          foregroundColor: onAccent,
+          minimumSize: const Size(0, 40),
+          shape: pillShape,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          minimumSize: const Size(0, 40),
+          shape: pillShape,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: tokens.onSurface,
+          minimumSize: const Size(0, 40),
+          side: BorderSide(color: tokens.surfaceBorderStrong),
+          shape: pillShape,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: accentText,
+          minimumSize: const Size(0, 40),
+          shape: pillShape,
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: accentText,
+        foregroundColor: onAccent,
+        elevation: 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: tokens.surfaceVariant,
+        selectedColor: accentText,
+        checkmarkColor: onAccent,
+        side: BorderSide(color: tokens.surfaceBorder),
+        shape: pillShape,
+      ),
+      dialogTheme: DialogThemeData(
         backgroundColor: tokens.surface,
+        elevation: 0,
+        shape: dialogShape,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: tokens.surface,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        dragHandleSize: const Size(32, 4),
+        dragHandleColor: tokens.surfaceBorderStrong,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: false,
+        floatingLabelBehavior: FloatingLabelBehavior.auto,
+        border: outlineBorder,
+        enabledBorder: outlineBorder,
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: accentText, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: tokens.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: tokens.error, width: 2),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return accentText;
+          return tokens.surfaceVariant;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.transparent;
+          return tokens.surfaceBorderStrong;
+        }),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return onAccent;
+          return tokens.onSurfaceMuted;
+        }),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return accentText;
+          return Colors.transparent;
+        }),
+        checkColor: WidgetStatePropertyAll(onAccent),
+        side: BorderSide(color: tokens.surfaceBorderStrong, width: 2),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return accentText;
+          return tokens.surfaceBorderStrong;
+        }),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: tokens.surfaceElevated,
+        contentTextStyle: TextStyle(color: tokens.onSurface),
+        actionTextColor: accentText,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: tokens.surfaceBorder),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: tokens.surfaceElevated,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: tokens.surfaceBorder),
+        ),
+      ),
+      textTheme: _getTextTheme(baseTextTheme),
+      appBarTheme: AppBarTheme(
+        backgroundColor: navBackground,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         iconTheme: IconThemeData(color: tokens.onSurface),
@@ -180,13 +318,60 @@ class ThemeService extends ChangeNotifier {
           fontWeight: FontWeight.w600,
         ),
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 64,
+        backgroundColor: navBackground,
+        indicatorColor: Colors.transparent,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            size: 24,
+            color: isSelected ? accentText : tokens.onSurfaceMuted,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 11,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            color: isSelected ? accentText : tokens.onSurfaceMuted,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: navBackground,
+        minWidth: 76,
+        selectedIconTheme: IconThemeData(color: accentText),
+        unselectedIconTheme: IconThemeData(color: tokens.onSurfaceMuted),
+        selectedLabelTextStyle: TextStyle(
+          color: accentText,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+        ),
+        unselectedLabelTextStyle: TextStyle(
+          color: tokens.onSurfaceMuted,
+          fontSize: 11,
+        ),
+      ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: tokens.surface,
-        selectedItemColor: tokens.accentText,
+        backgroundColor: navBackground,
+        selectedItemColor: accentText,
         unselectedItemColor: tokens.onSurfaceMuted,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
       ),
+    );
+  }
+
+  ThemeData get lightTheme {
+    final primaryColor = _accentFor(AppTokens.light);
+    final tokens = AppTokens.light.copyWith(accent: primaryColor);
+    return _buildTheme(
+      brightness: Brightness.light,
+      primaryColor: primaryColor,
+      tokens: tokens,
+      navBackground: tokens.surface,
+      baseTextTheme: ThemeData.light().textTheme,
     );
   }
 
@@ -195,54 +380,24 @@ class ThemeService extends ChangeNotifier {
     final bgColor = _isAmoled ? Colors.black : const Color(0xFF0F172A);
     final cardColor = _isAmoled ? const Color(0xFF0A0A0A) : const Color(0xFF1E293B);
 
-    final AppTokens tokens = AppTokens.dark.copyWith(
+    final tokens = AppTokens.dark.copyWith(
       background: bgColor,
       surface: cardColor,
       surfaceVariant: _isAmoled ? const Color(0xFF141414) : const Color(0xFF162032),
       surfaceElevated: _isAmoled ? const Color(0xFF1C1C1C) : const Color(0xFF283548),
       surfaceBorder: _isAmoled ? const Color(0x24FFFFFF) : null,
+      surfaceBorderStrong: _isAmoled ? const Color(0x42FFFFFF) : null,
+      onSurface: _isAmoled ? Colors.white : null,
+      onSurfaceMuted: _isAmoled ? const Color(0xADFFFFFF) : null,
       accent: primaryColor,
     );
 
-    return ThemeData(
-      useMaterial3: true,
+    return _buildTheme(
       brightness: Brightness.dark,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: primaryColor,
-        brightness: Brightness.dark,
-        primary: tokens.accentText,
-        onPrimary: AppTokens.foregroundOn(tokens.accentText),
-        surface: cardColor,
-      ),
-      scaffoldBackgroundColor: bgColor,
-      extensions: [tokens],
-      cardTheme: CardThemeData(
-        color: cardColor,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: tokens.surfaceBorder),
-        ),
-      ),
-      textTheme: _getTextTheme(ThemeData.dark().textTheme),
-      appBarTheme: AppBarTheme(
-        backgroundColor: bgColor,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        iconTheme: IconThemeData(color: tokens.onSurface),
-        titleTextStyle: TextStyle(
-          color: tokens.onSurface,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: bgColor,
-        selectedItemColor: tokens.accentText,
-        unselectedItemColor: tokens.onSurfaceMuted,
-        type: BottomNavigationBarType.fixed,
-        elevation: 8,
-      ),
+      primaryColor: primaryColor,
+      tokens: tokens,
+      navBackground: bgColor,
+      baseTextTheme: ThemeData.dark().textTheme,
     );
   }
 }

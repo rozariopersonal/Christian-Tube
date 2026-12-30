@@ -265,10 +265,8 @@ export interface ArticleYearGroup {
           color: var(--accent-text);
         }
       }
-
-      .refresh-btn:focus-visible,
-      .pill-chip:focus-visible,
-      .article-title:focus-visible {
+.refresh-btn:focus-visible,
+.article-title:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
@@ -517,9 +515,7 @@ export interface ArticleYearGroup {
           min-width: var(--touch-min);
           min-height: var(--touch-min);
         }
-
-        .pill-chip,
-        .search-box {
+.search-box {
           min-height: var(--touch-min);
         }
       }

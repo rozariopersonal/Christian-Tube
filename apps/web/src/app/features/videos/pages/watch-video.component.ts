@@ -852,30 +852,21 @@ function ensureYouTubeIframeApi(): Promise<void> {
         min-width: 0;
         max-width: 100%;
       }
-
-      .bar-actions .pill-chip {
-        min-height: 36px;
-        font-weight: 600;
-      }
-
-      .bar-actions .pill-chip:focus-visible,
-      .channel-link:focus-visible,
-      .playlist-link:focus-visible,
-      .ts-link:focus-visible,
-      .desc-toggle:focus-visible,
-      .related-row:focus-visible,
-      .load-previous:focus-visible,
-      .recommendations-load-more button:focus-visible,
-      .share-input:focus-visible,
-      .share-head .icon-btn:focus-visible {
+.channel-link:focus-visible,
+.playlist-link:focus-visible,
+.ts-link:focus-visible,
+.desc-toggle:focus-visible,
+.related-row:focus-visible,
+.load-previous:focus-visible,
+.recommendations-load-more button:focus-visible,
+.share-input:focus-visible,
+.share-head .icon-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
-
-      .bar-actions .pill-chip:active,
-      .desc-toggle:active,
-      .load-previous:active,
-      .recommendations-load-more button:active {
+.desc-toggle:active,
+.load-previous:active,
+.recommendations-load-more button:active {
         opacity: 0.78;
       }
 
@@ -901,12 +892,6 @@ function ensureYouTubeIframeApi(): Promise<void> {
         .bar-actions {
           margin-left: 0;
           width: 100%;
-        }
-
-        .bar-actions .pill-chip {
-          height: auto;
-          padding-block: 6px;
-          padding-inline: 11px;
         }
       }
 
@@ -941,7 +926,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
       }
 
       .follow-btn.active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border-color: var(--accent);
         color: var(--on-accent);
       }
@@ -1325,9 +1310,6 @@ function ensureYouTubeIframeApi(): Promise<void> {
       }
 
       @media (pointer: coarse) {
-        .bar-actions .pill-chip {
-          min-height: var(--touch-min);
-        }
 
         .desc-toggle,
         .load-previous,
@@ -1350,7 +1332,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
         border-radius: var(--radius-xs);
         font-size: 10px;
         font-weight: 700;
-        background: var(--accent);
+        background: var(--accent-text);
         color: var(--on-accent);
       }
 

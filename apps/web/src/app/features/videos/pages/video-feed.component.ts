@@ -404,15 +404,13 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         border-color: var(--accent);
         color: var(--accent-text);
       }
-
-      .filters-trigger:focus-visible,
-      .refresh-btn:focus-visible,
-      .icon-btn:focus-visible,
-      .pill-chip:focus-visible,
-      .load-more-btn:focus-visible,
-      .discover-link:focus-visible,
-      .shelf-more:focus-visible,
-      .shelf-card:focus-visible {
+.filters-trigger:focus-visible,
+.refresh-btn:focus-visible,
+.icon-btn:focus-visible,
+.load-more-btn:focus-visible,
+.discover-link:focus-visible,
+.shelf-more:focus-visible,
+.shelf-card:focus-visible {
         outline: var(--border-focus, 2px) solid var(--accent);
         outline-offset: 2px;
       }
@@ -429,7 +427,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         height: 18px;
         padding: 0 5px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-label-sm, 11px);
         font-weight: 700;
@@ -452,46 +450,17 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         display: none;
       }
 
-      .filter-strip .pill-chip {
-        flex: 0 0 auto;
-        height: var(--control-sm, 32px);
-        padding-inline: var(--space-3, 12px);
-        font-size: var(--text-body-sm, 13px);
-        font-weight: 500;
-        line-height: 1.25;
+
+      .filter-strip ca-chip.chip-favourite {
+        --ca-chip-selected-bg: var(--favourite-soft, color-mix(in srgb, var(--favourite) 14%, transparent));
+        --ca-chip-selected-border: var(--favourite);
+        --ca-chip-selected-fg: var(--favourite);
       }
 
-      @media (hover: hover) {
-        .filter-strip .pill-chip:hover {
-          background-color: var(--surface-hover);
-          border-color: var(--surface-border-strong, var(--surface-border));
-        }
-      }
-
-      .filter-strip .pill-chip.active,
-      .filter-strip .pill-chip[aria-pressed='true'] {
-        background-color: var(--accent-soft);
-        border-color: var(--accent);
-        color: var(--accent-text);
-        font-weight: 600;
-      }
-
-      .filter-strip .pill-chip.chip-favourite.active,
-      .filter-strip .pill-chip.chip-favourite[aria-pressed='true'] {
-        background-color: var(--favourite-soft, color-mix(in srgb, var(--favourite) 14%, transparent));
-        border-color: var(--favourite);
-        color: var(--favourite);
-      }
-
-      .filter-strip .pill-chip.chip-watch-later.active,
-      .filter-strip .pill-chip.chip-watch-later[aria-pressed='true'] {
-        background-color: var(--watch-later-soft, color-mix(in srgb, var(--watch-later) 14%, transparent));
-        border-color: var(--watch-later);
-        color: var(--watch-later);
-      }
-
-      .filter-strip .pill-chip .material-symbols-rounded {
-        font-size: 16px;
+      .filter-strip ca-chip.chip-watch-later {
+        --ca-chip-selected-bg: var(--watch-later-soft, color-mix(in srgb, var(--watch-later) 14%, transparent));
+        --ca-chip-selected-border: var(--watch-later);
+        --ca-chip-selected-fg: var(--watch-later);
       }
 
       .refresh-btn {
@@ -731,7 +700,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         align-items: center;
         padding: 10px 18px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 14px;
         font-weight: 600;

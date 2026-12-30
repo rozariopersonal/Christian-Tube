@@ -157,33 +157,7 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
         margin-top: var(--space-3);
       }
 
-      @media (hover: hover) {
-        .pill-chip:not(.active):hover {
-          background-color: var(--surface-hover);
-          border-color: var(--surface-border-strong);
-        }
 
-        .pill-chip.active:hover {
-          border-color: var(--accent-hover);
-        }
-      }
-
-      .pill-chip:active {
-        opacity: 0.85;
-      }
-
-      .pill-chip:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      @media (pointer: coarse) {
-        .sheet-actions .pill-chip,
-        .status-box .pill-chip {
-          min-height: var(--touch-min);
-          padding-inline: var(--space-4);
-        }
-      }
     `,
   ],
 })

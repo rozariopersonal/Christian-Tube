@@ -435,11 +435,9 @@ export interface BibleNoteEntry {
       .clear-all-btn:active {
         background-color: var(--error-soft);
       }
-
-      .tab-btn:active,
-      .row-main:active,
-      .mini-btn:active,
-      .pill-chip:active {
+.tab-btn:active,
+.row-main:active,
+.mini-btn:active {
         opacity: 0.85;
       }
 
@@ -475,9 +473,7 @@ export interface BibleNoteEntry {
         display: flex;
         gap: 6px;
       }
-
-      .pill-chip.danger,
-      .mini-btn.danger {
+.mini-btn.danger {
         background-color: var(--error);
         color: var(--on-error);
         border-color: transparent;
@@ -625,8 +621,7 @@ export interface BibleNoteEntry {
         .tab-btn,
         .clear-all-btn,
         .icon-action-btn,
-        .mini-btn,
-        .pill-chip {
+        .mini-btn {
           min-height: var(--touch-min);
         }
 

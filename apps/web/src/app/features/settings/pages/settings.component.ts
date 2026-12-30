@@ -21,6 +21,7 @@ import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-shee
 import { FeedbackModalService } from '../../../shared/ui/feedback/feedback-modal.service';
 import { CaSliderComponent } from '../../../shared/ui/inputs/ca-slider.component';
 import { CaSwitchComponent } from '../../../shared/ui/inputs/ca-switch.component';
+import { CaSelectComponent, CaSelectOption } from '../../../shared/ui/inputs/ca-select.component';
 import { SUPPORTED_LANGUAGES } from '../../../shared/ui/language-meta';
 import { BIBLE_VERSIONS } from '../../bible/models/bible.model';
 import { ChannelService } from '../../channels/services/channel.service';
@@ -41,6 +42,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
     CaChipComponent,
     CaSwitchComponent,
     CaSliderComponent,
+    CaSelectComponent,
     CaModalSheetComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -222,26 +224,12 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         </div>
 
         <div class="field-group">
-          <label class="label" for="primary-bible">Primary Bible Version</label>
-          <select
-            id="primary-bible"
-            class="app-native-select select-input"
-            [ngModel]="appearance.primaryBibleVersion().toLowerCase()"
-            (ngModelChange)="appearance.setPrimaryBibleVersion($event)"
-          >
-            <optgroup label="Preferred Languages">
-              @for (v of preferredBibleVersions(); track v.id) {
-                <option [value]="v.id">{{ v.label }} ({{ v.language }})</option>
-              }
-            </optgroup>
-            @if (otherBibleVersions().length > 0) {
-              <optgroup label="Other Languages">
-                @for (v of otherBibleVersions(); track v.id) {
-                  <option [value]="v.id">{{ v.label }} ({{ v.language }})</option>
-                }
-              </optgroup>
-            }
-          </select>
+          <ca-select
+            label="Primary Bible Version"
+            [options]="bibleVersionSelectOptions()"
+            [value]="appearance.primaryBibleVersion().toLowerCase()"
+            (valueChange)="appearance.setPrimaryBibleVersion($event)"
+          />
         </div>
       </section>
 
@@ -615,31 +603,6 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         gap: var(--space-2);
       }
 
-      .pill-chip {
-        transition:
-          background-color var(--dur-fast) var(--ease-standard),
-          border-color var(--dur-fast) var(--ease-standard),
-          color var(--dur-fast) var(--ease-standard);
-      }
-
-      .pill-chip:active:not(:disabled) {
-        transform: scale(0.98);
-      }
-
-      .pill-chip:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
-
-      @media (hover: hover) {
-        .pill-chip:hover:not(:disabled):not(.active) {
-          background-color: var(--surface-hover);
-        }
-      }
-
-      .pill-chip.active {
-        color: var(--accent-text);
-      }
 
       .btn-icon {
         font-size: 18px;
@@ -762,7 +725,6 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       }
 
       @media (pointer: coarse) {
-        .pill-chip,
         .select-input,
         .toggle-row {
           min-height: 44px;
@@ -828,6 +790,17 @@ export class SettingsComponent {
     const prefIds = new Set(this.preferredBibleVersions().map((v) => v.id));
     return BIBLE_VERSIONS.filter((v) => !prefIds.has(v.id));
   });
+  readonly bibleVersionSelectOptions = computed<CaSelectOption<string>[]>(() => [
+    ...this.preferredBibleVersions().map((v) => ({
+      value: v.id,
+      label: `${v.label} (${v.language})`,
+    })),
+    ...this.otherBibleVersions().map((v) => ({
+      value: v.id,
+      label: `${v.label} (${v.language})`,
+      subtitle: 'Other languages',
+    })),
+  ]);
   readonly languages = Object.values(SUPPORTED_LANGUAGES).filter(
     (l) => l.code.toLowerCase() !== 'all',
   );

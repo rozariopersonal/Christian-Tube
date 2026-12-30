@@ -357,7 +357,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
                 </div>
               </div>
               <ca-button
-                variant="tonal"
+                variant="filled"
                 size="sm"
                 leadingIcon="menu_book"
                 (clicked)="openInBible(item)"
@@ -518,13 +518,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
       .filter-count {
         position: absolute;
-        top: 1px;
-        right: 1px;
+        top: -2px;
+        right: -2px;
         min-width: 14px;
         height: 14px;
         padding: 0 3px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 9.5px;
         font-weight: 700;
@@ -850,45 +850,6 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         overflow-wrap: break-word;
       }
 
-      .read-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 36px;
-        padding: 0 14px;
-        border-radius: var(--radius-pill);
-        background-color: var(--on-scrim);
-        color: var(--scrim);
-        font-size: 13px;
-        font-weight: 600;
-        transition:
-          opacity var(--dur-fast) var(--ease-standard),
-          transform var(--dur-fast) var(--ease-standard);
-      }
-
-      .read-btn:active {
-        opacity: 0.84;
-        transform: scale(0.98);
-      }
-
-      .read-btn:focus-visible {
-        outline: var(--border-focus) solid var(--on-scrim);
-        outline-offset: 2px;
-      }
-
-      .light-stage .read-btn {
-        background-color: var(--on-surface);
-        color: var(--surface);
-      }
-
-      .light-stage .read-btn:focus-visible {
-        outline-color: var(--accent);
-      }
-
-      .read-btn .material-symbols-rounded {
-        font-size: 18px;
-      }
-
       @media (max-width: 479px) {
         .stage-body {
           flex-direction: column;
@@ -910,41 +871,6 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         max-width: 380px;
       }
 
-      .action-pill-btn {
-        height: 36px;
-        padding: 0 16px;
-        border-radius: var(--radius-pill);
-        background-color: var(--on-scrim);
-        color: var(--scrim);
-        font-size: 13px;
-        font-weight: 600;
-        transition:
-          opacity var(--dur-fast) var(--ease-standard),
-          background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .action-pill-btn:active {
-        opacity: 0.84;
-      }
-
-      .action-pill-btn:focus-visible {
-        outline: var(--border-focus) solid var(--on-scrim);
-        outline-offset: 2px;
-      }
-
-      .light-stage .action-pill-btn {
-        background-color: var(--accent);
-        color: var(--on-accent);
-      }
-
-      .light-stage .action-pill-btn:active {
-        background-color: var(--accent-pressed);
-      }
-
-      .light-stage .action-pill-btn:focus-visible {
-        outline-color: var(--accent);
-      }
-
       @media (hover: hover) {
         .tb-action-btn:hover:not(:disabled) {
           background-color: var(--surface-hover);
@@ -956,16 +882,6 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
         .light-stage .verse-scroll::-webkit-scrollbar-thumb:hover {
           background-color: color-mix(in srgb, var(--on-surface) 35%, transparent);
-        }
-
-        .read-btn:hover,
-        .action-pill-btn:hover {
-          opacity: 0.92;
-        }
-
-        .light-stage .action-pill-btn:hover {
-          opacity: 1;
-          background-color: var(--accent-hover);
         }
       }
 

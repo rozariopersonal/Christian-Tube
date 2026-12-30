@@ -34,6 +34,7 @@ import { ChannelService } from '../../channels/services/channel.service';
 import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
+import { CaSelectComponent, CaSelectOption } from '../../../shared/ui/inputs/ca-select.component';
 
 const LANGUAGES = Object.values(SUPPORTED_LANGUAGES)
   .filter((l) => l.code !== 'All')
@@ -66,7 +67,7 @@ const DEFAULT_START_PAGE_OPTIONS = [
 @Component({
   selector: 'app-onboarding',
   standalone: true,
-  imports: [CaButtonComponent, CaChipComponent, CaSearchBarComponent],
+  imports: [CaButtonComponent, CaChipComponent, CaSearchBarComponent, CaSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="onboarding-wrap max-width-box">
@@ -163,28 +164,12 @@ const DEFAULT_START_PAGE_OPTIONS = [
           @if (showCustomize()) {
             <div id="customize-panel" class="customize-panel">
               <div class="customize-group">
-                <label for="bible-version-select" class="group-label">Primary Bible Version</label>
-                <select
-                  id="bible-version-select"
-                  class="bible-select"
+                <ca-select
+                  label="Primary Bible Version"
+                  [options]="bibleVersionSelectOptions()"
                   [value]="effectiveBibleVersionId()"
-                  (change)="onBibleVersionChange($event)"
-                >
-                  @for (ver of availableBibleVersions().preferred; track ver.id) {
-                    <option [value]="ver.id.toUpperCase()">
-                      {{ ver.label }} — {{ ver.fullName }}
-                    </option>
-                  }
-                  @if (availableBibleVersions().others.length > 0) {
-                    <optgroup label="Other versions">
-                      @for (ver of availableBibleVersions().others; track ver.id) {
-                        <option [value]="ver.id.toUpperCase()">
-                          {{ ver.label }} — {{ ver.fullName }}
-                        </option>
-                      }
-                    </optgroup>
-                  }
-                </select>
+                  (valueChange)="bibleVersionOverride.set($event)"
+                />
               </div>
 
               @if (suggestedChannels().length > 0) {
@@ -510,34 +495,6 @@ const DEFAULT_START_PAGE_OPTIONS = [
         gap: var(--space-2);
       }
 
-      .onboarding-wrap .pill-chip {
-        max-width: 100%;
-        height: auto;
-        min-height: var(--control-sm);
-        padding-block: var(--space-1);
-        white-space: normal;
-        text-align: left;
-      }
-
-      .onboarding-wrap .pill-chip:active:not(:disabled) {
-        transform: scale(0.98);
-      }
-
-      @media (hover: hover) {
-        .onboarding-wrap .pill-chip:hover:not(:disabled):not(.active) {
-          background-color: var(--surface-hover);
-        }
-      }
-
-      .onboarding-wrap .pill-chip.active,
-      .onboarding-wrap .pill-chip[aria-pressed='true'] {
-        color: var(--accent-text);
-      }
-
-      .onboarding-wrap .pill-chip:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
 
       .customize-section {
         border-top: var(--border-hairline) solid var(--surface-border);
@@ -728,7 +685,7 @@ const DEFAULT_START_PAGE_OPTIONS = [
         min-height: var(--control-lg);
         padding: var(--space-3) var(--space-5);
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-title-md);
         font-weight: 700;
@@ -760,7 +717,6 @@ const DEFAULT_START_PAGE_OPTIONS = [
       }
 
       @media (pointer: coarse) {
-        .onboarding-wrap .pill-chip,
         .sign-out-btn,
         .customize-toggle,
         .lang-search-input,
@@ -816,6 +772,20 @@ export class OnboardingComponent implements OnInit {
   readonly availableBibleVersions = computed(() =>
     getVersionsForLanguages([...this.selectedLanguages()]),
   );
+  readonly bibleVersionSelectOptions = computed<CaSelectOption<string>[]>(() => {
+    const groups = this.availableBibleVersions();
+    return [
+      ...groups.preferred.map((ver) => ({
+        value: ver.id.toUpperCase(),
+        label: `${ver.label} — ${ver.fullName}`,
+      })),
+      ...groups.others.map((ver) => ({
+        value: ver.id.toUpperCase(),
+        label: `${ver.label} — ${ver.fullName}`,
+        subtitle: 'Other versions',
+      })),
+    ];
+  });
 
   private readonly bibleVersionOverride = signal<string | null>(null);
   readonly effectiveBibleVersionId = computed(() => {

@@ -201,7 +201,7 @@ const MAX_RECENTS = 20;
         width: 36px;
         height: 36px;
         border-radius: 10px;
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         flex-shrink: 0;
       }
@@ -214,10 +214,8 @@ const MAX_RECENTS = 20;
         min-inline-size: 0;
         flex: 1;
       }
-
-      .ref-jump-card:focus-visible,
-      .result-row:focus-visible,
-      .search-ai-action .pill-chip:focus-visible {
+.ref-jump-card:focus-visible,
+.result-row:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
       }

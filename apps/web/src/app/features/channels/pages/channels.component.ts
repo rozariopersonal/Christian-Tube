@@ -471,7 +471,7 @@ export interface ChannelLanguageSection {
       }
 
       .tab-badge.accent {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
       }
 
@@ -663,28 +663,6 @@ export interface ChannelLanguageSection {
         align-items: center;
         gap: 8px;
         flex-wrap: wrap;
-      }
-
-      .confirm-backdrop {
-        position: fixed;
-        inset: 0;
-        background: var(--barrier);
-        display: grid;
-        place-items: center;
-        padding: 16px;
-        z-index: var(--z-modal-backdrop);
-      }
-
-      .confirm-modal {
-        width: 100%;
-        max-width: 400px;
-        background: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--radius-lg);
-        padding: 18px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
       }
 
       .confirm-modal h3 {

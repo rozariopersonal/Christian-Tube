@@ -401,7 +401,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
       }
 
       .follow-btn.active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border-color: var(--accent);
         color: var(--on-accent);
       }
@@ -439,13 +439,11 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         color: var(--accent-text);
         border-bottom-color: var(--accent);
       }
-
-      .tab-btn:focus-visible,
-      .header-desc:focus-visible,
-      .see-all:focus-visible,
-      .featured-card:focus-visible,
-      .short-tile:focus-visible,
-      .pill-chip:focus-visible {
+.tab-btn:focus-visible,
+.header-desc:focus-visible,
+.see-all:focus-visible,
+.featured-card:focus-visible,
+.short-tile:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }

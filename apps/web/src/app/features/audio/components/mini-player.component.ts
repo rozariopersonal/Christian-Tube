@@ -429,7 +429,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         height: 16px;
         padding: 0 var(--space-1);
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 10px;
         font-weight: 700;
@@ -580,7 +580,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         width: 56px;
         height: 56px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         display: grid;
         place-items: center;
@@ -595,12 +595,9 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         background-color: var(--accent-pressed);
         transform: scale(0.96);
       }
-
-      .fp-play-btn:disabled,
-      .utility-chip:disabled,
-      .cta-chip:disabled,
-      .retry-btn:disabled,
-      .rate-row .pill-chip:disabled {
+.utility-chip:disabled,
+.cta-chip:disabled,
+.retry-btn:disabled {
         opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
@@ -608,22 +605,14 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       .mini-open-btn:active {
         background-color: var(--surface-variant);
       }
-
-      .utility-chip:active,
-      .cta-chip:active,
-      .retry-btn:active,
-      .rate-row .pill-chip:active {
+.retry-btn:active {
         background-color: var(--surface-hover);
       }
-
-      .mini-open-btn:focus-visible,
-      .fp-play-btn:focus-visible,
-      .utility-chip:focus-visible,
-      .cta-chip:focus-visible,
-      .retry-btn:focus-visible,
-      .rate-row .pill-chip:focus-visible,
-      .fp-seek input:focus-visible,
-      .icon-btn:focus-visible {
+.mini-open-btn:focus-visible,
+.fp-play-btn:focus-visible,
+.retry-btn:focus-visible,
+.fp-seek input:focus-visible,
+.icon-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
@@ -644,27 +633,6 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         gap: var(--space-2);
       }
 
-      .utility-chip,
-      .cta-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-size: var(--text-label-md);
-        transition:
-          background-color var(--dur-fast) var(--ease-standard),
-          border-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .utility-chip .material-symbols-rounded,
-      .cta-chip .material-symbols-rounded {
-        font-size: var(--icon-sm);
-      }
-
-      .cta-chip {
-        border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-        color: var(--accent-text);
-      }
-
       @media (hover: hover) {
         .mini-open-btn:hover {
           background-color: var(--surface-hover);
@@ -673,23 +641,13 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         .fp-play-btn:hover {
           background-color: var(--accent-hover);
         }
-
-        .utility-chip:hover,
-        .retry-btn:hover,
-        .rate-row .pill-chip:hover {
+.retry-btn:hover {
           background-color: var(--surface-hover);
-        }
-
-        .cta-chip:hover {
-          background-color: var(--accent-soft);
         }
       }
 
       @media (pointer: coarse) {
-        .utility-chip,
-        .cta-chip,
-        .retry-btn,
-        .rate-row .pill-chip {
+        .retry-btn {
           min-height: var(--control-md);
         }
 

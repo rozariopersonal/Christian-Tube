@@ -166,7 +166,7 @@ interface NavGroup {
               <p class="studio-lead">{{ categoryDescription() }}</p>
             </div>
             <div class="header-pills">
-              <ca-badge label="37 Components" variant="neutral" size="md" />
+              <ca-badge label="36 Components" variant="neutral" size="md" />
               <ca-badge [label]="theme.colorTheme().name" variant="accent" size="md" />
             </div>
           </div>
@@ -1229,7 +1229,7 @@ interface NavGroup {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        color: #ffffff;
+        color: var(--on-scrim);
         transition: transform var(--dur-fast) var(--ease-standard);
       }
       .swatch-dot:hover {
@@ -1351,7 +1351,7 @@ interface NavGroup {
         grid-template-columns: 1fr;
         gap: var(--space-5);
       }
-      @media (min-width: 720px) {
+      @media (min-width: 600px) {
         .two-col {
           grid-template-columns: 1fr 1fr;
         }

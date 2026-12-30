@@ -416,7 +416,9 @@ describe('Web Word Feed Feature', () => {
     expect(slider.getAttribute('aria-label')).toBe('Quote font size scale');
     expect(slider.getAttribute('aria-valuetext')).toBe('100%');
     const thisCardBtn = Array.from(
-      fixture.nativeElement.querySelectorAll('.seg-mini button') as NodeListOf<HTMLButtonElement>,
+      fixture.nativeElement.querySelectorAll(
+        'ca-segmented-control button[role="radio"]',
+      ) as NodeListOf<HTMLButtonElement>,
     )[1];
     expect(thisCardBtn.getAttribute('aria-checked')).toBe('true');
   });
@@ -620,13 +622,21 @@ describe('Web Word Feed Feature', () => {
       }
     }
 
-    (fixture.nativeElement.querySelector('ca-button.btn-primary button') as HTMLButtonElement).click();
+    const findFooterButton = (label: string): HTMLButtonElement => {
+      const btn = Array.from(
+        fixture.nativeElement.querySelectorAll('.footer-btns button') as NodeListOf<HTMLButtonElement>,
+      ).find((el) => el.textContent?.trim() === label);
+      expect(btn).toBeTruthy();
+      return btn!;
+    };
+
+    findFooterButton('Browse Saved Deck').click();
     expect(browseAllCount).toBe(1);
 
-    (fixture.nativeElement.querySelector('ca-button.danger-outline button') as HTMLButtonElement).click();
+    findFooterButton('Clear All').click();
     fixture.detectChanges();
     expect(drawer.confirmingClear()).toBe(true);
-    (fixture.nativeElement.querySelector('ca-button.btn-danger button') as HTMLButtonElement).click();
+    findFooterButton('Confirm Clear').click();
     expect(clearedCount).toBe(1);
     expect(drawer.confirmingClear()).toBe(false);
 

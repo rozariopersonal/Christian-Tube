@@ -1,3 +1,5 @@
+import { decodeHtmlEntities } from '../../../shared/utils/html-entities';
+
 export interface Channel {
   id: string;
   title: string;
@@ -46,14 +48,16 @@ export function normalizeChannelRequest(
   const channelUrl = String(raw['channelUrl'] ?? raw['channel_url'] ?? '');
   const notes = raw['notes'] ? String(raw['notes']) : undefined;
   const rawName = raw['channelName'] ?? raw['channel_name'];
-  const channelName = rawName
-    ? String(rawName)
-    : notes || channelUrl || 'Channel Request';
+  const channelName = decodeHtmlEntities(
+    rawName
+      ? String(rawName)
+      : notes || channelUrl || 'Channel Request',
+  );
   return {
     id: String(raw['id'] ?? raw['_id'] ?? ''),
     channelName,
     channelUrl,
-    notes,
+    notes: notes ? decodeHtmlEntities(notes) : undefined,
     submittedBy: String(raw['submittedBy'] ?? raw['submitted_by'] ?? 'Anonymous'),
     status: String(raw['status'] ?? 'PENDING').toUpperCase(),
     createdAt: raw['createdAt'] ? String(raw['createdAt']) : undefined,
@@ -75,9 +79,11 @@ export function normalizeYouTubeChannelResult(
       : Number(rawVids);
   return {
     id: String(raw['id'] ?? ''),
-    name: String(raw['name'] ?? raw['title'] ?? 'YouTube Channel'),
+    name: decodeHtmlEntities(String(raw['name'] ?? raw['title'] ?? 'YouTube Channel')),
     handle: raw['handle'] ? String(raw['handle']) : undefined,
-    description: raw['description'] ? String(raw['description']) : undefined,
+    description: raw['description']
+      ? decodeHtmlEntities(String(raw['description']))
+      : undefined,
     thumbnail: raw['thumbnail'] ? String(raw['thumbnail']) : undefined,
     subscriberCount:
       parsedSubs !== null && Number.isFinite(parsedSubs) ? parsedSubs : null,
@@ -132,10 +138,12 @@ export function normalizeChannel(raw: Record<string, unknown>): Channel {
     : languages?.[0];
   return {
     id: String(raw['id'] ?? raw['channelId'] ?? raw['_id'] ?? ''),
-    title: String(
-      raw['title'] ?? raw['name'] ?? raw['channelTitle'] ?? 'Channel',
+    title: decodeHtmlEntities(
+      String(raw['title'] ?? raw['name'] ?? raw['channelTitle'] ?? 'Channel'),
     ),
-    description: raw['description'] ? String(raw['description']) : undefined,
+    description: raw['description']
+      ? decodeHtmlEntities(String(raw['description']))
+      : undefined,
     avatarUrl: String(
       raw['avatarUrl'] ??
         raw['thumbnail'] ??

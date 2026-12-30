@@ -161,7 +161,7 @@ interface ImageSpread {
             <button
               type="button"
               class="tb-ch-label"
-              (click)="isDesktop() ? null : showNavigatorDrawer.set(!showNavigatorDrawer())"
+              (click)="isDesktop() ? toggleNavPin() : showNavigatorDrawer.set(!showNavigatorDrawer())"
             >
               Ch. {{ displayChapterIndex() }} / {{ t.chapters.length || 1 }}
             </button>
@@ -318,7 +318,7 @@ interface ImageSpread {
                   <button
                     type="button"
                     class="ch-pill-btn"
-                    (click)="isDesktop() ? null : showNavigatorDrawer.set(!showNavigatorDrawer())"
+                    (click)="isDesktop() ? toggleNavPin() : showNavigatorDrawer.set(!showNavigatorDrawer())"
                   >
                     <span>Ch. {{ displayChapterIndex() }} / {{ t.chapters.length || 1 }}</span>
                   </button>
@@ -656,7 +656,6 @@ interface ImageSpread {
               <ca-button
                 variant="outlined"
                 size="sm"
-                leadingIcon="arrow_back"
                 (clicked)="returnToLibrary()"
               >
                 Return to Library

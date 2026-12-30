@@ -264,7 +264,7 @@ export interface BibleVersionSelectionEvent {
         overflow: hidden;
         padding: 0 11px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border: var(--border-hairline) solid var(--accent);
         color: var(--on-accent);
         font-size: 12.5px;
@@ -499,7 +499,7 @@ export interface BibleVersionSelectionEvent {
         text-transform: uppercase;
         padding: 2px 6px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         flex-shrink: 0;
       }

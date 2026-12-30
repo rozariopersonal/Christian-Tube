@@ -22,6 +22,7 @@ class AdaptiveSheetFrame extends StatelessWidget {
   final bool showDragHandle;
   final EdgeInsetsGeometry contentPadding;
   final Color? backgroundColor;
+  final bool glass;
 
   const AdaptiveSheetFrame({
     super.key,
@@ -32,6 +33,7 @@ class AdaptiveSheetFrame extends StatelessWidget {
     this.showDragHandle = true,
     this.contentPadding = EdgeInsets.zero,
     this.backgroundColor,
+    this.glass = false,
   });
 
   @override
@@ -42,9 +44,38 @@ class AdaptiveSheetFrame extends StatelessWidget {
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
 
     final sheetBg = backgroundColor ??
-        (isDark
-            ? tokens.surface.withValues(alpha: 0.95)
-            : tokens.surface.withValues(alpha: 0.98));
+        (glass
+            ? (isDark
+                ? tokens.surface.withValues(alpha: 0.86)
+                : tokens.surface.withValues(alpha: 0.88))
+            : tokens.surface);
+
+    final innerContent = SafeArea(
+      top: false,
+      child: Padding(
+        padding: contentPadding,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showDragHandle)
+              Center(
+                child: Container(
+                  width: 32,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 12, bottom: 8),
+                  decoration: BoxDecoration(
+                    color: tokens.surfaceBorderStrong,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            if (header != null) header!,
+            Flexible(child: child),
+          ],
+        ),
+      ),
+    );
 
     return Align(
       alignment: Alignment.bottomCenter,
@@ -80,36 +111,12 @@ class AdaptiveSheetFrame extends StatelessWidget {
             child: ClipRRect(
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(24)),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: contentPadding,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (showDragHandle)
-                          Center(
-                            child: Container(
-                              width: 38,
-                              height: 4,
-                              margin: const EdgeInsets.only(top: 12, bottom: 8),
-                              decoration: BoxDecoration(
-                                color: tokens.onSurfaceDisabled
-                                    .withValues(alpha: 0.35),
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ),
-                        if (header != null) header!,
-                        Flexible(child: child),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              child: glass
+                  ? BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
+                      child: innerContent,
+                    )
+                  : innerContent,
             ),
           ),
         ),

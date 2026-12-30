@@ -98,26 +98,24 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
         outline-offset: 2px;
       }
 
+      .sheet-handle-wrap {
+        display: flex;
+        justify-content: center;
+        padding: 10px 0 4px;
+      }
+
       @media (min-width: 600px) {
         .ca-sheet-panel {
           inset: 0;
           margin: auto;
           width: calc(100% - 2 * var(--space-6));
           max-height: 85dvh;
-          background-color: var(--surface);
-          backdrop-filter: none;
           border-radius: var(--radius-xl);
         }
 
         .sheet-handle-wrap {
           display: none;
         }
-      }
-
-      .sheet-handle-wrap {
-        display: flex;
-        justify-content: center;
-        padding: 10px 0 4px;
       }
 
       .sheet-handle {

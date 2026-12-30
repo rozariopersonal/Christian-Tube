@@ -718,13 +718,11 @@ const FEATURE_OPTIONS: ReadonlyArray<{
           color: var(--error);
         }
       }
-
-      .sync-btn:focus-visible,
-      .clear-btn:focus-visible,
-      .feature-chip:focus-visible,
-      .pill-chip:focus-visible,
-      .undo-btn:focus-visible,
-      .icon-btn:focus-visible {
+.sync-btn:focus-visible,
+.clear-btn:focus-visible,
+.feature-chip:focus-visible,
+.undo-btn:focus-visible,
+.icon-btn:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
       }

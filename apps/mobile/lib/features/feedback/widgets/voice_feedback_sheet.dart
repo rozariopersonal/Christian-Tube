@@ -58,8 +58,8 @@ class VoiceFeedbackSheet extends StatefulWidget {
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle_outline,
-                  color: Colors.white, size: 20),
+              Icon(Icons.check_circle_outline,
+                  color: Theme.of(context).colorScheme.onPrimary, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -77,7 +77,7 @@ class VoiceFeedbackSheet extends StatefulWidget {
           action: issueUrl != null
               ? SnackBarAction(
                   label: 'View',
-                  textColor: Colors.white,
+                  textColor: Theme.of(context).colorScheme.onPrimary,
                   onPressed: () => launchGitHubIssue(issueUrl!),
                 )
               : null,
@@ -404,8 +404,8 @@ class _VoiceFeedbackSheetState extends State<VoiceFeedbackSheet> {
                                       }
                                     : null,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: tokens.accent,
-                              foregroundColor: Colors.black,
+                              backgroundColor: tokens.accentText,
+                              foregroundColor: AppTokens.foregroundOn(tokens.accentText),
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 28, vertical: 12),
                               shape: RoundedRectangleBorder(
@@ -414,12 +414,12 @@ class _VoiceFeedbackSheetState extends State<VoiceFeedbackSheet> {
                               elevation: 0,
                             ),
                             child: isSubmitting
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 18,
                                     height: 18,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: Colors.black,
+                                      color: AppTokens.foregroundOn(tokens.accentText),
                                     ),
                                   )
                                 : const Text(

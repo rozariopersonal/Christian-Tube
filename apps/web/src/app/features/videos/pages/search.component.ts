@@ -1338,18 +1338,6 @@ const MAX_RECENT_SEARCHES = 20;
         flex-wrap: wrap;
       }
 
-      .selection-bar-actions .pill-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-block-size: 36px;
-      }
-
-      .selection-bar-actions .pill-chip:disabled {
-        opacity: var(--opacity-disabled-fg);
-        cursor: not-allowed;
-      }
-
       .result-row-selectable {
         grid-template-columns: 32px 140px minmax(0, 1fr);
         padding: var(--space-2);
@@ -1417,31 +1405,6 @@ const MAX_RECENT_SEARCHES = 20;
 
       .select-check.checked {
         color: var(--accent-text);
-      }
-
-      .playlist-modal-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: var(--z-modal-backdrop);
-        display: grid;
-        place-items: center;
-        padding: 16px;
-        background: var(--barrier);
-      }
-
-      .playlist-modal {
-        width: 100%;
-        max-width: 420px;
-        max-height: min(80vh, 560px);
-        overflow-y: auto;
-        padding: 18px 20px;
-        border-radius: 16px;
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        box-shadow: var(--shadow-4);
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
       }
 
       .playlist-modal-head {

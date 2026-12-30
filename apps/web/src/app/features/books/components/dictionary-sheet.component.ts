@@ -372,7 +372,7 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
         padding: 8px 14px;
         border-radius: var(--radius-pill);
         border: none;
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-label-md);
         font-weight: 600;
@@ -416,11 +416,9 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
           width: var(--touch-min);
           height: var(--touch-min);
         }
-
-        .search-input,
-        .search-btn,
-        .retry-btn,
-        .pill-chip {
+.search-input,
+.search-btn,
+.retry-btn {
           min-height: var(--touch-min);
         }
       }

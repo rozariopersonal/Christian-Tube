@@ -163,7 +163,7 @@ const TRIGGER_LABELS: Record<string, string> = {
         padding: 0 var(--space-4);
         border: none;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-label-lg);
         font-weight: 600;

@@ -683,9 +683,9 @@ describe('AdminAnalyticsComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const optionValues = Array.from(el.querySelectorAll<HTMLOptionElement>('.grid-select option')).map(
-      (opt) => opt.value,
-    );
+    const trigger = el.querySelector('.grid-select button[role="combobox"]') as HTMLButtonElement;
+    expect(trigger).not.toBeNull();
+    const optionValues = fixture.componentInstance.activityFeatureOptions.map((opt) => opt.value);
     expect(optionValues).toContain('video_feed');
     expect(optionValues).toContain('bible_study');
     expect(optionValues).toContain('words_feed');

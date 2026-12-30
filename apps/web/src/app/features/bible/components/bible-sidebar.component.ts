@@ -447,7 +447,7 @@ import { BibleBook } from '../models/bible.model';
       }
 
       .sidebar-ch-btn.active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border-color: var(--accent);
         color: var(--on-accent);
       }

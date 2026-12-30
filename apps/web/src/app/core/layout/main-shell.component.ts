@@ -723,7 +723,7 @@ const ROOT_TAB_PATHS = new Set<string>([
         height: 16px;
         padding: 0 4px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         border: 2px solid var(--surface);
         font-size: 10px;
@@ -871,7 +871,7 @@ const ROOT_TAB_PATHS = new Set<string>([
         height: 20px;
         padding: 0 6px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-label-sm);
         font-weight: 700;

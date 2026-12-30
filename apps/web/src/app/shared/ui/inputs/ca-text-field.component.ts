@@ -148,7 +148,7 @@ let nextFieldId = 0;
         min-height: 48px;
         padding: 0 var(--space-3);
         border-radius: var(--radius-sm);
-        background-color: var(--surface);
+        background-color: var(--ca-field-bg, var(--surface));
         border: var(--border-hairline) solid var(--surface-border-strong);
         transition:
           border-color var(--dur-fast) var(--ease-standard),
@@ -162,7 +162,7 @@ let nextFieldId = 0;
         inset-block-start: 50%;
         transform: translateY(-50%);
         padding-inline: 4px;
-        background-color: var(--surface);
+        background-color: transparent;
         color: var(--on-surface-muted);
         font-size: var(--text-body-md);
         line-height: 1.1;
@@ -195,6 +195,7 @@ let nextFieldId = 0;
         inset-block-start: 0;
         inset-inline-start: 10px;
         transform: translateY(-50%);
+        background-color: var(--ca-field-label-bg, var(--ca-field-bg, var(--surface)));
         font-size: var(--text-label-md);
         font-weight: 600;
       }
@@ -233,7 +234,7 @@ let nextFieldId = 0;
         box-shadow: inset 0 0 0 1px var(--error);
       }
 
-      .is-disabled .field-box {
+      .is-disabled {
         opacity: var(--opacity-disabled-fg);
       }
 

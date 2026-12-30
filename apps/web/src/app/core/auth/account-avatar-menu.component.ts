@@ -407,7 +407,7 @@ import { AuthService } from './auth.service';
         width: 15px;
         height: 15px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         border: 2px solid var(--surface);
         display: grid;
@@ -428,7 +428,7 @@ import { AuthService } from './auth.service';
         height: 17px;
         padding: 0 4px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         border: 2px solid var(--surface);
         font-size: 10px;
@@ -620,7 +620,7 @@ import { AuthService } from './auth.service';
         width: 100%;
         padding: var(--space-2) var(--space-4);
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-body-sm);
         font-weight: 600;
@@ -767,29 +767,6 @@ import { AuthService } from './auth.service';
         display: flex;
         justify-content: flex-end;
         gap: var(--space-2);
-      }
-
-      .switch-modal-backdrop {
-        position: fixed;
-        inset: 0;
-        background-color: var(--barrier);
-        z-index: var(--z-modal-backdrop);
-        display: grid;
-        place-items: center;
-        padding: var(--space-4);
-      }
-
-      .switch-modal {
-        width: min(380px, 100%);
-        background-color: var(--surface-elevated);
-        border: var(--border-hairline) solid var(--surface-border);
-        border-radius: var(--radius-lg);
-        box-shadow: var(--shadow-4);
-        padding: var(--space-5);
-        z-index: var(--z-modal);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
       }
 
       .switch-title {

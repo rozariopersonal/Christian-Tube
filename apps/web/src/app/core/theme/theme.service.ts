@@ -54,14 +54,6 @@ export const APP_FONT_FAMILIES = [
 
 export type AppFontFamily = (typeof APP_FONT_FAMILIES)[number];
 
-const LAZY_GOOGLE_FONTS: Partial<Record<AppFontFamily, string>> = {
-  Roboto: 'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap',
-  Poppins: 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap',
-  Nunito: 'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700&display=swap',
-  'Playfair Display':
-    'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&display=swap',
-};
-
 const KEY_THEME_MODE = 'theme_mode';
 const KEY_COLOR_THEME = 'color_theme';
 const KEY_AMOLED = 'is_amoled';
@@ -109,11 +101,16 @@ function lerpHex(from: string, to: string, t: number): string {
  */
 export function computeAccentText(accentHex: string, dark: boolean, amoled: boolean): string {
   const surfaceInk = dark ? (amoled ? '#FFFFFF' : '#F8FAFC') : '#0F172A';
-  const surfaces = dark
+  const baseSurfaces = dark
     ? amoled
-      ? ['#000000', '#0A0A0A', '#141414']
-      : ['#0F172A', '#1E293B', '#162032']
+      ? ['#000000', '#0A0A0A', '#141414', '#1C1C1C']
+      : ['#0F172A', '#1E293B', '#162032', '#283548']
     : ['#F8FAFC', '#FFFFFF', '#F1F5F9'];
+  // Also validate contrast against --accent-soft (14% accent mix over surface tokens)
+  const surfaces = [
+    ...baseSurfaces,
+    ...baseSurfaces.map((s) => lerpHex(s, accentHex, 0.14)),
+  ];
 
   for (let step = 0; step <= 20; step++) {
     const candidate = lerpHex(accentHex, surfaceInk, step / 20);
@@ -125,7 +122,7 @@ export function computeAccentText(accentHex: string, dark: boolean, amoled: bool
 }
 
 function contrastOnColor(hex: string): string {
-  return relativeLuminance(hex) > 0.179 ? '#0F172A' : '#FFFFFF';
+  return relativeLuminance(hex) > 0.179 ? '#000000' : '#FFFFFF';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -182,8 +179,11 @@ export class ThemeService {
       root.style.setProperty('--accent-text', accentText);
       root.style.setProperty('--on-accent', contrastOnColor(accentText));
 
-      this.ensureFontLoaded(font);
-      this.doc.body.style.fontFamily = `'${font}', system-ui, -apple-system, sans-serif`;
+      root.style.setProperty(
+        '--font-sans',
+        `'${font}', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`,
+      );
+      this.doc.body.style.fontFamily = '';
 
       const metaTheme = this.doc.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
@@ -236,17 +236,6 @@ export class ThemeService {
     if (sync) {
       this.analytics.trackSettingChange('appFont', prev, font);
     }
-  }
-
-  private ensureFontLoaded(font: AppFontFamily): void {
-    const href = LAZY_GOOGLE_FONTS[font];
-    if (!href || !this.doc.head) return;
-    if (this.doc.head.querySelector(`link[data-ca-font="${font}"]`)) return;
-    const link = this.doc.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = href;
-    link.setAttribute('data-ca-font', font);
-    this.doc.head.appendChild(link);
   }
 
   private readAppFont(): AppFontFamily {

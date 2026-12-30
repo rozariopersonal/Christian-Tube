@@ -74,7 +74,7 @@ An audit of `apps/mobile` and `apps/web` surfaced **12 concrete divergences and 
 | 9 | **Hardcoded Colors & Duplicated Reader Themes** | 157 raw non-transparent color literals + 27 inline `Brightness.dark` checks | Reader paper themes copy-pasted in 3 files; hardcoded `#fff`/`#000` in 9 components | Promote reader themes, status tokens, scrim tokens, and curated art palettes to global theme files. |
 | 10 | **Touch Targets** | `AppDimens.minTouchTarget = 48dp` | `.icon-btn: 40px`, `.pill-chip: 32px`, `.more-btn: 28px` | `48dp` on Mobile & `@media (pointer: coarse)`; `40px` desktop fine-pointer (`32px` compact chip with `40px` hit area). |
 | 11 | **Sheet Chrome & AppBar Leading** | Only 7/17 sheets use `AdaptiveSheetFrame`; ~9/42 `AppBar`s omit `automaticallyImplyLeading: false` | `language-dropdown` rolls its own modal backdrop | Standardize all sheets on `AppModalSheet` / `AdaptiveSheetFrame` and all bars on `AppTopBar`. |
-| 12 | **Missing Primitives & Config Sync** | No shared `Button`, `Input`, `EmptyState`, `ErrorState`, `SectionHeader`, `Dialog`, `Badge`, `Skeleton`; `ThemeService` ignores `app_config.json` | No shared `Button`, `Input`, `Select`, `Tabs`, `Card`, `Badge`, `Toast`, `EmptyState`, `ErrorState`, `Spinner`, `Skeleton`; `app-config.ts` drops `theme` | Implement the 46-component library (§5) and wire instance `config.json` default accent fallback (§3.2). |
+| 12 | **Missing Primitives & Config Sync** | No shared `Button`, `Input`, `EmptyState`, `ErrorState`, `SectionHeader`, `Dialog`, `Badge`, `Skeleton`; `ThemeService` ignores `app_config.json` | No shared `Button`, `Input`, `Select`, `Tabs`, `Card`, `Badge`, `Toast`, `EmptyState`, `ErrorState`, `Spinner`, `Skeleton`; `app-config.ts` drops `theme` | Implement the 59-component library (§5) and wire instance `config.json` default accent fallback (§3.2). |
 
 ---
 
@@ -794,7 +794,7 @@ Every product screen is assembled strictly from the components above:
 ```json
 {
   "$schema": "./tokens.schema.json",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "breakpoints": { "compactMax": 599, "mediumMin": 600, "expandedMin": 840, "narrowActionCollapse": 360 },
   "contentWidths": { "dialog": 440, "sheet": 640, "reading": 720, "standard": 1080, "player": 1280, "ultra": 1600 },
   "gridExtents": { "feed": 320, "shorts": 150, "books": 150, "audio": 170, "channels": 300, "bibleManager": 340 },

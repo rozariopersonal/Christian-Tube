@@ -2,12 +2,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Cross-Platform UI Parity & Token Guardrail (Phase 5)
+ * Cross-Platform UI Parity & Token Guardrail
  * Verifies:
  * 1. packages/design-tokens/tokens.json parses cleanly and has all 13 accents.
  * 2. Flutter AppColorTheme and Web APP_COLOR_THEMES match tokens.json hex-for-hex.
- * 3. Flutter & Web use the canonical 0.179 onAccent luminance threshold.
- * 4. Legacy duplicate Web UI components remain deleted.
+ * 3. Canonical onAccent luminance threshold (0.179) & onAccentDark (#000000) match.
+ * 4. Light surfaceElevated (#FFFFFF), light success (#15803D), AMOLED onSurfaceMuted,
+ *    sizing.bottomNav (64), and surfaceElevated + 14% accentSoft contrast checks match.
+ * 5. Legacy duplicate Web UI components remain deleted.
+ * 6. Zero raw <button/a class="pill-chip">, dead .pill-chip feature CSS, raw <select>,
+ *    raw <dialog> (outside ca-dialog/ca-modal-sheet & ask-ai nested stack), or
+ *    hand-rolled modal/confirm backdrops.
+ * 7. Zero background(-color): var(--accent) paired with color: var(--on-accent) on Web.
+ * 8. Web ca-modal-sheet preserves glass backdrop-filter on desktop, Flutter
+ *    AdaptiveSheetFrame defaults to opaque with 32x4 handle, GlassDialogFrame uses
+ *    maxWidth 440 / blur 16, and Flutter theme_service defines core M3 component themes.
  */
 
 const root = process.cwd();
@@ -41,6 +50,14 @@ const webTheme = fs.readFileSync(
   path.join(root, 'apps/web/src/app/core/theme/theme.service.ts'),
   'utf8',
 );
+const webTokensCss = fs.readFileSync(
+  path.join(root, 'apps/web/src/styles/tokens.css'),
+  'utf8',
+);
+const flutterTokens = fs.readFileSync(
+  path.join(root, 'apps/mobile/lib/core/theme/app_tokens.dart'),
+  'utf8',
+);
 
 for (const [id, hex] of Object.entries(accents)) {
   const cleanHex = hex.replace('#', '').toUpperCase();
@@ -54,10 +71,7 @@ for (const [id, hex] of Object.entries(accents)) {
   }
 }
 
-const flutterTokens = fs.readFileSync(
-  path.join(root, 'apps/mobile/lib/core/theme/app_tokens.dart'),
-  'utf8',
-);
+// onAccent luminance threshold & onAccentDark
 if (!flutterTokens.includes('computeLuminance() > 0.179')) {
   fail('Flutter app_tokens.dart must use 0.179 luminance threshold for onAccent');
 } else {
@@ -70,6 +84,107 @@ if (!webTheme.includes('relativeLuminance(hex) > 0.179')) {
   ok('Web theme.service.ts uses 0.179 onAccent threshold');
 }
 
+const onAccentDark = (tokens.colorRules?.onAccentDark ?? '').toUpperCase();
+if (onAccentDark !== '#000000') {
+  fail(`tokens.json colorRules.onAccentDark must be #000000 (for purple >= 4.5:1), got ${onAccentDark}`);
+} else if (!webTheme.includes("? '#000000' : '#FFFFFF'") || !flutterTokens.includes('? Colors.black : Colors.white')) {
+  fail('Web theme.service.ts and Flutter app_tokens.dart must both return #000000 for dark onAccent');
+} else {
+  ok('onAccentDark matches #000000 across tokens.json, Web, and Flutter');
+}
+
+// Deep token checks: light surfaceElevated, light success, AMOLED onSurfaceMuted, accentSoft + surfaceElevated
+if (!/--surface-elevated:\s*#ffffff;/i.test(webTokensCss)) {
+  fail('Web tokens.css light --surface-elevated must be #ffffff');
+} else if (!/static const AppTokens light[\s\S]*?surfaceElevated:\s*Colors\.white/.test(flutterTokens)) {
+  fail('Flutter app_tokens.dart light.surfaceElevated must be Colors.white');
+} else {
+  ok('Light surfaceElevated matches #FFFFFF across tokens.json, Web, and Flutter');
+}
+
+const lightSuccess = (tokens.colors?.status?.light?.success ?? '').toUpperCase();
+if (lightSuccess !== '#15803D') {
+  fail(`tokens.json status.light.success expected #15803D, got ${lightSuccess}`);
+} else if (!/--success:\s*#15803d;/i.test(webTokensCss) || !/success\s*=\s*const Color\(0xFF15803D\)/.test(flutterTokens)) {
+  fail('Web tokens.css and Flutter app_tokens.dart light success must match #15803D');
+} else {
+  ok('Light success matches #15803D across tokens.json, Web, and Flutter');
+}
+
+if (!/data-amoled='true'[\s\S]*?--on-surface-muted:\s*rgba\(255,\s*255,\s*255,\s*0\.68\)/i.test(webTokensCss)) {
+  fail('Web tokens.css AMOLED block must explicitly define --on-surface-muted: rgba(255, 255, 255, 0.68)');
+} else {
+  ok('Web tokens.css defines AMOLED --on-surface-muted');
+}
+
+if (!webTheme.includes("'#283548'") || !webTheme.includes('0.14')) {
+  fail('Web theme.service.ts computeAccentText must validate surfaceElevated (#283548) and 0.14 accent-soft blend');
+} else if (!flutterTokens.includes('surfaceElevated') || !flutterTokens.includes('Color.lerp(surfaceElevated, accent, 0.14)')) {
+  fail('Flutter app_tokens.dart accentText must validate surfaceElevated and 0.14 accent-soft blend');
+} else {
+  ok('Web & Flutter accentText both validate surfaceElevated + 14% accent-soft contrast');
+}
+
+// sizing.bottomNav == 64
+const bottomNav = tokens.sizing?.bottomNav;
+const flutterShell = fs.readFileSync(
+  path.join(root, 'apps/mobile/lib/layout/main_layout_screen.dart'),
+  'utf8',
+);
+if (bottomNav !== 64 || !/--shell-bottom-height:\s*64px;/.test(webTokensCss) || !/height:\s*64,/.test(flutterShell)) {
+  fail('bottomNav height must be 64 across tokens.json, Web tokens.css, and Flutter main_layout_screen.dart');
+} else {
+  ok('bottomNav height matches 64 across tokens.json, Web, and Flutter');
+}
+
+// Flutter core M3 component themes
+for (const themeKey of [
+  'filledButtonTheme:',
+  'outlinedButtonTheme:',
+  'dialogTheme:',
+  'bottomSheetTheme:',
+  'inputDecorationTheme:',
+  'switchTheme:',
+  'navigationBarTheme:',
+]) {
+  if (!flutterTheme.includes(themeKey)) {
+    fail(`Flutter theme_service.dart missing M3 theme: ${themeKey}`);
+  }
+}
+ok('Flutter theme_service.dart configures core M3 component themes');
+
+// AdaptiveSheetFrame & GlassDialogFrame & ca-modal-sheet glass parity
+const adaptiveSheet = fs.readFileSync(
+  path.join(root, 'apps/mobile/lib/core/layout/adaptive_sheet_frame.dart'),
+  'utf8',
+);
+if (!adaptiveSheet.includes('this.glass = false') || !adaptiveSheet.includes('width: 32,')) {
+  fail('Flutter AdaptiveSheetFrame must default to opaque (glass = false) with 32dp handle');
+} else {
+  ok('Flutter AdaptiveSheetFrame defaults to opaque with 32dp handle');
+}
+
+const glassDialog = fs.readFileSync(
+  path.join(root, 'apps/mobile/lib/shared/ui/glass_dialog_frame.dart'),
+  'utf8',
+);
+if (!glassDialog.includes('maxWidth: 440') || !glassDialog.includes('sigmaX: 16, sigmaY: 16')) {
+  fail('Flutter GlassDialogFrame must use maxWidth: 440 and blur sigma 16');
+} else {
+  ok('Flutter GlassDialogFrame matches maxWidth 440 & blur 16');
+}
+
+const caModalSheet = fs.readFileSync(
+  path.join(root, 'apps/web/src/app/shared/ui/feedback/ca-modal-sheet.component.ts'),
+  'utf8',
+);
+if (/@media \(min-width: 600px\)[\s\S]*?backdrop-filter:\s*none/.test(caModalSheet)) {
+  fail('Web ca-modal-sheet.component.ts must not force backdrop-filter: none on medium+ screens');
+} else {
+  ok('Web ca-modal-sheet.component.ts preserves glass mode on medium+ screens');
+}
+
+// Legacy duplicate files
 const legacyFiles = [
   'apps/web/src/app/shared/ui/modal-sheet.component.ts',
   'apps/web/src/app/shared/ui/toast-host.component.ts',
@@ -83,14 +198,13 @@ for (const rel of legacyFiles) {
 }
 ok('Zero legacy duplicate Web UI components remain');
 
-// 5. Enforce zero raw <button class="...pill-chip..."> outside utilities.css
-//    (Interactive action/filter pill buttons must use <ca-button> or <ca-chip>.)
+// Walk apps/web/src/app for template & CSS violations
 function walkTs(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       walkTs(full, out);
-    } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.spec.ts')) {
+    } else if ((entry.name.endsWith('.ts') && !entry.name.endsWith('.spec.ts')) || entry.name.endsWith('.css') || entry.name.endsWith('.html')) {
       out.push(full);
     }
   }
@@ -99,10 +213,15 @@ function walkTs(dir, out = []) {
 
 const appRoot = path.join(root, 'apps/web/src/app');
 const buttonPillChipHits = [];
+const deadPillChipCssHits = [];
 const dialogHits = [];
+const rawSelectHits = [];
 const rawModalBackdropHits = [];
+const accentContrastHits = [];
 
 const ALLOWED_RAW_DIALOG_FILES = new Set([
+  'apps/web/src/app/shared/ui/feedback/ca-modal-sheet.component.ts',
+  'apps/web/src/app/shared/ui/feedback/ca-dialog.component.ts',
   // Top-layer nested modal picker stack requiring native HTMLDialogElement.showModal()
   'apps/web/src/app/features/settings/pages/ask-ai-settings.component.ts',
 ]);
@@ -116,12 +235,20 @@ for (const file of walkTs(appRoot)) {
     const line = content.slice(0, m.index).split('\n').length;
     buttonPillChipHits.push(`${rel}:${line} <${m[1]}>`);
   }
-  if (!rel.startsWith('apps/web/src/app/shared/ui/') && !ALLOWED_RAW_DIALOG_FILES.has(rel)) {
+  if (rel.startsWith('apps/web/src/app/features/') && /\.pill-chip\b/.test(content)) {
+    deadPillChipCssHits.push(rel);
+  }
+  if (!ALLOWED_RAW_DIALOG_FILES.has(rel)) {
     const dlgRe = /<dialog\b/gs;
     while ((m = dlgRe.exec(content)) !== null) {
       const line = content.slice(0, m.index).split('\n').length;
       dialogHits.push(`${rel}:${line}`);
     }
+  }
+  const selRe = /<select\b/gs;
+  while ((m = selRe.exec(content)) !== null) {
+    const line = content.slice(0, m.index).split('\n').length;
+    rawSelectHits.push(`${rel}:${line}`);
   }
   if (!rel.startsWith('apps/web/src/app/shared/ui/')) {
     const backdropRe = /class="[^"]*\b(?:modal|confirm|switch|playlist)-backdrop\b|class="[^"]*\bswitch-modal-backdrop\b|class="[^"]*\bplaylist-modal-backdrop\b/gs;
@@ -130,33 +257,52 @@ for (const file of walkTs(appRoot)) {
       rawModalBackdropHits.push(`${rel}:${line}`);
     }
   }
+  const lines = content.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const win = lines.slice(Math.max(0, i - 4), Math.min(lines.length, i + 5)).join('\n');
+    if (/background(?:-color)?\s*:\s*var\(--accent\)/.test(lines[i]) && /color\s*:\s*var\(--on-accent\)/.test(win)) {
+      accentContrastHits.push(`${rel}:${i + 1}`);
+    }
+  }
 }
 
 if (buttonPillChipHits.length > 0) {
-  fail(
-    `Found ${buttonPillChipHits.length} raw <button/a class="pill-chip"> usages (migrate to <ca-button>/<ca-chip>/.ca-link-btn):\n  ${buttonPillChipHits.join('\n  ')}`,
-  );
+  fail(`Found raw <button/a class="pill-chip">:\n  ${buttonPillChipHits.join('\n  ')}`);
 } else {
   ok('Zero raw <button/a class="pill-chip"> elements remain across apps/web/src/app');
 }
 
-if (dialogHits.length > 0) {
-  fail(
-    `Found raw <dialog> outside shared/ui (use <ca-dialog> or <ca-modal-sheet>):\n  ${dialogHits.join('\n  ')}`,
-  );
+if (deadPillChipCssHits.length > 0) {
+  fail(`Found dead .pill-chip CSS in features:\n  ${deadPillChipCssHits.join('\n  ')}`);
 } else {
-  ok('Zero raw <dialog> elements outside shared/ui');
+  ok('Zero dead .pill-chip CSS selectors remain in apps/web/src/app/features');
+}
+
+if (dialogHits.length > 0) {
+  fail(`Found raw <dialog> outside allowlist (use <ca-dialog> or <ca-modal-sheet>):\n  ${dialogHits.join('\n  ')}`);
+} else {
+  ok('Zero raw <dialog> elements outside ca-dialog/ca-modal-sheet/ask-ai-settings');
+}
+
+if (rawSelectHits.length > 0) {
+  fail(`Found raw <select> (use <ca-select>):\n  ${rawSelectHits.join('\n  ')}`);
+} else {
+  ok('Zero raw <select> elements remain across apps/web/src/app');
 }
 
 if (rawModalBackdropHits.length > 0) {
-  fail(
-    `Found hand-rolled modal/confirm backdrop outside shared/ui (use <ca-dialog> or <ca-modal-sheet>):\n  ${rawModalBackdropHits.join('\n  ')}`,
-  );
+  fail(`Found hand-rolled modal/confirm backdrop outside shared/ui:\n  ${rawModalBackdropHits.join('\n  ')}`);
 } else {
   ok('Zero hand-rolled modal/confirm backdrops outside shared/ui');
 }
 
-// 6. Verify Flutter Dimens.radiusPill == 9999 and light surfaceElevated == Colors.white
+if (accentContrastHits.length > 0) {
+  fail(`Found background: var(--accent) paired with color: var(--on-accent) (use --accent-text):\n  ${accentContrastHits.join('\n  ')}`);
+} else {
+  ok('Zero --accent + --on-accent contrast mismatches remain across apps/web/src/app');
+}
+
+// Verify Flutter Dimens.radiusPill == 9999
 const flutterDimens = fs.readFileSync(
   path.join(root, 'apps/mobile/lib/core/dimens.dart'),
   'utf8',

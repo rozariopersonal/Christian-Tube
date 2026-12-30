@@ -271,10 +271,6 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
           min-width: 44px;
           min-height: 44px;
         }
-
-        .pill-chip {
-          min-height: 44px;
-        }
       }
 
       .font-size-val {

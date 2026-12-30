@@ -255,11 +255,9 @@ export interface ChannelModalCompletedEvent {
         opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
       }
-
-      .manual-toggle:focus-visible,
-      .field input:focus-visible,
-      .field textarea:focus-visible,
-      .pill-chip:focus-visible {
+.manual-toggle:focus-visible,
+.field input:focus-visible,
+.field textarea:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }

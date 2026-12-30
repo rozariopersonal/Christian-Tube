@@ -66,7 +66,6 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         <div class="scope-row">
           <span class="scope-label">Apply changes to</span>
           <ca-segmented-control
-            class="seg-mini"
             size="sm"
             ariaLabel="Apply style scope"
             [segments]="scopeSegments"
@@ -204,23 +203,11 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         display: flex;
         flex-direction: column;
         gap: 18px;
-        max-height: 68dvh;
-        overflow-y: auto;
-        padding: 4px 8px 6px 2px;
-        scrollbar-width: thin;
-        scrollbar-color: var(--surface-border) transparent;
-      }
-
-      .style-scroll::-webkit-scrollbar {
-        width: 5px;
-      }
-
-      .style-scroll::-webkit-scrollbar-thumb {
-        border-radius: var(--radius-pill);
-        background-color: var(--surface-border);
+        padding: 4px 2px 6px;
       }
 
       .mini-preview {
+        flex-shrink: 0;
         display: flex;
         flex-direction: column;
         justify-content: center;
@@ -238,10 +225,6 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       .mini-quote {
         margin: 0;
         line-height: 1.4;
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
       }
 
       .mini-ref {
@@ -252,6 +235,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       }
 
       .scope-row {
+        flex-shrink: 0;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -266,33 +250,6 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       .scope-label {
         font-size: 13px;
         font-weight: 600;
-      }
-
-      .seg-mini {
-        display: flex;
-        gap: 4px;
-      }
-
-      .seg-mini button {
-        height: 28px;
-        padding: 0 10px;
-        border-radius: var(--radius-pill);
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--on-surface-muted);
-        transition:
-          background-color var(--dur-fast) var(--ease-standard),
-          color var(--dur-fast) var(--ease-standard);
-      }
-
-      .seg-mini button:active {
-        background-color: var(--accent-soft);
-        color: var(--accent-text);
-      }
-
-      .seg-mini button.active {
-        background-color: var(--accent);
-        color: var(--on-accent);
       }
 
       .seg-mini button:focus-visible,
@@ -449,7 +406,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         width: 30px;
         height: 30px;
         border-radius: var(--radius-pill);
-        border: 2px solid var(--surface-border);
+        border: 2px solid var(--surface-border-strong);
         transition: transform var(--dur-fast) var(--ease-standard);
       }
 

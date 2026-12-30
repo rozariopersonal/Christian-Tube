@@ -204,8 +204,6 @@ import {
         display: flex;
         flex-direction: column;
         gap: var(--space-3);
-        max-height: 75dvh;
-        overflow-y: auto;
       }
 
       .context-chip {
@@ -507,7 +505,7 @@ import {
       }
 
       .btn-primary {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         padding-inline: 24px;
       }

@@ -258,11 +258,6 @@ import { SongsService } from '../services/songs.service';
         }
       }
 
-      @media (pointer: coarse) {
-        .pill-chip {
-          min-height: 44px;
-        }
-      }
 
       .song-icon-box {
         width: 44px;

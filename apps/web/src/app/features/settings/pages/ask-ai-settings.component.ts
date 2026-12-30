@@ -63,7 +63,7 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
     @media (hover: hover) {
       button:hover:not([aria-pressed="true"]) { background: var(--surface-hover); }
     }
-    button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+    button[aria-pressed="true"] { background: var(--accent-text); color: var(--on-accent); }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     span { margin-inline-start: .45rem; color: var(--on-surface-muted); }
     button[aria-pressed="true"] span { color: inherit; opacity: 0.85; }
@@ -139,7 +139,7 @@ export class ReadingLanguagePickerComponent {
       .primary:hover:not(:disabled) { background: var(--accent-hover); }
     }
     button:active:not(:disabled) { transform: scale(0.98); }
-    .primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+    .primary { background: var(--accent-text); color: var(--on-accent); border-color: transparent; }
     .primary:active:not(:disabled) { background: var(--accent-pressed); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button:disabled { opacity: .55; cursor: not-allowed; }
@@ -186,8 +186,8 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
     </dialog>
     <dialog #picker class="picker" aria-labelledby="video-ai-picker-title" (cancel)="dismissPicker($event)">
       <header>
-        <button type="button" class="icon-button" aria-label="Back to Ask AI" (click)="closePicker()">‹</button>
         <h2 id="video-ai-picker-title">Response language</h2>
+        <button type="button" class="icon-button" aria-label="Close language picker" (click)="closePicker()">×</button>
       </header>
       @if (picking()) {
         <app-reading-language-picker class="picker-content" [selected]="chosen()" [allowSource]="true" [sourceLast]="true"
@@ -212,7 +212,7 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
       color: var(--on-surface); background: var(--surface-variant); border: 1px solid var(--surface-border); text-align: start; }
     .language-chip span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
     .actions { display: grid; gap: .55rem; margin-top: 1rem; }
-    .actions button { min-height: 48px; padding: .55rem .85rem; background: var(--accent); color: var(--on-accent); }
+    .actions button { min-height: 48px; padding: .55rem .85rem; background: var(--accent-text); color: var(--on-accent); }
     .actions button:active:not(:disabled) { background: var(--accent-pressed); }
     @media (hover: hover) {
       .icon-button:hover:not(:disabled) { background: var(--surface-hover); }

@@ -149,7 +149,7 @@ import { ReaderAppearanceService } from '../../core/services/reader-appearance.s
 
       .col-btn.active,
       .layout-btn.active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
       }
 

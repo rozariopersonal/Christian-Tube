@@ -39,29 +39,6 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
       line-height: 1.45;
       overflow-wrap: anywhere;
     }
-    .pill-chip:active:not(:disabled) {
-      transform: scale(0.98);
-    }
-    @media (hover: hover) {
-      .pill-chip:hover:not(:disabled):not(.active) {
-        background: var(--surface-hover);
-      }
-      .pill-chip.active:hover:not(:disabled) {
-        background: color-mix(in srgb, var(--accent) 22%, transparent);
-      }
-    }
-    .pill-chip:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-    .pill-chip.active {
-      color: var(--accent-text);
-    }
-    @media (pointer: coarse) {
-      .pill-chip {
-        min-height: 44px;
-      }
-    }
   `],
   template: `
     @if (switcher.canSwitch()) {

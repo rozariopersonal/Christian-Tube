@@ -427,42 +427,13 @@ const MAX_BG_PAGES = 20;
         flex-wrap: wrap;
       }
 
-      .series-toolbar .search-box {
+      .series-toolbar .search-box-bar {
         flex: 1 1 180px;
         min-width: 0;
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        height: 40px;
-        padding: 0 var(--space-3);
-        background-color: var(--surface);
-        border: var(--border-hairline) solid var(--surface-border);
-        border-radius: var(--radius-md);
-      }
-
-      .series-toolbar .search-box:focus-within {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 1px;
-      }
-
-      .series-toolbar .search-box input {
-        flex: 1;
-        border: none;
-        outline: none;
-        background: transparent;
-        color: var(--on-surface);
       }
 
       .sort-select {
-        height: 40px;
-        padding: 0 var(--space-3);
-        border-radius: var(--radius-md);
-        background-color: var(--surface);
-        border: var(--border-hairline) solid var(--surface-border);
-        color: var(--on-surface);
-        transition:
-          background-color var(--dur-fast) var(--ease-standard),
-          border-color var(--dur-fast) var(--ease-standard);
+        flex-shrink: 0;
       }
 
       .tracks-list {
@@ -510,20 +481,13 @@ const MAX_BG_PAGES = 20;
       .row-action-btn:active {
         background-color: var(--surface-variant);
       }
-
-      .track-main:focus-visible,
-      .desc-toggle:focus-visible,
-      .sort-select:focus-visible,
-      .row-action-btn:focus-visible,
-      .pill-chip:focus-visible,
-      .share-btn:focus-visible {
+.track-main:focus-visible,
+.desc-toggle:focus-visible,
+.sort-select:focus-visible,
+.row-action-btn:focus-visible,
+.share-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
-      }
-
-      .pill-chip:disabled {
-        opacity: var(--opacity-disabled-fg);
-        cursor: not-allowed;
       }
 
       .track-main {
@@ -635,12 +599,7 @@ const MAX_BG_PAGES = 20;
         }
 
         .share-btn:hover,
-        .sort-select:hover,
         .row-action-btn:hover {
-          background-color: var(--surface-hover);
-        }
-
-        .pill-chip:not(:disabled):hover {
           background-color: var(--surface-hover);
         }
       }
@@ -649,12 +608,6 @@ const MAX_BG_PAGES = 20;
         .row-action-btn {
           width: var(--control-md);
           height: var(--control-md);
-        }
-
-        .pill-chip,
-        .sort-select,
-        .series-toolbar .search-box {
-          min-height: var(--control-md);
         }
       }
 

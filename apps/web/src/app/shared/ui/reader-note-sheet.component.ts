@@ -142,7 +142,7 @@ import { CaButtonComponent } from './primitives/ca-button.component';
       }
 
       .pill-chip.active {
-        background: var(--accent);
+        background: var(--accent-text);
         color: var(--on-accent);
         border-color: transparent;
       }

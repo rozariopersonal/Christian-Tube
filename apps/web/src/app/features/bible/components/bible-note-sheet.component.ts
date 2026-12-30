@@ -147,12 +147,6 @@ import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.compo
         gap: 6px;
       }
 
-      .pill-chip.danger {
-        background-color: var(--error);
-        color: var(--on-error);
-        border-color: transparent;
-      }
-
       .modal-actions {
         display: flex;
         align-items: center;
@@ -191,27 +185,13 @@ import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.compo
           border-color: var(--error);
           background-color: var(--error-soft);
         }
-
-        .pill-chip:not(:disabled):hover {
-          border-color: var(--accent);
-        }
       }
 
       .delete-btn:active {
         background-color: var(--error-soft);
         border-color: var(--error);
       }
-
-      .pill-chip:not(:disabled):active {
-        opacity: 0.85;
-      }
-
-      .pill-chip {
-        min-height: 40px;
-      }
-
-      .delete-btn:focus-visible,
-      .pill-chip:focus-visible {
+.delete-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
@@ -222,8 +202,7 @@ import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.compo
       }
 
       @media (pointer: coarse) {
-        .delete-btn,
-        .pill-chip {
+        .delete-btn {
           min-height: var(--touch-min);
         }
       }

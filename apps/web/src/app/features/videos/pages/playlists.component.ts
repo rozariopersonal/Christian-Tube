@@ -431,9 +431,7 @@ import { VideoLibraryService } from '../services/video-library.service';
         gap: 6px;
         flex-wrap: wrap;
       }
-
-      .card-actions .pill-chip:disabled,
-      .card-actions .icon-btn:disabled {
+.card-actions .icon-btn:disabled {
         opacity: 0.45;
         cursor: not-allowed;
       }

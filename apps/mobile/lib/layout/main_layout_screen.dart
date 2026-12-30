@@ -485,7 +485,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
         );
 
         final bottomPadding = MediaQuery.paddingOf(context).bottom;
-        final barHeight = 60.0 +
+        final barHeight = 64.0 +
             (hasMiniAudio ? kMiniAudioPlayerHeight : 0.0) +
             bottomPadding;
 
@@ -496,7 +496,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
               MiniAudioPlayer(state: state),
             NavigationBarTheme(
               data: NavigationBarThemeData(
-                height: 60,
+                height: 64,
                 indicatorColor: Colors.transparent,
                 labelTextStyle: WidgetStateProperty.resolveWith((states) {
                   final isSelected = states.contains(WidgetState.selected);

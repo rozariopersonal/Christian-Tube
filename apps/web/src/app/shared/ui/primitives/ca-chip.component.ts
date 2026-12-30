@@ -97,7 +97,7 @@ export type CaChipSize = 'sm' | 'md';
           border-color: var(--surface-border-strong);
         }
         .ca-chip.is-selected:hover:not(.is-disabled):not(.is-filled) {
-          background-color: color-mix(in srgb, var(--accent-text) 92%, var(--on-accent));
+          background-color: color-mix(in srgb, var(--ca-chip-selected-bg, var(--accent-text)) 92%, var(--ca-chip-selected-fg, var(--on-accent)));
         }
         .ca-chip.is-filled:hover:not(.is-disabled) {
           background-color: color-mix(in srgb, var(--accent-text) 92%, var(--on-accent));
@@ -109,7 +109,7 @@ export type CaChipSize = 'sm' | 'md';
         background-color: color-mix(in srgb, var(--on-surface) 10%, transparent);
       }
       .ca-chip.is-selected:active:not(.is-disabled):not(.is-filled) {
-        background-color: color-mix(in srgb, var(--accent-text) 88%, var(--on-accent));
+        background-color: color-mix(in srgb, var(--ca-chip-selected-bg, var(--accent-text)) 88%, var(--ca-chip-selected-fg, var(--on-accent)));
       }
       .ca-chip.is-filled:active:not(.is-disabled) {
         background-color: color-mix(in srgb, var(--accent-text) 88%, var(--on-accent));
@@ -117,9 +117,9 @@ export type CaChipSize = 'sm' | 'md';
       }
 
       .ca-chip.is-selected {
-        background-color: var(--accent-text);
-        border-color: var(--accent-text);
-        color: var(--on-accent);
+        background-color: var(--ca-chip-selected-bg, var(--accent-text));
+        border-color: var(--ca-chip-selected-border, var(--accent-text));
+        color: var(--ca-chip-selected-fg, var(--on-accent));
       }
 
       .ca-chip.is-filled {
@@ -130,7 +130,7 @@ export type CaChipSize = 'sm' | 'md';
 
       .ca-chip.is-disabled {
         cursor: not-allowed;
-        opacity: 0.45;
+        opacity: var(--opacity-disabled-fg);
       }
 
       .chip-main {

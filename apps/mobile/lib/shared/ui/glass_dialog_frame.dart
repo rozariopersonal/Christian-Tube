@@ -20,14 +20,14 @@ class GlassDialogFrame extends StatelessWidget {
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: AppDimens.lg, vertical: AppDimens.xl),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
+        constraints: const BoxConstraints(maxWidth: 440),
         child: ClipRRect(
           borderRadius: radius,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: tokens.surface.withValues(alpha: tokens.isDark ? 0.80 : 0.86),
+                color: tokens.surface.withValues(alpha: tokens.isDark ? 0.86 : 0.88),
                 borderRadius: radius,
                 border: Border.all(color: tokens.surfaceBorder),
               ),

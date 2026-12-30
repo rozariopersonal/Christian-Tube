@@ -1130,7 +1130,7 @@ interface AppendedBibleChapter {
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
         border: 1px solid var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 12px;
         font-weight: 700;
         flex-shrink: 0;
@@ -1273,7 +1273,7 @@ interface AppendedBibleChapter {
         min-width: 15px;
         height: 15px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 10px;
         font-weight: 700;
@@ -2704,15 +2704,28 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       rect && rect.bottom >= 0 && rect.top <= window.innerHeight
         ? computeElementToolbarAnchor(el)
         : null;
+    const sidebarRect = document
+      .querySelector('app-bible-sidebar')
+      ?.getBoundingClientRect();
+    const sidebarRight =
+      sidebarRect &&
+      sidebarRect.right > 0 &&
+      sidebarRect.width < window.innerWidth * 0.6
+        ? sidebarRect.right
+        : 0;
+    const minCenterX = sidebarRight + 216;
+    const maxCenterX = Math.max(minCenterX, window.innerWidth - 216);
+    const clampX = (x: number) => Math.max(minCenterX, Math.min(maxCenterX, x));
+
     if (!anchor) {
       this.verseToolbarAnchor.set({
         top: Math.max(64, window.innerHeight - 172),
-        left: window.innerWidth / 2,
+        left: clampX((sidebarRight + window.innerWidth) / 2),
         placement: 'above',
       });
     } else if (rect && rect.top < 224 && rect.bottom + 172 <= window.innerHeight) {
       this.verseToolbarAnchor.set({
-        left: anchor.left,
+        left: clampX(anchor.left),
         top: Math.max(64, rect.bottom + 8),
         placement: 'below',
       });
@@ -2721,7 +2734,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
         anchor.placement === 'below'
           ? Math.min(anchor.top, Math.max(64, window.innerHeight - 172))
           : Math.max(224, anchor.top);
-      this.verseToolbarAnchor.set({ ...anchor, top });
+      this.verseToolbarAnchor.set({ ...anchor, left: clampX(anchor.left), top });
     }
   }
 

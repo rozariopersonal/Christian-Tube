@@ -173,7 +173,10 @@ export interface CaSelectOption<T = string> {
       .select-menu {
         position: absolute;
         inset-block-start: calc(100% + 6px);
-        inset-inline: 0;
+        inset-inline-start: 0;
+        min-width: 100%;
+        width: max-content;
+        max-width: min(320px, calc(100vw - 24px));
         z-index: var(--z-popover);
         background-color: var(--surface-elevated);
         border: var(--border-hairline) solid var(--surface-border);

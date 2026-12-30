@@ -1,4 +1,4 @@
-/* ChristianApp Design System Tokens (v1.2)
+/* ChristianApp Design System Tokens (v1.3.0)
  * Mirrors packages/design-tokens/tokens.json & docs/design-system-spec.md
  */
 
@@ -7,7 +7,7 @@
   --bg: #f8fafc;
   --surface: #ffffff;
   --surface-variant: #f1f5f9;
-  --surface-elevated: #f8fafc;
+  --surface-elevated: #ffffff;
   --surface-hover: rgba(15, 23, 42, 0.04);
   --skeleton-highlight: #f8fafc;
   --surface-border: rgba(15, 23, 42, 0.12);
@@ -239,6 +239,7 @@
   --surface-border: rgba(255, 255, 255, 0.14);
   --surface-border-strong: rgba(255, 255, 255, 0.26);
   --on-surface: #ffffff;
+  --on-surface-muted: rgba(255, 255, 255, 0.68);
   --glass-bg: rgba(10, 10, 10, 0.9);
 }
 

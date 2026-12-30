@@ -381,11 +381,6 @@ interface RemovedPlaylistTrack {
         margin-top: var(--space-1);
       }
 
-      .head-actions .pill-chip:disabled {
-        opacity: 0.45;
-        cursor: not-allowed;
-      }
-
       .btn-icon {
         font-size: 18px;
       }

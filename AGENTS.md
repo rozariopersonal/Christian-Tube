@@ -166,8 +166,8 @@ screen may hardcode on-screen back buttons or terminate the app abruptly.
 
 - **Must not** render manual back buttons or back chevrons (`leading: IconButton(icon: Icon(Icons.arrow_back...))`)
   in `AppBar`s, `SliverAppBar`s, or overlay HUDs.
-- All `AppBar`s **must** set `automaticallyImplyLeading: false` (enforced globally
-  via `AppBarTheme`).
+- All `AppBar`s **must** set `automaticallyImplyLeading: false` explicitly
+  (Flutter's `AppBarTheme` does not expose `automaticallyImplyLeading`).
 - Screen titles **must** align flush with standard 16dp content margins without
   48dp leading icon indentation.
 - Search delegates **must** return `null` from `buildLeading` to provide an
@@ -209,7 +209,7 @@ screen may hardcode on-screen back buttons or terminate the app abruptly.
 
 ## Theme & Appearance Standard
 
-The Flutter client ships with light, dark, and AMOLED themes plus 7 selectable
+The Flutter client ships with light, dark, and AMOLED themes plus 13 selectable
 accent colors. There is exactly **one** theming policy, defined here. No screen
 may hardcode colors or assume a single appearance.
 
@@ -257,7 +257,7 @@ Favor `Theme.of(context).colorScheme.*` (e.g. `primary`, `onSurfaceVariant`,
 
 ### 4. Accent colors
 
-- The 7 `AppColorTheme` accents flow through `colorScheme.primary` and
+- The 13 `AppColorTheme` accents flow through `colorScheme.primary` and
   `AppConfig.accentColor`. **Must not** reference the fixed default
   blue/amber hexes directly in screens.
 - `ThemeService` sets `tokens.accent` to the selected `AppColorTheme` color, so

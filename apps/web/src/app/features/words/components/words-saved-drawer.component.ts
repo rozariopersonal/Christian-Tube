@@ -123,14 +123,13 @@ import { WordFeedItem } from '../models/words-feed.model';
       </div>
 
       @if (savedCards().length > 0) {
-        <div class="sheet-footer">
+        <div sheetFooter class="saved-footer">
           @if (confirmingClear()) {
             <span class="confirm-text" role="status" aria-live="polite">Clear all {{ savedCards().length }} saved?</span>
             <div class="footer-btns">
               <ca-button
                 variant="outlined"
                 size="md"
-                class="btn-secondary"
                 (clicked)="confirmingClear.set(false)"
               >
                 Cancel
@@ -138,7 +137,6 @@ import { WordFeedItem } from '../models/words-feed.model';
               <ca-button
                 variant="danger"
                 size="md"
-                class="btn-danger"
                 (clicked)="confirmClear()"
               >
                 Confirm Clear
@@ -152,7 +150,6 @@ import { WordFeedItem } from '../models/words-feed.model';
               <ca-button
                 variant="outlined"
                 size="md"
-                class="btn-secondary danger-outline"
                 (clicked)="confirmingClear.set(true)"
               >
                 Clear All
@@ -160,7 +157,6 @@ import { WordFeedItem } from '../models/words-feed.model';
               <ca-button
                 variant="filled"
                 size="md"
-                class="btn-primary"
                 (clicked)="browseAll.emit()"
               >
                 Browse Saved Deck
@@ -183,20 +179,7 @@ import { WordFeedItem } from '../models/words-feed.model';
         display: flex;
         flex-direction: column;
         gap: 8px;
-        max-height: 56dvh;
-        overflow-y: auto;
-        padding: 2px 4px 4px 0;
-        scrollbar-width: thin;
-        scrollbar-color: var(--surface-border) transparent;
-      }
-
-      .saved-scroll::-webkit-scrollbar {
-        width: 5px;
-      }
-
-      .saved-scroll::-webkit-scrollbar-thumb {
-        border-radius: var(--radius-pill);
-        background-color: var(--surface-border);
+        padding: 2px 0 4px;
       }
 
       .saved-row {
@@ -364,14 +347,13 @@ import { WordFeedItem } from '../models/words-feed.model';
         flex: none;
       }
 
-      .sheet-footer {
+      .saved-footer {
+        width: 100%;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
         flex-wrap: wrap;
-        padding-top: 12px;
-        border-top: 1px solid var(--surface-border);
       }
 
       .saved-count,
@@ -392,67 +374,6 @@ import { WordFeedItem } from '../models/words-feed.model';
         gap: 8px;
       }
 
-      .btn-secondary {
-        height: 36px;
-        padding: 0 14px;
-        border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
-        color: var(--on-surface);
-        font-size: 12.5px;
-        font-weight: 600;
-        transition: background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .btn-secondary:active {
-        background-color: var(--surface-variant);
-      }
-
-      .btn-secondary:focus-visible,
-      .btn-danger:focus-visible,
-      .btn-primary:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .btn-secondary.danger-outline {
-        color: var(--error);
-        border-color: color-mix(in srgb, var(--error) 35%, var(--surface-border));
-      }
-
-      .btn-secondary.danger-outline:active {
-        background-color: var(--error-soft);
-      }
-
-      .btn-danger {
-        height: 36px;
-        padding: 0 14px;
-        border-radius: var(--radius-pill);
-        background-color: var(--error);
-        color: var(--on-error);
-        font-size: 12.5px;
-        font-weight: 600;
-        transition: background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .btn-danger:active {
-        background-color: var(--error-hover);
-      }
-
-      .btn-primary {
-        height: 36px;
-        padding: 0 16px;
-        border-radius: var(--radius-pill);
-        background-color: var(--accent);
-        color: var(--on-accent);
-        font-size: 12.5px;
-        font-weight: 600;
-        transition: background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .btn-primary:active {
-        background-color: var(--accent-pressed);
-      }
-
       @media (hover: hover) {
         .saved-row:hover {
           border-color: var(--accent);
@@ -467,33 +388,11 @@ import { WordFeedItem } from '../models/words-feed.model';
           color: var(--error);
           background-color: var(--error-soft);
         }
-
-        .btn-secondary:hover {
-          background-color: var(--surface-variant);
-        }
-
-        .btn-secondary.danger-outline:hover {
-          background-color: var(--error-soft);
-        }
-
-        .btn-danger:hover {
-          background-color: var(--error-hover);
-        }
-
-        .btn-primary:hover {
-          background-color: var(--accent-hover);
-        }
       }
 
       @media (pointer: coarse) {
         .row-icon-btn {
           min-width: 44px;
-          min-height: 44px;
-        }
-
-        .btn-secondary,
-        .btn-danger,
-        .btn-primary {
           min-height: 44px;
         }
       }
