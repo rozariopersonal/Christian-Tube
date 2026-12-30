@@ -61,8 +61,8 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .check-box {
-        width: 20px;
-        height: 20px;
+        width: 18px;
+        height: 18px;
         border-radius: var(--radius-xs);
         border: 2px solid var(--surface-border-strong);
         display: inline-flex;
@@ -71,23 +71,27 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         flex-shrink: 0;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
-          border-color var(--dur-fast) var(--ease-standard);
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
       @media (hover: hover) {
+        .ca-check-row:hover:not(.is-disabled) .check-box {
+          box-shadow: 0 0 0 11px var(--state-layer-hover);
+        }
         .ca-check-row:hover:not(.is-disabled) .check-box:not(.is-active) {
-          border-color: var(--accent);
+          border-color: var(--accent-text);
         }
       }
 
       .ca-check-row:has(input:focus-visible) .check-box {
-        outline: var(--border-focus) solid var(--accent);
+        outline: var(--border-focus) solid var(--accent-text);
         outline-offset: 2px;
       }
 
       .check-box.is-active {
-        background-color: var(--accent);
-        border-color: var(--accent);
+        background-color: var(--accent-text);
+        border-color: var(--accent-text);
         color: var(--on-accent);
       }
 

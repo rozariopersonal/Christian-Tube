@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { Song, formatSongShareText } from '../models/song.model';
 import { SongsService } from '../services/songs.service';
 import { SongReaderComponent } from './song-reader.component';
@@ -74,7 +74,7 @@ describe('SongReaderComponent', () => {
   let fixture: ComponentFixture<SongReaderComponent>;
   let songsService: SongsService;
   let appearance: ReaderAppearanceService;
-  let toast: ToastService;
+  let toast: CaToastService;
   let paramMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   const originalShare = Object.getOwnPropertyDescriptor(navigator, 'share');
@@ -100,7 +100,7 @@ describe('SongReaderComponent', () => {
 
     songsService = TestBed.inject(SongsService);
     appearance = TestBed.inject(ReaderAppearanceService);
-    toast = TestBed.inject(ToastService);
+    toast = TestBed.inject(CaToastService);
   }
 
   function restoreNavigator(): void {
@@ -193,7 +193,7 @@ describe('SongReaderComponent', () => {
     await mount();
 
     const shareBtn = (fixture.nativeElement as HTMLElement).querySelector(
-      '.share-btn',
+      '.share-btn button',
     ) as HTMLButtonElement;
     shareBtn.click();
     await Promise.resolve();

@@ -152,7 +152,7 @@ describe('BibleSearchSheetComponent', () => {
     fixture.detectChanges();
 
     const askBtn = (fixture.nativeElement as HTMLElement).querySelector(
-      '.ask-ai-btn',
+      '.ask-ai-btn button',
     ) as HTMLButtonElement;
     expect(askBtn).toBeTruthy();
     expect(askBtn.textContent).toContain('Ask AI about these verses');

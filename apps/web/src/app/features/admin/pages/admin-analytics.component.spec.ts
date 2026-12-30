@@ -11,7 +11,7 @@ import {
   SettingsHeatmapResponse,
   UsageTrendsResponse,
 } from '../models/admin-analytics.model';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { AdminAnalyticsComponent } from './admin-analytics.component';
 
 function buildGridCells(): ActivityGridCell[] {
@@ -616,7 +616,7 @@ describe('AdminAnalyticsComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const btn7d = el.querySelector('button[data-days="7"]') as HTMLButtonElement;
+    const btn7d = el.querySelector('ca-chip[data-days="7"] button.chip-main') as HTMLButtonElement;
     btn7d.click();
     flushAllFive(httpMock, 7, 'android');
     fixture.detectChanges();
@@ -624,7 +624,7 @@ describe('AdminAnalyticsComponent', () => {
     expect(el.querySelector('button[data-platform]')).toBeNull();
     expect(el.querySelector('h1')?.textContent).toBe('Android Analytics');
     expect(btn7d.getAttribute('aria-pressed')).toBe('true');
-    expect(el.querySelector('button[data-days="30"]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(el.querySelector('ca-chip[data-days="30"] button.chip-main')?.getAttribute('aria-pressed')).toBe('false');
 
     expect(fixture.componentInstance.analytics.days()).toBe(7);
     expect(fixture.componentInstance.analytics.platform()).toBe('android');
@@ -651,7 +651,7 @@ describe('AdminAnalyticsComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.analytics.isRollingUp()).toBe(false);
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     expect(toast.toasts().some((t) => t.tone === 'success' && t.message === 'Rollup complete: 30 days, 12 rows updated')).toBe(true);
   });
 
@@ -673,7 +673,7 @@ describe('AdminAnalyticsComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.analytics.isRollingUp()).toBe(false);
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     expect(toast.toasts().some((t) => t.tone === 'error' && t.message.includes('Rollup failed'))).toBe(true);
   });
 
@@ -683,9 +683,9 @@ describe('AdminAnalyticsComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const optionValues = Array.from(el.querySelectorAll<HTMLOptionElement>('.grid-select option')).map(
-      (opt) => opt.value,
-    );
+    const trigger = el.querySelector('.grid-select button[role="combobox"]') as HTMLButtonElement;
+    expect(trigger).not.toBeNull();
+    const optionValues = fixture.componentInstance.activityFeatureOptions.map((opt) => opt.value);
     expect(optionValues).toContain('video_feed');
     expect(optionValues).toContain('bible_study');
     expect(optionValues).toContain('words_feed');
@@ -774,13 +774,13 @@ describe('AdminAnalyticsComponent', () => {
     const skeleton = el.querySelector('.analytics-skeleton[aria-busy="true"]');
     expect(skeleton).not.toBeNull();
     expect(skeleton?.querySelectorAll('ca-skeleton').length).toBeGreaterThan(5);
-    expect(el.querySelectorAll('button[data-days]:disabled').length).toBe(4);
+    expect(el.querySelectorAll('ca-chip[data-days] button.chip-main:disabled').length).toBe(4);
 
     flushAllFive(httpMock, 30, 'android');
     fixture.detectChanges();
 
     expect(el.querySelector('.analytics-skeleton')).toBeNull();
-    expect(el.querySelectorAll('button[data-days]:disabled').length).toBe(0);
+    expect(el.querySelectorAll('ca-chip[data-days] button.chip-main:disabled').length).toBe(0);
   });
 
   it('shows refresh progress bar and preserves stale data when a refresh fails with retry and dismiss', () => {
@@ -789,7 +789,7 @@ describe('AdminAnalyticsComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const btn7d = el.querySelector('button[data-days="7"]') as HTMLButtonElement;
+    const btn7d = el.querySelector('ca-chip[data-days="7"] button.chip-main') as HTMLButtonElement;
     btn7d.click();
     fixture.detectChanges();
 
@@ -812,7 +812,7 @@ describe('AdminAnalyticsComponent', () => {
     // Stale dashboard data remains visible
     expect(el.querySelectorAll('.kpi-card').length).toBe(5);
 
-    const dismissBtn = el.querySelector('[data-testid="dismiss-error-btn"]') as HTMLButtonElement;
+    const dismissBtn = el.querySelector('[data-testid="dismiss-error-btn"] button') as HTMLButtonElement;
     dismissBtn.click();
     fixture.detectChanges();
     expect(el.querySelector('.error-card')).toBeNull();

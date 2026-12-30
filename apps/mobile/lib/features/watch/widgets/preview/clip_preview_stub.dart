@@ -425,7 +425,7 @@ class _StubClipPreviewWidgetState extends State<_StubClipPreviewWidget> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: Colors.red.withValues(alpha: 0.85),
+                          color: tokens.error.withValues(alpha: 0.90),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Row(

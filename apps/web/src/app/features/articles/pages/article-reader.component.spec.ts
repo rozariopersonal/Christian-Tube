@@ -7,7 +7,7 @@ import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { ReaderFullscreenService } from '../../../core/services/reader-fullscreen.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { BookHighlightsService } from '../../books/services/book-highlights.service';
 import { ArticleCollectionsService } from '../services/article-collections.service';
 import { ArticlesService } from '../services/articles.service';
@@ -96,7 +96,7 @@ describe('ArticleReaderComponent parity', () => {
         { provide: ReaderAppearanceService, useValue: appearance },
         { provide: ReaderFullscreenService, useValue: readerFullscreen },
         { provide: HeaderSlotService, useValue: headerSlot },
-        { provide: ToastService, useValue: toast },
+        { provide: CaToastService, useValue: toast },
         { provide: ReleaseDataService, useValue: { getJson: vi.fn().mockResolvedValue([]) } },
         {
           provide: BibleVersionSelectionService,
@@ -337,7 +337,7 @@ describe('ArticleReaderComponent parity', () => {
     textarea.value = 'Heart of the gospel';
     textarea.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('.modal-primary-actions .pill-chip.active')?.click();
+    el.querySelector<HTMLButtonElement>('.modal-primary-actions ca-button:last-of-type button')?.click();
     fixture.detectChanges();
 
     expect(hlService.saveNoteForScope).toHaveBeenCalledWith(

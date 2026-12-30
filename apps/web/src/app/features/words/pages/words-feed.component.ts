@@ -19,6 +19,8 @@ import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { ThemeService } from '../../../core/theme/theme.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import {
   BibleVersionPickerComponent,
   BibleVersionSelectionEvent,
@@ -50,6 +52,8 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
   standalone: true,
   imports: [
     NgTemplateOutlet,
+    CaButtonComponent,
+    CaChipComponent,
     BibleVersionPickerComponent,
     WordsFilterDrawerComponent,
     WordsSavedDrawerComponent,
@@ -225,7 +229,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       (touchend)="onTouchEnd($event)"
       (wheel)="onWheel($event)"
     >
-      @if (screen.isCompact()) {
+      @if (screen.screenClass() !== 'expanded') {
         <div class="compact-topbar">
           <ng-container *ngTemplateOutlet="topbarCenter" />
           <ng-container *ngTemplateOutlet="topbarRight" />
@@ -234,28 +238,23 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
       @if (words.availableTopics().length > 0) {
         <nav class="topic-chips-bar" aria-label="Scripture topics">
-          <button
-            type="button"
+          <ca-chip
             class="topic-chip"
-            [class.active]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === 'daily'"
-            [attr.aria-pressed]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === 'daily'"
-            (click)="selectTopic('daily')"
-          >
-            Daily
-          </button>
+            variant="filter"
+            size="sm"
+            label="Daily"
+            [selected]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === 'daily'"
+            (clicked)="selectTopic('daily')"
+          />
           @for (topic of words.availableTopics(); track topic.slug) {
-            <button
-              type="button"
+            <ca-chip
               class="topic-chip"
-              [class.active]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === topic.slug"
-              [attr.aria-pressed]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === topic.slug"
-              (click)="selectTopic(topic.slug)"
-            >
-              <span>{{ topic.name }}</span>
-              @if (topic.count > 0) {
-                <span class="topic-count">{{ topic.count }}</span>
-              }
-            </button>
+              variant="filter"
+              size="sm"
+              [label]="topic.count > 0 ? topic.name + ' (' + topic.count + ')' : topic.name"
+              [selected]="words.filterState().readingOrder === 'daily' && words.filterState().activeTopic === topic.slug"
+              (clicked)="selectTopic(topic.slug)"
+            />
           }
         </nav>
       }
@@ -266,13 +265,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         } @else if (words.error()) {
           <div class="status-msg" role="alert">
             <p>{{ words.error() }}</p>
-            <button
-              type="button"
-              class="action-pill-btn"
-              (click)="words.initialize()"
+            <ca-button
+              variant="filled"
+              size="sm"
+              (clicked)="words.initialize()"
             >
               Retry
-            </button>
+            </ca-button>
           </div>
         } @else if (currentItem(); as item) {
           @let comparisons = item.comparisons ?? [];
@@ -357,36 +356,36 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
                   </span>
                 </div>
               </div>
-              <button
-                type="button"
-                class="read-btn"
-                (click)="openInBible(item)"
+              <ca-button
+                variant="filled"
+                size="sm"
+                leadingIcon="menu_book"
+                (clicked)="openInBible(item)"
               >
-                <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
                 Open in Bible
-              </button>
+              </ca-button>
             </footer>
           </article>
         } @else {
           <div class="status-msg" role="status" aria-live="polite">
             @if (words.filterState().readingOrder === 'bookmarked') {
               <p>No saved verses yet. Tap the bookmark icon in the top bar to save verses here.</p>
-              <button
-                type="button"
-                class="action-pill-btn"
-                (click)="selectTopic('daily')"
+              <ca-button
+                variant="filled"
+                size="sm"
+                (clicked)="selectTopic('daily')"
               >
                 Browse Daily Word
-              </button>
+              </ca-button>
             } @else {
               <p>No verses matched your filters.</p>
-              <button
-                type="button"
-                class="action-pill-btn"
-                (click)="resetFilters()"
+              <ca-button
+                variant="filled"
+                size="sm"
+                (clicked)="resetFilters()"
               >
                 Reset Filters
-              </button>
+              </ca-button>
             }
           </div>
         }
@@ -430,7 +429,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         gap: 8px;
         min-width: 0;
         max-width: 100%;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
       }
 
       .tb-actions-pill {
@@ -519,13 +518,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
       .filter-count {
         position: absolute;
-        top: 1px;
-        right: 1px;
+        top: -2px;
+        right: -2px;
         min-width: 14px;
         height: 14px;
         padding: 0 3px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 9.5px;
         font-weight: 700;
@@ -583,64 +582,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       }
 
       .topic-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 30px;
-        padding: 0 12px;
-        border-radius: var(--radius-pill);
-        border: 1px solid color-mix(in srgb, var(--on-scrim) 22%, transparent);
-        background-color: color-mix(in srgb, var(--scrim) 24%, transparent);
-        color: color-mix(in srgb, var(--on-scrim) 92%, transparent);
-        font-size: 12.5px;
-        font-weight: 600;
-        white-space: nowrap;
-        flex-shrink: 0;
-        transition:
-          background-color var(--dur-fast) var(--ease-standard),
-          border-color var(--dur-fast) var(--ease-standard),
-          color var(--dur-fast) var(--ease-standard);
-      }
-
-      .topic-chip:active {
-        background-color: color-mix(in srgb, var(--on-scrim) 24%, transparent);
-      }
-
-      .topic-chip:focus-visible {
-        outline: var(--border-focus) solid var(--on-scrim);
-        outline-offset: 2px;
-      }
-
-      .topic-chip.active {
-        background-color: var(--on-scrim);
-        border-color: var(--on-scrim);
-        color: var(--scrim);
+        flex: 0 0 auto;
       }
 
       .topic-count {
         font-size: 11px;
         font-variant-numeric: tabular-nums;
         opacity: 0.78;
-      }
-
-      .light-stage .topic-chip {
-        border-color: var(--surface-border);
-        background-color: color-mix(in srgb, var(--surface) 72%, transparent);
-        color: var(--on-surface);
-      }
-
-      .light-stage .topic-chip:active {
-        background-color: var(--surface);
-      }
-
-      .light-stage .topic-chip:focus-visible {
-        outline-color: var(--accent);
-      }
-
-      .light-stage .topic-chip.active {
-        background-color: var(--accent);
-        border-color: var(--accent);
-        color: var(--on-accent);
       }
 
       .stage-body {
@@ -902,45 +850,6 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         overflow-wrap: break-word;
       }
 
-      .read-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 36px;
-        padding: 0 14px;
-        border-radius: var(--radius-pill);
-        background-color: var(--on-scrim);
-        color: var(--scrim);
-        font-size: 13px;
-        font-weight: 600;
-        transition:
-          opacity var(--dur-fast) var(--ease-standard),
-          transform var(--dur-fast) var(--ease-standard);
-      }
-
-      .read-btn:active {
-        opacity: 0.84;
-        transform: scale(0.98);
-      }
-
-      .read-btn:focus-visible {
-        outline: var(--border-focus) solid var(--on-scrim);
-        outline-offset: 2px;
-      }
-
-      .light-stage .read-btn {
-        background-color: var(--on-surface);
-        color: var(--surface);
-      }
-
-      .light-stage .read-btn:focus-visible {
-        outline-color: var(--accent);
-      }
-
-      .read-btn .material-symbols-rounded {
-        font-size: 18px;
-      }
-
       @media (max-width: 479px) {
         .stage-body {
           flex-direction: column;
@@ -962,52 +871,9 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         max-width: 380px;
       }
 
-      .action-pill-btn {
-        height: 36px;
-        padding: 0 16px;
-        border-radius: var(--radius-pill);
-        background-color: var(--on-scrim);
-        color: var(--scrim);
-        font-size: 13px;
-        font-weight: 600;
-        transition:
-          opacity var(--dur-fast) var(--ease-standard),
-          background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .action-pill-btn:active {
-        opacity: 0.84;
-      }
-
-      .action-pill-btn:focus-visible {
-        outline: var(--border-focus) solid var(--on-scrim);
-        outline-offset: 2px;
-      }
-
-      .light-stage .action-pill-btn {
-        background-color: var(--accent);
-        color: var(--on-accent);
-      }
-
-      .light-stage .action-pill-btn:active {
-        background-color: var(--accent-pressed);
-      }
-
-      .light-stage .action-pill-btn:focus-visible {
-        outline-color: var(--accent);
-      }
-
       @media (hover: hover) {
         .tb-action-btn:hover:not(:disabled) {
           background-color: var(--surface-hover);
-        }
-
-        .topic-chip:hover:not(.active) {
-          background-color: color-mix(in srgb, var(--on-scrim) 18%, transparent);
-        }
-
-        .light-stage .topic-chip:hover:not(.active) {
-          background-color: var(--surface);
         }
 
         .verse-scroll::-webkit-scrollbar-thumb:hover {
@@ -1016,16 +882,6 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
         .light-stage .verse-scroll::-webkit-scrollbar-thumb:hover {
           background-color: color-mix(in srgb, var(--on-surface) 35%, transparent);
-        }
-
-        .read-btn:hover,
-        .action-pill-btn:hover {
-          opacity: 0.92;
-        }
-
-        .light-stage .action-pill-btn:hover {
-          opacity: 1;
-          background-color: var(--accent-hover);
         }
       }
 
@@ -1037,12 +893,6 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
         .tb-action-btn {
           min-width: 44px;
-          min-height: 44px;
-        }
-
-        .topic-chip,
-        .read-btn,
-        .action-pill-btn {
           min-height: 44px;
         }
       }
@@ -1140,7 +990,7 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
 
     effect(() => {
       if (!this.viewInitialized()) return;
-      if (this.screen.isMediumOrExpanded()) {
+      if (this.screen.screenClass() === 'expanded') {
         this.headerSlot.setTemplates(
           this.topbarCenterRef ?? null,
           this.topbarRightRef ?? null,

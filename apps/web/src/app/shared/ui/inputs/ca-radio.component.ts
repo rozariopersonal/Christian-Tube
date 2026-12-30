@@ -59,37 +59,42 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .radio-circle {
-        width: 20px;
-        height: 20px;
+        width: 18px;
+        height: 18px;
         border-radius: 50%;
         border: 2px solid var(--surface-border-strong);
         display: inline-flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
-        transition: border-color var(--dur-fast) var(--ease-standard);
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
       @media (hover: hover) {
+        .ca-radio-row:hover:not(.is-disabled) .radio-circle {
+          box-shadow: 0 0 0 11px var(--state-layer-hover);
+        }
         .ca-radio-row:hover:not(.is-disabled) .radio-circle:not(.is-checked) {
-          border-color: var(--accent);
+          border-color: var(--accent-text);
         }
       }
 
       .ca-radio-row:has(input:focus-visible) .radio-circle {
-        outline: var(--border-focus) solid var(--accent);
+        outline: var(--border-focus) solid var(--accent-text);
         outline-offset: 2px;
       }
 
       .radio-circle.is-checked {
-        border-color: var(--accent);
+        border-color: var(--accent-text);
       }
 
       .radio-dot {
         width: 10px;
         height: 10px;
         border-radius: 50%;
-        background-color: var(--accent);
+        background-color: var(--accent-text);
       }
 
       .radio-copy {

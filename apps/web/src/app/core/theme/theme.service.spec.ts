@@ -19,12 +19,25 @@ function contrast(a: string, b: string): number {
   return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05);
 }
 
+function mixHex(a: string, b: string, t: number): string {
+  const cleanA = a.replace('#', '');
+  const cleanB = b.replace('#', '');
+  const mix = (i: number) => {
+    const c1 = parseInt(cleanA.slice(i, i + 2), 16);
+    const c2 = parseInt(cleanB.slice(i, i + 2), 16);
+    return Math.round(c1 + (c2 - c1) * t)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${mix(0)}${mix(2)}${mix(4)}`;
+}
+
 describe('computeAccentText', () => {
-  it('guarantees WCAG AA >= 4.5:1 contrast across all accents in light, dark, and AMOLED themes', () => {
+  it('guarantees WCAG AA >= 4.5:1 contrast across all accents and accent-soft fills in light, dark, and AMOLED themes', () => {
     const modes: Array<{ dark: boolean; amoled: boolean; surfaces: string[] }> = [
       { dark: false, amoled: false, surfaces: ['#F8FAFC', '#FFFFFF', '#F1F5F9'] },
-      { dark: true, amoled: false, surfaces: ['#0F172A', '#1E293B', '#162032'] },
-      { dark: true, amoled: true, surfaces: ['#000000', '#0A0A0A', '#141414'] },
+      { dark: true, amoled: false, surfaces: ['#0F172A', '#1E293B', '#162032', '#283548'] },
+      { dark: true, amoled: true, surfaces: ['#000000', '#0A0A0A', '#141414', '#1C1C1C'] },
     ];
 
     for (const mode of modes) {
@@ -33,6 +46,7 @@ describe('computeAccentText', () => {
         expect(ink).toMatch(/^#[0-9a-f]{6}$/i);
         for (const surface of mode.surfaces) {
           expect(contrast(ink, surface)).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(ink, mixHex(surface, theme.color, 0.14))).toBeGreaterThanOrEqual(4.5);
         }
       }
     }

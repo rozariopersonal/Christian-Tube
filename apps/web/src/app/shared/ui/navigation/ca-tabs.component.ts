@@ -105,8 +105,8 @@ export interface CaTabItem {
         position: absolute;
         inset-inline: var(--space-3);
         inset-block-end: 0;
-        height: 2px;
-        border-radius: 2px 2px 0 0;
+        height: 3px;
+        border-radius: 3px 3px 0 0;
         background-color: transparent;
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
@@ -114,7 +114,7 @@ export interface CaTabItem {
         color: var(--accent-text);
       }
       .variant-underline .tab-btn.is-active::after {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
       }
 
       .variant-pill .tab-btn {
@@ -155,7 +155,7 @@ export interface CaTabItem {
         font-size: var(--text-label-sm);
       }
       .tab-btn.is-active .tab-badge {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
       }
     `,

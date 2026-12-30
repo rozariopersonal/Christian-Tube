@@ -1,14 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ContentPreferencesService } from '../../core/services/content-preferences.service';
-import { NativeModalDirective } from './native-modal.directive';
+import { CaButtonComponent } from './primitives/ca-button.component';
+import { CaModalSheetComponent } from './feedback/ca-modal-sheet.component';
+import { CaSearchBarComponent } from './inputs/ca-search-bar.component';
 import { countNoun, languageMetaFromCode } from './language-meta';
 
 @Component({
   selector: 'app-language-dropdown',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NativeModalDirective],
+  imports: [FormsModule, CaButtonComponent, CaModalSheetComponent, CaSearchBarComponent],
   template: `
     <button
       type="button"
@@ -31,33 +33,22 @@ import { countNoun, languageMetaFromCode } from './language-meta';
       <span class="material-symbols-rounded chevron" aria-hidden="true">expand_more</span>
     </button>
 
-    @if (open()) {
-      <dialog appNativeModal class="modal-panel lang-sheet" [attr.aria-label]="headerTitle()"
-        (modalDismiss)="open.set(false)">
-          <div class="sheet-head">
-            <div class="head-left">
-              <span class="material-symbols-rounded head-icon" aria-hidden="true">translate</span>
-              <h2 class="font-display">{{ headerTitle() }}</h2>
-            </div>
-            <button type="button" class="icon-btn" aria-label="Close" autofocus (click)="open.set(false)">
-              <span class="material-symbols-rounded" aria-hidden="true">close</span>
-            </button>
-          </div>
+    <ca-modal-sheet
+      [open]="open()"
+      [title]="headerTitle()"
+      (closed)="open.set(false)"
+    >
+      <div class="lang-sheet-body">
+        @if (visibleLanguages().length >= searchThreshold()) {
+          <ca-search-bar
+            placeholder="Search languages..."
+            ariaLabel="Search languages"
+            [value]="search()"
+            (valueChange)="search.set($event)"
+          />
+        }
 
-          @if (visibleLanguages().length >= searchThreshold()) {
-            <div class="sheet-search">
-              <span class="material-symbols-rounded" aria-hidden="true">search</span>
-              <input
-                type="search"
-                placeholder="Search languages..."
-                aria-label="Search languages"
-                [ngModel]="search()"
-                (ngModelChange)="search.set($event)"
-              />
-            </div>
-          }
-
-          <div class="lang-list">
+        <div class="lang-list">
             <button
               type="button"
               class="lang-row"
@@ -142,18 +133,18 @@ import { countNoun, languageMetaFromCode } from './language-meta';
                 }
               }
             }
-          </div>
+        </div>
+      </div>
 
-          <div class="sheet-footer">
-            <button type="button" class="pill-chip" (click)="selectAllDraft()">
-              Reset
-            </button>
-            <button type="button" class="pill-chip active" (click)="apply()">
-              Apply
-            </button>
-          </div>
-      </dialog>
-    }
+      <div sheetFooter class="sheet-footer">
+        <ca-button variant="outlined" size="md" (clicked)="selectAllDraft()">
+          Reset
+        </ca-button>
+        <ca-button variant="filled" size="md" (clicked)="apply()">
+          Apply
+        </ca-button>
+      </div>
+    </ca-modal-sheet>
   `,
   styles: [
     `
@@ -248,88 +239,16 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         flex-shrink: 0;
       }
 
-      dialog:not([open]) { display: none; }
-      dialog::backdrop { background-color: var(--barrier); }
-
-      .lang-sheet {
-        position: fixed;
-        inset: auto 0 0;
-        margin: 0 auto;
-        height: fit-content;
-        padding: 18px;
-        gap: 12px;
-      }
-
-      @media (min-width: 600px) {
-        .lang-sheet {
-          inset: 0;
-          margin: auto;
-          width: calc(100% - 2 * var(--space-6));
-        }
-      }
-
-      .sheet-head {
+      .lang-sheet-body {
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-
-      .head-left {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-
-      .head-icon {
-        color: var(--accent-text);
-      }
-
-      .sheet-head h2 {
-        margin: 0;
-        font-size: 18px;
-      }
-
-      .sheet-search {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 40px;
-        padding: 0 12px;
-        border-radius: var(--radius-md);
-        background-color: var(--bg);
-        border: var(--border-hairline) solid var(--surface-border);
-        color: var(--on-surface-muted);
-        transition: border-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .sheet-search:hover:not(:focus-within) {
-        border-color: var(--surface-border-strong);
-      }
-
-      .sheet-search:focus-within {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .sheet-search input {
-        flex: 1;
-        min-width: 0;
-        border: none;
-        outline: none;
-        background: transparent;
-        color: var(--on-surface);
-      }
-
-      .sheet-search input::placeholder {
-        color: var(--on-surface-muted);
+        flex-direction: column;
+        gap: var(--space-3);
       }
 
       .lang-list {
         display: flex;
         flex-direction: column;
         gap: 6px;
-        max-height: 50dvh;
-        overflow-y: auto;
       }
 
       .lang-row {

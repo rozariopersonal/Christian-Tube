@@ -85,7 +85,7 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
       color:var(--accent-text);
     }
     .icon-ctrl.is-action {
-      background-color:var(--accent);
+      background-color:var(--accent-text);
       border-color:var(--accent);
       color:var(--on-accent);
     }

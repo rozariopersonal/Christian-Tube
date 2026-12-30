@@ -20,10 +20,14 @@ import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
+import { CaCheckboxComponent } from '../../../shared/ui/inputs/ca-checkbox.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
 import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
 import { AudioTrack } from '../../audio/models/audio.model';
 import { AudioLibraryService } from '../../audio/services/audio-library.service';
@@ -129,7 +133,11 @@ function ensureYouTubeIframeApi(): Promise<void> {
     RouterLink,
     FormsModule,
     CaEmptyStateComponent,
+    CaModalSheetComponent,
     CaSkeletonComponent,
+    CaCheckboxComponent,
+    CaButtonComponent,
+    CaChipComponent,
     NoteEditorModalComponent,
     MomentBannerComponent,
     MomentListSectionComponent,
@@ -202,8 +210,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   <p class="ap-label">Up next in {{ countdown() }}s</p>
                   <p class="ap-title">{{ nextV.title }}</p>
                   <div class="ap-actions">
-                    <button type="button" class="pill-chip" (click)="cancelCountdown()">Cancel</button>
-                    <button type="button" class="pill-chip active" (click)="playNextNow()">Play Now</button>
+                    <ca-button variant="outlined" size="sm" (clicked)="cancelCountdown()">Cancel</ca-button>
+                    <ca-button variant="filled" size="sm" (clicked)="playNextNow()">Play Now</ca-button>
                   </div>
                 </div>
               }
@@ -273,116 +281,91 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 }
 
                 @if (video()!.channelId) {
-                  <button
-                    type="button"
-                    class="pill-chip follow-btn"
-                    [class.active]="!isSubscribed()"
-                    [attr.aria-pressed]="isSubscribed()"
-                    (click)="toggleSubscribe()"
-                  >
-                    <span class="material-symbols-rounded follow-icon" aria-hidden="true">
-                      {{ isSubscribed() ? 'check' : 'add' }}
-                    </span>
-                    {{ isSubscribed() ? 'Following' : 'Follow' }}
-                  </button>
+                  <ca-button
+                    [variant]="isSubscribed() ? 'outlined' : 'filled'"
+                    size="sm"
+                    class="follow-btn"
+                    [leadingIcon]="isSubscribed() ? 'check' : 'add'"
+                    [label]="isSubscribed() ? 'Following' : 'Follow'"
+                    (clicked)="toggleSubscribe()"
+                  />
                 }
 
                 <div class="bar-actions">
-                  <button type="button" class="pill-chip active" (click)="askAi()">
-                    <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
-                    Ask AI
-                  </button>
+                  <ca-button
+                    variant="filled"
+                    size="sm"
+                    leadingIcon="auto_awesome"
+                    label="Ask AI"
+                    (clicked)="askAi()"
+                  />
 
                   @if (matchedAudioTrack()) {
-                    <button
-                      type="button"
-                      class="pill-chip active listen-audio-btn"
-                      (click)="listenInAudio()"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">headphones</span>
-                      Listen
-                    </button>
+                    <ca-button
+                      variant="filled"
+                      size="sm"
+                      class="listen-audio-btn"
+                      leadingIcon="headphones"
+                      label="Listen"
+                      (clicked)="listenInAudio()"
+                    />
                   }
 
-                  <button
-                    type="button"
-                    class="pill-chip fav-chip"
-                    [class.active]="isFavourite()"
-                    (click)="toggleFavourite()"
-                    [attr.aria-pressed]="isFavourite()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true" [class.filled]="isFavourite()">favorite</span>
-                    Favourite
-                  </button>
+                  <ca-chip
+                    variant="choice"
+                    class="fav-chip"
+                    leadingIcon="favorite"
+                    label="Favourite"
+                    [selected]="isFavourite()"
+                    (clicked)="toggleFavourite()"
+                  />
 
-                  <button
-                    type="button"
-                    class="pill-chip watch-later-chip"
-                    [class.active]="isWatchLater()"
-                    (click)="toggleWatchLater()"
-                    [attr.aria-pressed]="isWatchLater()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">
-                      {{ isWatchLater() ? 'bookmark_added' : 'watch_later' }}
-                    </span>
-                    {{ isWatchLater() ? 'Saved' : 'Watch Later' }}
-                  </button>
+                  <ca-chip
+                    variant="choice"
+                    class="watch-later-chip"
+                    [leadingIcon]="isWatchLater() ? 'bookmark_added' : 'watch_later'"
+                    [label]="isWatchLater() ? 'Saved' : 'Watch Later'"
+                    [selected]="isWatchLater()"
+                    (clicked)="toggleWatchLater()"
+                  />
 
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [class.active]="isSavedAnywhere()"
-                    [attr.aria-pressed]="isSavedAnywhere()"
-                    (click)="openSaveModal()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">
-                      {{ isSavedAnywhere() ? 'playlist_add_check' : 'playlist_add' }}
-                    </span>
-                    Save
-                  </button>
+                  <ca-chip
+                    variant="choice"
+                    [leadingIcon]="isSavedAnywhere() ? 'playlist_add_check' : 'playlist_add'"
+                    label="Save"
+                    [selected]="isSavedAnywhere()"
+                    (clicked)="openSaveModal()"
+                  />
 
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [class.active]="watchQueue.isInQueue(video()!.id)"
-                    [attr.aria-pressed]="watchQueue.isInQueue(video()!.id)"
-                    (click)="addToQueueWithFeedback(video()!)"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">
-                      {{ watchQueue.isInQueue(video()!.id) ? 'playlist_add_check' : 'queue_music' }}
-                    </span>
-                    {{ watchQueue.isInQueue(video()!.id) ? 'Queued' : 'Queue' }}
-                  </button>
+                  <ca-chip
+                    variant="choice"
+                    [leadingIcon]="watchQueue.isInQueue(video()!.id) ? 'playlist_add_check' : 'queue_music'"
+                    [label]="watchQueue.isInQueue(video()!.id) ? 'Queued' : 'Queue'"
+                    [selected]="watchQueue.isInQueue(video()!.id)"
+                    (clicked)="addToQueueWithFeedback(video()!)"
+                  />
 
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [class.active]="hasNote()"
-                    [attr.aria-pressed]="hasNote()"
-                    (click)="noteOpen.set(true)"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">sticky_note_2</span>
-                    {{ hasNote() ? 'Note ✓' : 'Note' }}
-                  </button>
+                  <ca-chip
+                    variant="choice"
+                    leadingIcon="sticky_note_2"
+                    [label]="hasNote() ? 'Note ✓' : 'Note'"
+                    [selected]="hasNote()"
+                    (clicked)="noteOpen.set(true)"
+                  />
 
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    (click)="openShare()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">share</span>
-                    {{ shareButtonLabel() }}
-                  </button>
+                  <ca-chip
+                    variant="action"
+                    leadingIcon="share"
+                    [label]="shareButtonLabel()"
+                    (clicked)="openShare()"
+                  />
 
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    title="Mini player"
-                    (click)="minimizeToMini()"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">picture_in_picture_alt</span>
-                    Mini
-                  </button>
+                  <ca-chip
+                    variant="action"
+                    leadingIcon="picture_in_picture_alt"
+                    label="Mini"
+                    (clicked)="minimizeToMini()"
+                  />
                 </div>
               </div>
 
@@ -715,49 +698,31 @@ function ensureYouTubeIframeApi(): Promise<void> {
       }
 
       @if (shareOpen() && video(); as v) {
-        <div class="modal-backdrop" (click)="shareOpen.set(false)">
-          <div
-            class="modal-panel share-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Share video"
-            aria-labelledby="share-modal-title"
-            (click)="$event.stopPropagation()"
-          >
-            <div class="share-head">
-              <h3 id="share-modal-title">Share</h3>
-              <button
-                type="button"
-                class="icon-btn"
-                aria-label="Close share dialog"
-                (click)="shareOpen.set(false)"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">close</span>
-              </button>
-            </div>
-            <div class="share-url-row">
-              <input
-                type="text"
-                readonly
-                class="share-input"
-                aria-label="Share link"
-                [value]="shareUrl()"
-              />
-              <button type="button" class="pill-chip active" (click)="copyShareUrl()">
-                {{ copied() ? 'Copied' : 'Copy' }}
-              </button>
-            </div>
-            <label class="share-start-check">
-              <input
-                type="checkbox"
-                class="app-selection-control"
-                [ngModel]="shareAtCurrent()"
-                (ngModelChange)="shareAtCurrent.set($event)"
-              />
-              <span>Start at {{ formatSeconds(currentSecondsSnapshot()) }}</span>
-            </label>
+        <ca-modal-sheet
+          class="share-modal"
+          [open]="true"
+          title="Share"
+          [maxWidth]="460"
+          (closed)="shareOpen.set(false)"
+        >
+          <div class="share-url-row">
+            <input
+              type="text"
+              readonly
+              class="share-input"
+              aria-label="Share link"
+              [value]="shareUrl()"
+            />
+            <ca-button variant="filled" size="sm" (clicked)="copyShareUrl()">
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </ca-button>
           </div>
-        </div>
+          <ca-checkbox
+            [checked]="shareAtCurrent()"
+            [label]="'Start at ' + formatSeconds(currentSecondsSnapshot())"
+            (changed)="shareAtCurrent.set($event)"
+          />
+        </ca-modal-sheet>
       }
     </div>
   `,
@@ -887,30 +852,21 @@ function ensureYouTubeIframeApi(): Promise<void> {
         min-width: 0;
         max-width: 100%;
       }
-
-      .bar-actions .pill-chip {
-        min-height: 36px;
-        font-weight: 600;
-      }
-
-      .bar-actions .pill-chip:focus-visible,
-      .channel-link:focus-visible,
-      .playlist-link:focus-visible,
-      .ts-link:focus-visible,
-      .desc-toggle:focus-visible,
-      .related-row:focus-visible,
-      .load-previous:focus-visible,
-      .recommendations-load-more button:focus-visible,
-      .share-input:focus-visible,
-      .share-head .icon-btn:focus-visible {
+.channel-link:focus-visible,
+.playlist-link:focus-visible,
+.ts-link:focus-visible,
+.desc-toggle:focus-visible,
+.related-row:focus-visible,
+.load-previous:focus-visible,
+.recommendations-load-more button:focus-visible,
+.share-input:focus-visible,
+.share-head .icon-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
-
-      .bar-actions .pill-chip:active,
-      .desc-toggle:active,
-      .load-previous:active,
-      .recommendations-load-more button:active {
+.desc-toggle:active,
+.load-previous:active,
+.recommendations-load-more button:active {
         opacity: 0.78;
       }
 
@@ -936,12 +892,6 @@ function ensureYouTubeIframeApi(): Promise<void> {
         .bar-actions {
           margin-left: 0;
           width: 100%;
-        }
-
-        .bar-actions .pill-chip {
-          height: auto;
-          padding-block: 6px;
-          padding-inline: 11px;
         }
       }
 
@@ -976,7 +926,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
       }
 
       .follow-btn.active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border-color: var(--accent);
         color: var(--on-accent);
       }
@@ -1360,9 +1310,6 @@ function ensureYouTubeIframeApi(): Promise<void> {
       }
 
       @media (pointer: coarse) {
-        .bar-actions .pill-chip {
-          min-height: var(--touch-min);
-        }
 
         .desc-toggle,
         .load-previous,
@@ -1385,7 +1332,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
         border-radius: var(--radius-xs);
         font-size: 10px;
         font-weight: 700;
-        background: var(--accent);
+        background: var(--accent-text);
         color: var(--on-accent);
       }
 
@@ -1542,7 +1489,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   readonly watchQueue = inject(WatchQueueService);
   readonly playlistService = inject(PlaylistService);
   private readonly saveModal = inject(SaveToPlaylistModalService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
   readonly notes = inject(VideoNotesService);
   readonly userSync = inject(UserSyncService);
   private readonly playerService = inject(VideoPlayerService);

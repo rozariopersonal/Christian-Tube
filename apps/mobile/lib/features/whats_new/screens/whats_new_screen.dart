@@ -195,16 +195,16 @@ class _FeatureCard extends StatelessWidget {
   });
 
   Color _badgeColor(BuildContext context, WhatsNewBadge badge) {
-    final isDark = context.isDark;
+    final tokens = context.tokens;
     switch (badge) {
       case WhatsNewBadge.newFeature:
         return context.accent;
       case WhatsNewBadge.criticalFix:
-        return isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
+        return tokens.error;
       case WhatsNewBadge.fix:
-        return isDark ? const Color(0xFF34D399) : const Color(0xFF10B981);
+        return tokens.success;
       case WhatsNewBadge.improved:
-        return isDark ? const Color(0xFFA78BFA) : const Color(0xFF8B5CF6);
+        return tokens.info;
     }
   }
 

@@ -14,7 +14,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../api/api.service';
 import { AppConfig } from '../config/app-config';
 import { IndexedDbCacheService } from '../storage/indexed-db-cache.service';
-import { ToastService } from '../../shared/ui/toast.service';
+import { CaToastService } from '../../shared/ui/feedback/ca-toast.service';
 import { AuthTokenStore, StoredAuthUser } from './auth-token.store';
 
 export type AuthUser = StoredAuthUser;
@@ -82,7 +82,7 @@ export class AuthService implements OnDestroy {
   private readonly rawHttp = new HttpClient(this.httpBackend);
   private readonly idbCache = inject(IndexedDbCacheService);
   private readonly tokenStore = inject(AuthTokenStore);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   readonly currentUser = signal<AuthUser | null>(this.tokenStore.readUser());
   readonly sessionExpired = signal<boolean>(this.computeInitialExpired());

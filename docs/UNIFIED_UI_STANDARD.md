@@ -1,6 +1,8 @@
 # Unified UI Standard — Web (`apps/web`) & Mobile (`apps/mobile`)
 
-> **Status:** Approved Standard  
+> **Superseded Notice:** Parts of this document (such as the 7-accent list, `#F8FAFC` light `surfaceElevated`, old `gridExtents`, and `app-modal-sheet` prefix) predate the canonical token contract. Treat [`packages/design-tokens/tokens.json`](../packages/design-tokens/tokens.json) (`v1.3.0`), [`docs/design-system-spec.md`](./design-system-spec.md), and [`AGENTS.md`](../AGENTS.md) as the single source of truth.
+
+> **Status:** Approved Standard (historical reference)  
 > **Scope:** `apps/mobile/lib` (Flutter) and `apps/web/src` (Angular)  
 > **Goal:** Near-1:1 visual, behavioral, and structural parity across mobile devices, mobile web viewports (`< 600px`), tablets (`600–839px`), and desktop browsers (`>= 840px`).
 

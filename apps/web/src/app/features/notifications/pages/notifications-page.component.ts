@@ -259,7 +259,7 @@ import { NotificationsService } from '../services/notifications.service';
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        background: var(--accent);
+        background: var(--accent-text);
         color: var(--on-accent);
         font-size: var(--text-label-md);
         font-weight: 700;
@@ -485,7 +485,7 @@ import { NotificationsService } from '../services/notifications.service';
       }
 
       .quick-action-btn.primary {
-        background: var(--accent);
+        background: var(--accent-text);
         border-color: var(--accent);
         color: var(--on-accent);
       }

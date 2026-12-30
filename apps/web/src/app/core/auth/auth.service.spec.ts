@@ -12,7 +12,7 @@ import { firstValueFrom } from 'rxjs';
 import { authInterceptor } from '../api/auth.interceptor';
 import { AppConfig } from '../config/app-config';
 import { UserSyncService } from '../services/user-sync.service';
-import { ToastService } from '../../shared/ui/toast.service';
+import { CaToastService } from '../../shared/ui/feedback/ca-toast.service';
 import {
   AuthTokenStore,
   KEY_ACCESS_TOKEN,
@@ -364,7 +364,7 @@ describe('Web Auth, Interceptor & Sync Gating', () => {
 
   it('switchAccount shows an error toast when Google Sign-In is unavailable', () => {
     delete window.google;
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
 
     const started = auth.switchAccount();
     expect(started).toBe(false);
@@ -463,7 +463,7 @@ describe('Web Auth, Interceptor & Sync Gating', () => {
   });
 
   it('shows a success toast after confirming an account switch', async () => {
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     tokenStore.saveSession({
       user: {
         id: 'sub_old',

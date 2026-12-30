@@ -7,13 +7,14 @@ import 'package:flutter/material.dart';
 /// values in `lib/` — doing so breaks dark/light/AMOLED and accent theming.
 @immutable
 class AppTokens extends ThemeExtension<AppTokens> {
-  /// Chooses the higher contrast of black and white for a solid fill.
+  /// Chooses the higher contrast of black (`#000000`) and white for a solid fill.
+  /// Pure black is required so every accent (including `purple` `#8B5CF6`) stays >= 4.5:1.
   static Color foregroundOn(Color fill) =>
       fill.computeLuminance() > 0.179 ? Colors.black : Colors.white;
 
   Color get onAccent => foregroundOn(accent);
 
-  /// Accent ink adjusted for readability on the app's surfaces.
+  /// Accent ink adjusted for readability on the app's surfaces and 14% accent-soft fills.
   Color get accentText {
     final surfaceInk = Color.alphaBlend(onSurface, surface);
     double contrast(Color a, Color b) {
@@ -22,11 +23,20 @@ class AppTokens extends ThemeExtension<AppTokens> {
       return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05);
     }
 
+    final checkSurfaces = [
+      surface,
+      background,
+      surfaceVariant,
+      surfaceElevated,
+      Color.lerp(surface, accent, 0.14)!,
+      Color.lerp(background, accent, 0.14)!,
+      Color.lerp(surfaceVariant, accent, 0.14)!,
+      Color.lerp(surfaceElevated, accent, 0.14)!,
+    ];
+
     for (var step = 0; step <= 20; step++) {
       final ink = Color.lerp(accent, surfaceInk, step / 20)!;
-      if (contrast(ink, surface) >= 4.5 &&
-          contrast(ink, background) >= 4.5 &&
-          contrast(ink, surfaceVariant) >= 4.5) {
+      if (checkSurfaces.every((s) => contrast(ink, s) >= 4.5)) {
         return ink;
       }
     }
@@ -47,6 +57,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
   /// Hairline borders between/around surfaces.
   final Color surfaceBorder;
 
+  /// Stronger border for inputs, outlined buttons, and drag handles.
+  final Color surfaceBorderStrong;
+
   /// Primary text on surfaces.
   final Color onSurface;
 
@@ -65,6 +78,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
   /// Fixed semantic color for the Watch Later toggle & clock indicators.
   final Color watchLater;
   final Color success;
+  final Color error;
+  final Color warning;
+  final Color info;
 
   /// Dark scrim used over media / immersive surfaces.
   final Color scrim;
@@ -84,6 +100,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.surfaceVariant,
     required this.surfaceElevated,
     required this.surfaceBorder,
+    this.surfaceBorderStrong = const Color(0x3D0F172A),
     required this.onSurface,
     required this.onSurfaceMuted,
     required this.onSurfaceDisabled,
@@ -91,6 +108,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
     this.favourite = const Color(0xFFE11D48),
     this.watchLater = const Color(0xFFD97706),
     this.success = const Color(0xFF15803D),
+    this.error = const Color(0xFFDC2626),
+    this.warning = const Color(0xFFD97706),
+    this.info = const Color(0xFF2563EB),
     required this.scrim,
     required this.onScrim,
     required this.onScrimMuted,
@@ -101,14 +121,19 @@ class AppTokens extends ThemeExtension<AppTokens> {
     background: Color(0xFFF8FAFC),
     surface: Colors.white,
     surfaceVariant: Color(0xFFF1F5F9),
-    surfaceElevated: Color(0xFFF8FAFC),
+    surfaceElevated: Colors.white,
     surfaceBorder: Colors.black12,
+    surfaceBorderStrong: Color(0x3D0F172A),
     onSurface: Colors.black87,
     onSurfaceMuted: Colors.black54,
     onSurfaceDisabled: Colors.black38,
     accent: Color(0xFF3B82F6),
     favourite: Color(0xFFE11D48),
     watchLater: Color(0xFFD97706),
+    success: Color(0xFF15803D),
+    error: Color(0xFFDC2626),
+    warning: Color(0xFFD97706),
+    info: Color(0xFF2563EB),
     scrim: Colors.black,
     onScrim: Colors.white,
     onScrimMuted: Colors.white70,
@@ -117,11 +142,15 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   static const AppTokens dark = AppTokens(
     success: Color(0xFF4ADE80),
+    error: Color(0xFFF87171),
+    warning: Color(0xFFFBBF24),
+    info: Color(0xFF60A5FA),
     background: Color(0xFF0F172A),
     surface: Color(0xFF1E293B),
-    surfaceVariant: Color(0xFF1E293B),
+    surfaceVariant: Color(0xFF162032),
     surfaceElevated: Color(0xFF283548),
     surfaceBorder: Colors.white12,
+    surfaceBorderStrong: Color(0x3DFFFFFF),
     onSurface: Colors.white,
     onSurfaceMuted: Colors.white60,
     onSurfaceDisabled: Colors.white38,
@@ -141,6 +170,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? surfaceVariant,
     Color? surfaceElevated,
     Color? surfaceBorder,
+    Color? surfaceBorderStrong,
     Color? onSurface,
     Color? onSurfaceMuted,
     Color? onSurfaceDisabled,
@@ -148,6 +178,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? favourite,
     Color? watchLater,
     Color? success,
+    Color? error,
+    Color? warning,
+    Color? info,
     Color? scrim,
     Color? onScrim,
     Color? onScrimMuted,
@@ -159,6 +192,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       surfaceVariant: surfaceVariant ?? this.surfaceVariant,
       surfaceElevated: surfaceElevated ?? this.surfaceElevated,
       surfaceBorder: surfaceBorder ?? this.surfaceBorder,
+      surfaceBorderStrong: surfaceBorderStrong ?? this.surfaceBorderStrong,
       onSurface: onSurface ?? this.onSurface,
       onSurfaceMuted: onSurfaceMuted ?? this.onSurfaceMuted,
       onSurfaceDisabled: onSurfaceDisabled ?? this.onSurfaceDisabled,
@@ -166,6 +200,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
       favourite: favourite ?? this.favourite,
       watchLater: watchLater ?? this.watchLater,
       success: success ?? this.success,
+      error: error ?? this.error,
+      warning: warning ?? this.warning,
+      info: info ?? this.info,
       scrim: scrim ?? this.scrim,
       onScrim: onScrim ?? this.onScrim,
       onScrimMuted: onScrimMuted ?? this.onScrimMuted,
@@ -182,6 +219,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
       surfaceVariant: Color.lerp(surfaceVariant, other.surfaceVariant, t)!,
       surfaceElevated: Color.lerp(surfaceElevated, other.surfaceElevated, t)!,
       surfaceBorder: Color.lerp(surfaceBorder, other.surfaceBorder, t)!,
+      surfaceBorderStrong:
+          Color.lerp(surfaceBorderStrong, other.surfaceBorderStrong, t)!,
       onSurface: Color.lerp(onSurface, other.onSurface, t)!,
       onSurfaceMuted: Color.lerp(onSurfaceMuted, other.onSurfaceMuted, t)!,
       onSurfaceDisabled: Color.lerp(onSurfaceDisabled, other.onSurfaceDisabled, t)!,
@@ -189,6 +228,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
       favourite: Color.lerp(favourite, other.favourite, t)!,
       watchLater: Color.lerp(watchLater, other.watchLater, t)!,
       success: Color.lerp(success, other.success, t)!,
+      error: Color.lerp(error, other.error, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      info: Color.lerp(info, other.info, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
       onScrim: Color.lerp(onScrim, other.onScrim, t)!,
       onScrimMuted: Color.lerp(onScrimMuted, other.onScrimMuted, t)!,

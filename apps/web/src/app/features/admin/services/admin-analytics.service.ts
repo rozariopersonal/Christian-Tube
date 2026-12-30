@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, Subscription, catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import {
   ActivityGridResponse,
   AdminAnalyticsPlatform,
@@ -19,7 +19,7 @@ import {
 @Injectable({ providedIn: 'root' })
 export class AdminAnalyticsService {
   private readonly api = inject(ApiService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
   private loadSub: Subscription | null = null;
   private rollupSub: Subscription | null = null;
   private timeSub: Subscription | null = null;

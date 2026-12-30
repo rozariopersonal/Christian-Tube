@@ -1,14 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
 import { VideoCardComponent } from '../../../shared/ui/video-card.component';
 import { VideoLibraryService } from '../services/video-library.service';
 
 @Component({
   selector: 'app-history-page',
   standalone: true,
-  imports: [RouterLink, VideoCardComponent, ModalSheetComponent],
+  imports: [RouterLink, VideoCardComponent, CaModalSheetComponent, CaButtonComponent, CaSearchBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="library-page max-width-box max-width-box--standard">
@@ -18,39 +20,25 @@ import { VideoLibraryService } from '../services/video-library.service';
           <p class="sub">{{ history().length }} {{ history().length === 1 ? 'video' : 'videos' }} watched</p>
         </div>
         @if (history().length > 0) {
-          <button
-            type="button"
-            class="pill-chip"
-            (click)="clearConfirmOpen.set(true)"
-          >
-            <span class="material-symbols-rounded btn-icon">delete_sweep</span>
-            Clear History
-          </button>
+          <ca-button
+            variant="outlined"
+            size="sm"
+            leadingIcon="delete_sweep"
+            label="Clear History"
+            (clicked)="clearConfirmOpen.set(true)"
+          />
         }
       </header>
 
       @if (history().length > 0) {
-        <div class="search-bar">
-          <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
-          <input
-            type="search"
-            class="search-input"
-            placeholder="Search watch history..."
-            aria-label="Search watch history"
-            [value]="searchQuery()"
-            (input)="onSearchInput($event)"
-          />
-          @if (searchQuery()) {
-            <button
-              type="button"
-              class="clear-search-btn"
-              aria-label="Clear search"
-              (click)="clearSearch()"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">close</span>
-            </button>
-          }
-        </div>
+        <ca-search-bar
+          class="history-search-bar"
+          placeholder="Search watch history..."
+          ariaLabel="Search watch history"
+          [value]="searchQuery()"
+          (valueChange)="searchQuery.set($event)"
+          (cleared)="clearSearch()"
+        />
       }
 
       @if (history().length === 0) {
@@ -58,14 +46,14 @@ import { VideoLibraryService } from '../services/video-library.service';
           <span class="material-symbols-rounded state-icon">history</span>
           <h2>Your watch history is empty</h2>
           <p class="muted">Videos you watch will appear here with resume progress.</p>
-          <a class="pill-chip active" routerLink="/feed">Explore Videos</a>
+          <a class="ca-link-btn variant-filled size-sm" routerLink="/feed">Explore Videos</a>
         </div>
       } @else if (filteredHistory().length === 0) {
         <div class="state-card">
           <span class="material-symbols-rounded state-icon">search_off</span>
           <h2>No matching videos</h2>
           <p class="muted">No videos in your watch history match "{{ searchQuery().trim() }}".</p>
-          <button type="button" class="pill-chip" (click)="clearSearch()">Clear Search</button>
+          <ca-button variant="outlined" size="sm" label="Clear Search" (clicked)="clearSearch()" />
         </div>
       } @else {
         <div class="video-grid">
@@ -86,7 +74,7 @@ import { VideoLibraryService } from '../services/video-library.service';
     </div>
 
     @if (clearConfirmOpen()) {
-      <app-modal-sheet
+      <ca-modal-sheet [open]="true"
         title="Clear watch history?"
         (closed)="clearConfirmOpen.set(false)"
       >
@@ -94,22 +82,16 @@ import { VideoLibraryService } from '../services/video-library.service';
           This will remove all watched videos and reset your resume progress.
         </p>
         <div class="confirm-actions">
-          <button
-            type="button"
-            class="pill-chip"
-            (click)="clearConfirmOpen.set(false)"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="pill-chip confirm-danger"
-            (click)="confirmClearHistory()"
-          >
-            Clear History
-          </button>
+          <ca-button variant="ghost" size="sm" label="Cancel" (clicked)="clearConfirmOpen.set(false)" />
+          <ca-button
+            variant="danger"
+            size="sm"
+            class="confirm-danger"
+            label="Clear History"
+            (clicked)="confirmClearHistory()"
+          />
         </div>
-      </app-modal-sheet>
+      </ca-modal-sheet>
     }
   `,
   styles: [
@@ -276,7 +258,7 @@ import { VideoLibraryService } from '../services/video-library.service';
 })
 export class HistoryComponent {
   readonly library = inject(VideoLibraryService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   readonly searchQuery = signal('');
   readonly clearConfirmOpen = signal(false);

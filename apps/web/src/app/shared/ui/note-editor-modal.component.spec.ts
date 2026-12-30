@@ -26,14 +26,15 @@ describe('NoteEditorModalComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const dialog = el.querySelector('dialog.note-dialog');
-    expect(dialog?.getAttribute('aria-labelledby')).toBe('note-editor-title');
-    expect(el.querySelector('#note-editor-title')?.textContent?.trim()).toBe('Genesis 1:3');
+    const dialog = el.querySelector('dialog');
+    expect(dialog?.getAttribute('aria-label')).toBe('Genesis 1:3');
+    expect(el.textContent).toContain('Genesis 1:3');
     expect(el.querySelector('.note-context')?.textContent?.trim()).toBe(
       'And God said, Let there be light.',
     );
-    expect(el.querySelector('.btn-danger')).toBeNull();
-    const saveBtn = el.querySelector('.btn-primary') as HTMLButtonElement;
+    const footerBtns = Array.from(el.querySelectorAll('.note-footer button')) as HTMLButtonElement[];
+    expect(footerBtns.some((b) => b.textContent?.trim() === 'Delete')).toBe(false);
+    const saveBtn = footerBtns.find((b) => b.textContent?.trim() === 'Save')!;
     expect(saveBtn.disabled).toBe(true);
 
     fixture.componentInstance.draft.set('  Key promise  ');
@@ -42,8 +43,8 @@ describe('NoteEditorModalComponent', () => {
     saveBtn.click();
     expect(saved).toHaveBeenCalledWith('Key promise');
 
-    const closeBtn = el.querySelector('.close-btn') as HTMLButtonElement;
-    expect(closeBtn.getAttribute('aria-label')).toBe('Close');
+    const closeBtn = el.querySelector('button[aria-label="Close"]') as HTMLButtonElement;
+    expect(closeBtn).not.toBeNull();
     closeBtn.click();
     expect(closed).toHaveBeenCalledTimes(1);
   });
@@ -65,7 +66,9 @@ describe('NoteEditorModalComponent', () => {
     );
     expect(saved).toHaveBeenCalledWith('Existing note');
 
-    const deleteBtn = el.querySelector('.btn-danger') as HTMLButtonElement;
+    const deleteBtn = Array.from(el.querySelectorAll('.note-footer button')).find(
+      (b) => b.textContent?.trim() === 'Delete',
+    ) as HTMLButtonElement;
     deleteBtn.click();
     expect(deleted).toHaveBeenCalledTimes(1);
   });

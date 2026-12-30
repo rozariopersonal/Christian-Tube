@@ -7,21 +7,23 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
-import { SearchInputComponent } from '../../../shared/ui/search-input.component';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { WordFeedItem } from '../models/words-feed.model';
 
 @Component({
   selector: 'app-words-saved-drawer',
   standalone: true,
-  imports: [ModalSheetComponent, SearchInputComponent],
+  imports: [CaModalSheetComponent, CaButtonComponent, CaIconButtonComponent, CaSearchBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet title="Saved Verses" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" title="Saved Verses" (closed)="closed.emit()">
       <div class="saved-body">
         @if (savedCards().length > 0) {
-          <app-search-input
+          <ca-search-bar
             placeholder="Search saved verses..."
             [value]="query()"
             (valueChange)="query.set($event)"
@@ -57,55 +59,47 @@ import { WordFeedItem } from '../models/words-feed.model';
                 </button>
 
                 <div class="saved-actions">
-                  <button
-                    type="button"
-                    class="row-icon-btn"
-                    title="Copy verse"
-                    [attr.aria-label]="'Copy ' + item.referenceLabel"
-                    (click)="copyItem(item)"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="row-icon-btn"
-                    title="Share verse"
-                    [attr.aria-label]="'Share ' + item.referenceLabel"
-                    (click)="shareItem(item)"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">share</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="row-icon-btn"
-                    title="Open in Bible"
-                    [attr.aria-label]="'Open ' + item.referenceLabel + ' in Bible'"
-                    (click)="openInBible.emit(item)"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="row-icon-btn danger"
-                    title="Remove from saved"
-                    [attr.aria-label]="'Remove ' + item.referenceLabel"
-                    (click)="removed.emit(item)"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">bookmark_remove</span>
-                  </button>
+                  <ca-icon-button
+                    size="sm"
+                    variant="standard"
+                    icon="content_copy"
+                    [label]="'Copy ' + item.referenceLabel"
+                    (clicked)="copyItem(item)"
+                  />
+                  <ca-icon-button
+                    size="sm"
+                    variant="standard"
+                    icon="share"
+                    [label]="'Share ' + item.referenceLabel"
+                    (clicked)="shareItem(item)"
+                  />
+                  <ca-icon-button
+                    size="sm"
+                    variant="standard"
+                    icon="menu_book"
+                    [label]="'Open ' + item.referenceLabel + ' in Bible'"
+                    (clicked)="openInBible.emit(item)"
+                  />
+                  <ca-icon-button
+                    size="sm"
+                    variant="danger"
+                    icon="bookmark_remove"
+                    [label]="'Remove ' + item.referenceLabel"
+                    (clicked)="removed.emit(item)"
+                  />
                 </div>
               </div>
             } @empty {
               <div class="empty-state" role="status" aria-live="polite">
                 <span class="material-symbols-rounded empty-icon" aria-hidden="true">search_off</span>
                 <p>No saved verses match “{{ query().trim() }}”.</p>
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  (click)="query.set('')"
+                <ca-button
+                  variant="outlined"
+                  size="sm"
+                  (clicked)="query.set('')"
                 >
                   Clear Search
-                </button>
+                </ca-button>
               </div>
             }
           </div>
@@ -116,61 +110,62 @@ import { WordFeedItem } from '../models/words-feed.model';
             <p class="empty-sub">
               Tap the bookmark icon while reading to keep verses here for quick study.
             </p>
-            <button
-              type="button"
-              class="btn-primary empty-cta"
-              (click)="closed.emit()"
+            <ca-button
+              variant="filled"
+              size="md"
+              class="empty-cta"
+              (clicked)="closed.emit()"
             >
               Browse Daily Word
-            </button>
+            </ca-button>
           </div>
         }
       </div>
 
       @if (savedCards().length > 0) {
-        <div class="sheet-footer">
+        <div sheetFooter class="saved-footer">
           @if (confirmingClear()) {
             <span class="confirm-text" role="status" aria-live="polite">Clear all {{ savedCards().length }} saved?</span>
             <div class="footer-btns">
-              <button
-                type="button"
-                class="btn-secondary"
-                (click)="confirmingClear.set(false)"
+              <ca-button
+                variant="outlined"
+                size="md"
+                (clicked)="confirmingClear.set(false)"
               >
                 Cancel
-              </button>
-              <button
-                type="button"
-                class="btn-danger"
-                (click)="confirmClear()"
+              </ca-button>
+              <ca-button
+                variant="danger"
+                size="md"
+                (clicked)="confirmClear()"
               >
                 Confirm Clear
-              </button>
+              </ca-button>
             </div>
           } @else {
             <span class="saved-count">
               {{ savedCards().length }} {{ savedCards().length === 1 ? 'verse' : 'verses' }} saved
             </span>
             <div class="footer-btns">
-              <button
-                type="button"
-                class="btn-secondary danger-outline"
-                (click)="confirmingClear.set(true)"
+              <ca-button
+                variant="outlined"
+                size="md"
+                (clicked)="confirmingClear.set(true)"
               >
                 Clear All
-              </button>
-              <button
-                type="button"
-                class="btn-primary"
-                (click)="browseAll.emit()"
+              </ca-button>
+              <ca-button
+                variant="filled"
+                size="md"
+                (clicked)="browseAll.emit()"
               >
                 Browse Saved Deck
-              </button>
+              </ca-button>
             </div>
           }
         </div>
       }
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `
@@ -184,20 +179,7 @@ import { WordFeedItem } from '../models/words-feed.model';
         display: flex;
         flex-direction: column;
         gap: 8px;
-        max-height: 56dvh;
-        overflow-y: auto;
-        padding: 2px 4px 4px 0;
-        scrollbar-width: thin;
-        scrollbar-color: var(--surface-border) transparent;
-      }
-
-      .saved-scroll::-webkit-scrollbar {
-        width: 5px;
-      }
-
-      .saved-scroll::-webkit-scrollbar-thumb {
-        border-radius: var(--radius-pill);
-        background-color: var(--surface-border);
+        padding: 2px 0 4px;
       }
 
       .saved-row {
@@ -365,14 +347,13 @@ import { WordFeedItem } from '../models/words-feed.model';
         flex: none;
       }
 
-      .sheet-footer {
+      .saved-footer {
+        width: 100%;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
         flex-wrap: wrap;
-        padding-top: 12px;
-        border-top: 1px solid var(--surface-border);
       }
 
       .saved-count,
@@ -393,67 +374,6 @@ import { WordFeedItem } from '../models/words-feed.model';
         gap: 8px;
       }
 
-      .btn-secondary {
-        height: 36px;
-        padding: 0 14px;
-        border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
-        color: var(--on-surface);
-        font-size: 12.5px;
-        font-weight: 600;
-        transition: background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .btn-secondary:active {
-        background-color: var(--surface-variant);
-      }
-
-      .btn-secondary:focus-visible,
-      .btn-danger:focus-visible,
-      .btn-primary:focus-visible {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .btn-secondary.danger-outline {
-        color: var(--error);
-        border-color: color-mix(in srgb, var(--error) 35%, var(--surface-border));
-      }
-
-      .btn-secondary.danger-outline:active {
-        background-color: var(--error-soft);
-      }
-
-      .btn-danger {
-        height: 36px;
-        padding: 0 14px;
-        border-radius: var(--radius-pill);
-        background-color: var(--error);
-        color: var(--on-error);
-        font-size: 12.5px;
-        font-weight: 600;
-        transition: background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .btn-danger:active {
-        background-color: var(--error-hover);
-      }
-
-      .btn-primary {
-        height: 36px;
-        padding: 0 16px;
-        border-radius: var(--radius-pill);
-        background-color: var(--accent);
-        color: var(--on-accent);
-        font-size: 12.5px;
-        font-weight: 600;
-        transition: background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .btn-primary:active {
-        background-color: var(--accent-pressed);
-      }
-
       @media (hover: hover) {
         .saved-row:hover {
           border-color: var(--accent);
@@ -468,22 +388,6 @@ import { WordFeedItem } from '../models/words-feed.model';
           color: var(--error);
           background-color: var(--error-soft);
         }
-
-        .btn-secondary:hover {
-          background-color: var(--surface-variant);
-        }
-
-        .btn-secondary.danger-outline:hover {
-          background-color: var(--error-soft);
-        }
-
-        .btn-danger:hover {
-          background-color: var(--error-hover);
-        }
-
-        .btn-primary:hover {
-          background-color: var(--accent-hover);
-        }
       }
 
       @media (pointer: coarse) {
@@ -491,18 +395,12 @@ import { WordFeedItem } from '../models/words-feed.model';
           min-width: 44px;
           min-height: 44px;
         }
-
-        .btn-secondary,
-        .btn-danger,
-        .btn-primary {
-          min-height: 44px;
-        }
       }
     `,
   ],
 })
 export class WordsSavedDrawerComponent {
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   readonly savedCards = input.required<WordFeedItem[]>();
   readonly activeCardId = input<string | null>(null);

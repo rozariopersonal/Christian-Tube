@@ -7,8 +7,14 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
-import { SearchInputComponent } from '../../../shared/ui/search-input.component';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
+import {
+  CaSegment,
+  CaSegmentedControlComponent,
+} from '../../../shared/ui/inputs/ca-segmented-control.component';
 import {
   BIBLE_BOOK_LIST,
   CATEGORY_DEFINITIONS,
@@ -35,10 +41,16 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
 @Component({
   selector: 'app-words-filter-drawer',
   standalone: true,
-  imports: [ModalSheetComponent, SearchInputComponent],
+  imports: [
+    CaModalSheetComponent,
+    CaButtonComponent,
+    CaChipComponent,
+    CaSearchBarComponent,
+    CaSegmentedControlComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet title="Feed Filters & Order" (closed)="closed.emit()">
+    <ca-modal-sheet [open]="true" title="Feed Filters & Order" (closed)="closed.emit()">
       <div class="filter-scroll">
         <section class="filter-section">
           <h3 class="sec-title">Reading Order</h3>
@@ -60,19 +72,14 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
 
         <section class="filter-section">
           <h3 class="sec-title">Testament</h3>
-          <div class="seg-row" role="group" aria-label="Testament filter">
-            @for (t of testamentOptions; track t.id) {
-              <button
-                type="button"
-                class="seg-btn"
-                [class.active]="testamentFilter() === t.id"
-                [attr.aria-pressed]="testamentFilter() === t.id"
-                (click)="setTestament(t.id)"
-              >
-                {{ t.label }}
-              </button>
-            }
-          </div>
+          <ca-segmented-control
+            [segments]="testamentSegments"
+            [value]="testamentFilter()"
+            [fullWidth]="true"
+            size="sm"
+            ariaLabel="Testament filter"
+            (valueChange)="setTestament($event)"
+          />
         </section>
 
         <section class="filter-section">
@@ -92,7 +99,7 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
               }
             </span>
           </div>
-          <app-search-input
+          <ca-search-bar
             placeholder="Search 66 books..."
             [value]="bookQuery()"
             (valueChange)="bookQuery.set($event)"
@@ -140,16 +147,14 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
           </div>
           <div class="chip-grid" role="group" aria-label="Categories">
             @for (c of categories; track c.id) {
-              <button
-                type="button"
-                class="choice-chip"
-                [class.active]="selectedCategories().includes(c.id)"
-                [attr.aria-pressed]="selectedCategories().includes(c.id)"
-                (click)="toggleCategory(c.id)"
-              >
-                <span class="material-symbols-rounded chip-icon" aria-hidden="true">{{ c.icon }}</span>
-                <span>{{ c.label }}</span>
-              </button>
+              <ca-chip
+                variant="filter"
+                size="sm"
+                [label]="c.label"
+                [leadingIcon]="c.icon"
+                [selected]="selectedCategories().includes(c.id)"
+                (clicked)="toggleCategory(c.id)"
+              />
             }
           </div>
         </section>
@@ -169,32 +174,27 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
           </div>
           <div class="chip-grid" role="group" aria-label="Tags">
             @for (tag of tags; track tag) {
-              <button
-                type="button"
-                class="choice-chip"
-                [class.active]="selectedTags().includes(tag)"
-                [attr.aria-pressed]="selectedTags().includes(tag)"
-                (click)="toggleTag(tag)"
-              >
-                {{ formatTag(tag) }}
-              </button>
+              <ca-chip
+                variant="filter"
+                size="sm"
+                [label]="formatTag(tag)"
+                [selected]="selectedTags().includes(tag)"
+                (clicked)="toggleTag(tag)"
+              />
             }
           </div>
         </section>
       </div>
 
-      <div class="sheet-footer">
-        <button type="button" class="btn-secondary" (click)="resetAll()">
+      <div sheetFooter class="filter-footer">
+        <ca-button variant="outlined" size="md" (clicked)="resetAll()">
           Reset All
-        </button>
-        <button type="button" class="btn-primary" (click)="apply()">
-          Apply Filters
-          @if (draftCount() > 0) {
-            <span class="count-pill">{{ draftCount() }}</span>
-          }
-        </button>
+        </ca-button>
+        <ca-button variant="filled" size="md" (clicked)="apply()">
+          Apply Filters{{ draftCount() > 0 ? ' (' + draftCount() + ')' : '' }}
+        </ca-button>
       </div>
-    </app-modal-sheet>
+    </ca-modal-sheet>
   `,
   styles: [
     `
@@ -202,19 +202,13 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         display: flex;
         flex-direction: column;
         gap: 20px;
-        max-height: 64dvh;
-        overflow-y: auto;
-        padding: 4px 8px 6px 2px;
-        scrollbar-width: thin;
-        scrollbar-color: var(--surface-border) transparent;
+        padding: 4px 2px 6px;
       }
 
-      .filter-scroll::-webkit-scrollbar,
       .book-grid::-webkit-scrollbar {
         width: 5px;
       }
 
-      .filter-scroll::-webkit-scrollbar-thumb,
       .book-grid::-webkit-scrollbar-thumb {
         border-radius: var(--radius-pill);
         background-color: var(--surface-border);
@@ -329,43 +323,6 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         font-size: 20px;
       }
 
-      .seg-row {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 4px;
-        padding: 4px;
-        border-radius: var(--radius-md);
-        background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-      }
-
-      .seg-btn {
-        height: 34px;
-        padding-inline: 4px;
-        border-radius: var(--radius-sm);
-        font-size: 12px;
-        font-weight: 500;
-        color: var(--on-surface-muted);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        transition:
-          background-color var(--dur-fast) var(--ease-standard),
-          color var(--dur-fast) var(--ease-standard);
-      }
-
-      .seg-btn:active {
-        background-color: var(--surface);
-        color: var(--on-surface);
-      }
-
-      .seg-btn.active {
-        background-color: var(--surface);
-        color: var(--on-surface);
-        font-weight: 600;
-        box-shadow: var(--shadow-1);
-      }
-
       .book-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
@@ -421,92 +378,13 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         gap: 8px;
       }
 
-      .choice-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 32px;
-        padding: 0 12px;
-        border-radius: var(--radius-pill);
-        background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-        color: var(--on-surface);
-        font-size: 12.5px;
-        font-weight: 500;
-        white-space: nowrap;
-        transition:
-          background-color var(--dur-fast) var(--ease-standard),
-          border-color var(--dur-fast) var(--ease-standard),
-          color var(--dur-fast) var(--ease-standard);
-      }
-
-      .choice-chip:active {
-        background-color: var(--accent-soft);
-        border-color: var(--accent);
-      }
-
-      .choice-chip.active {
-        background-color: var(--accent-soft);
-        border-color: var(--accent);
-        color: var(--accent-text);
-        font-weight: 600;
-      }
-
-      .chip-icon {
-        font-size: 16px;
-      }
-
-      .sheet-footer {
+      .filter-footer {
+        width: 100%;
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 10px;
-        padding-top: 12px;
-        border-top: 1px solid var(--surface-border);
-      }
-
-      .btn-secondary {
-        height: 40px;
-        padding: 0 16px;
-        border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
-        color: var(--on-surface);
-        font-size: 13px;
-        font-weight: 600;
-        transition: background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .btn-secondary:active {
-        background-color: var(--surface-variant);
-      }
-
-      .btn-primary {
-        flex: 1;
-        height: 40px;
-        padding: 0 18px;
-        border-radius: var(--radius-pill);
-        background-color: var(--accent);
-        color: var(--on-accent);
-        font-size: 14px;
-        font-weight: 600;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        transition: background-color var(--dur-fast) var(--ease-standard);
-      }
-
-      .btn-primary:active {
-        background-color: var(--accent-pressed);
-      }
-
-      .count-pill {
-        padding: 2px 7px;
-        border-radius: var(--radius-pill);
-        background-color: color-mix(in srgb, var(--on-accent) 24%, transparent);
-        font-size: 12px;
-        font-weight: 700;
       }
 
       @media (hover: hover) {
@@ -515,32 +393,14 @@ const TESTAMENT_OPTIONS: readonly { id: TestamentFilter; label: string }[] = [
         }
 
         .order-card:hover:not(.active),
-        .book-cell:hover:not(.active),
-        .choice-chip:hover:not(.active) {
+        .book-cell:hover:not(.active) {
           border-color: var(--accent);
-        }
-
-        .seg-btn:hover:not(.active) {
-          color: var(--on-surface);
-          background-color: var(--surface-hover);
-        }
-
-        .btn-secondary:hover {
-          background-color: var(--surface-variant);
-        }
-
-        .btn-primary:hover {
-          background-color: var(--accent-hover);
         }
       }
 
       @media (pointer: coarse) {
         .link-btn,
-        .seg-btn,
-        .book-cell,
-        .choice-chip,
-        .btn-secondary,
-        .btn-primary {
+        .book-cell {
           min-height: 44px;
         }
       }
@@ -554,6 +414,9 @@ export class WordsFilterDrawerComponent implements OnInit {
 
   readonly orderOptions = ORDER_OPTIONS;
   readonly testamentOptions = TESTAMENT_OPTIONS;
+  readonly testamentSegments: readonly CaSegment<TestamentFilter>[] = TESTAMENT_OPTIONS.map(
+    (t) => ({ value: t.id, label: t.label }),
+  );
   readonly categories = CATEGORY_DEFINITIONS;
   readonly tags = TAG_DEFINITIONS;
 

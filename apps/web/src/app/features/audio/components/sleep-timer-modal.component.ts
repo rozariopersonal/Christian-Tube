@@ -1,72 +1,54 @@
 import { ChangeDetectionStrategy, Component, HostListener, inject, output } from '@angular/core';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import { formatDuration } from '../models/audio.model';
 import { AudioPlayerService, SleepTimerOption } from '../services/audio-player.service';
 
 @Component({
   selector: 'app-sleep-timer-modal',
   standalone: true,
+  imports: [CaModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="modal-backdrop" (click)="closed.emit()">
-      <div
-        class="modal-panel sleep-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Sleep Timer"
-        (click)="$event.stopPropagation()"
-      >
-        <div class="sleep-head">
-          <h2 class="font-display">Sleep Timer</h2>
+    <ca-modal-sheet [open]="true" title="Sleep Timer" [maxWidth]="400" (closed)="closed.emit()">
+      @if (player.sleepTimerActive()) {
+        <div class="sleep-status" role="status" aria-live="polite">
+          <span class="material-symbols-rounded" aria-hidden="true">bedtime</span>
+          @if (player.sleepTimerMode() === 'end_of_track') {
+            <span>Stops at end of current track</span>
+          } @else if (player.sleepTimerRemaining(); as rem) {
+            <span>Stopping in {{ formatTime(rem) }}</span>
+          }
+        </div>
+      }
+
+      <div class="sleep-options">
+        @for (preset of presets; track preset.label) {
           <button
             type="button"
-            class="icon-btn"
-            aria-label="Close sleep timer"
-            (click)="closed.emit()"
+            class="sleep-opt"
+            [class.active]="player.sleepTimerMode() === preset.value"
+            [attr.aria-pressed]="player.sleepTimerMode() === preset.value"
+            (click)="select(preset.value)"
           >
-            <span class="material-symbols-rounded" aria-hidden="true">close</span>
-          </button>
-        </div>
-
-        @if (player.sleepTimerActive()) {
-          <div class="sleep-status" role="status" aria-live="polite">
-            <span class="material-symbols-rounded" aria-hidden="true">bedtime</span>
-            @if (player.sleepTimerMode() === 'end_of_track') {
-              <span>Stops at end of current track</span>
-            } @else if (player.sleepTimerRemaining(); as rem) {
-              <span>Stopping in {{ formatTime(rem) }}</span>
+            <span>{{ preset.label }}</span>
+            @if (player.sleepTimerMode() === preset.value) {
+              <span class="material-symbols-rounded" aria-hidden="true">check</span>
             }
-          </div>
+          </button>
         }
 
-        <div class="sleep-options">
-          @for (preset of presets; track preset.label) {
-            <button
-              type="button"
-              class="sleep-opt"
-              [class.active]="player.sleepTimerMode() === preset.value"
-              [attr.aria-pressed]="player.sleepTimerMode() === preset.value"
-              (click)="select(preset.value)"
-            >
-              <span>{{ preset.label }}</span>
-              @if (player.sleepTimerMode() === preset.value) {
-                <span class="material-symbols-rounded" aria-hidden="true">check</span>
-              }
-            </button>
-          }
-
-          @if (player.sleepTimerActive()) {
-            <button
-              type="button"
-              class="sleep-opt turn-off"
-              (click)="select(null)"
-            >
-              <span>Turn off timer</span>
-              <span class="material-symbols-rounded" aria-hidden="true">timer_off</span>
-            </button>
-          }
-        </div>
+        @if (player.sleepTimerActive()) {
+          <button
+            type="button"
+            class="sleep-opt turn-off"
+            (click)="select(null)"
+          >
+            <span>Turn off timer</span>
+            <span class="material-symbols-rounded" aria-hidden="true">timer_off</span>
+          </button>
+        }
       </div>
-    </div>
+    </ca-modal-sheet>
   `,
   styles: [
     `

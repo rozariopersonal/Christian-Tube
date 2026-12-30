@@ -7,7 +7,7 @@ import {
   SyncUserItem,
   UserItemsSyncService,
 } from '../../../core/services/user-items-sync.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { UserItemsComponent } from './user-items.component';
 
 function makeItemsFixture(): SyncUserItem[] {
@@ -72,7 +72,7 @@ describe('UserItemsComponent', () => {
     restoreItem: ReturnType<typeof vi.fn>;
   };
 
-  let toast: ToastService;
+  let toast: CaToastService;
 
   beforeEach(async () => {
     currentUser.set({ id: 'u1', email: 'u1@example.com', displayName: 'Tester' });
@@ -105,7 +105,7 @@ describe('UserItemsComponent', () => {
       ],
     }).compileComponents();
 
-    toast = TestBed.inject(ToastService);
+    toast = TestBed.inject(CaToastService);
     toast.clear();
   });
 
@@ -202,7 +202,7 @@ describe('UserItemsComponent', () => {
     expect(mockSync.deleteItemOptimistically).toHaveBeenCalledWith(target);
     expect(toast.toasts().some((t) => t.message.includes('John 3:16'))).toBe(true);
 
-    const undoBtn = fixture.nativeElement.querySelector('.undo-btn') as HTMLButtonElement;
+    const undoBtn = fixture.nativeElement.querySelector('.undo-btn button') as HTMLButtonElement;
     expect(undoBtn).not.toBeNull();
     undoBtn.click();
     fixture.detectChanges();

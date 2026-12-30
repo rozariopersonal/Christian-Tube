@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AppConfig } from '../../../core/config/app-config';
-import { ToastService } from '../toast.service';
+import { CaToastService } from './ca-toast.service';
 import {
   FEEDBACK_MAX_LENGTH,
   FeedbackModalService,
@@ -12,7 +12,7 @@ import {
 describe('FeedbackModalService', () => {
   let service: FeedbackModalService;
   let httpMock: HttpTestingController;
-  let toast: ToastService;
+  let toast: CaToastService;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -20,7 +20,7 @@ describe('FeedbackModalService', () => {
     });
     service = TestBed.inject(FeedbackModalService);
     httpMock = TestBed.inject(HttpTestingController);
-    toast = TestBed.inject(ToastService);
+    toast = TestBed.inject(CaToastService);
   });
 
   afterEach(() => {

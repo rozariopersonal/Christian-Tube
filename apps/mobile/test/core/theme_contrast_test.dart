@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:mobile/core/color_utils.dart';
+import 'package:mobile/core/dimens.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/highlight_palette.dart';
 import 'package:mobile/core/theme/theme_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('solid fills select contrasting foregrounds', () {
@@ -52,5 +55,20 @@ void main() {
     expect(HighlightPalette.names.length, 28);
     expect(HighlightPalette.colorFor(14), AppColorTheme.blue.color);
     expect(HighlightPalette.colorFor(20), AppColorTheme.teal.color);
+  });
+
+  test('light/dark token defaults and Dimens.radiusPill match spec', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    GoogleFonts.config.allowRuntimeFetching = false;
+
+    final service = ThemeService();
+    await Future<void>.delayed(Duration.zero);
+
+    final darkTokens = service.darkTheme.extension<AppTokens>()!;
+    expect(darkTokens.surfaceVariant, const Color(0xFF162032));
+    expect(AppTokens.light.surfaceElevated, Colors.white);
+    expect(AppDimens.radiusPill, 9999);
+    expect(AppColorTheme.values.length, 13);
   });
 }

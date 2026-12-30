@@ -18,6 +18,7 @@ import {
   canonicalBookName,
 } from '../../books/services/scripture-ref-parser.service';
 import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { BIBLE_VERSIONS, BibleBook } from '../models/bible.model';
 import { BibleService } from '../services/bible.service';
 
@@ -38,7 +39,7 @@ const MAX_RECENTS = 20;
 @Component({
   selector: 'app-bible-search-page',
   standalone: true,
-  imports: [SearchLayoutComponent, SearchRecentsComponent, RouterLink, BibleVersionPickerComponent],
+  imports: [SearchLayoutComponent, SearchRecentsComponent, RouterLink, BibleVersionPickerComponent, CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="bible-search-page max-width-box">
@@ -105,10 +106,13 @@ const MAX_RECENTS = 20;
 
           @if (results().length > 0) {
             <div class="search-ai-action">
-              <button type="button" class="pill-chip active" (click)="askAiAboutResults()">
-                <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
-                Ask AI about these verses
-              </button>
+              <ca-button
+                variant="filled"
+                size="sm"
+                leadingIcon="auto_awesome"
+                label="Ask AI about these verses"
+                (clicked)="askAiAboutResults()"
+              />
             </div>
             @if (!directRef()) {
               <div class="results-meta">
@@ -197,7 +201,7 @@ const MAX_RECENTS = 20;
         width: 36px;
         height: 36px;
         border-radius: 10px;
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         flex-shrink: 0;
       }
@@ -210,10 +214,8 @@ const MAX_RECENTS = 20;
         min-inline-size: 0;
         flex: 1;
       }
-
-      .ref-jump-card:focus-visible,
-      .result-row:focus-visible,
-      .search-ai-action .pill-chip:focus-visible {
+.ref-jump-card:focus-visible,
+.result-row:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
       }

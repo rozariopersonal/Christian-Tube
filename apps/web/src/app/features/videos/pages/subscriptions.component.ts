@@ -2,6 +2,9 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, s
 import { Router, RouterLink } from '@angular/router';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { VideoCardComponent } from '../../../shared/ui/video-card.component';
 import { ChannelService } from '../../channels/services/channel.service';
@@ -20,6 +23,9 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
     InfiniteScrollTriggerDirective,
     CaEmptyStateComponent,
     CaErrorStateComponent,
+    CaChipComponent,
+    CaIconButtonComponent,
+    CaSearchBarComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -30,17 +36,14 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
           <p class="sub">Latest uploads from channels you follow</p>
         </div>
         <div class="head-actions">
-          <button
-            type="button"
-            class="icon-btn refresh-btn"
-            aria-label="Refresh following feed"
-            title="Refresh"
+          <ca-icon-button
+            class="refresh-btn"
+            icon="refresh"
+            label="Refresh following feed"
             [disabled]="loading()"
-            (click)="refreshFollowing()"
-          >
-            <span class="material-symbols-rounded" [class.spinning]="loading()" aria-hidden="true">refresh</span>
-          </button>
-          <a class="pill-chip active" routerLink="/channels">
+            (clicked)="refreshFollowing()"
+          />
+          <a class="ca-link-btn variant-filled size-sm" routerLink="/channels">
             <span class="material-symbols-rounded btn-icon" aria-hidden="true">tune</span>
             Manage
           </a>
@@ -49,97 +52,66 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
 
       @if (channels.subscribedIds().length > 0) {
         <div class="controls-row">
-          <div class="search-wrap">
-            <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
-            <input
-              type="search"
-              class="search-input"
-              placeholder="Filter followed videos..."
-              aria-label="Search followed videos"
-              [value]="searchQuery()"
-              (input)="onSearchInput($event)"
-            />
-            @if (searchQuery()) {
-              <button
-                type="button"
-                class="clear-search-btn"
-                aria-label="Clear search"
-                (click)="searchQuery.set('')"
-              >
-                <span class="material-symbols-rounded" aria-hidden="true">close</span>
-              </button>
-            }
-          </div>
+          <ca-search-bar
+            class="search-wrap"
+            placeholder="Filter followed videos..."
+            ariaLabel="Search followed videos"
+            [value]="searchQuery()"
+            (valueChange)="searchQuery.set($event)"
+          />
 
           <div class="status-strip" role="group" aria-label="Filter by watch status">
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="watchFilter() === 'all'"
-              [attr.aria-pressed]="watchFilter() === 'all'"
-              (click)="watchFilter.set('all')"
-            >
-              All
-            </button>
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="watchFilter() === 'unwatched'"
-              [attr.aria-pressed]="watchFilter() === 'unwatched'"
-              (click)="toggleWatchFilter('unwatched')"
-            >
-              Unwatched
-            </button>
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="watchFilter() === 'in_progress'"
-              [attr.aria-pressed]="watchFilter() === 'in_progress'"
-              (click)="toggleWatchFilter('in_progress')"
-            >
-              In Progress
-            </button>
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="watchFilter() === 'watched'"
-              [attr.aria-pressed]="watchFilter() === 'watched'"
-              (click)="toggleWatchFilter('watched')"
-            >
-              Watched
-            </button>
+            <ca-chip
+              variant="choice"
+              label="All"
+              [selected]="watchFilter() === 'all'"
+              (clicked)="watchFilter.set('all')"
+            />
+            <ca-chip
+              variant="choice"
+              label="Unwatched"
+              [selected]="watchFilter() === 'unwatched'"
+              (clicked)="toggleWatchFilter('unwatched')"
+            />
+            <ca-chip
+              variant="choice"
+              label="In Progress"
+              [selected]="watchFilter() === 'in_progress'"
+              (clicked)="toggleWatchFilter('in_progress')"
+            />
+            <ca-chip
+              variant="choice"
+              label="Watched"
+              [selected]="watchFilter() === 'watched'"
+              (clicked)="toggleWatchFilter('watched')"
+            />
           </div>
         </div>
       }
 
       @if (channels.subscribedChannels().length > 0) {
         <div class="channel-strip" role="group" aria-label="Filter by followed channel">
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="selectedChannelId() === null"
-            [attr.aria-pressed]="selectedChannelId() === null"
-            (click)="selectChannel(null)"
-          >
-            All Following
-          </button>
+          <ca-chip
+            variant="choice"
+            label="All Following"
+            [selected]="selectedChannelId() === null"
+            (clicked)="selectChannel(null)"
+          />
           @for (ch of channels.subscribedChannels(); track ch.id) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="selectedChannelId() === ch.id"
-              [attr.aria-pressed]="selectedChannelId() === ch.id"
-              (click)="selectChannel(ch.id)"
+            <ca-chip
+              variant="choice"
+              [label]="ch.title"
+              [selected]="selectedChannelId() === ch.id"
+              (clicked)="selectChannel(ch.id)"
             >
               @if (ch.avatarUrl) {
-                <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                <img chipAvatar class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
               } @else {
-                <span class="chip-avatar fallback" aria-hidden="true">
+                <span chipAvatar class="chip-avatar fallback" aria-hidden="true">
                   {{ ch.title.slice(0, 1).toUpperCase() }}
                 </span>
               }
-              {{ ch.title }}
-            </button>
+            </ca-chip>
           }
         </div>
       }
@@ -324,13 +296,9 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
         border-color: var(--accent);
         background-color: var(--surface);
       }
-
-      .refresh-btn:focus-visible,
-      .clear-search-btn:focus-visible,
-      .discover-link:focus-visible,
-      .head-actions .pill-chip:focus-visible,
-      .status-strip .pill-chip:focus-visible,
-      .channel-strip .pill-chip:focus-visible {
+.refresh-btn:focus-visible,
+.clear-search-btn:focus-visible,
+.discover-link:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
@@ -468,7 +436,7 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
         align-items: center;
         padding: 10px 18px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
         font-size: 14px;
         font-weight: 600;

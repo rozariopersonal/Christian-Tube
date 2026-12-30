@@ -13,8 +13,8 @@ Universal adaptive sheet for pickers, appearance settings, TOC, comments, video 
 ### Anatomy & Adaptive Measurements
 - **`compact` (`< 600px`):**
   - Anchored bottom, full width, top corners `--radius-xl` (`24px`), max height `88dvh`.
-  - Centered drag handle `38×4px` (`--radius-xs`, `--surface-border-strong`, `10px` top / `6px` bottom margin).
-  - Frosted surface: `--blur-md` (`16px`), surface alpha `0.88` (Light) / `0.86` (Dark) / `0.90` (AMOLED), top `1px solid --surface-border`.
+  - Centered drag handle `32×4px` (`--radius-xs`, `--surface-border-strong`, `10px` top / `6px` bottom margin).
+  - **Default surface (M3 parity):** Opaque `--surface` with top `1px solid --surface-border`. Glassmorphism (`--blur-md: 16px`, surface alpha `0.88` Light / `0.86` Dark / `0.90` AMOLED) is **strictly opt-in** via `surface='glass'`.
   - Keyboard avoidance: animates bottom inset smoothly (`180ms easeOutCubic`) when soft keyboard opens.
 - **`medium` / `expanded` (`>= 600px`):**
   - Centered modal dialog, `width: min(640px, calc(100vw - 48px))`, max height `85dvh`, all corners `--radius-xl`, `--shadow-4`, solid `--surface` bg, `1px solid --surface-border`.
@@ -34,7 +34,7 @@ Universal adaptive sheet for pickers, appearance settings, TOC, comments, video 
 Focused confirmations, destructive delete warnings, sign-out prompts, update notices, and single-field prompts.
 
 ### Anatomy & Measurements
-- Always centered on all screen sizes (`width: min(440px, calc(100vw - 32px))`), `--radius-lg` (`16px`), `--shadow-4`, bg `--surface-elevated`, `1px solid --surface-border`, padding `24px`.
+- Always centered on all screen sizes (`width: min(440px, calc(100vw - 32px))`), `--radius-xl` (`24px`), `--shadow-4`, **opaque bg `--surface`** (opt-in `surface='glass'` for `GlassDialogFrame` parity), `1px solid --surface-border`, padding `24px`.
 - Slots: optional top icon (`28px`, `--error` when `tone='danger'`), `titleMd` title, scrollable `bodyMd` message/body (`max-height: 55dvh`), right-aligned action row (`8px` gap: `AppButton(ghost)` cancel + `AppButton(filled|danger)` confirm).
 
 ### Functional API & Accessibility

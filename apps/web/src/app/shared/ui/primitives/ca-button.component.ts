@@ -16,6 +16,7 @@ export type CaButtonSize = 'sm' | 'md' | 'lg';
       [class.full-width]="fullWidth()"
       [class.is-loading]="loading()"
       [disabled]="disabled() || loading()"
+      [attr.aria-label]="ariaLabel() || null"
       [attr.aria-busy]="loading() ? 'true' : null"
       [attr.aria-disabled]="disabled() || loading() ? 'true' : null"
       (click)="onClick($event)"
@@ -133,16 +134,16 @@ export type CaButtonSize = 'sm' | 'md' | 'lg';
       }
 
       .variant-filled {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
       }
       @media (hover: hover) {
         .variant-filled:hover:not(:disabled) {
-          background-color: var(--accent-hover);
+          background-color: color-mix(in srgb, var(--accent-text) 92%, var(--on-accent));
         }
       }
       .variant-filled:active:not(:disabled) {
-        background-color: var(--accent-pressed);
+        background-color: color-mix(in srgb, var(--accent-text) 88%, var(--on-accent));
       }
 
       .variant-tonal {
@@ -246,12 +247,13 @@ export class CaButtonComponent {
   readonly variant = input<CaButtonVariant>('filled');
   readonly size = input<CaButtonSize>('md');
   readonly label = input<string | undefined>(undefined);
+  readonly ariaLabel = input<string | undefined>(undefined);
   readonly leadingIcon = input<string | undefined>(undefined);
   readonly trailingIcon = input<string | undefined>(undefined);
   readonly loading = input(false);
   readonly disabled = input(false);
   readonly fullWidth = input(false);
-  readonly pill = input(false);
+  readonly pill = input(true);
   readonly type = input<'button' | 'submit' | 'reset'>('button');
 
   readonly clicked = output<MouseEvent>();

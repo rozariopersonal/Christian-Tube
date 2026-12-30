@@ -132,7 +132,7 @@ import { formatMomentTime } from '../services/moment-ranker';
       }
 
       .ts-badge.active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
       }
 

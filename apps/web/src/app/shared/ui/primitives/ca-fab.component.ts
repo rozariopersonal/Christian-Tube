@@ -107,16 +107,16 @@ export type CaFabTone = 'accent' | 'surface';
       }
 
       .tone-accent {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         color: var(--on-accent);
       }
       @media (hover: hover) {
         .tone-accent:hover:not(:disabled) {
-          background-color: var(--accent-hover);
+          background-color: color-mix(in srgb, var(--accent-text) 92%, var(--on-accent));
         }
       }
       .tone-accent:active:not(:disabled) {
-        background-color: var(--accent-pressed);
+        background-color: color-mix(in srgb, var(--accent-text) 88%, var(--on-accent));
       }
 
       .tone-surface {

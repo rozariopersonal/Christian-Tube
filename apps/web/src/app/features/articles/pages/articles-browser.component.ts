@@ -25,6 +25,8 @@ import { ArticleControlsComponent } from '../widgets/article-controls.component'
 import { ArticleProgressComponent } from '../widgets/article-progress.component';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
 
 export interface ArticleYearGroup {
   year: string;
@@ -37,6 +39,7 @@ export interface ArticleYearGroup {
   standalone: true,
   imports: [CaEmptyStateComponent, CaErrorStateComponent,
     ArticleControlsComponent, ArticleProgressComponent, CaChipComponent,
+    CaIconButtonComponent, CaSearchBarComponent,
     FormsModule,
     RouterLink,
     LibraryLanguageChipsComponent,
@@ -49,53 +52,39 @@ export interface ArticleYearGroup {
         <div class="title-block">
           <div class="title-row">
             <h1 class="font-display">Articles</h1>
-            <button
-              type="button"
+            <ca-icon-button
               class="refresh-btn"
-              aria-label="Refresh articles"
-              title="Refresh articles"
+              icon="refresh"
+              label="Refresh articles"
               [disabled]="articlesService.loading()"
-              (click)="articlesService.loadIndex(true)"
-            >
-              <span
-                class="material-symbols-rounded"
-                [class.is-spinning]="articlesService.loading()"
-                aria-hidden="true"
-                >refresh</span
-              >
-            </button>
+              (clicked)="articlesService.loadIndex(true)"
+            />
           </div>
           <p class="page-subtitle">{{ summaryLabel() }}</p>
         </div>
 
         <div class="header-filters">
           @if (screen.isCompact()) {
-            <div class="search-box">
-              <span class="material-symbols-rounded" aria-hidden="true">search</span>
-              <input
-                type="search"
-                aria-label="Search articles by title or date"
-                placeholder="Search articles by title or date..."
-                [ngModel]="search()"
-                (ngModelChange)="search.set($event)"
-              />
-            </div>
+            <ca-search-bar
+              placeholder="Search articles by title or date..."
+              ariaLabel="Search articles by title or date"
+              [value]="search()"
+              (valueChange)="search.set($event)"
+            />
           }
         </div>
       </header>
       <div class="lang-chips-wrap">
         <app-library-language-chips [languages]="pageLanguages" [hasLeading]="true">
-          <button
+          <ca-chip
             chip-leading
-            type="button"
-            class="pill-chip fav-chip"
-            [class.active]="favourites()"
-            [attr.aria-pressed]="favourites()"
-            (click)="favourites.set(!favourites())"
-          >
-            <span class="material-symbols-rounded" aria-hidden="true">favorite</span>
-            <span>Favourites</span>
-          </button>
+            variant="choice"
+            class="fav-chip"
+            leadingIcon="favorite"
+            label="Favourites"
+            [selected]="favourites()"
+            (clicked)="favourites.set(!favourites())"
+          />
         </app-library-language-chips>
       </div>
       @if (collections.guestAvailable()) {
@@ -107,22 +96,23 @@ export interface ArticleYearGroup {
       }
       <div class="status-filters" role="group" aria-label="Filter by reading status">
         @for (label of ['Read later', 'In progress', 'Completed']; track label) {
-          <button type="button" class="pill-chip" [class.active]="filter() === label"
-            [attr.aria-pressed]="filter() === label" (click)="filter.set(filter() === label ? '' : label)">{{ label }}</button>
+          <ca-chip
+            variant="choice"
+            [label]="label"
+            [selected]="filter() === label"
+            (clicked)="filter.set(filter() === label ? '' : label)"
+          />
         }
       </div>
 
       <div class="year-strip" role="group" aria-label="Filter by year">
         @for (y of years(); track y) {
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="selectedYear() === y"
-            [attr.aria-pressed]="selectedYear() === y"
-            (click)="selectedYear.set(y)"
-          >
-            {{ y }}
-          </button>
+          <ca-chip
+            variant="choice"
+            [label]="y"
+            [selected]="selectedYear() === y"
+            (clicked)="selectedYear.set(y)"
+          />
         }
       </div>
 
@@ -275,10 +265,8 @@ export interface ArticleYearGroup {
           color: var(--accent-text);
         }
       }
-
-      .refresh-btn:focus-visible,
-      .pill-chip:focus-visible,
-      .article-title:focus-visible {
+.refresh-btn:focus-visible,
+.article-title:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
@@ -527,9 +515,7 @@ export interface ArticleYearGroup {
           min-width: var(--touch-min);
           min-height: var(--touch-min);
         }
-
-        .pill-chip,
-        .search-box {
+.search-box {
           min-height: var(--touch-min);
         }
       }

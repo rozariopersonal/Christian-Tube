@@ -9,7 +9,7 @@ import { ChannelService } from '../../channels/services/channel.service';
 import { CuratedVideosService } from '../../curated/services/curated-videos.service';
 import { ShellVisibilityService } from '../../../core/services/shell-visibility.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
-import { ToastService } from '../../../shared/ui/toast.service';
+import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
 import { Video } from '../models/video.model';
 import { VideoLibraryService } from '../services/video-library.service';
 import { VideoService } from '../services/video.service';
@@ -120,7 +120,7 @@ describe('ShortsComponent', () => {
     expect(root.textContent).not.toContain('Full Sermons');
 
     vi.mocked(videos.fetchShorts).mockClear();
-    const groupBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.shorts-filter-strip .pill-chip'))
+    const groupBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.shorts-filter-strip ca-chip button.chip-main'))
       .find((b) => b.textContent?.includes('Daily Devotions'));
     expect(groupBtn).toBeDefined();
     groupBtn!.click();
@@ -160,7 +160,7 @@ describe('ShortsComponent', () => {
     expect(fixture.componentInstance.shortChannels().map((c) => c.id)).toEqual(['ch-1']);
 
     vi.mocked(videos.fetchShorts).mockClear();
-    const chBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.shorts-filter-strip .pill-chip'))
+    const chBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.shorts-filter-strip ca-chip button.chip-main'))
       .find((b) => b.textContent?.includes('Has Shorts Channel'));
     expect(chBtn).toBeDefined();
     chBtn!.click();
@@ -327,7 +327,7 @@ describe('ShortsComponent', () => {
   it('toggles Watch Later, Favourite, and Share with toast feedback', async () => {
     const library = TestBed.inject(VideoLibraryService);
     const userSync = TestBed.inject(UserSyncService);
-    const toast = TestBed.inject(ToastService);
+    const toast = TestBed.inject(CaToastService);
     const toastSpy = vi.spyOn(toast, 'show');
     const short = makeShort({ id: 's1', title: 'Shareable Short', groupName: 'Devotions' });
     videos.shorts.set([short]);
@@ -445,10 +445,10 @@ describe('ShortsComponent', () => {
     const root = fixture.nativeElement as HTMLElement;
     const strip = root.querySelector('.shorts-filter-strip');
     expect(strip?.getAttribute('role')).toBe('group');
-    const allChip = Array.from(root.querySelectorAll<HTMLButtonElement>('.shorts-filter-strip .pill-chip'))
-      .find((b) => b.textContent?.trim() === 'All')!;
+    const allChip = Array.from(root.querySelectorAll<HTMLButtonElement>('.shorts-filter-strip ca-chip button.chip-main'))
+      .find((b) => b.textContent?.includes('All'))!;
     expect(allChip.getAttribute('aria-pressed')).toBe('true');
-    expect(root.querySelector('.shorts-filter-strip .pill-chip.chip-favourite')).not.toBeNull();
+    expect(root.querySelector('.shorts-filter-strip ca-chip.chip-favourite')).not.toBeNull();
 
     fixture.componentInstance.openShort(0);
     fixture.detectChanges();
@@ -494,8 +494,8 @@ describe('ShortsComponent', () => {
     expect(trigger?.textContent?.trim()).toBe('tune');
     expect(root.querySelector('.shorts-filter-bar > .filter-divider')).not.toBeNull();
 
-    const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('.shorts-filter-strip .pill-chip'));
-    expect(chips[0].textContent?.trim()).toBe('All');
+    const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('.shorts-filter-strip ca-chip button.chip-main'));
+    expect(chips[0].textContent?.replace(/^check/, '').trim()).toBe('All');
     expect(chips[1].textContent).toContain('Favourite');
     expect(chips[1].textContent).not.toContain('Favourites');
     expect(chips.some((c) => c.textContent?.includes('Watch Later'))).toBe(false);
@@ -570,7 +570,7 @@ describe('ShortsComponent', () => {
     const moreBtn = root.querySelector<HTMLButtonElement>('button[aria-label="More details"]');
     moreBtn!.click();
     fixture.detectChanges();
-    const dialog = root.querySelector('.details-modal[role="dialog"][aria-modal="true"]');
+    const dialog = root.querySelector('ca-modal-sheet.details-modal dialog[role="dialog"][aria-modal="true"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain('Full short description');
     fixture.componentInstance.onKeyDown(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));

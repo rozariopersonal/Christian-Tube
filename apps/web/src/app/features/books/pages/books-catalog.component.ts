@@ -17,6 +17,9 @@ import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-stat
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import { LibraryLanguageChipsComponent } from '../../../shared/ui/library-language-chips.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
 import { BookCardComponent } from '../components/book-card.component';
 import { BookCatalogItem, BookReadingProgress } from '../models/book.model';
 import { BooksService } from '../services/books.service';
@@ -39,6 +42,9 @@ interface SubjectShelf {
     CaSkeletonComponent,
     CaErrorStateComponent,
     CaEmptyStateComponent,
+    CaChipComponent,
+    CaButtonComponent,
+    CaSearchBarComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -53,46 +59,32 @@ interface SubjectShelf {
 
         <div class="header-filters">
           @if (screen.isCompact()) {
-            <div class="search-box">
-              <span class="material-symbols-rounded">search</span>
-              <input
-                type="search"
-                placeholder="Search books, authors, or subjects..."
-                [ngModel]="search()"
-                (ngModelChange)="search.set($event)"
-              />
-            </div>
+            <ca-search-bar
+              placeholder="Search books, authors, or subjects..."
+              [value]="search()"
+              (valueChange)="search.set($event)"
+            />
           }
 
-          <button
-            type="button"
-            class="pill-chip icon-chip"
-            [class.active]="viewBySubjects()"
-            [attr.aria-pressed]="viewBySubjects()"
-            (click)="toggleViewBySubjects()"
-          >
-            <span class="material-symbols-rounded chip-icon" aria-hidden="true">
-              {{ viewBySubjects() ? 'view_agenda' : 'grid_view' }}
-            </span>
-            <span>By subject</span>
-          </button>
+          <ca-chip
+            variant="choice"
+            class="icon-chip"
+            [leadingIcon]="viewBySubjects() ? 'view_agenda' : 'grid_view'"
+            label="By subject"
+            [selected]="viewBySubjects()"
+            (clicked)="toggleViewBySubjects()"
+          />
 
-          <button
-            type="button"
-            class="pill-chip icon-chip refresh-btn"
-            aria-label="Refresh books catalog"
-            [disabled]="booksService.loading()"
-            (click)="refreshCatalog()"
-          >
-            <span
-              class="material-symbols-rounded chip-icon"
-              [class.spinning]="booksService.loading()"
-              aria-hidden="true"
-            >
-              refresh
-            </span>
-            <span>Refresh</span>
-          </button>
+          <ca-button
+            variant="outlined"
+            size="sm"
+            class="refresh-btn"
+            leadingIcon="refresh"
+            label="Refresh"
+            ariaLabel="Refresh books catalog"
+            [loading]="booksService.loading()"
+            (clicked)="refreshCatalog()"
+          />
         </div>
       </header>
 
@@ -102,14 +94,12 @@ interface SubjectShelf {
 
       <div class="subject-strip">
         @for (subj of subjects(); track subj) {
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="selectedSubject() === subj"
-            (click)="selectedSubject.set(subj)"
-          >
-            {{ subj }}
-          </button>
+          <ca-chip
+            variant="choice"
+            [label]="subj"
+            [selected]="selectedSubject() === subj"
+            (clicked)="selectedSubject.set(subj)"
+          />
         }
       </div>
 
@@ -309,11 +299,6 @@ interface SubjectShelf {
         border-color: var(--accent);
         outline: 2px solid var(--accent-soft);
         outline-offset: 1px;
-      }
-
-      .pill-chip:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 2px;
       }
 
       .search-box input {

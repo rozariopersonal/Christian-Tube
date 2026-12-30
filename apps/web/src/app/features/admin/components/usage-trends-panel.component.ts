@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import {
   AdminTimeMode,
   DaypartKey,
@@ -44,7 +45,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
 @Component({
   selector: 'app-usage-trends-panel',
   standalone: true,
-  imports: [CaEmptyStateComponent, CaSkeletonComponent],
+  imports: [CaEmptyStateComponent, CaSkeletonComponent, CaChipComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './usage-trends-panel.component.css',
   template: `
@@ -58,17 +59,15 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
 
         <div class="ut-chip-row" role="group" aria-label="Time basis">
           @for (mode of timeModes; track mode.value) {
-            <button
-              type="button"
-              class="pill-chip"
+            <ca-chip
+              variant="filter"
+              size="sm"
+              [label]="mode.label"
               [disabled]="loading() || updating()"
-              [class.active]="timeMode() === mode.value"
+              [selected]="timeMode() === mode.value"
               [attr.data-time-mode]="mode.value"
-              [attr.aria-pressed]="timeMode() === mode.value"
-              (click)="selectTimeMode(mode.value)"
-            >
-              {{ mode.label }}
-            </button>
+              (clicked)="selectTimeMode(mode.value)"
+            />
           }
         </div>
       </header>

@@ -10,7 +10,7 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../api/api.service';
 import { AuthService } from '../auth/auth.service';
-import { ToastService } from '../../shared/ui/toast.service';
+import { CaToastService } from '../../shared/ui/feedback/ca-toast.service';
 import { UserSyncService } from './user-sync.service';
 
 export interface SyncUserItem {
@@ -44,7 +44,7 @@ export class UserItemsSyncService {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly userSync = inject(UserSyncService);
-  private readonly toast = inject(ToastService);
+  private readonly toast = inject(CaToastService);
 
   readonly remoteItems = signal<SyncUserItem[]>([]);
   readonly pendingItems = signal<Record<string, SyncUserItem>>({});

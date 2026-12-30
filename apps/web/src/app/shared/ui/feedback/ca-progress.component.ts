@@ -4,6 +4,9 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
   selector: 'ca-progress',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[class.is-linear]': "variant() !== 'circular'",
+  },
   template: `
     @if (variant() === 'circular') {
       <span
@@ -34,8 +37,11 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     `
       :host {
         display: inline-flex;
-        width: 100%;
         align-items: center;
+      }
+
+      :host(.is-linear) {
+        width: 100%;
       }
 
       .ca-linear-track {

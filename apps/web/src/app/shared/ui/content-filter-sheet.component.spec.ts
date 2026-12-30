@@ -170,13 +170,13 @@ describe('ContentFilterSheetComponent', () => {
     fixture.componentInstance.closed.subscribe(() => closedCount++);
 
     // Select 'Unwatched'
-    const unwatchedBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.status-pill')).find(
+    const unwatchedBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.status-pill button.chip-main')).find(
       (b) => b.textContent?.trim() === 'Unwatched',
     )!;
     unwatchedBtn.click();
 
     // Multi-select both groups
-    const groupBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('.group-chip'));
+    const groupBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('.group-chip button.chip-main'));
     groupBtns[0].click();
     groupBtns[1].click();
 

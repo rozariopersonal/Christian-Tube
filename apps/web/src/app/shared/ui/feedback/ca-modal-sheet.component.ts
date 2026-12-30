@@ -9,8 +9,11 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (open()) {
-        <dialog appNativeModal
+      <dialog appNativeModal
           class="ca-sheet-panel"
+          [class.is-glass]="surface() === 'glass'"
+          role="dialog"
+          aria-modal="true"
           [attr.aria-label]="title() || accessibleLabel()"
           [modalDismissible]="dismissible()"
           [style.max-width.px]="maxWidth()"
@@ -25,7 +28,12 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
           @if (title()) {
             <header class="sheet-header">
               <div class="sheet-titles">
-                <h2 class="sheet-title">{{ title() }}</h2>
+                <h2 class="sheet-title" [class.has-icon]="!!titleIcon()">
+                  @if (titleIcon()) {
+                    <span class="material-symbols-rounded sheet-title-icon" aria-hidden="true">{{ titleIcon() }}</span>
+                  }
+                  <span>{{ title() }}</span>
+                </h2>
                 @if (subtitle()) {
                   <p class="sheet-sub">{{ subtitle() }}</p>
                 }
@@ -71,9 +79,7 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
         max-height: 88dvh;
         display: flex;
         flex-direction: column;
-        background-color: var(--glass-bg);
-        backdrop-filter: blur(var(--blur-md));
-        -webkit-backdrop-filter: blur(var(--blur-md));
+        background-color: var(--surface);
         color: var(--on-surface);
         border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-xl) var(--radius-xl) 0 0;
@@ -81,25 +87,15 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
         overflow: hidden;
       }
 
+      .ca-sheet-panel.is-glass {
+        background-color: var(--glass-bg);
+        backdrop-filter: blur(var(--blur-md));
+        -webkit-backdrop-filter: blur(var(--blur-md));
+      }
+
       .ca-sheet-panel:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
-      }
-
-      @media (min-width: 600px) {
-        .ca-sheet-panel {
-          inset: 0;
-          margin: auto;
-          width: calc(100% - 2 * var(--space-6));
-          max-height: 85dvh;
-          background-color: var(--surface);
-          backdrop-filter: none;
-          border-radius: var(--radius-xl);
-        }
-
-        .sheet-handle-wrap {
-          display: none;
-        }
       }
 
       .sheet-handle-wrap {
@@ -108,8 +104,22 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
         padding: 10px 0 4px;
       }
 
+      @media (min-width: 600px) {
+        .ca-sheet-panel {
+          inset: 0;
+          margin: auto;
+          width: calc(100% - 2 * var(--space-6));
+          max-height: 85dvh;
+          border-radius: var(--radius-xl);
+        }
+
+        .sheet-handle-wrap {
+          display: none;
+        }
+      }
+
       .sheet-handle {
-        width: 38px;
+        width: 32px;
         height: 4px;
         border-radius: var(--radius-xs);
         background-color: var(--surface-border-strong);
@@ -139,6 +149,18 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
         font-size: var(--text-title-lg);
         font-weight: 600;
         overflow-wrap: anywhere;
+      }
+
+      .sheet-title.has-icon {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .sheet-title-icon {
+        font-size: 22px;
+        color: var(--accent-text);
+        flex-shrink: 0;
       }
 
       .sheet-sub {
@@ -179,10 +201,12 @@ export class CaModalSheetComponent {
   readonly open = input(false);
   readonly accessibleLabel = input('Options');
   readonly title = input<string | undefined>(undefined);
+  readonly titleIcon = input<string | undefined>(undefined);
   readonly subtitle = input<string | undefined>(undefined);
   readonly showHandle = input(true);
   readonly dismissible = input(true);
   readonly maxWidth = input(640);
+  readonly surface = input<'opaque' | 'glass'>('opaque');
 
   readonly closed = output<void>();
 }

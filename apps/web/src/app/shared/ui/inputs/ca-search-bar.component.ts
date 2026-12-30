@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, input, output, signal, viewChild } from '@angular/core';
 
 let nextSearchId = 0;
 
@@ -20,14 +20,17 @@ export interface CaSearchSuggestion {
       [class.is-disabled]="disabled()"
     >
       <div class="search-box">
-        <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
+        @if (!submitButton() && !inlineSubmitIcon()) {
+          <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
+        }
         <input
           #searchEl
           type="search"
           class="search-input"
           role="combobox"
           [disabled]="disabled()"
-          [attr.aria-label]="ariaLabel() || placeholder()"
+          [attr.enterkeyhint]="submitButton() || inlineSubmitIcon() ? 'search' : null"
+          [attr.aria-label]="ariaLabel() || label() || placeholder()"
           aria-autocomplete="list"
           [attr.aria-expanded]="!disabled() && open() && suggestions().length > 0"
           [attr.aria-controls]="!disabled() && open() && suggestions().length > 0 ? listboxId : null"
@@ -48,6 +51,18 @@ export interface CaSearchSuggestion {
           <button type="button" class="clear-btn" aria-label="Clear search" (click)="clear(searchEl)">
             <span class="material-symbols-rounded" aria-hidden="true">close</span>
           </button>
+        }
+        @if (inlineSubmitIcon()) {
+          <button
+            type="submit"
+            class="inline-submit inline-submit-icon"
+            aria-label="Search"
+            [disabled]="disabled()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">search</span>
+          </button>
+        } @else if (submitButton()) {
+          <button type="submit" class="inline-submit" [disabled]="disabled()">Search</button>
         }
       </div>
 
@@ -132,8 +147,50 @@ export interface CaSearchSuggestion {
 
       .search-box:focus-within {
         background-color: var(--surface);
-        border-color: var(--accent);
-        box-shadow: inset 0 0 0 1px var(--accent);
+        border-color: var(--accent-text);
+        box-shadow: inset 0 0 0 1px var(--accent-text);
+      }
+
+      .inline-submit {
+        flex: none;
+        min-block-size: 36px;
+        padding-inline: var(--space-3);
+        border-radius: var(--radius-pill);
+        color: var(--accent-text);
+        font-weight: 700;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .inline-submit:hover:not(:disabled) {
+          background-color: var(--accent-soft);
+        }
+      }
+
+      .inline-submit:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
+      .inline-submit-icon {
+        display: grid;
+        place-items: center;
+        min-inline-size: 36px;
+        min-block-size: 36px;
+        padding-inline: 0;
+        color: var(--on-surface-muted);
+      }
+
+      @media (hover: hover) {
+        .inline-submit-icon:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
+      }
+
+      .inline-submit:focus-visible {
+        outline: var(--border-focus) solid var(--accent-text);
+        outline-offset: 2px;
       }
 
       .search-icon {
@@ -289,11 +346,19 @@ export class CaSearchBarComponent {
 
   readonly variant = input<'topbar' | 'inline'>('inline');
   readonly placeholder = input('Search...');
+  readonly label = input('');
   readonly ariaLabel = input<string | undefined>(undefined);
+  readonly submitButton = input(false);
+  readonly inlineSubmitIcon = input(false);
   readonly value = input('');
   readonly suggestions = input<readonly CaSearchSuggestion[]>([]);
   readonly loading = input(false);
   readonly disabled = input(false);
+  private readonly searchEl = viewChild<ElementRef<HTMLInputElement>>('searchEl');
+
+  focus(): void {
+    this.searchEl()?.nativeElement.focus({ preventScroll: true });
+  }
 
   readonly valueChange = output<string>();
   readonly submitted = output<string>();
@@ -345,7 +410,7 @@ export class CaSearchBarComponent {
 
   protected onEscape(): void {
     if (this.disabled()) return;
-    if (this.open()) {
+    if (this.open() && this.suggestions().length > 0) {
       this.open.set(false);
     } else if (this.value()) {
       this.clear();
@@ -364,7 +429,7 @@ export class CaSearchBarComponent {
     this.valueChange.emit('');
     this.cleared.emit();
     this.activeIndex.set(-1);
-    field?.focus();
+    (field ?? this.searchEl()?.nativeElement)?.focus();
   }
 
   protected onBlur(): void {

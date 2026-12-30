@@ -14,6 +14,7 @@ import { ChannelService } from '../../features/channels/services/channel.service
 import { CaModalSheetComponent } from './feedback/ca-modal-sheet.component';
 import { GroupAvatarComponent } from './group-avatar.component';
 import { CaButtonComponent } from './primitives/ca-button.component';
+import { CaChipComponent } from './primitives/ca-chip.component';
 
 export type ContentFilterWatchStatus = 'all' | 'unwatched' | 'in_progress' | 'watched';
 
@@ -44,7 +45,7 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
 @Component({
   selector: 'app-content-filter-sheet',
   standalone: true,
-  imports: [CaModalSheetComponent, GroupAvatarComponent, CaButtonComponent],
+  imports: [CaModalSheetComponent, GroupAvatarComponent, CaButtonComponent, CaChipComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ca-modal-sheet
@@ -81,15 +82,13 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         <section class="filter-section">
           <div class="chip-wrap" role="group" aria-label="Watch status">
             @for (opt of watchStatusOptions; track opt.value) {
-              <button
-                type="button"
-                class="pill-chip status-pill"
-                [class.active]="draftWatchStatus() === opt.value"
-                [attr.aria-pressed]="draftWatchStatus() === opt.value"
-                (click)="draftWatchStatus.set(opt.value)"
-              >
-                {{ opt.label }}
-              </button>
+              <ca-chip
+                variant="choice"
+                class="status-pill"
+                [label]="opt.label"
+                [selected]="draftWatchStatus() === opt.value"
+                (clicked)="draftWatchStatus.set(opt.value)"
+              />
             }
           </div>
         </section>
@@ -107,20 +106,20 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
             </div>
             <div class="chip-wrap" role="group" aria-label="Groups">
               @for (group of availableGroups(); track group.id) {
-                <button
-                  type="button"
-                  class="pill-chip group-chip"
-                  [class.active]="isGroupSelected(group.id)"
-                  [attr.aria-pressed]="isGroupSelected(group.id)"
-                  (click)="toggleGroup(group.id)"
+                <ca-chip
+                  variant="choice"
+                  class="group-chip"
+                  [label]="group.name"
+                  [selected]="isGroupSelected(group.id)"
+                  (clicked)="toggleGroup(group.id)"
                 >
                   <app-group-avatar
+                    chipAvatar
                     [iconName]="group.iconName"
                     [iconColor]="group.iconColor"
                     [size]="18"
                   />
-                  <span>{{ group.name }}</span>
-                </button>
+                </ca-chip>
               }
             </div>
           </section>

@@ -11,7 +11,9 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
     @if (open()) {
       <dialog appNativeModal
           class="ca-dialog-panel"
+          [class.is-glass]="surface() === 'glass'"
           [attr.role]="tone() === 'danger' ? 'alertdialog' : 'dialog'"
+          aria-modal="true"
           [attr.aria-label]="title()"
           [attr.aria-description]="message() || null"
           [modalDismissible]="dismissible() && !loading()"
@@ -67,9 +69,7 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
         height: fit-content;
         max-height: 90dvh;
         overscroll-behavior: contain;
-        background-color: var(--glass-bg);
-        backdrop-filter: blur(var(--blur-md));
-        -webkit-backdrop-filter: blur(var(--blur-md));
+        background-color: var(--surface);
         color: var(--on-surface);
         border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-xl);
@@ -78,6 +78,12 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
         display: flex;
         flex-direction: column;
         gap: var(--space-4);
+      }
+
+      .ca-dialog-panel.is-glass {
+        background-color: var(--glass-bg);
+        backdrop-filter: blur(var(--blur-md));
+        -webkit-backdrop-filter: blur(var(--blur-md));
       }
 
       .ca-dialog-panel:focus-visible {
@@ -167,6 +173,7 @@ export class CaDialogComponent {
   readonly tone = input<'default' | 'danger'>('default');
   readonly loading = input(false);
   readonly dismissible = input(true);
+  readonly surface = input<'opaque' | 'glass'>('opaque');
 
   readonly confirmed = output<void>();
   readonly cancelled = output<void>();

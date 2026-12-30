@@ -13,6 +13,9 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
+import { CaSelectComponent, CaSelectOption } from '../../../shared/ui/inputs/ca-select.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { AudioSeries, AudioTrack, formatDuration } from '../models/audio.model';
 import { AudioLibraryService } from '../services/audio-library.service';
 import { AudioPlayerService } from '../services/audio-player.service';
@@ -26,9 +29,12 @@ const MAX_BG_PAGES = 20;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
+    CaButtonComponent,
     CaEmptyStateComponent,
     CaErrorStateComponent,
     CaSkeletonComponent,
+    CaSearchBarComponent,
+    CaSelectComponent,
   ],
   template: `
     <div class="series-detail max-width-box">
@@ -98,48 +104,42 @@ const MAX_BG_PAGES = 20;
             }
             <div class="hero-actions">
               @if (series()!.tracks.length > 0) {
-                <button
-                  type="button"
-                  class="pill-chip active"
-                  (click)="playAll()"
+                <ca-button
+                  variant="filled"
+                  size="md"
+                  leadingIcon="play_arrow"
+                  (clicked)="playAll()"
                 >
-                  <span class="material-symbols-rounded filled" aria-hidden="true">play_arrow</span>
                   Play All
-                </button>
+                </ca-button>
               }
-              <button
-                type="button"
-                class="pill-chip share-btn"
-                (click)="shareSeries()"
+              <ca-button
+                class="share-btn"
+                variant="outlined"
+                size="md"
+                leadingIcon="share"
+                (clicked)="shareSeries()"
               >
-                <span class="material-symbols-rounded" aria-hidden="true">share</span>
                 {{ shareSeriesLabel() }}
-              </button>
+              </ca-button>
             </div>
           </div>
         </header>
 
         <div class="series-toolbar">
-          <div class="search-box">
-            <span class="material-symbols-rounded" aria-hidden="true">search</span>
-            <input
-              type="search"
-              aria-label="Search tracks"
-              placeholder="Search tracks..."
-              [ngModel]="searchQuery()"
-              (ngModelChange)="onSearchChange($event)"
-            />
-          </div>
-          <select
+          <ca-search-bar
+            class="search-box-bar"
+            placeholder="Search tracks..."
+            ariaLabel="Search tracks"
+            [value]="searchQuery()"
+            (valueChange)="onSearchChange($event)"
+          />
+          <ca-select
             class="sort-select"
-            aria-label="Sort tracks"
-            [ngModel]="sort()"
-            (ngModelChange)="onSortChange($event)"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="az">A–Z</option>
-          </select>
+            [options]="sortOptions"
+            [value]="sort()"
+            (valueChange)="onSortChange($event)"
+          />
         </div>
 
         @if (series()!.tracks.length === 0) {
@@ -276,14 +276,15 @@ const MAX_BG_PAGES = 20;
         }
         @if (series()!.hasMore) {
           <div #loadMoreSentinel class="load-more-wrap">
-            <button
-              type="button"
-              class="pill-chip"
+            <ca-button
+              variant="outlined"
+              size="md"
+              [loading]="loadingMore()"
               [disabled]="loadingMore()"
-              (click)="loadMore()"
+              (clicked)="loadMore()"
             >
               {{ loadingMore() ? 'Loading...' : 'Load more tracks' }}
-            </button>
+            </ca-button>
           </div>
         }
       }
@@ -426,42 +427,13 @@ const MAX_BG_PAGES = 20;
         flex-wrap: wrap;
       }
 
-      .series-toolbar .search-box {
+      .series-toolbar .search-box-bar {
         flex: 1 1 180px;
         min-width: 0;
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        height: 40px;
-        padding: 0 var(--space-3);
-        background-color: var(--surface);
-        border: var(--border-hairline) solid var(--surface-border);
-        border-radius: var(--radius-md);
-      }
-
-      .series-toolbar .search-box:focus-within {
-        outline: var(--border-focus) solid var(--accent);
-        outline-offset: 1px;
-      }
-
-      .series-toolbar .search-box input {
-        flex: 1;
-        border: none;
-        outline: none;
-        background: transparent;
-        color: var(--on-surface);
       }
 
       .sort-select {
-        height: 40px;
-        padding: 0 var(--space-3);
-        border-radius: var(--radius-md);
-        background-color: var(--surface);
-        border: var(--border-hairline) solid var(--surface-border);
-        color: var(--on-surface);
-        transition:
-          background-color var(--dur-fast) var(--ease-standard),
-          border-color var(--dur-fast) var(--ease-standard);
+        flex-shrink: 0;
       }
 
       .tracks-list {
@@ -509,20 +481,13 @@ const MAX_BG_PAGES = 20;
       .row-action-btn:active {
         background-color: var(--surface-variant);
       }
-
-      .track-main:focus-visible,
-      .desc-toggle:focus-visible,
-      .sort-select:focus-visible,
-      .row-action-btn:focus-visible,
-      .pill-chip:focus-visible,
-      .share-btn:focus-visible {
+.track-main:focus-visible,
+.desc-toggle:focus-visible,
+.sort-select:focus-visible,
+.row-action-btn:focus-visible,
+.share-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
-      }
-
-      .pill-chip:disabled {
-        opacity: var(--opacity-disabled-fg);
-        cursor: not-allowed;
       }
 
       .track-main {
@@ -634,12 +599,7 @@ const MAX_BG_PAGES = 20;
         }
 
         .share-btn:hover,
-        .sort-select:hover,
         .row-action-btn:hover {
-          background-color: var(--surface-hover);
-        }
-
-        .pill-chip:not(:disabled):hover {
           background-color: var(--surface-hover);
         }
       }
@@ -648,12 +608,6 @@ const MAX_BG_PAGES = 20;
         .row-action-btn {
           width: var(--control-md);
           height: var(--control-md);
-        }
-
-        .pill-chip,
-        .sort-select,
-        .series-toolbar .search-box {
-          min-height: var(--control-md);
         }
       }
 
@@ -709,6 +663,11 @@ export class AudioSeriesDetailComponent implements OnInit, OnDestroy {
   readonly shareSeriesLabel = signal<string>('Share Series');
   readonly searchQuery = signal<string>('');
   readonly sort = signal<'newest' | 'oldest' | 'az'>('newest');
+  readonly sortOptions: readonly CaSelectOption<'newest' | 'oldest' | 'az'>[] = [
+    { value: 'newest', label: 'Newest first' },
+    { value: 'oldest', label: 'Oldest first' },
+    { value: 'az', label: 'A–Z' },
+  ];
   readonly skeletonItems = [1, 2, 3, 4, 5];
   private currentPage = 1;
   private activeSeriesId = '';

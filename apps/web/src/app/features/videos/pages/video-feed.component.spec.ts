@@ -71,11 +71,11 @@ describe('VideoFeedComponent', () => {
     const spy = vi.spyOn(videos, 'setFilter');
     fixture.detectChanges();
 
-    const chips = (fixture.nativeElement as HTMLElement).querySelectorAll('.filter-strip .pill-chip');
+    const chips = (fixture.nativeElement as HTMLElement).querySelectorAll('.filter-strip ca-chip, .filter-strip a.ca-link-btn');
     expect(Array.from(chips).map((c) => c.textContent?.trim())).toEqual([
       'All',
-      'favorite Favourites',
-      'watch_later Watch Later',
+      'favoriteFavourites',
+      'watch_laterWatch Later',
       'In Progress',
       '+ Explore Channels',
     ]);
@@ -110,10 +110,10 @@ describe('VideoFeedComponent', () => {
     fixture.detectChanges();
 
     const labels = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('.pill-chip'),
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.filter-strip ca-chip, .filter-strip a.ca-link-btn'),
     ).map((c) => c.textContent?.trim());
     expect(labels).not.toContain('Followed Channels');
-    expect(labels).toContain('favorite Favourites');
+    expect(labels).toContain('favoriteFavourites');
     expect(labels.find((label) => label === 'All')).toBe('All');
     expect(labels.find((label) => label?.includes('Grace Church'))).toContain(
       'Grace Church',
@@ -298,7 +298,7 @@ describe('VideoFeedComponent', () => {
     expect(feed.querySelector('a[href^="/curated-videos"], a[href^="/submit-video"]')).toBeNull();
 
     const groupChip = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('.pill-chip'),
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.filter-strip ca-chip button.chip-main'),
     ).find((el) => el.textContent?.includes('Apologetics')) as HTMLButtonElement | undefined;
     expect(groupChip).toBeTruthy();
 
@@ -333,7 +333,7 @@ describe('VideoFeedComponent', () => {
 
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const wlChip = Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-strip .pill-chip'))
+    const wlChip = Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-strip ca-chip button.chip-main'))
       .find((b) => b.textContent?.includes('Watch Later'))!;
     expect(wlChip).toBeTruthy();
 
@@ -455,7 +455,7 @@ describe('VideoFeedComponent', () => {
     videos.isLoading.set(false);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const refreshBtn = root.querySelector<HTMLButtonElement>('.refresh-btn')!;
+    const refreshBtn = root.querySelector<HTMLButtonElement>('.refresh-btn button')!;
     expect(refreshBtn).toBeTruthy();
 
     const reloadSpy = vi.spyOn(fixture.componentInstance, 'reload');
@@ -489,7 +489,7 @@ describe('VideoFeedComponent', () => {
     expect(strip?.getAttribute('role')).toBe('group');
     expect(strip?.getAttribute('aria-label')).toBe('Feed filters');
 
-    const allBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-strip .pill-chip'))
+    const allBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-strip ca-chip button.chip-main'))
       .find((b) => b.textContent?.trim() === 'All')!;
     expect(allBtn.getAttribute('aria-pressed')).toBe('true');
 
@@ -502,8 +502,8 @@ describe('VideoFeedComponent', () => {
   it('applies semantic favourite and watch-later chip classes for visual token parity', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.filter-strip .pill-chip.chip-favourite')).not.toBeNull();
-    expect(root.querySelector('.filter-strip .pill-chip.chip-watch-later')).not.toBeNull();
+    expect(root.querySelector('.filter-strip ca-chip.chip-favourite')).not.toBeNull();
+    expect(root.querySelector('.filter-strip ca-chip.chip-watch-later')).not.toBeNull();
   });
 
   it('shows Your Feed is Empty with Explore Channels CTA when following 0 channels and no videos loaded', () => {
@@ -577,7 +577,7 @@ describe('VideoFeedComponent', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
-    const channelChips = Array.from(root.querySelectorAll('.filter-strip .pill-chip'))
+    const channelChips = Array.from(root.querySelectorAll('.filter-strip ca-chip'))
       .map((el) => el.textContent?.trim() ?? '')
       .filter((t) => t.includes('Channel '));
     expect(channelChips.length).toBe(3);

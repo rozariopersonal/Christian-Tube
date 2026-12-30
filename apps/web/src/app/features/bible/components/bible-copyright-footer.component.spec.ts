@@ -62,14 +62,14 @@ describe('BibleCopyrightFooterComponent', () => {
     expect(pill?.getAttribute('aria-haspopup')).toBe('dialog');
     expect(pill?.getAttribute('aria-expanded')).toBe('false');
     expect(pill?.textContent).toContain(kjv.attributionText);
-    expect(host.querySelector('app-modal-sheet')).toBeNull();
+    expect(host.querySelector('ca-modal-sheet')).toBeNull();
 
     pill?.click();
     fixture.detectChanges();
 
     expect(pill?.getAttribute('aria-expanded')).toBe('true');
 
-    const sheet = host.querySelector('app-modal-sheet');
+    const sheet = host.querySelector('ca-modal-sheet');
     expect(sheet).toBeTruthy();
     expect(sheet?.textContent).toContain('Public Domain');
     expect(sheet?.textContent).toContain(kjv.description);
@@ -81,6 +81,6 @@ describe('BibleCopyrightFooterComponent', () => {
 
     sheet?.querySelector<HTMLButtonElement>('.close-btn')?.click();
     fixture.detectChanges();
-    expect(host.querySelector('app-modal-sheet')).toBeNull();
+    expect(host.querySelector('ca-modal-sheet')).toBeNull();
   });
 });

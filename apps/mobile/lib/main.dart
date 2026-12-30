@@ -307,7 +307,7 @@ class _ChristianAppState extends State<ChristianApp> {
                 final notice = state.extra;
                 if (notice is! ContentNotice) return const NotificationsScreen();
                 return Scaffold(
-                  appBar: AppBar(title: const Text('Notification')),
+                  appBar: AppBar(automaticallyImplyLeading: false, title: const Text('Notification')),
                   body: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 640),

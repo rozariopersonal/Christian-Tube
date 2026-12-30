@@ -17,13 +17,25 @@ import { HeaderSearchService } from '../../../core/services/header-search.servic
 import { LibraryPageLanguages } from '../../../core/services/library-page-languages';
 import { LibraryLanguageChipsComponent } from '../../../shared/ui/library-language-chips.component';
 import { languageMetaFromCode } from '../../../shared/ui/language-meta';
-import { SearchInputComponent } from '../../../shared/ui/search-input.component';
+import { CaSearchBarComponent } from '../../../shared/ui/inputs/ca-search-bar.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { SongsService } from '../services/songs.service';
 
 @Component({
   selector: 'app-songs-library',
   standalone: true,
-  imports: [RouterLink, SearchInputComponent, LibraryLanguageChipsComponent],
+  imports: [
+    RouterLink,
+    CaSearchBarComponent,
+    CaButtonComponent,
+    CaIconButtonComponent,
+    CaEmptyStateComponent,
+    CaErrorStateComponent,
+    LibraryLanguageChipsComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-width-box songs-page">
@@ -37,22 +49,18 @@ import { SongsService } from '../services/songs.service';
         </div>
 
         <div class="header-filters">
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="Refresh songs"
-            title="Refresh songs"
+          <ca-icon-button
+            icon="refresh"
+            label="Refresh songs"
             [disabled]="songsService.loading()"
-            (click)="songsService.loadCatalog(true)"
-          >
-            <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
-          </button>
+            (clicked)="songsService.loadCatalog(true)"
+          />
         </div>
       </header>
 
       @if (screen.isCompact()) {
         <div class="compact-search-wrap">
-          <app-search-input
+          <ca-search-bar
             placeholder="Search songs, lyrics, authors..."
             [value]="query()"
             (valueChange)="onSearchChange($event)"
@@ -83,27 +91,19 @@ import { SongsService } from '../services/songs.service';
           }
         </div>
       } @else if (songsService.error()) {
-        <div class="state-card ca-text-swap" role="alert">
-          <span class="material-symbols-rounded state-ico" aria-hidden="true">error_outline</span>
-          <h3>Unable to load songs</h3>
-          <p class="muted">{{ songsService.error() }}</p>
-          <button type="button" class="pill-chip active" (click)="songsService.loadCatalog(true)">
-            Retry
-          </button>
-        </div>
+        <ca-error-state
+          title="Unable to load songs"
+          [message]="songsService.error()!"
+          (retry)="songsService.loadCatalog(true)"
+        />
       } @else if (filteredSongs().length === 0) {
-        <div class="state-card ca-text-swap" role="status" aria-live="polite">
-          <span class="material-symbols-rounded state-ico" aria-hidden="true">music_off</span>
-          @if (query().trim().length > 0) {
-            <h3>No songs found for "{{ query().trim() }}".</h3>
-          } @else {
-            <h3>No matching songs</h3>
-          }
-          <p class="muted">Try adjusting your search or language filter.</p>
-          <button type="button" class="pill-chip active" (click)="resetFilters()">
-            Reset Filters
-          </button>
-        </div>
+        <ca-empty-state
+          icon="music_off"
+          [title]="query().trim().length > 0 ? 'No songs found for &quot;' + query().trim() + '&quot;.' : 'No matching songs'"
+          description="Try adjusting your search or language filter."
+          actionLabel="Reset Filters"
+          (actionClick)="resetFilters()"
+        />
       } @else {
         <div class="songs-grid">
           @for (song of visibleSongs(); track song.id) {
@@ -130,13 +130,12 @@ import { SongsService } from '../services/songs.service';
 
         @if (filteredSongs().length > visibleLimit()) {
           <div class="load-more-wrap">
-            <button
-              type="button"
-              class="pill-chip"
-              (click)="visibleLimit.set(visibleLimit() + 60)"
-            >
-              Show more ({{ filteredSongs().length - visibleLimit() }} remaining)
-            </button>
+            <ca-button
+              variant="outlined"
+              size="sm"
+              [label]="'Show more (' + (filteredSongs().length - visibleLimit()) + ' remaining)'"
+              (clicked)="visibleLimit.set(visibleLimit() + 60)"
+            />
           </div>
         }
       }
@@ -259,11 +258,6 @@ import { SongsService } from '../services/songs.service';
         }
       }
 
-      @media (pointer: coarse) {
-        .pill-chip {
-          min-height: 44px;
-        }
-      }
 
       .song-icon-box {
         width: 44px;

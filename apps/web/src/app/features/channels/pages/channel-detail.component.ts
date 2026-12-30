@@ -14,6 +14,8 @@ import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { VideoCardComponent } from '../../../shared/ui/video-card.component';
 import { Video, formatTimeAgo, formatViewCount } from '../../videos/models/video.model';
@@ -35,6 +37,8 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
     CaEmptyStateComponent,
     CaErrorStateComponent,
     CaSkeletonComponent,
+    CaButtonComponent,
+    CaChipComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -102,16 +106,16 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
                 </button>
               }
               <div class="header-actions">
-                <button
-                  type="button"
-                  class="pill-chip follow-btn"
+                <ca-button
+                  class="follow-btn"
                   [class.active]="!isSubscribed()"
-                  [attr.aria-pressed]="isSubscribed()"
-                  (click)="channelService.toggleSubscribe(channel()!.id)"
+                  [variant]="isSubscribed() ? 'outlined' : 'filled'"
+                  size="sm"
+                  [leadingIcon]="isSubscribed() ? 'check' : 'add'"
+                  (clicked)="channelService.toggleSubscribe(channel()!.id)"
                 >
-                  <span class="material-symbols-rounded follow-icon" aria-hidden="true">{{ isSubscribed() ? 'check' : 'add' }}</span>
                   {{ isSubscribed() ? 'Following' : 'Follow' }}
-                </button>
+                </ca-button>
               </div>
             </div>
           </div>
@@ -229,15 +233,13 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
           @if (activeTab() === 'videos') {
             <div class="sort-row" role="group" aria-label="Sort videos">
               @for (s of sorts; track s.id) {
-                <button
-                  type="button"
-                  class="pill-chip"
-                  [class.active]="sort() === s.id"
-                  [attr.aria-pressed]="sort() === s.id"
-                  (click)="selectSort(s.id)"
-                >
-                  {{ s.label }}
-                </button>
+                <ca-chip
+                  variant="choice"
+                  size="sm"
+                  [label]="s.label"
+                  [selected]="sort() === s.id"
+                  (clicked)="selectSort(s.id)"
+                />
               }
             </div>
           }
@@ -399,7 +401,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
       }
 
       .follow-btn.active {
-        background-color: var(--accent);
+        background-color: var(--accent-text);
         border-color: var(--accent);
         color: var(--on-accent);
       }
@@ -437,13 +439,11 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         color: var(--accent-text);
         border-bottom-color: var(--accent);
       }
-
-      .tab-btn:focus-visible,
-      .header-desc:focus-visible,
-      .see-all:focus-visible,
-      .featured-card:focus-visible,
-      .short-tile:focus-visible,
-      .pill-chip:focus-visible {
+.tab-btn:focus-visible,
+.header-desc:focus-visible,
+.see-all:focus-visible,
+.featured-card:focus-visible,
+.short-tile:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }

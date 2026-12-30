@@ -1,6 +1,6 @@
 # Christian-Tube Uniform Design System & UI Component Library Specification
 
-> **Status:** Implementation-Ready Specification (v1.2)
+> **Status:** Implementation-Ready Specification (v1.3)
 > **Scope:** Mobile (`apps/mobile` — Flutter for Android, iOS, Tablet, Web) & Web (`apps/web` — Angular 22 Standalone SPA)
 > **Normative Companion:** [AGENTS.md](../AGENTS.md)
 > **Rule:** Every screen in the product **must** be composed from the tokens and reusable components defined in this specification. Ad-hoc per-screen buttons, inputs, modals, cards, colors, or breakpoints are prohibited.
@@ -74,7 +74,7 @@ An audit of `apps/mobile` and `apps/web` surfaced **12 concrete divergences and 
 | 9 | **Hardcoded Colors & Duplicated Reader Themes** | 157 raw non-transparent color literals + 27 inline `Brightness.dark` checks | Reader paper themes copy-pasted in 3 files; hardcoded `#fff`/`#000` in 9 components | Promote reader themes, status tokens, scrim tokens, and curated art palettes to global theme files. |
 | 10 | **Touch Targets** | `AppDimens.minTouchTarget = 48dp` | `.icon-btn: 40px`, `.pill-chip: 32px`, `.more-btn: 28px` | `48dp` on Mobile & `@media (pointer: coarse)`; `40px` desktop fine-pointer (`32px` compact chip with `40px` hit area). |
 | 11 | **Sheet Chrome & AppBar Leading** | Only 7/17 sheets use `AdaptiveSheetFrame`; ~9/42 `AppBar`s omit `automaticallyImplyLeading: false` | `language-dropdown` rolls its own modal backdrop | Standardize all sheets on `AppModalSheet` / `AdaptiveSheetFrame` and all bars on `AppTopBar`. |
-| 12 | **Missing Primitives & Config Sync** | No shared `Button`, `Input`, `EmptyState`, `ErrorState`, `SectionHeader`, `Dialog`, `Badge`, `Skeleton`; `ThemeService` ignores `app_config.json` | No shared `Button`, `Input`, `Select`, `Tabs`, `Card`, `Badge`, `Toast`, `EmptyState`, `ErrorState`, `Spinner`, `Skeleton`; `app-config.ts` drops `theme` | Implement the 46-component library (§5) and wire instance `config.json` default accent fallback (§3.2). |
+| 12 | **Missing Primitives & Config Sync** | No shared `Button`, `Input`, `EmptyState`, `ErrorState`, `SectionHeader`, `Dialog`, `Badge`, `Skeleton`; `ThemeService` ignores `app_config.json` | No shared `Button`, `Input`, `Select`, `Tabs`, `Card`, `Badge`, `Toast`, `EmptyState`, `ErrorState`, `Spinner`, `Skeleton`; `app-config.ts` drops `theme` | Implement the 59-component library (§5) and wire instance `config.json` default accent fallback (§3.2). |
 
 ---
 
@@ -103,23 +103,30 @@ Naming convention:
 | `color.onSurface.muted` | `--on-surface-muted` | `onSurfaceMuted` | `rgba(15, 23, 42, 0.60)` | `rgba(248, 250, 252, 0.68)` | `rgba(255, 255, 255, 0.68)` | Secondary metadata, subtitles, inactive icons (AA >= 4.5:1) |
 | `color.onSurface.disabled` | `--on-surface-disabled` | `onSurfaceDisabled` | `rgba(15, 23, 42, 0.38)` | `rgba(255, 255, 255, 0.38)` | `rgba(255, 255, 255, 0.38)` | Disabled text, placeholders |
 
-#### B. Brand & 7 Selectable Accent Color Themes
+#### B. Brand & 13 Selectable Accent Color Themes
 
 | Enum Key | Display Name | Base Hex (`--accent`) | Computed `--on-accent` | Notes |
 |---|---|---|---|---|
-| `blue` *(default)* | Sapphire Blue | `#3B82F6` | `#FFFFFF` | Default accent |
+| `blue` *(default)* | Sapphire Blue | `#3B82F6` | `#0F172A` *(lum > 0.179)* / check contrast | Default accent |
 | `red` | Royal Crimson | `#DC2626` | `#FFFFFF` | — |
-| `green` | Emerald Green | `#10B981` | `#052E16` | High-luminance -> dark ink on filled controls |
+| `green` | Emerald Green | `#10B981` | `#0F172A` | High-luminance -> dark ink on filled controls |
 | `purple` | Violet Purple | `#8B5CF6` | `#FFFFFF` | — |
-| `amber` | Warm Amber | `#F59E0B` | `#1C1917` | High-luminance -> dark ink on filled controls |
+| `amber` | Warm Amber | `#F59E0B` | `#0F172A` | High-luminance -> dark ink on filled controls |
 | `pink` | Rose Pink | `#EC4899` | `#FFFFFF` | — |
-| `teal` | Cyan Teal | `#06B6D4` | `#083344` | High-luminance -> dark ink on filled controls |
+| `teal` | Cyan Teal | `#06B6D4` | `#0F172A` | High-luminance -> dark ink on filled controls |
+| `youtubeBlack` | YouTube Black | `#000000` | `#FFFFFF` | Resolves to `onSurface` ink in dark/AMOLED themes |
+| `midnightBlue` | Midnight Blue | `#1E40AF` | `#FFFFFF` | — |
+| `forestGreen` | Forest Green | `#166534` | `#FFFFFF` | — |
+| `deepTeal` | Deep Teal | `#115E59` | `#FFFFFF` | — |
+| `plum` | Deep Plum | `#6B21A8` | `#FFFFFF` | — |
+| `burgundy` | Burgundy | `#9F1239` | `#FFFFFF` | — |
 
 **Derived Accent Tokens:**
 - `--accent-soft` / `tokens.accentSoft`: `14%` accent over transparent (`color-mix(in srgb, var(--accent) 14%, transparent)` / `accent.withValues(alpha: 0.14)`).
 - `--accent-hover` / `tokens.accentHover`: `color-mix(in srgb, var(--accent) 88%, var(--on-surface))`.
 - `--accent-pressed` / `tokens.accentPressed`: `color-mix(in srgb, var(--accent) 78%, var(--on-surface))`.
-- `--on-accent` / `tokens.onAccent`: Computed at runtime via relative luminance threshold `0.45` (`#0F172A` when `> 0.45`, else `#FFFFFF`).
+- `--accent-text` / `tokens.accentText`: Contrast-adjusted accent blended toward `onSurface` until `>= 4.5:1` against `bg`, `surface`, and `surfaceVariant`. **Canonical primary fill for filled buttons and selected solid chips on both platforms.**
+- `--on-accent` / `tokens.onAccent`: Computed at runtime via the **WCAG relative luminance threshold `0.179`** (`#0F172A` on Web / dark ink on Flutter when `> 0.179`, else `#FFFFFF`). Both platforms **must** use the same `0.179` threshold — do not use `0.35` or `0.45`.
 
 #### C. Semantic Status Tokens
 
@@ -307,7 +314,7 @@ Strict **4px/dp base grid**:
 | `level3` | `--shadow-3` | `lg` | `0 12px 32px rgba(15, 23, 42, 0.18)` | `0 12px 32px rgba(0, 0, 0, 0.55)` | Mini-players, typography popovers, drawers |
 | `level4` | `--shadow-4` | `xl` | `0 16px 40px rgba(15, 23, 42, 0.22)` | `0 16px 48px rgba(0, 0, 0, 0.68)` | Modals, dialogs, bottom sheets |
 
-**Glassmorphism (`AdaptiveSheetFrame` & Floating Bars):** `--blur-sm: 8px`, `--blur-md: 16px` (`BackdropFilter(sigmaX: 16, sigmaY: 16)`), surface alpha Light `0.88`, Dark `0.86`, AMOLED `0.90` + `1px solid var(--surface-border)`.
+**Glassmorphism (`surface='glass'` opt-in, e.g., `GlassDialogFrame` & Floating Bars):** `--blur-sm: 8px`, `--blur-md: 16px` (`BackdropFilter(sigmaX: 16, sigmaY: 16)`), surface alpha Light `0.88`, Dark `0.86`, AMOLED `0.90` + `1px solid var(--surface-border)`. Default `AppDialog` and `AppModalSheet` surfaces remain **opaque** (`--surface`) per §5.0.
 
 ---
 
@@ -423,8 +430,26 @@ Strict **4px/dp base grid**:
 ## 5. UI Component Library Specification (59 Components)
 
 Every component defines a **single cross-platform API**:
-- **Flutter:** `lib/shared/ui/<group>/app_<name>.dart` (`class App<Name>`)
-- **Angular:** `src/app/shared/ui/<group>/<name>.component.ts` (`selector: 'app-<name>'`, standalone, signals `input()` / `output()`)
+- **Flutter:** `lib/shared/ui/<group>/app_<name>.dart` (`class App<Name>`) or standard Material 3 widgets themed via `ThemeService` + `AppTokens`
+- **Angular:** `src/app/shared/ui/<group>/ca-<name>.component.ts` (`selector: 'ca-<name>'`, standalone, signals `input()` / `output()`)
+
+### 5.0 Cross-Platform Material 3 Parity Contract (Normative — v1.3)
+
+Both `apps/mobile` (Flutter M3) and `apps/web` (Angular `ca-*`) **must** match the canonical defaults below (mirrored in `packages/design-tokens/tokens.json → componentDefaults`) so widgets look identical on Android and Web:
+
+| Widget | Canonical Default Shape & Anatomy | Default Fill / Surface | Opt-In Exceptions |
+|---|---|---|---|
+| **Button** (`FilledButton` / `ca-button`) | Pill / stadium (`--radius-pill`), heights `32 / 40 / 48px` (`sm / md / lg`) | Filled: `accentText` bg + `onAccent` fg | Rounded rectangle only when explicitly requested (`rounded` mode) |
+| **Chip** (`AppChoiceChip` / `ca-chip`) | Pill / stadium (`--radius-pill`), `32px` (`sm`) / `36px` (`md`) | Selected: **solid `accentText` fill** + `onAccent` fg + checkmark | Tinted-outline style only when `selectionColor` / `outlined` variant is explicitly passed |
+| **Switch** (`Switch` / `ca-switch`) | M3 track `52×32px`, `2px` border when unchecked, thumb `16px` unchecked → `24px` checked | Active track: `accentText` / `accent`; unchecked: `surfaceVariant` | `48×48px` hit target on mobile / coarse pointers |
+| **Checkbox & Radio** (`ca-checkbox`, `ca-radio`) | `18px` visual box/circle inside `40px` desktop / `48px` coarse state-layer halo | Active fill/dot: `accentText` / `accent` | — |
+| **Text Field** (`TextField` / `ca-text-field`) | **Outlined** with floating/resting label transition by default | `surface` / `surfaceVariant` per M3 spec | Static label-above-box only via explicit dense-form variant |
+| **Dialog** (`AlertDialog` / `ca-dialog`) | Max width `440px`, radius `24px`, centered | **Opaque `surface`** (matching Flutter `AlertDialog`) | Glassmorphism (`blur(16px)`) **only** when `[surface]="'glass'"` (matching `GlassDialogFrame`) |
+| **Modal Sheet** (`showModalBottomSheet` / `ca-modal-sheet`) | Top radius `24px`, drag handle `32×4px`, max width `640px` centered on `medium`+ | **Opaque `surface`** on all breakpoints | Glassmorphism **only** when `[surface]="'glass'"` |
+| **Interaction States** | Material 3 state layers: hover `8%`, focus `12%`, pressed `12%`, disabled `12% / 38%` | Uses `currentColor` overlay (`color-mix`) | Respects `prefers-reduced-motion` |
+
+**Platform-Specific & Extra Components Rule:**
+Either platform may introduce extra components that the other platform does not need (for example, `ca-data-table` / `reader-columns-toggle` on Web, or `double_tap_dictionary_area` / `floating_selection_bar` on Mobile) **provided** they are built strictly from the shared design tokens (`packages/design-tokens/tokens.json`), canonical typography/spacing/radius scales, and existing base primitives so they retain the exact same visual language.
 
 > **Full Per-Component Specs (Functional, UI/UX, Anatomy, States, Behavior & Accessibility):**
 > - [01 — Core Primitives (1–10)](./design-system/components/01-primitives.md)
@@ -440,17 +465,17 @@ The subsections below provide a quick summary index; the linked files above are 
 
 ### 5.1 Core Primitives
 
-#### 1. `AppButton` (`app-button`)
+#### 1. `AppButton` (`ca-button`)
 - **Variants:** `filled` *(default)* | `tonal` | `outlined` | `ghost` | `danger`
 - **Sizes & Anatomy:**
-  | Size | Min Height | Padding Inline | Font Role | Icon Size | Icon Gap | Radius |
+  | Size | Min Height | Padding Inline | Font Role | Icon Size | Icon Gap | Radius (default / rounded) |
   |---|---|---|---|---|---|---|
-  | `sm` | `32px` | `12px` (`--space-3`) | `labelMd` (`12px`) | `16px` | `6px` | `--radius-sm` |
-  | `md` *(default)* | `40px` | `16px` (`--space-4`) | `labelLg` (`14px`) | `18px` | `8px` | `--radius-md` |
-  | `lg` | `48px` | `20px` (`--space-5`) | `labelLg` (`14px`) | `20px` | `8px` | `--radius-md` |
-- **API:** `variant`, `size`, `label` (or projected content), `leadingIcon?`, `trailingIcon?`, `loading: bool = false`, `disabled: bool = false`, `fullWidth: bool = false`, `pill: bool = false`, `pressed` / `(clicked)` event.
+  | `sm` | `32px` | `12px` (`--space-3`) | `labelMd` (`12px`) | `16px` | `6px` | `--radius-pill` / `--radius-sm` |
+  | `md` *(default)* | `40px` | `16px` (`--space-4`) | `labelLg` (`14px`) | `18px` | `8px` | `--radius-pill` / `--radius-md` |
+  | `lg` | `48px` | `20px` (`--space-5`) | `labelLg` (`14px`) | `20px` | `8px` | `--radius-pill` / `--radius-md` |
+- **API:** `variant`, `size`, `label` (or projected content), `leadingIcon?`, `trailingIcon?`, `loading: bool = false`, `disabled: bool = false`, `fullWidth: bool = false`, `pill: bool = true`, `pressed` / `(clicked)` event.
 - **States:**
-  - `filled`: bg `--accent`, fg `--on-accent`; hover `--accent-hover`; active `--accent-pressed`.
+  - `filled`: bg `--accent-text`, fg `--on-accent`; hover/active M3 state layers (`8%` / `12%`).
   - `tonal`: bg `--accent-soft`, fg `--accent`; hover +`--state-hover`.
   - `outlined`: bg transparent, border `1px solid --surface-border-strong`, fg `--on-surface`; hover bg `--surface-variant`.
   - `ghost`: bg transparent, fg `--on-surface` (or `--accent` when `tone="accent"`); hover bg `--surface-variant`.
@@ -470,11 +495,11 @@ The subsections below provide a quick summary index; the linked files above are 
 - **API:** `icon`, `label?`, `variant`, `tone: 'accent' | 'surface' = 'accent'`, `(clicked)`.
 - **Tokens & Docking:** `--shadow-3`, `--z-mini-player`. Automatically clears `AppBottomNav` + `AppMiniPlayer` + `16px` margin (`24px` on `medium`+).
 
-#### 4. `AppChip` (`app-chip`)
+#### 4. `AppChip` (`ca-chip`)
 - **Variants:** `filter` | `choice` | `action` | `input`
 - **Sizes:** `sm` (`32px` height, `12px` inline padding, `labelMd`), `md` (`36px` height, `14px` inline padding, `labelLg`).
 - **API:** `label`, `variant`, `size`, `selected: bool = false`, `leadingIcon?`, `removable: bool = false`, `disabled: bool = false`, `(clicked)`, `(removed)`.
-- **Tokens:** `--radius-pill`, default bg `--surface-variant`, border `1px solid --surface-border`, fg `--on-surface`. Selected: bg `--accent-soft`, border `1px solid --accent`, fg `--accent`.
+- **Tokens:** `--radius-pill`, default bg `--surface-variant`, border `1px solid --surface-border`, fg `--on-surface`. Selected (default M3 filled): bg `--accent-text`, border `1px solid --accent-text`, fg `--on-accent` (tinted outline via opt-in `selectionColor`).
 
 #### 5. `AppBadge` (`app-badge`)
 - **Variants:** `neutral` | `accent` | `success` | `warning` | `error` | `live` | `duration`
@@ -769,7 +794,7 @@ Every product screen is assembled strictly from the components above:
 ```json
 {
   "$schema": "./tokens.schema.json",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "breakpoints": { "compactMax": 599, "mediumMin": 600, "expandedMin": 840, "narrowActionCollapse": 360 },
   "contentWidths": { "dialog": 440, "sheet": 640, "reading": 720, "standard": 1080, "player": 1280, "ultra": 1600 },
   "gridExtents": { "feed": 320, "shorts": 150, "books": 150, "audio": 170, "channels": 300, "bibleManager": 340 },
@@ -858,7 +883,7 @@ src/app/shared/ui/
   - Zero `Brightness.dark` checks outside `core/theme/` and `shorts_chrome.dart`.
   - Zero raw `@media` width breakpoints outside `360 / 599 / 600 / 839 / 840` on Web.
   - Zero `AppBar` calls without `automaticallyImplyLeading: false` on Flutter.
-- **Dev Design System Gallery:** Both apps expose a dev-only route (`/dev/design-system` in Angular, `kDebugMode` gallery route in Flutter) displaying all 59 components with live switchers for Light/Dark/AMOLED, all 7 accents, and text-scale preview.
+- **Dev Design System Gallery:** Both apps expose a dev-only route (`/design-system` in Angular, `kDebugMode` gallery route in Flutter) displaying all 59 components with live switchers for Light/Dark/AMOLED, all 13 accents, and text-scale preview.
 - **Multi-Viewport Tests:**
   - Flutter widget tests at `320`, `600`, `840`, `1400` logical px (`1.0x` and `1.5x` text scale) across Light, Dark, AMOLED.
   - Playwright viewport tests at `320×667`, `375×812`, `768×1024`, `1440×900` checking zero horizontal overflow, focus rings, and contrast.

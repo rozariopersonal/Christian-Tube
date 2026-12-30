@@ -367,7 +367,7 @@ describe('UsageTrendsPanelComponent', () => {
     expect(el.textContent).toContain('Loading usage trends & release operations');
     expect(el.querySelector('[role="status"]')).not.toBeNull();
     expect(el.querySelectorAll('ca-skeleton').length).toBeGreaterThan(4);
-    expect(el.querySelectorAll('button[data-time-mode]:disabled').length).toBe(3);
+    expect(el.querySelectorAll('ca-chip[data-time-mode] button.chip-main:disabled').length).toBe(3);
 
     fixture.componentRef.setInput('loading', false);
     fixture.componentRef.setInput('data', null);
@@ -456,8 +456,9 @@ describe('UsageTrendsPanelComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const utcChip = el.querySelector('button[data-time-mode="utc"]') as HTMLButtonElement;
-    expect(utcChip.classList.contains('pill-chip')).toBe(true);
+    const utcChipHost = el.querySelector('ca-chip[data-time-mode="utc"]') as HTMLElement;
+    const utcChip = utcChipHost.querySelector('button.chip-main') as HTMLButtonElement;
+    expect(utcChipHost).not.toBeNull();
     expect(utcChip.getAttribute('aria-pressed')).toBe('false');
     utcChip.click();
 
@@ -466,7 +467,7 @@ describe('UsageTrendsPanelComponent', () => {
     expect(el.textContent).toContain('UTC (UTC+00:00)');
     expect(utcChip.getAttribute('aria-pressed')).toBe('true');
 
-    const userLocalChip = el.querySelector('button[data-time-mode="user_local"]') as HTMLButtonElement;
+    const userLocalChip = el.querySelector('ca-chip[data-time-mode="user_local"] button.chip-main') as HTMLButtonElement;
     userLocalChip.click();
 
     fixture.componentRef.setInput('timeMode', 'user_local');

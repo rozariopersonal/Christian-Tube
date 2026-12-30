@@ -6,7 +6,7 @@ import { PlaylistService } from '../../features/videos/services/playlist.service
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { SaveToPlaylistModalComponent } from './save-to-playlist-modal.component';
 import { SaveToPlaylistModalService } from './save-to-playlist-modal.service';
-import { ToastService } from './toast.service';
+import { CaToastService } from './feedback/ca-toast.service';
 
 function makeVideo(id = 'vid-1'): Video {
   return {
@@ -27,7 +27,7 @@ describe('SaveToPlaylistModalComponent', () => {
   let modalService: SaveToPlaylistModalService;
   let playlistService: PlaylistService;
   let library: VideoLibraryService;
-  let toast: ToastService;
+  let toast: CaToastService;
 
   beforeEach(async () => {
     localStorage.clear();
@@ -39,7 +39,7 @@ describe('SaveToPlaylistModalComponent', () => {
     modalService = TestBed.inject(SaveToPlaylistModalService);
     playlistService = TestBed.inject(PlaylistService);
     library = TestBed.inject(VideoLibraryService);
-    toast = TestBed.inject(ToastService);
+    toast = TestBed.inject(CaToastService);
     fixture = TestBed.createComponent(SaveToPlaylistModalComponent);
   });
 

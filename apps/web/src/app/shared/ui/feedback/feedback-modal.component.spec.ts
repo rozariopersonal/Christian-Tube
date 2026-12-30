@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AppConfig } from '../../../core/config/app-config';
-import { ToastService } from '../toast.service';
+import { CaToastService } from './ca-toast.service';
 import { FeedbackModalComponent } from './feedback-modal.component';
 import { FeedbackModalService } from './feedback-modal.service';
 
@@ -11,7 +11,7 @@ describe('FeedbackModalComponent', () => {
   let fixture: ComponentFixture<FeedbackModalComponent>;
   let service: FeedbackModalService;
   let httpMock: HttpTestingController;
-  let toast: ToastService;
+  let toast: CaToastService;
 
   beforeEach(async () => {
     Object.defineProperties(HTMLDialogElement.prototype, {
@@ -36,7 +36,7 @@ describe('FeedbackModalComponent', () => {
 
     service = TestBed.inject(FeedbackModalService);
     httpMock = TestBed.inject(HttpTestingController);
-    toast = TestBed.inject(ToastService);
+    toast = TestBed.inject(CaToastService);
     fixture = TestBed.createComponent(FeedbackModalComponent);
   });
 
