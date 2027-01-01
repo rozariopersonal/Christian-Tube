@@ -188,7 +188,7 @@ class _VerseActionBarState extends State<VerseActionBar> {
             elevation: 10,
             shadowColor: tokens.scrim.withValues(alpha: 0.18),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+              borderRadius: BorderRadius.circular(AppDimens.radiusLg),
               side: BorderSide(color: tokens.surfaceBorder),
             ),
             clipBehavior: Clip.antiAlias,
