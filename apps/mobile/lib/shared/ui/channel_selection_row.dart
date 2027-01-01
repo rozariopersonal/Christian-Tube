@@ -44,7 +44,7 @@ class ChannelSelectionRow extends StatelessWidget {
       children: [
         InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+          borderRadius: BorderRadius.circular(AppDimens.radiusMd),
           overlayColor: _channelOverlay(tokens.accent),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: AppDimens.sm),

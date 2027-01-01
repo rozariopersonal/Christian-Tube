@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/dimens.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/bible/widgets/verse_action_bar.dart';
 import 'package:mobile/shared/services/highlight_usage_service.dart';
@@ -163,4 +164,23 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('uses radiusLg (16dp) instead of capsule radiusPill',
+      (tester) async {
+    await mount(
+      tester,
+      bar(verseReferenceLabel: 'Psalm 23:1'),
+    );
+
+    final sheet = tester
+        .widgetList<Material>(
+          find.descendant(
+            of: find.byType(VerseActionBar),
+            matching: find.byType(Material),
+          ),
+        )
+        .firstWhere((m) => m.shape is RoundedRectangleBorder);
+    final shape = sheet.shape! as RoundedRectangleBorder;
+    expect(shape.borderRadius, BorderRadius.circular(AppDimens.radiusLg));
+  });
 }

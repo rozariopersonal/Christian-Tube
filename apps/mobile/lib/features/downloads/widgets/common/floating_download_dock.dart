@@ -48,7 +48,7 @@ class FloatingDownloadDock extends StatelessWidget {
               elevation: 4,
               shadowColor: tokens.scrim.withValues(alpha: 0.24),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                borderRadius: BorderRadius.circular(AppDimens.radiusLg),
                 side: BorderSide(color: tokens.surfaceBorder),
               ),
               clipBehavior: Clip.antiAlias,

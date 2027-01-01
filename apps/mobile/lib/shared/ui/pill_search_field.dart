@@ -72,8 +72,14 @@ class _PillSearchFieldState extends State<PillSearchField> {
       style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
       decoration: InputDecoration(
         isDense: true,
+        filled: false,
         contentPadding: const EdgeInsets.symmetric(vertical: 10),
         border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        errorBorder: InputBorder.none,
+        focusedErrorBorder: InputBorder.none,
         hintText: widget.hintText,
         hintStyle: theme.textTheme.bodyMedium?.copyWith(
           color: tokens.onSurfaceMuted,
