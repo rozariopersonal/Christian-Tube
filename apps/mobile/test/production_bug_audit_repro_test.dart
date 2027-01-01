@@ -383,7 +383,7 @@ void main() {
         track: tB,
         positionSeconds: 90,
         durationSeconds: 180,
-        updatedAt: DateTime.utc(2027, 1, 1),
+        updatedAt: DateTime.now().toUtc().add(const Duration(days: 1)),
       ),
     );
 
