@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ApiService } from '../../../core/api/api.service';
@@ -207,7 +207,11 @@ describe('SermonRagService', () => {
       apiKey: 'gem-key',
       model: 'gemini-2.5-flash-lite',
     });
-    expect(apiMock.post).toHaveBeenCalledTimes(2);
+    expect(
+      apiMock.post.mock.calls.filter((args) => args[0] === '/api/sermon-rag/search'),
+    ).toHaveLength(2);
+    expect(apiMock.post).toHaveBeenCalledTimes(3);
+    expect(res.reranked).toBe(false);
     expect(res.expandedQuery).toBe('beatitudes meek peacemakers');
     expect(res.moments.map((m) => [m.id, m.score])).toEqual([
       ['shared-chunk', 0.85],
@@ -263,5 +267,69 @@ describe('SermonRagService', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('optional backend reranking', () => {
+    const hits = [
+      { id: 'c1', score: 0.032, metadata: { videoId: 'vid1', title: 'A', startSeconds: 10, endSeconds: 40 } },
+      { id: 'c2', score: 0.028, metadata: { videoId: 'vid2', title: 'B', startSeconds: 20, endSeconds: 50 } },
+      { id: 'c3', score: 0.024, metadata: { videoId: 'vid3', title: 'C', startSeconds: 30, endSeconds: 60 } },
+      { id: 'c4', score: 0.020, metadata: { videoId: 'vid4', title: 'D', startSeconds: 40, endSeconds: 70 } },
+    ];
+
+    it('reorders results when /api/sermon-rag/rerank succeeds', async () => {
+      apiMock.post.mockImplementation((url: string) =>
+        url.endsWith('/rerank')
+          ? of({ order: ['c3', 'c1', 'c4', 'c2'], reranked: true, status: 'ok' })
+          : of({ results: hits }),
+      );
+
+      const res = await service.searchMomentsWithExpansion('how to forgive');
+      expect(res.reranked).toBe(true);
+      expect(res.moments.map((m) => m.id)).toEqual(['c3', 'c1', 'c4', 'c2']);
+      expect(res.moments.map((m) => m.tier)).toEqual(['best', 'strong', 'strong', 'related']);
+      expect(apiMock.post).toHaveBeenCalledWith('/api/sermon-rag/rerank', {
+        query: 'how to forgive',
+        ids: ['c1', 'c2', 'c3', 'c4'],
+      });
+    });
+
+    it('keeps vector score order when rerank returns reranked=false, malformed data, or errors', async () => {
+      for (const rerankReply of [
+        () => of({ order: ['c3', 'c1', 'c2', 'c4'], reranked: false, status: 'rate_limited' }),
+        () => of({ order: 'invalid', reranked: true, status: 'ok' }),
+        () => throwError(() => new Error('503')),
+      ]) {
+        apiMock.post.mockImplementation((url: string) =>
+          url.endsWith('/rerank') ? rerankReply() : of({ results: hits }),
+        );
+        const res = await service.searchMomentsWithExpansion('how to forgive');
+        expect(res.reranked).toBe(false);
+        expect(res.moments.map((m) => m.id)).toEqual(['c1', 'c2', 'c3', 'c4']);
+      }
+    });
+
+    it('keeps vector score order when rerank times out', async () => {
+      vi.useFakeTimers();
+      try {
+        apiMock.post.mockImplementation((url: string) =>
+          url.endsWith('/rerank') ? NEVER : of({ results: hits }),
+        );
+        const promise = service.searchMomentsWithExpansion('how to forgive');
+        await vi.advanceTimersByTimeAsync(4100);
+        const res = await promise;
+        expect(res.reranked).toBe(false);
+        expect(res.moments.map((m) => m.id)).toEqual(['c1', 'c2', 'c3', 'c4']);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not call rerank when fewer than 3 hits are returned', async () => {
+      apiMock.post.mockReturnValue(of({ results: hits.slice(0, 2) }));
+      const res = await service.searchMomentsWithExpansion('hope');
+      expect(res.reranked).toBe(false);
+      expect(apiMock.post).toHaveBeenCalledTimes(1);
+    });
   });
 });

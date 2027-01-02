@@ -46,7 +46,9 @@ class MomentRanker {
     List<SermonMoment> input, {
     String? query,
     String? expandedQuery,
+    bool reranked = false,
   }) {
+    if (reranked) return _rankPreservingOrder(input);
     final normalizedQuery = (query ?? '').trim().toLowerCase();
     final tokens = _queryTokens(normalizedQuery);
     final normalizedExpanded = (expandedQuery ?? '').trim().toLowerCase();
@@ -108,6 +110,43 @@ class MomentRanker {
         }(),
     ];
   }
+
+  /// Server-reranked input is already best-first: keep that order, only merge
+  /// overlapping same-video moments and cap results per video. Tiers follow
+  /// position because reranked order no longer matches the raw vector score.
+  List<RankedMoment> _rankPreservingOrder(List<SermonMoment> input) {
+    final topScore = input.fold<double>(0, (a, m) => m.score > a ? m.score : a);
+    final relFloor = topScore * relativeCutoff;
+    final kept = <SermonMoment>[];
+    final perVideo = <String, int>{};
+    for (final m in input) {
+      if (m.score <= 0 || m.score < minScore || m.score < relFloor) continue;
+      if (_overlapsKept(kept, m)) continue;
+      final n = perVideo[m.videoId] ?? 0;
+      if (n >= maxPerVideo) continue;
+      perVideo[m.videoId] = n + 1;
+      kept.add(m);
+    }
+    return [
+      for (var i = 0; i < kept.length; i++)
+        RankedMoment(
+          moment: kept[i],
+          rank: i + 1,
+          tier: i == 0
+              ? MomentTier.best
+              : i < 3
+                  ? MomentTier.strong
+                  : MomentTier.related,
+          relevance: (1.0 - i / kept.length).clamp(0.0, 1.0),
+        ),
+    ];
+  }
+
+  static bool _overlapsKept(List<SermonMoment> kept, SermonMoment m) =>
+      kept.any((k) =>
+          k.videoId == m.videoId &&
+          m.startSeconds <= k.endSeconds + mergeGapSeconds &&
+          k.startSeconds <= m.endSeconds + mergeGapSeconds);
 
   static List<String> _queryTokens(String normalizedQuery) {
     if (normalizedQuery.isEmpty) return const [];
