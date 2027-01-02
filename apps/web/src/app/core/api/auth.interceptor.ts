@@ -43,6 +43,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         return from(authService.refreshSession()).pipe(
           switchMap((newToken) => {
             if (!newToken) {
+              authService.promptSignIn();
               return throwError(() => err);
             }
             const retriedReq = req.clone({

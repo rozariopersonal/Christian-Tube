@@ -13,6 +13,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { AccountAvatarMenuComponent } from '../auth/account-avatar-menu.component';
+import { GoogleSignInButtonComponent } from '../auth/google-sign-in-button.component';
 import { AppConfig } from '../config/app-config';
 import { HeaderSearchService } from '../services/header-search.service';
 import { HeaderSlotService } from '../services/header-slot.service';
@@ -29,6 +30,7 @@ import { ShellVisibilityService } from '../services/shell-visibility.service';
 import { AiSearchLauncherService } from '../services/ai-search-launcher.service';
 import { AskAiLanguageDialogComponent } from '../../features/settings/pages/ask-ai-settings.component';
 import { FeedbackModalComponent } from '../../shared/ui/feedback/feedback-modal.component';
+import { CaModalSheetComponent } from '../../shared/ui/feedback/ca-modal-sheet.component';
 import { SaveToPlaylistModalComponent } from '../../shared/ui/save-to-playlist-modal.component';
 import { CaToastHostComponent } from '../../shared/ui/feedback/ca-toast-host.component';
 
@@ -96,6 +98,8 @@ const ROOT_TAB_PATHS = new Set<string>([
     MiniPlayerComponent,
     VideoMiniPlayerComponent,
     AccountAvatarMenuComponent,
+    GoogleSignInButtonComponent,
+    CaModalSheetComponent,
     SaveToPlaylistModalComponent,
     AskAiLanguageDialogComponent,
     FeedbackModalComponent,
@@ -424,10 +428,38 @@ const ROOT_TAB_PATHS = new Set<string>([
           }
         </nav>
       }
+
+      @if (auth.signInPromptOpen()) {
+        <ca-modal-sheet
+          [open]="true"
+          [accessibleLabel]="auth.sessionExpired() ? 'Session expired' : 'Sign in required'"
+          (closed)="auth.dismissSignInPrompt()"
+        >
+          <h2 class="signin-prompt-title">{{ auth.sessionExpired() ? 'Session expired' : 'Sign in required' }}</h2>
+          <p class="signin-prompt-text">
+            Sign in with Google to continue and keep your searches, history, and library synced across devices.
+          </p>
+          <div class="signin-prompt-actions">
+            <app-google-sign-in-button />
+          </div>
+        </ca-modal-sheet>
+      }
     </div>
   `,
   styles: [
     `
+      .signin-prompt-text {
+        margin: 0 0 16px;
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--on-surface-muted);
+      }
+
+      .signin-prompt-actions {
+        display: flex;
+        justify-content: center;
+      }
+
       .shell {
         min-height: 100dvh;
         display: flex;
