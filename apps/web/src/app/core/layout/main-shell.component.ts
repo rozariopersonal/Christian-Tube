@@ -431,9 +431,11 @@ const ROOT_TAB_PATHS = new Set<string>([
 
       @if (auth.signInPromptOpen()) {
         <ca-modal-sheet
-          [title]="auth.sessionExpired() ? 'Session expired' : 'Sign in required'"
+          [open]="true"
+          [accessibleLabel]="auth.sessionExpired() ? 'Session expired' : 'Sign in required'"
           (closed)="auth.dismissSignInPrompt()"
         >
+          <h2 class="signin-prompt-title">{{ auth.sessionExpired() ? 'Session expired' : 'Sign in required' }}</h2>
           <p class="signin-prompt-text">
             Sign in with Google to continue and keep your searches, history, and library synced across devices.
           </p>
