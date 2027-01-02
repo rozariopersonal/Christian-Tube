@@ -84,7 +84,7 @@ class PopUpHelpFab extends StatelessWidget {
             elevation: 6,
             shadowColor: tokens.scrim.withValues(alpha: 0.30),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppDimens.radiusPill + 4),
+              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
               side: BorderSide(color: tokens.accent, width: 1.2),
             ),
             child: Row(
@@ -93,7 +93,7 @@ class PopUpHelpFab extends StatelessWidget {
                 Flexible(
                   child: InkWell(
                     borderRadius: const BorderRadius.horizontal(
-                      left: Radius.circular(AppDimens.radiusPill + 4),
+                      left: Radius.circular(AppDimens.radiusPill),
                     ),
                     onTap: () => _handleOpen(context),
                     child: Padding(

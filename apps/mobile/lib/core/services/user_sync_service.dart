@@ -77,6 +77,7 @@ class UserSyncService extends ChangeNotifier {
   static const String favouriteVideoType = 'favourite_video';
   static const String favouriteShortType = 'favourite_short';
   static const String watchLaterType = 'watch_later';
+  static const String videoSearchType = 'video_search';
   static final UserSyncService instance = UserSyncService._internal();
   factory UserSyncService() => instance;
 

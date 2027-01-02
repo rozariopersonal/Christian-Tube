@@ -89,7 +89,7 @@ export class VideoLibraryService {
     this.playheads.set(this.readUserJson(PLAYHEADS_STORAGE_KEY, {}));
     this.completion.set(this.readUserJson(COMPLETION_STORAGE_KEY, {}));
     this.seedLegacyCompletions(this.history(), this.playheads());
-    this.recentSearches.set(this.readJson(RECENT_SEARCHES_KEY, []));
+    this.recentSearches.set(this.readUserJson(RECENT_SEARCHES_KEY, []));
     if (!this.auth.isAuthenticated()) {
       this.queue.set([]);
     }
@@ -428,18 +428,42 @@ export class VideoLibraryService {
       ...this.recentSearches().filter((q) => q.toLowerCase() !== trimmed.toLowerCase()),
     ].slice(0, 20);
     this.recentSearches.set(next);
-    this.writeJson(RECENT_SEARCHES_KEY, next);
+    this.writeUserJson(RECENT_SEARCHES_KEY, next);
+    this.userSync.enqueueWatchItem({
+      itemType: 'video_search',
+      itemId: trimmed.toLowerCase(),
+      payloadJson: JSON.stringify({ query: trimmed }),
+      isDeleted: false,
+    });
   }
 
   removeRecentSearch(query: string): void {
+    const trimmed = query.trim();
     const next = this.recentSearches().filter((q) => q !== query);
     this.recentSearches.set(next);
-    this.writeJson(RECENT_SEARCHES_KEY, next);
+    this.writeUserJson(RECENT_SEARCHES_KEY, next);
+    if (trimmed) {
+      this.userSync.enqueueWatchItem({
+        itemType: 'video_search',
+        itemId: trimmed.toLowerCase(),
+        isDeleted: true,
+      });
+    }
   }
 
   clearRecentSearches(): void {
+    for (const q of this.recentSearches()) {
+      const trimmed = q.trim();
+      if (trimmed) {
+        this.userSync.enqueueWatchItem({
+          itemType: 'video_search',
+          itemId: trimmed.toLowerCase(),
+          isDeleted: true,
+        });
+      }
+    }
     this.recentSearches.set([]);
-    this.writeJson(RECENT_SEARCHES_KEY, []);
+    this.writeUserJson(RECENT_SEARCHES_KEY, []);
   }
 
   getVideoPosition(videoId: string): number {
@@ -480,6 +504,42 @@ export class VideoLibraryService {
 
   private applyRemoteState(remote: NonNullable<ReturnType<UserSyncService['remoteState']>>): void {
     const pending = this.userSync.pendingOps();
+
+    // 0. Recent Video Searches (respect pending ops + tombstones)
+    if (Array.isArray(remote.videoSearches)) {
+      const tombstones = remote.videoSearchTombstones ?? {};
+      const byKey = new Map<string, { query: string; updatedAt: number }>();
+      for (const item of remote.videoSearches) {
+        const q = item.query?.trim();
+        if (q) byKey.set(q.toLowerCase(), { query: q, updatedAt: item.updatedAt });
+      }
+      for (const localQ of this.recentSearches()) {
+        const key = localQ.trim().toLowerCase();
+        if (!key) continue;
+        const op = pending[`video_search:${key}`];
+        const tombTs = tombstones[key] ?? 0;
+        if (op) {
+          if (op.isDeleted) {
+            byKey.delete(key);
+          } else {
+            byKey.set(key, { query: localQ, updatedAt: op.clientUpdatedAt });
+          }
+        } else if (!byKey.has(key) && tombTs === 0) {
+          byKey.set(key, { query: localQ, updatedAt: 0 });
+        }
+      }
+      for (const op of Object.values(pending)) {
+        if (op.kind === 'watch_item' && op.itemType === 'video_search' && op.isDeleted) {
+          byKey.delete(op.itemId);
+        }
+      }
+      const nextSearches = Array.from(byKey.values())
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .map((e) => e.query)
+        .slice(0, 20);
+      this.recentSearches.set(nextSearches);
+      this.writeUserJson(RECENT_SEARCHES_KEY, nextSearches);
+    }
 
     // 1. Watch Later (respect pending ops + tombstones)
     if (Array.isArray(remote.watchLater)) {

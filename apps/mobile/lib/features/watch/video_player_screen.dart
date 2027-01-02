@@ -23,6 +23,7 @@ import '../../shared/annotations/user_item.dart';
 import '../../shared/services/note_service.dart';
 import '../../shared/ui/channel_avatar.dart';
 import '../../shared/ui/media_note_helper.dart';
+import '../../shared/ui/media_scrub_bar.dart';
 import '../../shared/ui/recommendation_video_card.dart';
 import '../playlists/services/playlist_service.dart';
 import '../playlists/services/watch_later_service.dart';
@@ -93,6 +94,35 @@ class VideoPlayerScreen extends StatefulWidget {
     return duration <= 0 || saved < endThreshold ? saved : null;
   }
 
+  /// True when [positionSeconds] is inside the final completion zone.
+  static bool isTerminalPosition(double positionSeconds, int durationSec) =>
+      durationSec > 0 &&
+      positionSeconds >= (durationSec > 10 ? durationSec - 10 : durationSec - 1);
+
+  /// Prefers metadata duration and falls back to live iframe duration.
+  static int resolveDurationSeconds(String? metadataDuration, double liveSeconds) {
+    final meta = UserService.parseDurationSeconds(metadataDuration);
+    if (meta > 0) return meta;
+    final live = liveSeconds.round();
+    return live > 0 ? live : 0;
+  }
+
+  /// Guards against clobbering saved progress before play/seek and against
+  /// marking an unwatched video Watched from a paused seek near the end.
+  static bool shouldPersistPosition({
+    required double positionSeconds,
+    required int durationSeconds,
+    required bool positionDirty,
+    required bool playbackEnded,
+    required bool isPlaying,
+    required bool playedIntoEndZone,
+  }) =>
+      positionDirty &&
+      !playbackEnded &&
+      (playedIntoEndZone ||
+          isPlaying ||
+          !isTerminalPosition(positionSeconds, durationSeconds));
+
   @override
   State<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
@@ -132,6 +162,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   bool _autoPlayCurrent = true;
 
   double _currentPositionSeconds = 0.0;
+  final ValueNotifier<double> _positionNotifier = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> _durationNotifier = ValueNotifier<double>(0.0);
+  bool _isScrubbing = false;
+  bool _positionDirty = false;
+  bool _playedIntoEndZone = false;
+  Timer? _seekSettleTimer;
   double? _activeStartSeconds;
   int _playbackSession = 0;
   bool _waitingForStartPosition = false;
@@ -353,6 +389,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
     final targetSec = completion.targetVideoPositionSeconds.toDouble();
     _currentPositionSeconds = targetSec;
+    _positionNotifier.value = targetSec;
     seekPlatformMainVideoTo(targetSec);
 
     if (completion.wasAudioPlaying) {
@@ -442,6 +479,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (next == null) return;
     if (next.id == _activeVideoId) {
       _saveAndResetPosition();
+      _positionNotifier.value = 0.0;
       seekPlatformMainVideoTo(0);
       resumePlatformMainVideo();
       return;
@@ -535,6 +573,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           setState(() {
             _video = loaded;
           });
+          final fallbackDur =
+              UserService.parseDurationSeconds(loaded.duration).toDouble();
+          if (fallbackDur > 0 && _durationNotifier.value <= 0) {
+            _durationNotifier.value = fallbackDur;
+          }
         }
         if (generation != _videoDetailsGeneration) return;
         UserService().addToHistory(loaded);
@@ -637,7 +680,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _playerSubtreeKey = GlobalKey(debugLabel: 'video_player_subtree');
     _isVideoActivelyPlaying = false;
     _playbackEnded = false;
+    _isScrubbing = false;
+    _positionDirty = false;
+    _playedIntoEndZone = false;
+    _seekSettleTimer?.cancel();
+    _seekSettleTimer = null;
     _activeStartSeconds = explicitStartSeconds;
+    _currentPositionSeconds = explicitStartSeconds ?? 0.0;
+    _positionNotifier.value = _currentPositionSeconds;
+    final fallbackDur =
+        UserService.parseDurationSeconds(_video?.duration).toDouble();
+    _durationNotifier.value = fallbackDur > 0 ? fallbackDur : 0.0;
     _waitingForStartPosition = explicitStartSeconds == null;
     if (_waitingForStartPosition) {
       unawaited(_restorePlaybackStart(_activeVideoId, session));
@@ -662,8 +715,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final duration = metadataDuration > 0
         ? metadataDuration
         : userService.videoPlaybackDurationSeconds(videoId);
+    final resumeSec = VideoPlayerScreen.resumeOffset(saved, duration);
+    if (resumeSec != null) {
+      _currentPositionSeconds = resumeSec;
+      _positionNotifier.value = resumeSec;
+    }
+    if (duration > 0 && _durationNotifier.value <= 0) {
+      _durationNotifier.value = duration.toDouble();
+    }
     setState(() {
-      _activeStartSeconds = VideoPlayerScreen.resumeOffset(saved, duration);
+      _activeStartSeconds = resumeSec;
       _waitingForStartPosition = false;
     });
   }
@@ -684,6 +745,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _positionSaveTimer?.cancel();
     _positionSaveTimer = null;
     _currentPositionSeconds = 0;
+    _positionNotifier.value = 0.0;
     unawaited(UserService().markVideoCompleted(endedVideoId));
     if (!_isAutoplay || !_routeIsCurrent) return;
     if (_nextAutoplayVideo == null && _hasMoreRelated) {
@@ -727,21 +789,42 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
   }
 
+  int _effectiveDurationSeconds() => VideoPlayerScreen.resolveDurationSeconds(
+        _video?.duration,
+        _durationNotifier.value,
+      );
+
+  void _persistCurrentPosition() {
+    final dur = _effectiveDurationSeconds();
+    if (!VideoPlayerScreen.shouldPersistPosition(
+      positionSeconds: _currentPositionSeconds,
+      durationSeconds: dur,
+      positionDirty: _positionDirty,
+      playbackEnded: _playbackEnded,
+      isPlaying: _isVideoActivelyPlaying,
+      playedIntoEndZone: _playedIntoEndZone,
+    )) {
+      return;
+    }
+    _positionDirty = false;
+    unawaited(UserService().saveVideoPosition(
+      _activeVideoId,
+      _currentPositionSeconds,
+      durationSeconds: dur > 0 ? dur : null,
+    ));
+  }
+
   void _saveAndResetPosition() {
     _positionSaveTimer?.cancel();
     _positionSaveTimer = null;
-    if (_currentPositionSeconds > 0) {
-      final durationSec = _video != null
-          ? Short.parseDurationInSeconds(_video!.duration)
-          : null;
-      UserService().saveVideoPosition(
-        _activeVideoId,
-        _currentPositionSeconds,
-        durationSeconds:
-            durationSec != null && durationSec > 0 ? durationSec : null,
-      );
-    }
+    _persistCurrentPosition();
     _currentPositionSeconds = 0;
+    _positionNotifier.value = 0.0;
+    _isScrubbing = false;
+    _positionDirty = false;
+    _playedIntoEndZone = false;
+    _seekSettleTimer?.cancel();
+    _seekSettleTimer = null;
   }
 
   void _goToMoment(int i) {
@@ -751,7 +834,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final m = next.current.moment;
     if (m.videoId == _activeVideoId) {
       setState(() => _momentCtx = next);
-      seekPlatformMainVideoTo(m.startSeconds.toDouble());
+      _seekMainVideo(m.startSeconds.toDouble());
       resumePlatformMainVideo();
       return;
     }
@@ -761,8 +844,81 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   void _replayMoment() {
     final ctx = _momentCtx;
     if (ctx == null) return;
-    seekPlatformMainVideoTo(ctx.current.moment.startSeconds.toDouble());
+    _seekMainVideo(ctx.current.moment.startSeconds.toDouble());
     resumePlatformMainVideo();
+  }
+
+  void _seekMainVideo(double seconds) {
+    final max = _durationNotifier.value;
+    final target = max > 0 ? seconds.clamp(0.0, max).toDouble() : (seconds > 0 ? seconds : 0.0);
+    _seekSettleTimer?.cancel();
+    _isScrubbing = false;
+    _currentPositionSeconds = target;
+    _positionNotifier.value = target;
+    _positionDirty = true;
+    final dur = _effectiveDurationSeconds();
+    if (!VideoPlayerScreen.isTerminalPosition(target, dur)) {
+      _playedIntoEndZone = false;
+    }
+    seekPlatformMainVideoTo(target);
+    _seekSettleTimer = Timer(const Duration(milliseconds: 700), () {
+      _seekSettleTimer = null;
+    });
+    _schedulePositionSave();
+  }
+
+  void _schedulePositionSave() {
+    if (_positionSaveTimer != null && _positionSaveTimer!.isActive) return;
+    final videoId = _activeVideoId;
+    final session = _playbackSession;
+    _positionSaveTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted || session != _playbackSession || videoId != _activeVideoId) {
+        return;
+      }
+      _persistCurrentPosition();
+    });
+  }
+
+  Widget _buildScrubBar({required bool immersive}) {
+    final tokens = context.tokens;
+    final bg = immersive ? tokens.scrim : tokens.surface;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: bg,
+        border: immersive
+            ? null
+            : Border(bottom: BorderSide(color: tokens.surfaceBorder)),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: immersive ? 16 : 14,
+          vertical: 4,
+        ),
+        child: ValueListenableBuilder<double>(
+          valueListenable: _durationNotifier,
+          builder: (context, durationSeconds, _) => ValueListenableBuilder<double>(
+            valueListenable: _positionNotifier,
+            builder: (context, positionSeconds, __) => MediaScrubBar(
+              key: ValueKey(
+                immersive ? 'video-scrub-bar-fullscreen' : 'video-scrub-bar',
+              ),
+              positionSeconds: positionSeconds,
+              durationSeconds: durationSeconds,
+              immersive: immersive,
+              onScrubStart: (_) {
+                _seekSettleTimer?.cancel();
+                _seekSettleTimer = null;
+                _isScrubbing = true;
+              },
+              onScrubUpdate: (sec) {
+                _positionNotifier.value = sec;
+              },
+              onScrubEnd: _seekMainVideo,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildMomentBanner() {
@@ -921,19 +1077,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _queueController.removeListener(_onQueueChanged);
     }
     _positionSaveTimer?.cancel();
+    _seekSettleTimer?.cancel();
     _autoplayCountdownTimer?.cancel();
     _portraitExitCooldownTimer?.cancel();
+    _positionNotifier.dispose();
+    _durationNotifier.dispose();
     _watchScrollController
       ..removeListener(_onWatchScroll)
       ..dispose();
-    if (_currentPositionSeconds > 0) {
-      final dur = UserService.parseDurationSeconds(_video?.duration);
-      UserService().saveVideoPosition(
-        _activeVideoId,
-        _currentPositionSeconds,
-        durationSeconds: dur > 0 ? dur : null,
-      );
-    }
+    _persistCurrentPosition();
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -987,7 +1139,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           },
           child: Scaffold(
             backgroundColor: tokens.scrim,
-            body: SizedBox.expand(child: playerSurface),
+            body: SafeArea(
+              top: false,
+              bottom: true,
+              child: Column(
+                children: [
+                  Expanded(child: playerSurface),
+                  _buildScrubBar(immersive: true),
+                ],
+              ),
+            ),
           ),
         );
       }
@@ -1049,17 +1210,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         },
         onPositionChanged: (pos) {
           if (!isCurrent() || _playbackEnded) return;
-          _currentPositionSeconds = pos.inMilliseconds / 1000.0;
-          if (_positionSaveTimer == null || !_positionSaveTimer!.isActive) {
-            _positionSaveTimer = Timer(const Duration(seconds: 4), () {
-              if (!isCurrent() || _currentPositionSeconds <= 0) return;
-              final dur = UserService.parseDurationSeconds(_video?.duration);
-              unawaited(UserService().saveVideoPosition(
-                videoId,
-                _currentPositionSeconds,
-                durationSeconds: dur > 0 ? dur : null,
-              ));
-            });
+          if (_isScrubbing || _seekSettleTimer != null) return;
+          final sec = pos.inMilliseconds / 1000.0;
+          _currentPositionSeconds = sec;
+          _positionNotifier.value = sec;
+          if (sec > 0 || _isVideoActivelyPlaying) {
+            _positionDirty = true;
+          }
+          if (_isVideoActivelyPlaying &&
+              VideoPlayerScreen.isTerminalPosition(sec, _effectiveDurationSeconds())) {
+            _playedIntoEndZone = true;
+          }
+          _schedulePositionSave();
+        },
+        onDurationChanged: (dur) {
+          if (!isCurrent()) return;
+          final sec = dur.inMilliseconds / 1000.0;
+          if (sec > 0) {
+            _durationNotifier.value = sec;
           }
         },
         onEnded: () {
@@ -1119,6 +1287,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             ),
           ),
         ),
+        SliverToBoxAdapter(child: _buildScrubBar(immersive: false)),
         if (isVideoMiniPlayerEnabled(
           isWeb: widget.isWebOverride ?? kIsWeb,
         ))
@@ -1207,15 +1376,28 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1280),
-                      child: AspectRatio(
-                        aspectRatio: 16 / 9,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            color: tokens.scrim,
-                            child: player,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AspectRatio(
+                            aspectRatio: 16 / 9,
+                            child: ClipRRect(
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(12),
+                              ),
+                              child: Container(
+                                color: tokens.scrim,
+                                child: player,
+                              ),
+                            ),
                           ),
-                        ),
+                          ClipRRect(
+                            borderRadius: const BorderRadius.vertical(
+                              bottom: Radius.circular(12),
+                            ),
+                            child: _buildScrubBar(immersive: false),
+                          ),
+                        ],
                       ),
                     ),
                   ),

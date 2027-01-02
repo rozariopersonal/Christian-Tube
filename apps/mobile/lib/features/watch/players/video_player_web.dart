@@ -32,6 +32,7 @@ Widget buildPlatformVideoPlayer({
   double? startSeconds,
   bool autoPlay = true,
   ValueChanged<Duration>? onPositionChanged,
+  ValueChanged<Duration>? onDurationChanged,
   ValueChanged<bool>? onPlaybackStateChanged,
   VoidCallback? onEnded,
   bool isFullScreen = false,
@@ -43,6 +44,7 @@ Widget buildPlatformVideoPlayer({
     startSeconds: startSeconds,
     autoPlay: autoPlay,
     onPositionChanged: onPositionChanged,
+    onDurationChanged: onDurationChanged,
     onPlaybackStateChanged: onPlaybackStateChanged,
     onEnded: onEnded,
     isFullScreen: isFullScreen,
@@ -56,6 +58,7 @@ class _WebVideoPlayerWrapper extends StatefulWidget {
   final double? startSeconds;
   final bool autoPlay;
   final ValueChanged<Duration>? onPositionChanged;
+  final ValueChanged<Duration>? onDurationChanged;
   final ValueChanged<bool>? onPlaybackStateChanged;
   final VoidCallback? onEnded;
   final bool isFullScreen;
@@ -67,6 +70,7 @@ class _WebVideoPlayerWrapper extends StatefulWidget {
     this.startSeconds,
     this.autoPlay = true,
     this.onPositionChanged,
+    this.onDurationChanged,
     this.onPlaybackStateChanged,
     this.onEnded,
     this.isFullScreen = false,
@@ -154,7 +158,14 @@ class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
           }
           if (data is Map && data['event'] == 'infoDelivery') {
             final info = data['info'];
-            if (info is Map && info['currentTime'] != null) {
+            if (info is Map && info['duration'] is num) {
+              final dur = (info['duration'] as num).toDouble();
+              if (dur > 0) {
+                widget.onDurationChanged
+                    ?.call(Duration(milliseconds: (dur * 1000).toInt()));
+              }
+            }
+            if (info is Map && info['currentTime'] is num) {
               final sec = (info['currentTime'] as num).toDouble();
               final pos = Duration(milliseconds: (sec * 1000).toInt());
               widget.onPositionChanged?.call(pos);

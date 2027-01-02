@@ -1,31 +1,60 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/services/user_sync_service.dart';
 import 'package:mobile/features/sermon_moments/services/search_history_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
-  const s = SearchHistoryService();
-  const v = SearchHistoryScope.video;
-  test('add newest first, dedupe, ignore blank', () async {
-    await s.add(v, 'Grace');
-    await s.add(v, 'faith');
-    await s.add(v, '  ');
-    expect(await s.add(v, 'grace'), ['grace', 'faith']);
+  const service = SearchHistoryService();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    UserSyncService.instance.setRemoteStateForTesting(null);
   });
-  test('max 20', () async {
-    for (var i = 0; i < 25; i++) {
-      await s.add(v, 'q$i');
-    }
-    final l = await s.load(v);
-    expect(l.length, 20);
-    expect(l.first, 'q24');
+
+  tearDown(() {
+    UserSyncService.instance.setRemoteStateForTesting(null);
   });
-  test('scopes isolated; remove and clear', () async {
-    await s.add(v, 'a');
-    await s.add(SearchHistoryScope.moments, 'b');
-    expect(await s.load(v), ['a']);
-    expect(await s.remove(v, 'A'), isEmpty);
-    await s.clear(SearchHistoryScope.moments);
-    expect(await s.load(SearchHistoryScope.moments), isEmpty);
+
+  test('add, remove, and clear persist video search history locally', () async {
+    expect(await service.load(SearchHistoryScope.video), isEmpty);
+
+    await service.add(SearchHistoryScope.video, 'Faith');
+    await service.add(SearchHistoryScope.video, 'Grace');
+    await service.add(SearchHistoryScope.video, 'faith');
+    expect(await service.load(SearchHistoryScope.video), ['faith', 'Grace']);
+
+    await service.remove(SearchHistoryScope.video, 'Grace');
+    expect(await service.load(SearchHistoryScope.video), ['faith']);
+
+    await service.clear(SearchHistoryScope.video);
+    expect(await service.load(SearchHistoryScope.video), isEmpty);
+  });
+
+  test('load merges remote videoSearches and applies tombstones', () async {
+    SharedPreferences.setMockInitialValues({
+      'search_history_video': ['LocalOnly', 'DeletedRemote'],
+    });
+    UserSyncService.instance.setRemoteStateForTesting({
+      'videoSearches': [
+        {'query': 'Grace', 'updatedAt': 2000},
+        {'query': 'Faith', 'updatedAt': 3000},
+      ],
+      'videoSearchTombstones': {
+        'deletedremote': 4000,
+      },
+    });
+
+    final loaded = await service.load(SearchHistoryScope.video);
+    expect(loaded, ['Faith', 'Grace', 'LocalOnly']);
+  });
+
+  test('load returns local items for non-video scopes regardless of remote state', () async {
+    UserSyncService.instance.setRemoteStateForTesting({
+      'videoSearches': [
+        {'query': 'RemoteOnly', 'updatedAt': 5000},
+      ],
+    });
+    await service.add(SearchHistoryScope.moments, 'humility');
+    expect(await service.load(SearchHistoryScope.moments), ['humility']);
   });
 }

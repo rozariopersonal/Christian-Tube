@@ -59,11 +59,19 @@ void main() {
       expect(find.text('2 / 3'), findsOneWidget);
       expect(find.text('1:00'), findsNWidgets(2));
       expect(find.text('“grace”'), findsOneWidget);
-      expect(find.text('More moments'), findsOneWidget);
-      expect(find.text('3 results'), findsOneWidget);
+      expect(find.text('More moments · 2 / 3'), findsOneWidget);
+      expect(find.textContaining('Next:'), findsOneWidget);
       expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
       expect(find.textContaining('Best match'), findsNothing);
       expect(find.textContaining('Strong match'), findsNothing);
+
+      // Collapsible playlist toggles open/closed when header is tapped.
+      await t.tap(find.text('More moments · 2 / 3'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('moment-row-0')), findsNothing);
+      await t.tap(find.text('More moments · 2 / 3'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('moment-row-0')), findsOneWidget);
 
       // Prev, Replay, and Next stay aligned on one horizontal row.
       final prevY = t.getCenter(find.text('Prev')).dy;

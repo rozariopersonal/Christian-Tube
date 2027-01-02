@@ -22,7 +22,8 @@ export type WatchItemType =
   | 'video_completion'
   | 'audio_playback'
   | 'favourite_video'
-  | 'favourite_short';
+  | 'favourite_short'
+  | 'video_search';
 
 export interface WatchItemInput {
   opId?: string;
@@ -43,6 +44,7 @@ const VALID_WATCH_ITEM_TYPES = new Set<string>([
   'audio_playback',
   'favourite_video',
   'favourite_short',
+  'video_search',
 ]);
 
 const PREF_FIELDS = [
@@ -553,6 +555,7 @@ export class UsersService {
       playheadRows,
       completionRows,
       audioRow,
+      videoSearchRows,
     ] = await Promise.all([
       this.getPreferencesUncached(userId, userEmail),
       subModel?.findMany
@@ -616,6 +619,7 @@ export class UsersService {
             orderBy: { clientUpdatedAt: 'desc' },
           })
         : Promise.resolve(null),
+      batch ? batch.then(groups => groups.get('video_search') ?? []) : Promise.resolve([]),
     ]);
 
     const subscriptions: string[] = [];
@@ -795,6 +799,28 @@ export class UsersService {
       videoCompletionTimes,
       videoCompletionTombstones,
       audioPlayback,
+      videoSearches: (() => {
+        const items: Array<{ query: string; updatedAt: number }> = [];
+        for (const row of videoSearchRows || []) {
+          if (row.isDeleted) continue;
+          const ts = row.clientUpdatedAt ? new Date(row.clientUpdatedAt).getTime() : 0;
+          const parsed = this.parseVideoSnapshot(row.payloadJson);
+          const query = typeof parsed?.query === 'string' && parsed.query.trim()
+            ? parsed.query.trim()
+            : row.itemId;
+          if (query) items.push({ query, updatedAt: ts });
+        }
+        return items;
+      })(),
+      videoSearchTombstones: (() => {
+        const tombstones: Record<string, number> = {};
+        for (const row of videoSearchRows || []) {
+          if (!row.isDeleted) continue;
+          const ts = row.clientUpdatedAt ? new Date(row.clientUpdatedAt).getTime() : 0;
+          tombstones[row.itemId] = ts;
+        }
+        return tombstones;
+      })(),
     };
   }
 

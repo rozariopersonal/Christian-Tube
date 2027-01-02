@@ -166,4 +166,39 @@ void main() {
       });
     }
   }
+
+  testWidgets('overrides global InputDecorationTheme borders to avoid double box',
+      (tester) async {
+    final outline = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: Colors.red, width: 2),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          inputDecorationTheme: InputDecorationTheme(
+            border: outline,
+            enabledBorder: outline,
+            focusedBorder: outline,
+            disabledBorder: outline,
+            errorBorder: outline,
+            focusedErrorBorder: outline,
+          ),
+        ),
+        home: const Scaffold(
+          body: PillSearchField(hintText: 'Search'),
+        ),
+      ),
+    );
+
+    final field = tester.widget<TextField>(find.byType(TextField));
+    final dec = field.decoration!;
+    expect(dec.filled, isFalse);
+    expect(dec.border, InputBorder.none);
+    expect(dec.enabledBorder, InputBorder.none);
+    expect(dec.focusedBorder, InputBorder.none);
+    expect(dec.disabledBorder, InputBorder.none);
+    expect(dec.errorBorder, InputBorder.none);
+    expect(dec.focusedErrorBorder, InputBorder.none);
+  });
 }

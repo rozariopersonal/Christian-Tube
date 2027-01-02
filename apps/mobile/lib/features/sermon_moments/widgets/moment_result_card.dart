@@ -26,27 +26,28 @@ class MomentResultCard extends StatelessWidget {
     final tokens = context.tokens;
     final theme = Theme.of(context);
     final m = ranked.moment;
-    final width = compactSearch ? 58.0 : MediaQuery.sizeOf(context).width < 340 ? 110.0 : 140.0;
+    final width = compactSearch ? 72.0 : MediaQuery.sizeOf(context).width < 340 ? 110.0 : 140.0;
 
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 4),
+      margin: const EdgeInsets.symmetric(vertical: 3),
       decoration: BoxDecoration(
         color: tokens.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: tokens.surfaceBorder),
       ),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           onTap: onPlay,
           child: Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     MomentThumbnail(
                       ranked: ranked,
@@ -60,14 +61,14 @@ class MomentResultCard extends StatelessWidget {
                         children: [
                           Text(
                             m.title,
-                            maxLines: 2,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w600,
                               color: tokens.onSurface,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 2),
                           Text(
                             compactSearch ? '${m.channelName} · ${m.timestamp}' : m.channelName,
                             maxLines: 1,
@@ -86,7 +87,7 @@ class MomentResultCard extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 MomentQuote(quote: m.quote),
                 if (!compactSearch) const SizedBox(height: 10),
                 if (!compactSearch) Row(

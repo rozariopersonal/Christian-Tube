@@ -29,7 +29,7 @@ class SmartStorageCleanupSheet extends StatefulWidget {
       backgroundColor: tokens.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppDimens.radiusPill),
+          top: Radius.circular(AppDimens.radiusXl),
         ),
       ),
       builder: (ctx) => SmartStorageCleanupSheet(controller: controller),

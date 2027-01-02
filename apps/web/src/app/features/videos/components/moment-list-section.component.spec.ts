@@ -42,7 +42,7 @@ describe('MomentListSectionComponent', () => {
 
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('section')?.getAttribute('aria-label')).toBe('More sermon moments');
-    expect(root.querySelector('.list-count')?.textContent?.trim()).toBe('2 results');
+    expect(root.querySelector('.list-title')?.textContent?.trim()).toBe('More moments · 2 / 2');
 
     const rows = [...root.querySelectorAll<HTMLButtonElement>('.moment-row')];
     expect(rows).toHaveLength(2);
@@ -54,6 +54,17 @@ describe('MomentListSectionComponent', () => {
 
     rows[0].click();
     expect(selectSpy).toHaveBeenCalledWith(0);
+
+    // Collapsible header toggles visibility
+    const headerBtn = root.querySelector<HTMLButtonElement>('.list-head')!;
+    expect(headerBtn.getAttribute('aria-expanded')).toBe('true');
+    headerBtn.click();
+    fixture.detectChanges();
+    expect(headerBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelectorAll('.moment-row')).toHaveLength(0);
+    headerBtn.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.moment-row')).toHaveLength(2);
   });
 
   it('hides the section when fewer than 2 moments are provided', () => {
