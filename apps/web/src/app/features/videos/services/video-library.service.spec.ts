@@ -216,4 +216,83 @@ describe('VideoLibraryService completion and playhead', () => {
     });
     setItemSpy.mockRestore();
   });
+
+  it('enqueues video_search ops for add, remove, and clearRecentSearches', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    enqueue.mockClear();
+
+    library.addRecentSearch('Faith');
+    library.addRecentSearch('Grace');
+    library.addRecentSearch('faith');
+    expect(library.recentSearches()).toEqual(['faith', 'Grace']);
+    expect(enqueue).toHaveBeenCalledWith({
+      itemType: 'video_search',
+      itemId: 'faith',
+      payloadJson: JSON.stringify({ query: 'faith' }),
+      isDeleted: false,
+    });
+
+    library.removeRecentSearch('Grace');
+    expect(library.recentSearches()).toEqual(['faith']);
+    expect(enqueue).toHaveBeenCalledWith({
+      itemType: 'video_search',
+      itemId: 'grace',
+      isDeleted: true,
+    });
+
+    library.clearRecentSearches();
+    expect(library.recentSearches()).toEqual([]);
+    expect(enqueue).toHaveBeenCalledWith({
+      itemType: 'video_search',
+      itemId: 'faith',
+      isDeleted: true,
+    });
+  });
+
+  it('merges remote videoSearches while respecting tombstones and pending ops', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    library.addRecentSearch('LocalOnly');
+    library.addRecentSearch('PendingDelete');
+    library.addRecentSearch('PendingKeep');
+    library.addRecentSearch('DeletedRemote');
+
+    pendingOps.set({
+      'video_search:pendingdelete': {
+        opId: 'op1',
+        userId: 'u',
+        kind: 'watch_item',
+        itemType: 'video_search',
+        itemId: 'pendingdelete',
+        isDeleted: true,
+        clientUpdatedAt: 5000,
+      },
+      'video_search:pendingkeep': {
+        opId: 'op2',
+        userId: 'u',
+        kind: 'watch_item',
+        itemType: 'video_search',
+        itemId: 'pendingkeep',
+        isDeleted: false,
+        clientUpdatedAt: 6000,
+      },
+    });
+
+    remoteState.set({
+      serverTime: 7000,
+      videoSearches: [
+        { query: 'RemoteFaith', updatedAt: 4000 },
+        { query: 'PendingDelete', updatedAt: 3000 },
+      ],
+      videoSearchTombstones: {
+        deletedremote: 4500,
+      },
+    });
+    TestBed.flushEffects();
+
+    expect(library.recentSearches()).toEqual([
+      'PendingKeep',
+      'RemoteFaith',
+      'LocalOnly',
+    ]);
+  });
 });
