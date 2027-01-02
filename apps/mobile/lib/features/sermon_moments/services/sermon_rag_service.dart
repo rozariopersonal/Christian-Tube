@@ -128,12 +128,84 @@ class SermonRagService {
   }
 
   /// Searches using both the raw query and (when available) an LLM-expanded
-  /// semantic query in parallel, merging and deduplicating hits by chunk.
-  Future<({List<SermonMoment> moments, String expandedQuery})>
+  /// semantic query in parallel, merging and deduplicating hits by chunk, then
+  /// asks the backend to optionally rerank the best candidates. Any rerank
+  /// failure keeps the plain vector-score order.
+  Future<({List<SermonMoment> moments, String expandedQuery, bool reranked})>
       searchMomentsWithExpansion(
     String query, {
     int topK = 50,
     bool isReformulation = false,
+  }) async {
+    final base = await _searchMerged(
+      query,
+      topK: topK,
+      isReformulation: isReformulation,
+    );
+    if (base.moments.length < _minRerankCandidates) {
+      return (
+        moments: base.moments,
+        expandedQuery: base.expandedQuery,
+        reranked: false,
+      );
+    }
+    final sorted = [...base.moments]
+      ..sort((a, b) => b.score.compareTo(a.score));
+    final reordered = await _rerank(query.trim(), sorted);
+    return (
+      moments: reordered ?? sorted,
+      expandedQuery: base.expandedQuery,
+      reranked: reordered != null,
+    );
+  }
+
+  static const _minRerankCandidates = 3;
+  static const _rerankCandidates = 20;
+
+  /// Returns [sorted] reordered by the backend reranker, or null when the
+  /// reranker is unavailable, disabled, slow, or returned nothing usable.
+  Future<List<SermonMoment>?> _rerank(
+    String query,
+    List<SermonMoment> sorted,
+  ) async {
+    final head = sorted
+        .where((m) => m.chunkId.isNotEmpty)
+        .take(_rerankCandidates)
+        .toList(growable: false);
+    if (head.length < _minRerankCandidates) return null;
+    try {
+      final response = await _api
+          .post('/api/sermon-rag/rerank', data: {
+            'query': query,
+            'ids': [for (final m in head) m.chunkId],
+          })
+          .timeout(const Duration(seconds: 4));
+      final data = response.data;
+      if (data is! Map || data['reranked'] != true || data['order'] is! List) {
+        return null;
+      }
+      final byId = {for (final m in head) m.chunkId: m};
+      final ordered = <SermonMoment>[];
+      final used = <String>{};
+      for (final raw in data['order'] as List) {
+        final moment = byId[raw?.toString()];
+        if (moment != null && used.add(moment.chunkId)) ordered.add(moment);
+      }
+      if (ordered.isEmpty) return null;
+      for (final m in sorted) {
+        final key = m.chunkId.isNotEmpty ? m.chunkId : '${m.videoId}:${m.startSeconds}';
+        if (used.add(key)) ordered.add(m);
+      }
+      return ordered;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<({List<SermonMoment> moments, String expandedQuery})> _searchMerged(
+    String query, {
+    required int topK,
+    required bool isReformulation,
   }) async {
     await loadConfiguration();
     final trimmed = query.trim();

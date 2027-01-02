@@ -59,13 +59,14 @@ class MomentSearchController extends ChangeNotifier {
   @visibleForTesting
   bool get lastIsReformulation => _lastIsReformulation;
 
-  Future<({List<SermonMoment> moments, String? expandedQuery})> _run(
+  Future<({List<SermonMoment> moments, String? expandedQuery, bool reranked})>
+      _run(
     String q, {
     required bool isReformulation,
   }) async {
     final custom = _searcher;
     if (custom != null) {
-      return (moments: await custom(q), expandedQuery: null);
+      return (moments: await custom(q), expandedQuery: null, reranked: false);
     }
     _service ??= SermonRagService(analyticsService: _analytics);
     final res = await _service!.searchMomentsWithExpansion(
@@ -73,7 +74,11 @@ class MomentSearchController extends ChangeNotifier {
       topK: 50,
       isReformulation: isReformulation,
     );
-    return (moments: res.moments, expandedQuery: res.expandedQuery);
+    return (
+      moments: res.moments,
+      expandedQuery: res.expandedQuery,
+      reranked: res.reranked,
+    );
   }
 
   void _emit(MomentSearchState next) {
@@ -100,6 +105,7 @@ class MomentSearchController extends ChangeNotifier {
         res.moments,
         query: q,
         expandedQuery: res.expandedQuery,
+        reranked: res.reranked,
       );
       if (id != _seq) return;
       _lastSearchCompletedAt = _clock();

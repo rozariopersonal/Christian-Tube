@@ -86,6 +86,13 @@ export default () => {
         "video-chunks",
       timeoutMs: parseInt(process.env.SERMON_UPSTASH_VECTOR_TIMEOUT_MS || "8000", 10),
     },
+    sermonRerank: {
+      enabled: process.env.SERMON_RERANK_ENABLED === "true",
+      model: process.env.SERMON_RERANK_MODEL || "gemini-2.5-flash",
+      timeoutMs: Math.min(10000, Math.max(500, parseInt(process.env.SERMON_RERANK_TIMEOUT_MS || "2500", 10) || 2500)),
+      candidates: Math.min(30, Math.max(3, parseInt(process.env.SERMON_RERANK_CANDIDATES || "20", 10) || 20)),
+      cacheTtlSec: Math.max(60, parseInt(process.env.SERMON_RERANK_CACHE_TTL_SEC || "21600", 10) || 21600),
+    },
     redis: {
       cachePrefix: process.env.CACHE_PREFIX,
       upstashRestUrl: process.env.UPSTASH_REDIS_REST_URL,

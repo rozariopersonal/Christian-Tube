@@ -6,10 +6,11 @@ import { SermonRagController } from "./sermon-rag.controller";
 import { SermonRagService } from "./sermon-rag.service";
 import { SermonProxyController } from "./sermon-proxy.controller";
 import { SermonProxyTokenService } from "./sermon-proxy-token.service";
+import { SermonRerankService } from "./sermon-rerank.service";
 
 @Module({
   imports: [ConfigModule, GuardsModule, AnalyticsModule],
   controllers: [SermonRagController, SermonProxyController],
-  providers: [SermonRagService, SermonProxyTokenService],
+  providers: [SermonRagService, SermonProxyTokenService, SermonRerankService],
 })
 export class SermonRagModule {}
