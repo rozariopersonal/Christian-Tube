@@ -88,6 +88,7 @@ export class AuthService implements OnDestroy {
   readonly sessionExpired = signal<boolean>(this.computeInitialExpired());
   readonly sessionNeedsSignIn = this.sessionExpired;
   readonly sessionPromptDismissed = signal<boolean>(false);
+  readonly signInPromptOpen = signal<boolean>(false);
   readonly isAdmin = signal<boolean>(false);
   readonly isLoading = signal<boolean>(false);
   readonly isSwitchingAccount = signal<boolean>(false);
@@ -113,6 +114,7 @@ export class AuthService implements OnDestroy {
       if (msg.type === 'signed_out') {
         this.currentUser.set(null);
         this.sessionExpired.set(false);
+        this.signInPromptOpen.set(false);
         this.isAdmin.set(false);
       } else if (msg.type === 'session_expired') {
         this.sessionExpired.set(true);
@@ -238,6 +240,16 @@ export class AuthService implements OnDestroy {
     };
   }
 
+  promptSignIn(): void {
+    if (!this.isAuthenticated() || this.sessionExpired()) {
+      this.signInPromptOpen.set(true);
+    }
+  }
+
+  dismissSignInPrompt(): void {
+    this.signInPromptOpen.set(false);
+  }
+
   async refreshSession(): Promise<string | null> {
     if (this.inFlightRefresh) {
       return this.inFlightRefresh;
@@ -255,6 +267,7 @@ export class AuthService implements OnDestroy {
         !this.tokenStore.readSessionExpired()
       ) {
         this.sessionExpired.set(false);
+        this.signInPromptOpen.set(false);
         return latestAccess;
       }
 
@@ -280,6 +293,7 @@ export class AuthService implements OnDestroy {
           sessionId: res.sessionId,
         });
         this.sessionExpired.set(false);
+        this.signInPromptOpen.set(false);
         return res.accessToken;
       } catch (err) {
         if (

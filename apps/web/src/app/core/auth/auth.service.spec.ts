@@ -146,6 +146,25 @@ describe('Web Auth, Interceptor & Sync Gating', () => {
     expect(localStorage.getItem(KEY_REFRESH_TOKEN)).toBeNull();
   });
 
+  it('opens global sign-in popup on 401 when refresh fails and closes via dismissSignInPrompt', async () => {
+    expect(auth.signInPromptOpen()).toBe(false);
+    auth.promptSignIn();
+    expect(auth.signInPromptOpen()).toBe(true);
+    auth.dismissSignInPrompt();
+    expect(auth.signInPromptOpen()).toBe(false);
+
+    const reqPromise = firstValueFrom(
+      http.get(`${AppConfig.apiBaseUrl}/api/sermon-rag/config`),
+    ).catch((err) => err);
+
+    const req = httpMock.expectOne(`${AppConfig.apiBaseUrl}/api/sermon-rag/config`);
+    req.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+
+    const err = await reqPromise;
+    expect(err.status).toBe(401);
+    expect(auth.signInPromptOpen()).toBe(true);
+  });
+
   it('does NOT mark sessionExpired on network/5xx error during refresh', async () => {
     tokenStore.saveSession({
       user: {

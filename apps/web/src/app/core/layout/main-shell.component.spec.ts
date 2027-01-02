@@ -224,4 +224,21 @@ describe('MainShellComponent visibility & root-tab gating', () => {
     expect(el.querySelector('aside#shell-sidebar a[href="/saved"]')).not.toBeNull();
     expect(el.querySelector('aside#shell-sidebar a[href="/whats-new"]')).not.toBeNull();
   });
+
+  it('renders global sign-in popup when auth.signInPromptOpen is true and closes on dismiss', () => {
+    const shell = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('ca-modal-sheet')).toBeNull();
+    shell.auth.signInPromptOpen.set(true);
+    fixture.detectChanges();
+
+    expect(el.querySelector('ca-modal-sheet')).not.toBeNull();
+    expect(el.textContent).toContain('Sign in required');
+    expect(el.querySelector('app-google-sign-in-button')).not.toBeNull();
+
+    shell.auth.dismissSignInPrompt();
+    fixture.detectChanges();
+    expect(el.querySelector('ca-modal-sheet')).toBeNull();
+  });
 });
