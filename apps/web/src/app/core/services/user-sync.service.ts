@@ -12,7 +12,8 @@ export type SyncWatchItemType =
   | 'video_completion'
   | 'audio_playback'
   | 'favourite_video'
-  | 'favourite_short';
+  | 'favourite_short'
+  | 'video_search';
 
 export type PlaylistSyncAction =
   'create' | 'update' | 'delete' | 'add_item' | 'remove_item' | 'reorder';
@@ -72,6 +73,8 @@ export interface RemoteSyncState {
   videoCompletedIds?: string[];
   videoCompletionTimes?: Record<string, number>;
   videoCompletionTombstones?: Record<string, number>;
+  videoSearches?: Array<{ query: string; updatedAt: number }>;
+  videoSearchTombstones?: Record<string, number>;
   audioPlayback?: {
     trackId?: string;
     positionSeconds: number;

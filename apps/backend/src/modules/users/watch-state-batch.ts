@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 const limits = [
   ['watch_later', 500], ['video_history', 100], ['favourite_video', 1000],
   ['favourite_short', 1000], ['video_playhead', 200], ['video_completion', null],
-  ['audio_playback', 1],
+  ['audio_playback', 1], ['video_search', 50],
 ] as const;
 
 export async function loadWatchState(prisma: PrismaService, userId: string) {

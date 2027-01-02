@@ -172,7 +172,7 @@ describe('SearchComponent Videos & Moments Parity', () => {
     expect(root.querySelector('.moment-badge')).toBeNull();
     expect(root.querySelector('.moment-thumb-time')).toBeNull();
     expect(root.querySelector('.moment-sub')?.textContent?.trim()).toBe('Speaker · 0:15');
-    expect(root.querySelector('.moment-quote-box')?.textContent?.trim()).toBe('“Grace”');
+    expect(root.querySelector('.moment-quote-inline')?.textContent?.trim()).toBe('“Grace”');
 
     const askBtn = root.querySelector<HTMLButtonElement>('.ask-ai-banner')!;
     expect(askBtn).not.toBeNull();

@@ -568,5 +568,40 @@ describe('UsersService', () => {
       expect(state.playlists).toEqual(playlistSlice.playlists);
       expect(state.playlistTombstones).toEqual({ 'pl-old': 9000 });
     });
+
+    it('returns videoSearches and videoSearchTombstones from batched watch items', async () => {
+      prisma.userPreference.findUnique.mockResolvedValue({ userId: 'u1', languages: ['en'] });
+      prisma.channelSubscription.findMany.mockResolvedValue([]);
+      (prisma as any).$queryRaw = jest.fn().mockResolvedValue([
+        {
+          itemType: 'video_search',
+          itemId: 'faith',
+          payloadJson: JSON.stringify({ query: 'Faith' }),
+          isDeleted: false,
+          clientUpdatedAt: new Date(5000),
+        },
+        {
+          itemType: 'video_search',
+          itemId: 'grace',
+          payloadJson: null,
+          isDeleted: false,
+          clientUpdatedAt: new Date(4000),
+        },
+        {
+          itemType: 'video_search',
+          itemId: 'old',
+          payloadJson: JSON.stringify({ query: 'old' }),
+          isDeleted: true,
+          clientUpdatedAt: new Date(6000),
+        },
+      ]);
+
+      const state = await service.getSyncState('u1', 'u1@example.com');
+      expect(state.videoSearches).toEqual([
+        { query: 'Faith', updatedAt: 5000 },
+        { query: 'grace', updatedAt: 4000 },
+      ]);
+      expect(state.videoSearchTombstones).toEqual({ old: 6000 });
+    });
   });
 });
