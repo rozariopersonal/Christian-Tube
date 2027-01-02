@@ -127,6 +127,43 @@ describe('MomentRanker', () => {
     ]);
     expect(ranked.map((r) => r.moment.id)).toEqual(['a-early', 'a-late', 'b']);
   });
+
+  describe('reranked mode', () => {
+    it('preserves server order, skips lexical boost, and tiers by position', () => {
+      const ranker = new MomentRanker();
+      const ranked = ranker.rank(
+        [
+          makeMoment({ id: 'c', videoId: 'ccccccccccc', score: 0.02, text: 'unrelated' }),
+          makeMoment({ id: 'a', videoId: 'aaaaaaaaaaa', score: 0.032, title: 'grace and peace' }),
+          makeMoment({ id: 'd', videoId: 'ddddddddddd', score: 0.018, text: 'other' }),
+          makeMoment({ id: 'b', videoId: 'bbbbbbbbbbb', score: 0.03, text: 'more' }),
+        ],
+        { query: 'grace and peace', reranked: true },
+      );
+
+      expect(ranked.map((r) => r.moment.id)).toEqual(['c', 'a', 'd', 'b']);
+      expect(ranked.map((r) => r.tier)).toEqual(['best', 'strong', 'strong', 'related']);
+      expect(ranked[0].relevance).toBe(1);
+      expect(ranked[3].relevance).toBeCloseTo(0.25, 9);
+    });
+
+    it('still merges overlaps, caps per video, and drops weak tail', () => {
+      const ranker = new MomentRanker();
+      const ranked = ranker.rank(
+        [
+          makeMoment({ id: 'a', videoId: 'aaaaaaaaaaa', startSeconds: 0, endSeconds: 30, score: 0.02 }),
+          makeMoment({ id: 'b', videoId: 'aaaaaaaaaaa', startSeconds: 40, endSeconds: 60, score: 0.03 }),
+          makeMoment({ id: 'c', videoId: 'aaaaaaaaaaa', startSeconds: 200, endSeconds: 220, score: 0.03 }),
+          makeMoment({ id: 'd', videoId: 'aaaaaaaaaaa', startSeconds: 400, endSeconds: 420, score: 0.03 }),
+          makeMoment({ id: 'e', videoId: 'bbbbbbbbbbb', startSeconds: 0, endSeconds: 10, score: 0.005 }),
+          makeMoment({ id: 'f', videoId: 'ccccccccccc', startSeconds: 0, endSeconds: 10, score: 0.02 }),
+        ],
+        { reranked: true },
+      );
+
+      expect(ranked.map((r) => r.moment.id)).toEqual(['a', 'c', 'f']);
+    });
+  });
 });
 
 describe('formatMomentTime & getMomentThumbnailUrl', () => {

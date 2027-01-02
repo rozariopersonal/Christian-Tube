@@ -387,4 +387,60 @@ void main() {
       expect(telemetry.events[3]['metadata']['status'], 'timeout');
     });
   });
+
+  group('optional backend reranking', () {
+    final hits = [
+      {'id': 'c1', 'score': 0.032, 'metadata': {'videoId': 'v1', 'startSeconds': 10}},
+      {'id': 'c2', 'score': 0.028, 'metadata': {'videoId': 'v2', 'startSeconds': 20}},
+      {'id': 'c3', 'score': 0.024, 'metadata': {'videoId': 'v3', 'startSeconds': 30}},
+    ];
+
+    Dio makeApi(Object? Function(RequestOptions) onRerank) => Dio()
+      ..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+        if (options.path.endsWith('/config')) {
+          handler.resolve(Response(requestOptions: options, data: {
+            'proxySearch': true,
+            'upstashVector': {'restUrl': 'https://vector.example', 'readOnlyToken': null, 'namespace': 'video-chunks'},
+          }));
+          return;
+        }
+        if (options.path.endsWith('/rerank')) {
+          final res = onRerank(options);
+          if (res is DioException) {
+            handler.reject(res);
+          } else {
+            handler.resolve(Response(requestOptions: options, data: res));
+          }
+          return;
+        }
+        handler.resolve(Response(requestOptions: options, data: {'results': hits}));
+      }));
+
+    test('reorders moments when backend rerank succeeds', () async {
+      final storage = _StorageMock();
+      _stubStorageWrites(storage);
+      final service = SermonRagService(
+        apiDio: makeApi((_) => {'order': ['c3', 'c1', 'c2'], 'reranked': true, 'status': 'ok'}),
+        vectorDio: Dio(),
+        storage: storage,
+      );
+      final res = await service.searchMomentsWithExpansion('how to pray');
+      expect(res.reranked, isTrue);
+      expect(res.moments.map((m) => m.chunkId), ['c3', 'c1', 'c2']);
+    });
+
+    test('falls back to score order when rerank fails or is disabled', () async {
+      final storage = _StorageMock();
+      _stubStorageWrites(storage);
+      for (final reply in <Object? Function(RequestOptions)>[
+        (_) => {'order': ['c3', 'c1', 'c2'], 'reranked': false, 'status': 'rate_limited'},
+        (o) => DioException(requestOptions: o, response: Response(requestOptions: o, statusCode: 503), type: DioExceptionType.badResponse),
+      ]) {
+        final service = SermonRagService(apiDio: makeApi(reply), vectorDio: Dio(), storage: storage);
+        final res = await service.searchMomentsWithExpansion('how to pray');
+        expect(res.reranked, isFalse);
+        expect(res.moments.map((m) => m.chunkId), ['c1', 'c2', 'c3']);
+      }
+    });
+  });
 }

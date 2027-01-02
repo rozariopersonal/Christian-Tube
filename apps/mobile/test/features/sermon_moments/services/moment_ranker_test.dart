@@ -105,6 +105,34 @@ void main() {
     );
   });
 
+  group('reranked mode', () {
+    const rrfRanker = MomentRanker();
+    test('preserves server order and tiers by position', () {
+      final r = rrfRanker.rank([
+        m('c', 'v3', 0, 10, 0.020),
+        m('a', 'v1', 0, 10, 0.032),
+        m('d', 'v4', 0, 10, 0.018),
+        m('b', 'v2', 0, 10, 0.030),
+      ], query: 'unrelated words', reranked: true);
+      expect(r.map((e) => e.moment.chunkId), ['c', 'a', 'd', 'b']);
+      expect(r.map((e) => e.tier), [MomentTier.best, MomentTier.strong,
+        MomentTier.strong, MomentTier.related]);
+      expect(r.first.relevance, 1.0);
+      expect(r.last.relevance, closeTo(0.25, 1e-9));
+    });
+    test('still merges overlaps, caps per video, drops weak tail', () {
+      final r = rrfRanker.rank([
+        m('a', 'v', 0, 30, 0.02),
+        m('b', 'v', 40, 60, 0.03),
+        m('c', 'v', 200, 220, 0.03),
+        m('d', 'v', 400, 420, 0.03),
+        m('e', 'w', 0, 10, 0.005),
+        m('f', 'x', 0, 10, 0.02),
+      ], reranked: true);
+      expect(r.map((e) => e.moment.chunkId), ['a', 'c', 'f']);
+    });
+  });
+
   test('drops 1/60 dense-only gibberish while keeping expanded-token matches',
       () {
     const rrfRanker = MomentRanker();

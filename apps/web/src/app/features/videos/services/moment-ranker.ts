@@ -36,6 +36,7 @@ export interface MomentRankerOptions {
 export interface MomentRankQueryOptions {
   query?: string;
   expandedQuery?: string;
+  reranked?: boolean;
 }
 
 const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -90,6 +91,9 @@ export class MomentRanker {
     input: readonly T[],
     options: MomentRankQueryOptions = {},
   ): RankedMoment<T>[] {
+    if (options.reranked) {
+      return this.rankInOrder(input);
+    }
     const normalizedQuery = (options.query ?? '').trim().toLowerCase();
     const tokens = MomentRanker.queryTokens(normalizedQuery);
     const normalizedExpanded = (options.expandedQuery ?? '').trim().toLowerCase();
@@ -155,6 +159,53 @@ export class MomentRanker {
       return {
         moment: {
           ...entry.moment,
+          tier,
+          relevance: rel,
+        },
+        rank: i + 1,
+        tier,
+        relevance: rel,
+      };
+    });
+  }
+
+  /**
+   * Server-reranked input is already best-first: preserve that order, skip
+   * lexical boosting, and only drop weak/invalid scores, merge overlapping
+   * same-video moments, and enforce the per-video cap. Tiers follow position.
+   */
+  private rankInOrder<T extends RankableMoment>(input: readonly T[]): RankedMoment<T>[] {
+    const maxScore = input.reduce(
+      (max, m) => (Number.isFinite(m.score) && m.score > max ? m.score : max),
+      0,
+    );
+    const relFloor = maxScore * this.relativeCutoff;
+    const kept: T[] = [];
+    const perVideo = new Map<string, number>();
+
+    for (const m of input) {
+      if (!Number.isFinite(m.score) || m.score <= 0 || m.score < this.minScore || m.score < relFloor) {
+        continue;
+      }
+      const overlaps = kept.some(
+        (k) =>
+          k.videoId === m.videoId &&
+          m.startSeconds <= k.endSeconds + this.mergeGapSeconds &&
+          k.startSeconds <= m.endSeconds + this.mergeGapSeconds,
+      );
+      if (overlaps) continue;
+      const count = perVideo.get(m.videoId) ?? 0;
+      if (count >= this.maxPerVideo) continue;
+      perVideo.set(m.videoId, count + 1);
+      kept.push(m);
+    }
+
+    return kept.map((moment, i) => {
+      const rel = Math.min(1, Math.max(0, 1 - i / kept.length));
+      const tier: MomentMatchTier = i === 0 ? 'best' : i <= 2 ? 'strong' : 'related';
+      return {
+        moment: {
+          ...moment,
           tier,
           relevance: rel,
         },

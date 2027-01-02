@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ApiService } from '../../../core/api/api.service';
 
@@ -40,6 +40,13 @@ export interface SearchMomentsWithExpansionResult {
   moments: SermonMoment[];
   expandedQuery: string;
   isReformulation: boolean;
+  reranked: boolean;
+}
+
+interface RerankResponse {
+  order?: unknown;
+  reranked?: unknown;
+  status?: unknown;
 }
 
 export interface RecordMomentClickParams {
@@ -68,6 +75,9 @@ export function rankMomentPromptSources(results: SermonMoment[]): SermonMoment[]
 
 const MAX_PROXY_TOP_K = 50;
 const REFORMULATION_WINDOW_MS = 30_000;
+const MIN_RERANK_CANDIDATES = 3;
+const RERANK_CANDIDATES = 20;
+const RERANK_TIMEOUT_MS = 4_000;
 
 @Injectable({ providedIn: 'root' })
 export class SermonRagService {
@@ -112,7 +122,7 @@ export class SermonRagService {
   ): Promise<SearchMomentsWithExpansionResult> {
     const trimmed = query.trim();
     if (!trimmed) {
-      return { moments: [], expandedQuery: '', isReformulation: false };
+      return { moments: [], expandedQuery: '', isReformulation: false, reranked: false };
     }
 
     const now = Date.now();
@@ -147,10 +157,14 @@ export class SermonRagService {
       }
     }
 
+    const sorted = [...finalHits].sort((a, b) => b.score - a.score);
+    const { hits, reranked } = await this.rerankHits(trimmed, sorted);
+
     const ranked = this.ranker
-      .rank(finalHits, {
+      .rank(hits, {
         query: trimmed,
         expandedQuery: effectiveExpandedQuery,
+        reranked,
       })
       .map((r) => r.moment);
 
@@ -161,7 +175,63 @@ export class SermonRagService {
       moments: ranked,
       expandedQuery: effectiveExpandedQuery,
       isReformulation,
+      reranked,
     };
+  }
+
+  /**
+   * Asks the backend to optionally reorder the top candidates with Gemini.
+   * Any failure, timeout, disabled flag, or malformed response leaves the
+   * vector-score order untouched so search never fails because of reranking.
+   */
+  private async rerankHits(
+    query: string,
+    sorted: SermonMoment[],
+  ): Promise<{ hits: SermonMoment[]; reranked: boolean }> {
+    const head = sorted.filter((h) => h.id.trim().length > 0).slice(0, RERANK_CANDIDATES);
+    if (head.length < MIN_RERANK_CANDIDATES) {
+      return { hits: sorted, reranked: false };
+    }
+    try {
+      const res = await firstValueFrom(
+        this.api
+          .post<RerankResponse>('/api/sermon-rag/rerank', {
+            query: query.slice(0, 1000),
+            ids: head.map((h) => h.id),
+          })
+          .pipe(timeout(RERANK_TIMEOUT_MS)),
+      );
+      if (
+        res?.reranked !== true ||
+        !Array.isArray(res.order) ||
+        !res.order.every((id) => typeof id === 'string')
+      ) {
+        return { hits: sorted, reranked: false };
+      }
+      const byId = new Map(head.map((h) => [h.id, h]));
+      const ordered: SermonMoment[] = [];
+      const used = new Set<string>();
+      for (const id of res.order as string[]) {
+        const hit = byId.get(id);
+        if (hit && !used.has(hit.id)) {
+          used.add(hit.id);
+          ordered.push(hit);
+        }
+      }
+      if (ordered.length === 0) {
+        return { hits: sorted, reranked: false };
+      }
+      for (const hit of sorted) {
+        const key = hit.id.trim().length > 0 ? hit.id : `${hit.videoId}:${hit.startSeconds}`;
+        if (!used.has(key)) {
+          used.add(key);
+          ordered.push(hit);
+        }
+      }
+      return { hits: ordered, reranked: true };
+    } catch {
+      return { hits: sorted, reranked: false };
+    }
   }
 
   /** Tracks a click on a ranked moment result and resets reformulation tracking. */
