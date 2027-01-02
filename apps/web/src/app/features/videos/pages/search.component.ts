@@ -12,9 +12,11 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
+import { GoogleSignInButtonComponent } from '../../../core/auth/google-sign-in-button.component';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
@@ -50,6 +52,7 @@ const MAX_RECENT_SEARCHES = 20;
     SearchRecentsComponent,
     CaEmptyStateComponent,
     CaErrorStateComponent,
+    GoogleSignInButtonComponent,
     CaModalSheetComponent,
     CaButtonComponent,
     CaChipComponent,
@@ -102,6 +105,15 @@ const MAX_RECENT_SEARCHES = 20;
           <div class="centered-spinner" role="status" aria-busy="true">
             <span class="spinner" aria-hidden="true"></span>
             <span class="sr-only">Searching...</span>
+          </div>
+        } @else if (momentsAuthRequired() && resultCount() === 0) {
+          <ca-empty-state
+            icon="lock"
+            title="Sign in to search sermon moments"
+            description="Your session expired or you're signed out. Sign in with Google to search across sermon transcripts."
+          />
+          <div class="empty-actions">
+            <app-google-sign-in-button />
           </div>
         } @else if (errorMessage() && resultCount() === 0) {
           <ca-error-state [title]="errorMessage()!" (retry)="loadMore(true)" />
@@ -1537,6 +1549,7 @@ export class SearchComponent implements OnInit, OnDestroy {
   );
   readonly loading = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly momentsAuthRequired = signal<boolean>(false);
   readonly hasMore = signal<boolean>(true);
 
   private offset = 0;
@@ -1749,6 +1762,7 @@ export class SearchComponent implements OnInit, OnDestroy {
       this.clearResultSets();
       this.loadedMomentQuery.set(null);
       this.errorMessage.set(null);
+      this.momentsAuthRequired.set(false);
       this.hasMore.set(false);
       this.loading.set(false);
       return;
@@ -1762,6 +1776,7 @@ export class SearchComponent implements OnInit, OnDestroy {
       this.loadedMomentQuery.set(null);
       this.hasMore.set(true);
       this.errorMessage.set(null);
+      this.momentsAuthRequired.set(false);
       this.analytics.trackFeatureAction('video_search', 'search_query', {
         query: q,
         type: this.searchMode(),
@@ -1829,7 +1844,14 @@ export class SearchComponent implements OnInit, OnDestroy {
         this.loadedMomentQuery.set(q);
       }
 
-      if (moments.status === 'rejected' && mode === 'MOMENTS') {
+      const momentsAuthFailed =
+        moments.status === 'rejected' &&
+        moments.reason instanceof HttpErrorResponse &&
+        (moments.reason.status === 401 || moments.reason.status === 403);
+
+      if (momentsAuthFailed) {
+        this.momentsAuthRequired.set(true);
+      } else if (moments.status === 'rejected' && mode === 'MOMENTS') {
         this.errorMessage.set('Could not search sermon moments.');
       } else if (
         videos.status === 'rejected' ||

@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
@@ -103,6 +104,19 @@ describe('SearchComponent Videos & Moments Parity', () => {
       .toContain('No results for "grace"');
     expect(root.querySelector('ca-empty-state [role=status]')?.textContent)
       .not.toContain('No results for "grace".');
+  });
+
+  it('prompts to sign in instead of showing a connection error when moments search returns 401', async () => {
+    const { fixture, component } = setup();
+    const root = fixture.nativeElement as HTMLElement;
+
+    search.mockRejectedValueOnce(new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' }));
+    await component.loadMore(true);
+    fixture.detectChanges();
+
+    expect(root.querySelector('ca-error-state')).toBeNull();
+    expect(root.textContent).toContain('Sign in to search sermon moments');
+    expect(root.querySelector('app-google-sign-in-button')).not.toBeNull();
   });
 
   it('renders Search Videos heading, single Moments toggle chip, inline submit icon, and always docked bar', async () => {
