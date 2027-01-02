@@ -195,7 +195,7 @@ const MAX_RECENT_SEARCHES = 20;
                         [state]="momentNavState(idx)"
                         (click)="onMomentClick(m, idx)"
                       >
-                        <p class="moment-quote-box">“{{ m.text }}”</p>
+                        <p class="moment-quote-inline">“{{ m.text }}”</p>
                       </a>
                     }
                   </article>
@@ -770,34 +770,38 @@ const MAX_RECENT_SEARCHES = 20;
       }
 
       .moments-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-        gap: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
       }
 
       .moment-card {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 8px;
         min-inline-size: 0;
-        padding: 10px;
+        padding: 10px 12px;
         border: var(--border-hairline) solid var(--surface-border);
-        border-radius: 12px;
+        border-radius: 10px;
         background-color: var(--surface);
         overflow-wrap: anywhere;
-        transition: border-color var(--dur-fast) var(--ease-standard);
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
       }
 
       @media (hover: hover) {
         .moment-card:hover {
           border-color: var(--accent);
+          background-color: var(--surface-variant);
         }
       }
 
       .moment-card-top {
         display: flex;
-        align-items: flex-start;
-        gap: 8px;
+        align-items: center;
+        gap: 10px;
+        flex: 1;
         min-width: 0;
       }
 
@@ -817,8 +821,8 @@ const MAX_RECENT_SEARCHES = 20;
       }
 
       .moment-thumb-wrap {
-        width: 58px;
-        height: 44px;
+        width: 80px;
+        height: 45px;
         flex-shrink: 0;
         border-radius: var(--radius-sm);
         overflow: hidden;
@@ -845,7 +849,7 @@ const MAX_RECENT_SEARCHES = 20;
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 2px;
       }
 
       .moment-title {
@@ -854,10 +858,9 @@ const MAX_RECENT_SEARCHES = 20;
         font-weight: 600;
         line-height: 1.3;
         color: var(--on-surface);
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
+        white-space: nowrap;
         overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .moment-sub {
@@ -867,6 +870,17 @@ const MAX_RECENT_SEARCHES = 20;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      .moment-quote-inline {
+        margin: 4px 0 0;
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--on-surface-muted);
+        display: -webkit-box;
+        -webkit-line-clamp: 4;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
       }
 
       .moment-share-btn {
@@ -1562,7 +1576,7 @@ export class SearchComponent implements OnInit, OnDestroy {
   readonly momentResults = signal<SermonMoment[]>([]);
   private readonly loadedMomentQuery = signal<string | null>(null);
   readonly momentPrompt = computed(() =>
-    (this.searchMode() === 'ALL' || this.searchMode() === 'MOMENTS') &&
+    this.searchMode() === 'MOMENTS' &&
       !this.shortsOnlyMode() &&
       this.loadedMomentQuery() === this.query().trim()
       ? rankMomentPromptSources(this.momentResults())
@@ -1806,7 +1820,7 @@ export class SearchComponent implements OnInit, OnDestroy {
       const mode = this.searchMode();
       const wantsVideos = !this.shortsOnlyMode() && mode === 'ALL';
       const wantsShorts = this.shortsOnlyMode() || mode === 'SHORT' || mode === 'ALL';
-      const wantsMoments = !this.shortsOnlyMode() && (mode === 'MOMENTS' || mode === 'ALL');
+      const wantsMoments = !this.shortsOnlyMode() && mode === 'MOMENTS';
 
       const [videos, shorts, moments] = await Promise.allSettled([
         wantsVideos

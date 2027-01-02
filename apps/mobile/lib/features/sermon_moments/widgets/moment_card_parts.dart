@@ -86,7 +86,7 @@ class MomentThumbnail extends StatelessWidget {
   }
 }
 
-/// Clean transcript quote block.
+/// Clean transcript quote block (4 lines max, flush-left below thumbnail).
 class MomentQuote extends StatelessWidget {
   final String quote;
   const MomentQuote({super.key, required this.quote});
@@ -94,23 +94,15 @@ class MomentQuote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final base = Theme.of(context)
-        .textTheme
-        .bodyMedium
-        ?.copyWith(color: tokens.onSurface, height: 1.45);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: tokens.surfaceVariant,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        '“${quote.trim()}”',
-        style: base,
-        maxLines: 6,
-        overflow: TextOverflow.ellipsis,
-      ),
+    final base = Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: tokens.onSurfaceMuted,
+          height: 1.4,
+        );
+    return Text(
+      '“${quote.trim()}”',
+      style: base,
+      maxLines: 4,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
