@@ -38,7 +38,7 @@ import { SongsService } from '../services/songs.service';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="max-width-box songs-page">
+    <div class="max-width-box max-width-box--standard songs-page">
       <header class="page-head">
         <div class="title-col">
           <div class="title-row">

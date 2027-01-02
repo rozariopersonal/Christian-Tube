@@ -119,6 +119,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 )
               else if (_isSearching)
                 IconButton(
+                  tooltip: 'Close search',
                   icon: const Icon(Icons.close),
                   onPressed: () {
                     setState(() {

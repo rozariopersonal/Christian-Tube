@@ -185,21 +185,34 @@ class VideoMiniPlayerDock extends StatelessWidget {
         final tokens = context.tokens;
         return LayoutBuilder(
           builder: (context, constraints) {
-            final width = math.min(400.0, constraints.maxWidth - 24);
+            final maxCap = constraints.maxWidth >= 600 ? 320.0 : 260.0;
+            final width = math.min(maxCap, constraints.maxWidth - 24);
             if (width < 200) return const SizedBox.shrink();
-            final height = math.max(200.0, width * 9 / 16);
+            final height = width * 9 / 16;
             return Align(
               alignment: Alignment.centerRight,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                 child: Material(
-                  color: tokens.surface,
-                  elevation: 6,
+                  color: tokens.surfaceElevated,
+                  elevation: 3,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: tokens.surfaceBorder),
+                  ),
                   child: SizedBox(
                     width: width,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        SizedBox(
+                          height: height,
+                          child: KeyedSubtree(
+                            key: ValueKey('mini-video-${session.id}'),
+                            child: _buildPlayer(session),
+                          ),
+                        ),
                         Row(
                           children: [
                             const SizedBox(width: 12),
@@ -232,13 +245,6 @@ class VideoMiniPlayerDock extends StatelessWidget {
                               icon: const Icon(Icons.close),
                             ),
                           ],
-                        ),
-                        SizedBox(
-                          height: height,
-                          child: KeyedSubtree(
-                            key: ValueKey('mini-video-${session.id}'),
-                            child: _buildPlayer(session),
-                          ),
                         ),
                       ],
                     ),

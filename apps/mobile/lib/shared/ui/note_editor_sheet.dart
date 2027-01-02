@@ -89,7 +89,7 @@ class NoteEditorSheet extends StatefulWidget {
     return showDialog<NoteEditorResult>(
       context: context,
       builder: (_) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
           constraints: const BoxConstraints(
@@ -172,7 +172,7 @@ class _NoteEditorSheetState extends State<NoteEditorSheet> {
               children: [
                 Center(
                   child: Container(
-                    width: 36,
+                    width: 32,
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 10),
                     decoration: BoxDecoration(

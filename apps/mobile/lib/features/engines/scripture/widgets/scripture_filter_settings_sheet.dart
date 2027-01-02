@@ -192,7 +192,7 @@ class _ScriptureFilterSettingsSheetState
           // 1. Drag Handle
           Center(
             child: Container(
-              width: 38,
+              width: 32,
               height: 4,
                         decoration: BoxDecoration(
                           color: tokens.onSurfaceDisabled.withValues(alpha: 0.4),
@@ -347,11 +347,8 @@ class _ScriptureFilterSettingsSheetState
                       height: 48,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: tokens.accent,
-                          foregroundColor: tokens.background,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
+                          backgroundColor: tokens.accentText,
+                          foregroundColor: AppTokens.foregroundOn(tokens.accentText),
                           elevation: 0,
                         ),
                         onPressed: _applyAndClose,

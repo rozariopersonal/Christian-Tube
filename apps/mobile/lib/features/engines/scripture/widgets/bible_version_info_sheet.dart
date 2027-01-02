@@ -74,7 +74,7 @@ class BibleVersionInfoSheet extends StatelessWidget {
           // Drag handle for bottom sheet
           Center(
             child: Container(
-              width: 40,
+              width: 32,
               height: 4,
               decoration: BoxDecoration(
                 color: tokens.onSurfaceDisabled,

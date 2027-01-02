@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/dimens.dart';
 import '../../../core/layout/content_width.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/action_icon_button.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/playback_state.dart';
@@ -30,9 +31,12 @@ class MiniAudioPlayer extends StatelessWidget {
     if (track == null) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
-    final accentBg = theme.colorScheme.primary;
-    final onAccent = theme.colorScheme.onPrimary;
-    final onAccentMuted = onAccent.withValues(alpha: 0.78);
+    final tokens = context.tokens;
+    final surfaceBg = tokens.surfaceElevated;
+    final onSurface = tokens.onSurface;
+    final onSurfaceMuted = tokens.onSurfaceMuted;
+    final accentFill = tokens.accentText;
+    final onAccentFill = AppTokens.foregroundOn(accentFill);
 
     final dateText = formatIndianDate(track.publishedAt);
     final elapsedText = formatDurationClock(state.position.inSeconds);
@@ -81,12 +85,12 @@ class MiniAudioPlayer extends StatelessWidget {
                     }
                   },
                   child: Material(
-                    color: accentBg,
+                    color: surfaceBg,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(color: onAccent.withValues(alpha: 0.18)),
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: tokens.surfaceBorder),
                     ),
-                    elevation: 4,
+                    elevation: 3,
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () => FullAudioPlayerSheet.show(context),
@@ -98,10 +102,10 @@ class MiniAudioPlayer extends StatelessWidget {
                             // Drag handle hint
                             Center(
                               child: Container(
-                                width: 30,
-                                height: 3,
+                                width: 32,
+                                height: 4,
                                 decoration: BoxDecoration(
-                                  color: onAccent.withValues(alpha: 0.42),
+                                  color: tokens.surfaceBorderStrong,
                                   borderRadius: BorderRadius.circular(2),
                                 ),
                               ),
@@ -124,7 +128,7 @@ class MiniAudioPlayer extends StatelessWidget {
                                                 ? Icons.equalizer_rounded
                                                 : Icons.graphic_eq_rounded,
                                             size: 15,
-                                            color: onAccent,
+                                            color: accentFill,
                                           ),
                                           const SizedBox(width: 6),
                                           Expanded(
@@ -133,12 +137,12 @@ class MiniAudioPlayer extends StatelessWidget {
                                               style: theme.textTheme.bodyMedium
                                                       ?.copyWith(
                                                     fontWeight: FontWeight.w600,
-                                                    color: onAccent,
+                                                    color: onSurface,
                                                   ) ??
                                                   TextStyle(
                                                     fontSize: 14,
                                                     fontWeight: FontWeight.w600,
-                                                    color: onAccent,
+                                                    color: onSurface,
                                                   ),
                                             ),
                                           ),
@@ -150,7 +154,7 @@ class MiniAudioPlayer extends StatelessWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: theme.textTheme.bodySmall
-                                            ?.copyWith(color: onAccentMuted),
+                                            ?.copyWith(color: onSurfaceMuted),
                                       ),
                                     ],
                                   ),
@@ -163,7 +167,7 @@ class MiniAudioPlayer extends StatelessWidget {
                                     child: Icon(
                                       Icons.queue_music_rounded,
                                       size: 20,
-                                      color: onAccentMuted,
+                                      color: onSurfaceMuted,
                                     ),
                                   ),
                                   tooltip: 'Playback Queue',
@@ -181,7 +185,7 @@ class MiniAudioPlayer extends StatelessWidget {
                                         height: 18,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2.2,
-                                          color: onAccent,
+                                          color: accentFill,
                                         ),
                                       ),
                                     ),
@@ -196,7 +200,7 @@ class MiniAudioPlayer extends StatelessWidget {
                                       dimension: 34,
                                       child: DecoratedBox(
                                         decoration: ShapeDecoration(
-                                          color: onAccent,
+                                          color: accentFill,
                                           shape: const CircleBorder(),
                                         ),
                                         child: Icon(
@@ -204,7 +208,7 @@ class MiniAudioPlayer extends StatelessWidget {
                                               ? Icons.pause_rounded
                                               : Icons.play_arrow_rounded,
                                           size: 19,
-                                          color: accentBg,
+                                          color: onAccentFill,
                                         ),
                                       ),
                                     ),
@@ -214,7 +218,7 @@ class MiniAudioPlayer extends StatelessWidget {
                                   icon: Icon(
                                     Icons.close_rounded,
                                     size: 18,
-                                    color: onAccentMuted,
+                                    color: onSurfaceMuted,
                                   ),
                                   tooltip: 'Close player',
                                   onPressed: () {
@@ -236,11 +240,9 @@ class MiniAudioPlayer extends StatelessWidget {
                               child: LinearProgressIndicator(
                                 value: state.progress,
                                 minHeight: 2.5,
-                                backgroundColor: onAccent.withValues(
-                                  alpha: 0.25,
-                                ),
+                                backgroundColor: tokens.surfaceBorder,
                                 valueColor: AlwaysStoppedAnimation<Color>(
-                                  onAccent,
+                                  accentFill,
                                 ),
                               ),
                             ),
@@ -250,14 +252,14 @@ class MiniAudioPlayer extends StatelessWidget {
                             AudioTrackActionIcons(
                               track: track,
                               positionSeconds: state.position.inSeconds,
-                              foregroundColor: onAccentMuted,
+                              foregroundColor: onSurfaceMuted,
                               trailing: Flexible(
                                 child: Text(
                                   track.seriesTitle,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.labelSmall?.copyWith(
-                                    color: onAccentMuted,
+                                    color: onSurfaceMuted,
                                   ),
                                 ),
                               ),

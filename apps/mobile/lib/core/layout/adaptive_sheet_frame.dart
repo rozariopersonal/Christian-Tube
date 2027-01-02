@@ -2,18 +2,18 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
+import 'adaptivity.dart';
 import 'content_width.dart';
 
-/// Unified bottom sheet shell adhering to the repository's Responsive & Adaptive
+/// Unified modal sheet shell adhering to the repository's Responsive & Adaptive
 /// UI standard and M3 token system.
 ///
 /// Features:
-/// - Guaranteed bottom anchoring via `Align(alignment: Alignment.bottomCenter, heightFactor: 1.0)`
-///   (prevents sheets from flying to the top of the viewport or expanding to 100% height).
+/// - Bottom-anchored on `compact` (`<600dp`), centered floating modal on `medium`+ (`>=600dp`).
 /// - Clamped width (max 640dp on tablets/desktop, 100% on phones).
-/// - Clamped height (max [maxHeightFactor] of screen height, default 88%).
+/// - Clamped height (max [maxHeightFactor] of screen height, default 88% compact / 85% medium+).
 /// - Automatic keyboard avoidance via [AnimatedPadding].
-/// - Consistent glassmorphic frosted surface, 24dp top radius, and accessible drag handle.
+/// - Opaque `tokens.surface` default (opt-in frosted `glass`), `24dp` radius, and `32×4` drag handle.
 class AdaptiveSheetFrame extends StatelessWidget {
   final Widget child;
   final Widget? header;
@@ -40,8 +40,13 @@ class AdaptiveSheetFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final isDark = context.isDark;
+    final isCompact = ScreenClass.of(context).isCompact;
     final screenHeight = MediaQuery.sizeOf(context).height;
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final effectiveHeightFactor = isCompact ? maxHeightFactor : (maxHeightFactor > 0.85 ? 0.85 : maxHeightFactor);
+    final effectiveRadius = isCompact
+        ? const BorderRadius.vertical(top: Radius.circular(24))
+        : BorderRadius.circular(24);
 
     final sheetBg = backgroundColor ??
         (glass
@@ -58,7 +63,7 @@ class AdaptiveSheetFrame extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showDragHandle)
+            if (showDragHandle && isCompact)
               Center(
                 child: Container(
                   width: 32,
@@ -78,12 +83,12 @@ class AdaptiveSheetFrame extends StatelessWidget {
     );
 
     return Align(
-      alignment: Alignment.bottomCenter,
+      alignment: isCompact ? Alignment.bottomCenter : Alignment.center,
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: maxWidth,
-          maxHeight: screenHeight * maxHeightFactor,
+          maxHeight: screenHeight * effectiveHeightFactor,
         ),
         child: AnimatedPadding(
           duration: const Duration(milliseconds: 180),
@@ -92,25 +97,25 @@ class AdaptiveSheetFrame extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               color: sheetBg,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(
-                top: BorderSide(color: tokens.surfaceBorder, width: 1.0),
-                left: BorderSide(color: tokens.surfaceBorder, width: 0.5),
-                right: BorderSide(color: tokens.surfaceBorder, width: 0.5),
-              ),
+              borderRadius: effectiveRadius,
+              border: isCompact
+                  ? Border(
+                      top: BorderSide(color: tokens.surfaceBorder, width: 1.0),
+                      left: BorderSide(color: tokens.surfaceBorder, width: 0.5),
+                      right: BorderSide(color: tokens.surfaceBorder, width: 0.5),
+                    )
+                  : Border.all(color: tokens.surfaceBorder, width: 1.0),
               boxShadow: [
                 BoxShadow(
                   color: tokens.scrim
                       .withValues(alpha: isDark ? 0.40 : 0.12),
                   blurRadius: 24,
-                  offset: const Offset(0, -6),
+                  offset: isCompact ? const Offset(0, -6) : const Offset(0, 12),
                 ),
               ],
             ),
             child: ClipRRect(
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius: effectiveRadius,
               child: glass
                   ? BackdropFilter(
                       filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),

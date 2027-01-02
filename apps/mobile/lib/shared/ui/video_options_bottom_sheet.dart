@@ -44,7 +44,7 @@ class VideoOptionsBottomSheet extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: tokens.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => VideoOptionsBottomSheet(
         video: video,
@@ -80,7 +80,7 @@ class VideoOptionsBottomSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 40,
+              width: 32,
               height: 4,
               decoration: BoxDecoration(
                 color: tokens.onSurfaceDisabled.withValues(alpha: 0.4),

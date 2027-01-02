@@ -115,6 +115,7 @@ export interface BibleVersionSelectionEvent {
                       type="button"
                       class="pin-btn"
                       title="Make Primary (pin to top)"
+                      aria-label="Make Primary"
                       [disabled]="isUnavailable(v.id)"
                       (click)="$event.stopPropagation(); onMakePrimary(v.id)"
                     >

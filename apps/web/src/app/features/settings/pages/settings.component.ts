@@ -58,7 +58,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <div class="account-row">
             <div class="account-left">
               @if (user.photoUrl) {
-                <img class="avatar" [src]="user.photoUrl" [alt]="user.displayName" />
+                <img class="avatar" [src]="user.photoUrl" [alt]="user.displayName" (error)="$any($event.target).style.display='none'" />
               } @else {
                 <span class="avatar fallback">{{ user.displayName.slice(0, 1).toUpperCase() }}</span>
               }

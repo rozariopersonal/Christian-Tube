@@ -144,7 +144,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
                 (clicked)="selectChannel(ch.id)"
               >
                 @if (ch.avatarUrl) {
-                  <img chipAvatar class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                  <img chipAvatar class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" (error)="$any($event.target).style.display='none'" />
                 } @else {
                   <span chipAvatar class="chip-avatar fallback">
                     {{ ch.title.slice(0, 1).toUpperCase() }}
@@ -241,7 +241,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
                         [src]="short.thumbnailUrl"
                         [alt]="short.title"
                         loading="lazy"
-                      />
+                      (error)="$any($event.target).style.display='none'" />
                       <app-video-watched-overlays [videoId]="short.id" />
                     </div>
                     <h3 class="shelf-card-title">{{ short.title }}</h3>

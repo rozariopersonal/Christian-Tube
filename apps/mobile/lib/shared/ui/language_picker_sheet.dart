@@ -166,7 +166,7 @@ class _LanguagePickerSheetState extends State<LanguagePickerSheet> {
             const SizedBox(height: 12),
             Center(
               child: Container(
-                width: 36,
+                width: 32,
                 height: 4,
                 decoration: BoxDecoration(
                   color: tokens.surfaceBorder,
@@ -388,11 +388,9 @@ class _LanguagePickerSheetState extends State<LanguagePickerSheet> {
                   Expanded(
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor: tokens.accent,
+                        backgroundColor: tokens.accentText,
+                        foregroundColor: AppTokens.foregroundOn(tokens.accentText),
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
                       ),
                       onPressed: _applyAndClose,
                       icon: const Icon(Icons.done_all_rounded, size: 18),

@@ -99,7 +99,7 @@ class _PlaybackQueueSheetBodyState extends State<_PlaybackQueueSheetBody> {
                 const SizedBox(height: 12),
                 Center(
                   child: Container(
-                    width: 36,
+                    width: 32,
                     height: 4,
                     decoration: BoxDecoration(
                       color: tokens.surfaceBorder,

@@ -174,7 +174,7 @@ class _VoiceFeedbackSheetState extends State<VoiceFeedbackSheet> {
                         // Drag Handle
                         Center(
                           child: Container(
-                            width: 38,
+                            width: 32,
                             height: 4,
                             decoration: BoxDecoration(
                               color: tokens.onSurfaceDisabled

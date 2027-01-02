@@ -39,7 +39,7 @@ class WftwFilterSheet extends StatelessWidget {
           // Drag Handle
           Center(
             child: Container(
-              width: 36,
+              width: 32,
               height: 4,
               decoration: BoxDecoration(
                 color: tokens.onSurfaceDisabled,

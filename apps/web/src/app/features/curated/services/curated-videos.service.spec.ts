@@ -176,5 +176,13 @@ describe('CuratedVideosService', () => {
     await relPromise;
     expect(TestBed.inject(AuthService).isAdmin()).toBe(false);
   });
+
+  it('returns an empty list when fetchPublicGroups fails', async () => {
+    const pubPromise = service.fetchPublicGroups(true);
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/video-groups'))
+      .flush('Server error', { status: 500, statusText: 'Internal Server Error' });
+    expect(await pubPromise).toEqual([]);
+  });
 });
 

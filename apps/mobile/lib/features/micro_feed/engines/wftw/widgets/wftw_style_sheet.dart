@@ -70,7 +70,7 @@ class _WftwStyleSheetState extends State<WftwStyleSheet> {
         children: [
           Center(
             child: Container(
-              width: 36,
+              width: 32,
               height: 4,
               decoration: BoxDecoration(
                 color: tokens.onSurfaceDisabled,
@@ -229,11 +229,11 @@ class _WftwStyleSheetState extends State<WftwStyleSheet> {
                                     right: 4,
                                     child: CircleAvatar(
                                       radius: 8,
-                                      backgroundColor: tokens.accent,
+                                      backgroundColor: tokens.accentText,
                                       child: Icon(
                                         Icons.check,
                                         size: 11,
-                                        color: tokens.scrim,
+                                        color: AppTokens.foregroundOn(tokens.accentText),
                                       ),
                                     ),
                                   ),

@@ -47,6 +47,7 @@ class CompareVersionPickerSheet extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: 'Close',
                 icon: Icon(Icons.close, color: tokens.onSurfaceMuted, size: 20),
                 onPressed: () => Navigator.pop(context),
               ),

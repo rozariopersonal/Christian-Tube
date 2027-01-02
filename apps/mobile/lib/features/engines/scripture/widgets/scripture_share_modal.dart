@@ -61,7 +61,8 @@ class ScriptureShareModal extends StatelessWidget {
           ],
         ),
         padding: const EdgeInsets.all(20),
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             // Header
@@ -84,11 +85,10 @@ class ScriptureShareModal extends StatelessWidget {
                   ],
                 ),
                 IconButton(
+                  tooltip: 'Close',
                   icon: Icon(Icons.close_rounded,
                       color: tokens.onSurfaceMuted, size: 20),
                   onPressed: () => Navigator.pop(context),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
                 ),
               ],
             ),
@@ -183,18 +183,16 @@ class ScriptureShareModal extends StatelessWidget {
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: tokens.accent,
-                      foregroundColor: tokens.scrim,
+                      backgroundColor: tokens.accentText,
+                      foregroundColor: AppTokens.foregroundOn(tokens.accentText),
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                     ),
                   ),
                 ),
               ],
             ),
           ],
+        ),
         ),
       ),
     );

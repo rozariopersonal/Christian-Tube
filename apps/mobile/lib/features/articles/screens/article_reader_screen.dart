@@ -827,8 +827,8 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                 icon: const Icon(Icons.refresh_rounded),
                 label: Text(l10n?.retry ?? 'Retry'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: tokens.accent,
-                  foregroundColor: tokens.background,
+                  backgroundColor: tokens.accentText,
+                  foregroundColor: AppTokens.foregroundOn(tokens.accentText),
                 ),
               ),
             ],

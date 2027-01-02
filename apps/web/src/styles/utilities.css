@@ -258,44 +258,6 @@ a {
   accent-color: var(--accent);
 }
 
-/* AGENTS.md Rule 6: Modals / sheets capped at 640px on medium+ */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal-backdrop);
-  background-color: var(--barrier);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.modal-panel {
-  width: 100%;
-  max-width: 640px;
-  max-height: 88dvh;
-  background-color: var(--surface);
-  color: var(--on-surface);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  border: var(--border-hairline) solid var(--surface-border);
-  box-shadow: var(--shadow-4);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  display: flex;
-  flex-direction: column;
-}
-
-@media (min-width: 600px) {
-  .modal-backdrop {
-    align-items: center;
-    padding: var(--space-6);
-  }
-
-  .modal-panel {
-    max-height: 85dvh;
-    border-radius: var(--radius-xl);
-  }
-}
-
 /* Reusable Route, List & Content Transitions */
 @keyframes caPageForwardIn {
   from {
@@ -343,10 +305,6 @@ a {
 
 .ca-page-forward {
   animation: caPageForwardIn var(--dur-emphasis) var(--ease-decelerate) both;
-}
-
-.ca-page-back {
-  animation: caPageBackIn var(--dur-normal) var(--ease-decelerate) both;
 }
 
 .ca-stagger-item {
