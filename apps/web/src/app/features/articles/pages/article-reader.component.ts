@@ -172,6 +172,7 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
                 type="button"
                 class="icon-btn"
                 title="Share article link"
+                aria-label="Share article link"
                 (click)="shareArticle()"
               >
                 <span class="material-symbols-rounded">share</span>
@@ -180,6 +181,7 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
                 type="button"
                 class="icon-btn aa-btn"
                 title="Display & Layout"
+                aria-label="Display & Layout"
                 (click)="showAppearance.set(true)"
               >
                 Aa
@@ -188,6 +190,7 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
                 type="button"
                 class="icon-btn"
                 title="Focus mode (F)"
+                aria-label="Focus mode"
                 (click)="immersive.set(true)"
               >
                 <span class="material-symbols-rounded">fullscreen</span>
@@ -201,6 +204,7 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
           type="button"
           class="exit-focus-btn"
           title="Exit focus mode (Esc / F)"
+          aria-label="Exit focus mode"
           (click)="immersive.set(false)"
         >
           <span class="material-symbols-rounded">fullscreen_exit</span>
@@ -485,8 +489,8 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
         top: var(--shell-top-offset);
         z-index: var(--z-topbar);
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(var(--blur-md));
+        -webkit-backdrop-filter: blur(var(--blur-md));
         border-bottom: 1px solid var(--reader-border, var(--surface-border));
       }
 
@@ -1072,8 +1076,8 @@ import { CaToastService } from '../../../shared/ui/feedback/ca-toast.service';
         padding: 10px 20px;
         margin-top: 8px;
         border-radius: var(--radius-pill);
-        background-color: var(--accent);
-        color: var(--on-accent, var(--bg));
+        background-color: var(--accent-text);
+        color: var(--on-accent);
         font-size: 14px;
         font-weight: 600;
         cursor: pointer;

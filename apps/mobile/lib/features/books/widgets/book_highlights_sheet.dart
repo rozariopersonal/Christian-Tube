@@ -114,7 +114,7 @@ class _BookHighlightsSheetState extends State<BookHighlightsSheet> {
         children: [
           Center(
             child: Container(
-              width: 36,
+              width: 32,
               height: 4,
               margin: const EdgeInsets.only(bottom: 14),
               decoration: BoxDecoration(
@@ -138,6 +138,7 @@ class _BookHighlightsSheetState extends State<BookHighlightsSheet> {
                 ),
               ),
               IconButton(
+                tooltip: 'Close',
                 icon: Icon(Icons.close, color: tokens.onSurfaceMuted),
                 onPressed: () => Navigator.of(context).pop(),
               ),

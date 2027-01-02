@@ -25,10 +25,7 @@ class AudioTrackDownloadControl extends StatelessWidget {
     if (kIsWeb) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTokens.dark
-            : AppTokens.light);
+    final tokens = context.tokens;
     final downloadService = AudioDownloadService.instance;
 
     final double iconSize = compact ? 20.0 : 22.0;

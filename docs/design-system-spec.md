@@ -107,13 +107,13 @@ Naming convention:
 
 | Enum Key | Display Name | Base Hex (`--accent`) | Computed `--on-accent` | Notes |
 |---|---|---|---|---|
-| `blue` *(default)* | Sapphire Blue | `#3B82F6` | `#0F172A` *(lum > 0.179)* / check contrast | Default accent |
+| `blue` *(default)* | Sapphire Blue | `#3B82F6` | `#000000` *(lum > 0.179)* | Default accent |
 | `red` | Royal Crimson | `#DC2626` | `#FFFFFF` | — |
-| `green` | Emerald Green | `#10B981` | `#0F172A` | High-luminance -> dark ink on filled controls |
-| `purple` | Violet Purple | `#8B5CF6` | `#FFFFFF` | — |
-| `amber` | Warm Amber | `#F59E0B` | `#0F172A` | High-luminance -> dark ink on filled controls |
-| `pink` | Rose Pink | `#EC4899` | `#FFFFFF` | — |
-| `teal` | Cyan Teal | `#06B6D4` | `#0F172A` | High-luminance -> dark ink on filled controls |
+| `green` | Emerald Green | `#10B981` | `#000000` | High-luminance -> `#000000` ink on filled controls |
+| `purple` | Violet Purple | `#8B5CF6` | `#000000` | `#000000` hits `4.96:1` (`#0F172A` = `4.22:1`, `#FFFFFF` = `4.23:1`) |
+| `amber` | Warm Amber | `#F59E0B` | `#000000` | High-luminance -> `#000000` ink on filled controls |
+| `pink` | Rose Pink | `#EC4899` | `#000000` | High-luminance -> `#000000` ink on filled controls |
+| `teal` | Cyan Teal | `#06B6D4` | `#000000` | High-luminance -> `#000000` ink on filled controls |
 | `youtubeBlack` | YouTube Black | `#000000` | `#FFFFFF` | Resolves to `onSurface` ink in dark/AMOLED themes |
 | `midnightBlue` | Midnight Blue | `#1E40AF` | `#FFFFFF` | — |
 | `forestGreen` | Forest Green | `#166534` | `#FFFFFF` | — |
@@ -126,23 +126,27 @@ Naming convention:
 - `--accent-hover` / `tokens.accentHover`: `color-mix(in srgb, var(--accent) 88%, var(--on-surface))`.
 - `--accent-pressed` / `tokens.accentPressed`: `color-mix(in srgb, var(--accent) 78%, var(--on-surface))`.
 - `--accent-text` / `tokens.accentText`: Contrast-adjusted accent blended toward `onSurface` until `>= 4.5:1` against `bg`, `surface`, and `surfaceVariant`. **Canonical primary fill for filled buttons and selected solid chips on both platforms.**
-- `--on-accent` / `tokens.onAccent`: Computed at runtime via the **WCAG relative luminance threshold `0.179`** (`#0F172A` on Web / dark ink on Flutter when `> 0.179`, else `#FFFFFF`). Both platforms **must** use the same `0.179` threshold — do not use `0.35` or `0.45`.
+- `--on-accent` / `tokens.onAccent`: Computed at runtime via the **WCAG relative luminance threshold `0.179`** (`#000000` when `> 0.179`, else `#FFFFFF`). Both platforms **must** use the same `0.179` threshold — do not use `0.35` or `0.45`.
 
 #### C. Semantic Status Tokens
 
 | Role | CSS Variable | Flutter Token | Light | Dark / AMOLED | Usage |
 |---|---|---|---|---|---|
-| Error | `--error` | `error` | `#DC2626` | `#F87171` | Validation errors, destructive buttons, LIVE badge |
-| Error Soft | `--error-soft` | `errorSoft` | `rgba(220, 38, 38, 0.12)` | `rgba(248, 113, 113, 0.16)` | Error banner fill, destructive hover |
+| Favourite | `--favourite` | `favourite` | `#BE123C` | `#FDA4AF` | Favourite toggle & heart indicators |
+| Favourite Soft | `--favourite-soft` | `favourite.withValues(alpha: 0.12/0.16)` | `rgba(190, 18, 60, 0.12)` | `rgba(253, 164, 175, 0.16)` | Favourite chip/pill fill |
+| Watch Later | `--watch-later` | `watchLater` | `#92400E` | `#FBBF24` | Watch Later toggle & clock indicators |
+| Watch Later Soft | `--watch-later-soft` | `watchLater.withValues(alpha: 0.12/0.16)` | `rgba(146, 64, 14, 0.12)` | `rgba(251, 191, 36, 0.16)` | Watch Later chip/pill fill |
+| Error | `--error` | `error` | `#B91C1C` | `#FCA5A5` | Validation errors, destructive buttons, LIVE badge |
+| Error Soft | `--error-soft` | `errorSoft` | `rgba(185, 28, 28, 0.12)` | `rgba(252, 165, 165, 0.16)` | Error banner fill, destructive hover |
 | On Error | `--on-error` | `onError` | `#FFFFFF` | `#450A0A` | Foreground on filled error |
-| Success | `--success` | `success` | `#16A34A` | `#4ADE80` | Downloads complete, saved states |
-| Success Soft | `--success-soft` | `successSoft` | `rgba(22, 163, 74, 0.12)` | `rgba(74, 222, 128, 0.16)` | Success pill/banner fill |
+| Success | `--success` | `success` | `#166534` | `#4ADE80` | Downloads complete, saved states |
+| Success Soft | `--success-soft` | `successSoft` | `rgba(22, 101, 52, 0.12)` | `rgba(74, 222, 128, 0.16)` | Success pill/banner fill |
 | On Success | `--on-success` | `onSuccess` | `#FFFFFF` | `#052E16` | Foreground on filled success |
-| Warning | `--warning` | `warning` | `#D97706` | `#FBBF24` | Offline notice, storage warnings |
-| Warning Soft | `--warning-soft` | `warningSoft` | `rgba(217, 119, 6, 0.12)` | `rgba(251, 191, 36, 0.16)` | Warning pill/banner fill |
+| Warning | `--warning` | `warning` | `#92400E` | `#FBBF24` | Offline notice, storage warnings |
+| Warning Soft | `--warning-soft` | `warningSoft` | `rgba(146, 64, 14, 0.12)` | `rgba(251, 191, 36, 0.16)` | Warning pill/banner fill |
 | On Warning | `--on-warning` | `onWarning` | `#FFFFFF` | `#451A03` | Foreground on filled warning |
-| Info | `--info` | `info` | `#2563EB` | `#60A5FA` | Sync status, informational banners |
-| Info Soft | `--info-soft` | `infoSoft` | `rgba(37, 99, 235, 0.12)` | `rgba(96, 165, 250, 0.16)` | Info banner fill |
+| Info | `--info` | `info` | `#1D4ED8` | `#93C5FD` | Sync status, informational banners |
+| Info Soft | `--info-soft` | `infoSoft` | `rgba(29, 78, 216, 0.12)` | `rgba(147, 197, 253, 0.16)` | Info banner fill |
 | On Info | `--on-info` | `onInfo` | `#FFFFFF` | `#172554` | Foreground on filled info |
 
 > **Red Accent vs. Semantic Error Differentiation:** When the user selects `AppColorTheme.red` (`#DC2626`), Light mode `--error` automatically deepens to `#991B1B` (Crimson 800), and all error states **must** pair color with a semantic icon (`error_outline`) and `--error-soft` container tint so destructive/error feedback is never confused with primary accent actions.
@@ -587,7 +591,7 @@ The subsections below provide a quick summary index; the linked files above are 
 - **Rules:** Mobile enforces `automaticallyImplyLeading: false` (flush-left title). At `< 360px`, trailing actions beyond 1 collapse into an `AppPopover` overflow menu (`more_vert`).
 
 #### 24. `AppBottomNav` (`app-bottom-nav`)
-- **Anatomy:** Height `64px + safe-area-inset-bottom`, bg `--surface`, top `1px solid --surface-border`, `--z-bottom-nav`. Max **6 destinations** (no horizontal scrolling). Active item shows `44×30px` pill (`--accent-soft`), filled `24px` icon (`--accent`), `labelSm` (`--accent`).
+- **Anatomy:** Height `64px + safe-area-inset-bottom`, bg `--surface`, top `1px solid --surface-border`, `--z-bottom-nav`. Max **6 destinations** (no horizontal scrolling). Active item shows `48×28px` pill Web / M3 `StadiumBorder` pill Flutter (`--accent-soft`), filled `24px` icon (`--accent-text`), `labelSm` (`--accent-text`).
 
 #### 25. `AppNavRail` & `AppSidebar` (`app-nav-rail`)
 - **Collapsed (`76px`):** Vertical icon stack, `56×32px` active pill (`--accent-soft`), `labelSm` below icon, `1px` right `--surface-border`.
@@ -615,13 +619,13 @@ The subsections below provide a quick summary index; the linked files above are 
 
 #### 31. `AppModalSheet` (`AdaptiveSheetFrame` / `app-modal-sheet`)
 - **Adaptive Behavior:**
-  - `compact`: Bottom sheet, top corners `--radius-xl` (`24px`), `38×4px` centered drag handle (`--surface-border-strong`), max-height `88dvh`, frosted `--blur-md` surface, keyboard-aware bottom padding.
-  - `medium`/`expanded`: Centered modal dialog, `max-width: 640px`, `max-height: 85dvh`, `--radius-xl`, `--shadow-4`, backdrop `--barrier`.
+  - `compact`: Bottom sheet, top corners `--radius-xl` (`24px`), `32×4px` centered drag handle (`--surface-border-strong`), max-height `88dvh`, opaque `--surface` default (`glass` opt-in frosted `--blur-md`), keyboard-aware bottom padding.
+  - `medium`/`expanded`: Centered modal dialog, `max-width: 640px`, `max-height: 85dvh`, `--radius-xl` all 4 corners, drag handle hidden, `--shadow-4`, backdrop `--barrier`.
 - **API:** `open: bool`, `title?`, `subtitle?`, `showHandle: bool = true`, `showCloseButton: bool` (default `true` on `medium`+), `dismissible: bool = true`, `headerActions` slot, `footer` slot, `(closed)`. Body is always internally scrollable with `overscroll-behavior: contain`.
 
 #### 32. `AppDialog` (`app-dialog`)
 - **Use:** Confirmations, destructive warnings, single-field prompts.
-- **Anatomy:** Centered `max-width: 440px`, `--radius-lg`, `--shadow-4`, padding `24px`, `titleMd` title, scrollable `bodyMd` content, right-aligned action row (`AppButton(ghost)` cancel + `AppButton(filled|danger)` confirm).
+- **Anatomy:** Centered `max-width: 440px`, `--radius-xl` (`24px`), `--shadow-4`, padding `24px`, `titleMd` title, scrollable `bodyMd` content, right-aligned action row (`AppButton(ghost)` cancel + `AppButton(filled|danger)` confirm). Opaque `--surface` default (`glass` opt-in).
 - **API:** `open`, `title`, `message?`, `confirmLabel`, `cancelLabel`, `tone: 'default' | 'danger'`, `loading: bool`, `(confirmed)`, `(cancelled)`.
 
 #### 33. `AppPopover` & `AppMenu` (`app-popover`, `app-menu`)

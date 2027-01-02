@@ -45,7 +45,7 @@ void showReaderAppearanceSheet(BuildContext context, ReaderAppearance appearance
             if (screen.isCompact) ...[
               Center(
                 child: Container(
-                  width: 40,
+                  width: 32,
                   height: 4,
                   decoration: BoxDecoration(
                     color: borderCol,
@@ -120,6 +120,7 @@ void showReaderAppearanceSheet(BuildContext context, ReaderAppearance appearance
                                 ),
                                 if (!screen.isCompact)
                                   IconButton(
+                                    tooltip: 'Close',
                                     icon: Icon(Icons.close, size: 20, color: mutedCol),
                                     onPressed: () => Navigator.of(ctx).pop(),
                                   ),
@@ -167,7 +168,7 @@ void showReaderAppearanceSheet(BuildContext context, ReaderAppearance appearance
       isScrollControlled: true,
       backgroundColor: sheetBg,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => Center(
         heightFactor: 1.0,

@@ -154,7 +154,7 @@ export interface BookSearchResult {
         display: block;
         font-size: 12px;
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-bottom: 4px;
       }
 

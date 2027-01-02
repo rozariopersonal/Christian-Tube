@@ -80,7 +80,7 @@ export interface ChannelModalCompletedEvent {
           @for (ch of searchResults(); track ch.id) {
             <div class="result-row" role="listitem">
               @if (ch.thumbnail) {
-                <img class="ch-avatar" [src]="ch.thumbnail" [alt]="ch.name" />
+                <img class="ch-avatar" [src]="ch.thumbnail" [alt]="ch.name" (error)="$any($event.target).style.display='none'" />
               } @else {
                 <span class="ch-avatar fallback">
                   {{ ch.name.slice(0, 1).toUpperCase() }}

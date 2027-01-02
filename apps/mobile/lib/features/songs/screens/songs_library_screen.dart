@@ -158,7 +158,10 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(backgroundColor: context.tokens.accent),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.tokens.accentText,
+              foregroundColor: AppTokens.foregroundOn(context.tokens.accentText),
+            ),
             child: const Text('Remove'),
           ),
         ],
@@ -404,7 +407,10 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
               ),
               const SizedBox(height: 16),
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: tokens.accent),
+                style: FilledButton.styleFrom(
+                  backgroundColor: tokens.accentText,
+                  foregroundColor: AppTokens.foregroundOn(tokens.accentText),
+                ),
                 onPressed: () {
                   _searchDebounceTimer?.cancel();
                   _searchController.clear();

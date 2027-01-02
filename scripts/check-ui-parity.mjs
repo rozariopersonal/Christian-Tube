@@ -103,13 +103,35 @@ if (!/--surface-elevated:\s*#ffffff;/i.test(webTokensCss)) {
 }
 
 const lightSuccess = (tokens.colors?.status?.light?.success ?? '').toUpperCase();
-if (lightSuccess !== '#15803D') {
-  fail(`tokens.json status.light.success expected #15803D, got ${lightSuccess}`);
-} else if (!/--success:\s*#15803d;/i.test(webTokensCss) || !/success\s*=\s*const Color\(0xFF15803D\)/.test(flutterTokens)) {
-  fail('Web tokens.css and Flutter app_tokens.dart light success must match #15803D');
+if (lightSuccess !== '#166534') {
+  fail(`tokens.json status.light.success expected #166534, got ${lightSuccess}`);
+} else if (!/--success:\s*#166534;/i.test(webTokensCss) || !/success\s*=\s*const Color\(0xFF166534\)/.test(flutterTokens)) {
+  fail('Web tokens.css and Flutter app_tokens.dart light success must match #166534');
 } else {
-  ok('Light success matches #15803D across tokens.json, Web, and Flutter');
+  ok('Light success matches #166534 across tokens.json, Web, and Flutter');
 }
+
+// Round-3 status color parity checks (WCAG AA >= 4.5:1 across solid & soft)
+const statusPairs = [
+  ['light', 'error', '#B91C1C', '0xFFB91C1C'],
+  ['light', 'warning', '#92400E', '0xFF92400E'],
+  ['light', 'info', '#1D4ED8', '0xFF1D4ED8'],
+  ['light', 'favourite', '#BE123C', '0xFFBE123C'],
+  ['light', 'watchLater', '#92400E', '0xFF92400E'],
+  ['dark', 'error', '#FCA5A5', '0xFFFCA5A5'],
+  ['dark', 'info', '#93C5FD', '0xFF93C5FD'],
+  ['dark', 'favourite', '#FDA4AF', '0xFFFDA4AF'],
+  ['dark', 'watchLater', '#FBBF24', '0xFFFBBF24'],
+];
+let statusOk = true;
+for (const [mode, key, hex, dart] of statusPairs) {
+  const tok = (tokens.colors?.status?.[mode]?.[key] ?? '').toUpperCase();
+  if (tok !== hex || !webTokensCss.toLowerCase().includes(`${hex.toLowerCase()};`) || !flutterTokens.includes(dart)) {
+    fail(`Status token ${mode}.${key} must be ${hex} across tokens.json, Web, and Flutter (got ${tok})`);
+    statusOk = false;
+  }
+}
+if (statusOk) ok('All WCAG AA status & semantic tokens match across tokens.json, Web, and Flutter');
 
 if (!/data-amoled='true'[\s\S]*?--on-surface-muted:\s*rgba\(255,\s*255,\s*255,\s*0\.68\)/i.test(webTokensCss)) {
   fail('Web tokens.css AMOLED block must explicitly define --on-surface-muted: rgba(255, 255, 255, 0.68)');
@@ -260,7 +282,7 @@ for (const file of walkTs(appRoot)) {
   const lines = content.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const win = lines.slice(Math.max(0, i - 4), Math.min(lines.length, i + 5)).join('\n');
-    if (/background(?:-color)?\s*:\s*var\(--accent\)/.test(lines[i]) && /color\s*:\s*var\(--on-accent\)/.test(win)) {
+    if (/background(?:-color)?\s*:\s*var\(--accent\)/.test(lines[i]) && /color\s*:\s*var\(--on-accent(?:\s*,|\))/.test(win)) {
       accentContrastHits.push(`${rel}:${i + 1}`);
     }
   }
@@ -311,6 +333,120 @@ if (!flutterDimens.includes('radiusPill = 9999')) {
   fail('Flutter Dimens.radiusPill must be 9999 to match tokens.json radii.pill');
 } else {
   ok('Flutter Dimens.radiusPill matches 9999');
+}
+
+// Round-2 parity assertions
+if (!flutterTokens.includes('foregroundOn(accent)')) {
+  fail('Flutter AppTokens.onAccent must compute from raw accent to keep accent+onAccent >= 4.5:1');
+} else {
+  ok('Flutter AppTokens.onAccent computes from raw accent (buttons use accentText + foregroundOn(accentText))');
+}
+
+if (!flutterTokens.includes('0xE60F172A') || !flutterTokens.includes('0x990F172A') || !flutterTokens.includes('0x610F172A') || !flutterTokens.includes('0x1F0F172A')) {
+  fail('Flutter AppTokens.light must use exact slate/alpha tokens matching tokens.json');
+} else if (!flutterTokens.includes('0xFFF8FAFC') || !flutterTokens.includes('0xADF8FAFC')) {
+  fail('Flutter AppTokens.dark must use exact #F8FAFC and 0.68 alpha muted ink matching tokens.json');
+} else {
+  ok('Flutter AppTokens light/dark ink & border tokens match tokens.json exactly');
+}
+
+for (const themeKey of [
+  'dividerTheme:',
+  'listTileTheme:',
+  'progressIndicatorTheme:',
+  'sliderTheme:',
+  'tabBarTheme:',
+  'segmentedButtonTheme:',
+  'tooltipTheme:',
+  'drawerTheme:',
+  'expansionTileTheme:',
+  'iconButtonTheme:',
+]) {
+  if (!flutterTheme.includes(themeKey)) {
+    fail(`Flutter theme_service.dart missing extended M3 theme: ${themeKey}`);
+  }
+}
+ok('Flutter theme_service.dart configures extended M3 component themes');
+
+if (!flutterShell.includes('indicatorColor: tokens.accentSoft') || !flutterShell.includes('backgroundColor: tokens.surface')) {
+  fail('Flutter main_layout_screen.dart must use tokens.surface and tokens.accentSoft active indicator');
+} else {
+  ok('Flutter bottom nav & rail match Web surface & accentSoft pill indicator');
+}
+
+const contentWidth = fs.readFileSync(
+  path.join(root, 'apps/mobile/lib/core/layout/content_width.dart'),
+  'utf8',
+);
+if (!contentWidth.includes('0.56')) {
+  fail('Flutter content_width.dart must use 0.56 dark barrier alpha matching Web --barrier');
+} else {
+  ok('Flutter dark sheet barrier matches Web (0.56)');
+}
+
+if (!/--on-accent:\s*#000000;/i.test(webTokensCss)) {
+  fail('Web tokens.css static --on-accent fallback must be #000000');
+} else {
+  ok('Web tokens.css static --on-accent fallback is #000000');
+}
+
+const rawAccentTextHits = [];
+const readerSurfaceHits = [];
+for (const file of walkTs(appRoot)) {
+  const rel = path.relative(root, file).replace(/\\/g, '/');
+  const content = fs.readFileSync(file, 'utf8');
+  if (/(?<![a-z-])color\s*:\s*var\(--accent\)\s*;/.test(content)) {
+    rawAccentTextHits.push(rel);
+  }
+  if (/var\(--reader-surface(?=,|\))/.test(content)) {
+    readerSurfaceHits.push(rel);
+  }
+}
+if (rawAccentTextHits.length > 0) {
+  fail(`Found raw color: var(--accent); (use --accent-text):\n  ${rawAccentTextHits.join('\n  ')}`);
+} else {
+  ok('Zero raw color: var(--accent); declarations remain across apps/web/src/app');
+}
+if (readerSurfaceHits.length > 0) {
+  fail(`Found undefined var(--reader-surface) (use --reader-bg):\n  ${readerSurfaceHits.join('\n  ')}`);
+} else {
+  ok('Zero undefined var(--reader-surface) references remain across apps/web/src/app');
+}
+
+function walkDart(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkDart(full, out);
+    else if (entry.name.endsWith('.dart')) out.push(full);
+  }
+  return out;
+}
+const dartRoot = path.join(root, 'apps/mobile/lib');
+const badHandleHits = [];
+const badPlayfairHits = [];
+const handleRe1 = /Container\(\s*(?:[^{}]*?)width:\s*(36|38|40)\s*,\s*height:\s*4\b/g;
+const handleRe2 = /Container\(\s*(?:[^{}]*?)height:\s*4\s*,\s*width:\s*(36|38|40)\b/g;
+for (const file of walkDart(dartRoot)) {
+  const rel = path.relative(root, file).replace(/\\/g, '/');
+  const content = fs.readFileSync(file, 'utf8');
+  if (handleRe1.test(content) || handleRe2.test(content)) {
+    badHandleHits.push(rel);
+  }
+  handleRe1.lastIndex = 0;
+  handleRe2.lastIndex = 0;
+  if (/fontFamily:\s*'Playfair'/.test(content)) {
+    badPlayfairHits.push(rel);
+  }
+}
+if (badHandleHits.length > 0) {
+  fail(`Found non-canonical drag handles (use 32x4):\n  ${badHandleHits.join('\n  ')}`);
+} else {
+  ok('Zero non-canonical 36/38/40x4 drag handles remain across apps/mobile/lib');
+}
+if (badPlayfairHits.length > 0) {
+  fail(`Found 'Playfair' font typo (use 'Playfair Display'):\n  ${badPlayfairHits.join('\n  ')}`);
+} else {
+  ok("Zero 'Playfair' font typos remain across apps/mobile/lib");
 }
 
 if (failures > 0) {

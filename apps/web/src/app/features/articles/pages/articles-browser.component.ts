@@ -47,7 +47,7 @@ export interface ArticleYearGroup {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="articles-page max-width-box">
+    <div class="articles-page max-width-box max-width-box--standard">
       <header class="page-head">
         <div class="title-block">
           <div class="title-row">

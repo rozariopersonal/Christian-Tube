@@ -145,7 +145,7 @@ import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
 
       .v-num {
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-right: 4px;
       }
 

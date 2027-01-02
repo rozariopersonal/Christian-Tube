@@ -12,7 +12,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
   static Color foregroundOn(Color fill) =>
       fill.computeLuminance() > 0.179 ? Colors.black : Colors.white;
 
+  /// Contrasting foreground for raw [accent] fills. For primary filled surfaces
+  /// using [accentText], use `foregroundOn(accentText)` or `colorScheme.onPrimary`.
   Color get onAccent => foregroundOn(accent);
+
+  /// 14% translucent accent tint matching Web `--accent-soft`.
+  Color get accentSoft => accent.withValues(alpha: 0.14);
 
   /// Accent ink adjusted for readability on the app's surfaces and 14% accent-soft fills.
   Color get accentText {
@@ -105,12 +110,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.onSurfaceMuted,
     required this.onSurfaceDisabled,
     required this.accent,
-    this.favourite = const Color(0xFFE11D48),
-    this.watchLater = const Color(0xFFD97706),
-    this.success = const Color(0xFF15803D),
-    this.error = const Color(0xFFDC2626),
-    this.warning = const Color(0xFFD97706),
-    this.info = const Color(0xFF2563EB),
+    this.favourite = const Color(0xFFBE123C),
+    this.watchLater = const Color(0xFF92400E),
+    this.success = const Color(0xFF166534),
+    this.error = const Color(0xFFB91C1C),
+    this.warning = const Color(0xFF92400E),
+    this.info = const Color(0xFF1D4ED8),
     required this.scrim,
     required this.onScrim,
     required this.onScrimMuted,
@@ -122,18 +127,18 @@ class AppTokens extends ThemeExtension<AppTokens> {
     surface: Colors.white,
     surfaceVariant: Color(0xFFF1F5F9),
     surfaceElevated: Colors.white,
-    surfaceBorder: Colors.black12,
+    surfaceBorder: Color(0x1F0F172A),
     surfaceBorderStrong: Color(0x3D0F172A),
-    onSurface: Colors.black87,
-    onSurfaceMuted: Colors.black54,
-    onSurfaceDisabled: Colors.black38,
+    onSurface: Color(0xE60F172A),
+    onSurfaceMuted: Color(0x990F172A),
+    onSurfaceDisabled: Color(0x610F172A),
     accent: Color(0xFF3B82F6),
-    favourite: Color(0xFFE11D48),
-    watchLater: Color(0xFFD97706),
-    success: Color(0xFF15803D),
-    error: Color(0xFFDC2626),
-    warning: Color(0xFFD97706),
-    info: Color(0xFF2563EB),
+    favourite: Color(0xFFBE123C),
+    watchLater: Color(0xFF92400E),
+    success: Color(0xFF166534),
+    error: Color(0xFFB91C1C),
+    warning: Color(0xFF92400E),
+    info: Color(0xFF1D4ED8),
     scrim: Colors.black,
     onScrim: Colors.white,
     onScrimMuted: Colors.white70,
@@ -142,21 +147,21 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   static const AppTokens dark = AppTokens(
     success: Color(0xFF4ADE80),
-    error: Color(0xFFF87171),
+    error: Color(0xFFFCA5A5),
     warning: Color(0xFFFBBF24),
-    info: Color(0xFF60A5FA),
+    info: Color(0xFF93C5FD),
     background: Color(0xFF0F172A),
     surface: Color(0xFF1E293B),
     surfaceVariant: Color(0xFF162032),
     surfaceElevated: Color(0xFF283548),
     surfaceBorder: Colors.white12,
     surfaceBorderStrong: Color(0x3DFFFFFF),
-    onSurface: Colors.white,
-    onSurfaceMuted: Colors.white60,
+    onSurface: Color(0xFFF8FAFC),
+    onSurfaceMuted: Color(0xADF8FAFC),
     onSurfaceDisabled: Colors.white38,
     accent: Color(0xFF3B82F6),
-    favourite: Color(0xFFF43F5E),
-    watchLater: Color(0xFFF59E0B),
+    favourite: Color(0xFFFDA4AF),
+    watchLater: Color(0xFFFBBF24),
     scrim: Colors.black,
     onScrim: Colors.white,
     onScrimMuted: Colors.white70,

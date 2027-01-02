@@ -49,6 +49,13 @@ import { CaTextFieldComponent } from './ca-text-field.component';
       [errorText]="emailError()"
       (valueChange)="email.set($event)"
     />
+    <ca-text-field
+      label="Name"
+      labelStyle="floating"
+      [required]="true"
+      [value]="name()"
+      (valueChange)="name.set($event)"
+    />
   `,
 })
 class InputsParityHost {
@@ -71,6 +78,7 @@ class InputsParityHost {
   readonly selectError = signal<string | undefined>(undefined);
   readonly fontSize = signal(16);
   readonly email = signal('');
+  readonly name = signal('');
   readonly helper = signal<string | undefined>('Used for sync');
   readonly emailError = signal<string | undefined>(undefined);
 }

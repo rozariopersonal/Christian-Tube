@@ -119,10 +119,11 @@ Future<T?> showAdaptiveBottomSheet<T>({
   AnimationStyle? sheetAnimationStyle,
 }) {
   final tokens = Theme.of(context).extension<AppTokens>();
+  final barrierAlpha = (tokens?.isDark ?? false) ? 0.56 : 0.32;
   final resolvedBarrierColor = barrierColor ??
       (tokens != null
-          ? tokens.scrim.withValues(alpha: 0.32)
-          : Colors.black.withValues(alpha: 0.32));
+          ? tokens.scrim.withValues(alpha: barrierAlpha)
+          : Colors.black.withValues(alpha: barrierAlpha));
 
   if (ScreenClass.of(context).isCompact) {
     return showModalBottomSheet<T>(
@@ -152,28 +153,33 @@ Future<T?> showAdaptiveBottomSheet<T>({
     );
   }
 
-  // On medium & expanded screens: clamp width to kSheetMaxWidth and prevent
+  // On medium & expanded screens: center within kSheetMaxWidth and prevent
   // full-width background surface leakage by keeping route transparent.
   return showModalBottomSheet<T>(
     context: context,
     builder: (sheetContext) {
       final child = Builder(builder: builder);
       return Align(
-        alignment: Alignment.bottomCenter,
+        alignment: Alignment.center,
         heightFactor: 1.0,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: kSheetMaxWidth,
-            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.90,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: kSheetMaxWidth,
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.85,
+            ),
+            child: backgroundColor != null
+                ? Material(
+                    color: backgroundColor,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: child,
+                  )
+                : child,
           ),
-          child: backgroundColor != null
-              ? Material(
-                  color: backgroundColor,
-                  shape: shape,
-                  clipBehavior: Clip.antiAlias,
-                  child: child,
-                )
-              : child,
         ),
       );
     },

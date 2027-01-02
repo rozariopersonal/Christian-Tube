@@ -315,7 +315,7 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
       .lang-chip.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .lang-chip:focus-visible,
@@ -525,7 +525,7 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
         padding: 2px 8px;
         border-radius: 999px;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-family: var(--font-mono);
         font-size: var(--text-label-sm);
         font-weight: 700;
@@ -554,7 +554,7 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
         margin: 0;
         font-size: var(--text-title-sm);
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .origin-box,
@@ -579,7 +579,7 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-bottom: 4px;
       }
 

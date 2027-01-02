@@ -57,11 +57,14 @@ void main() {
         expect(find.byType(AdaptiveSheetFrame), findsOneWidget);
         expect(find.text('Test Bottom Sheet Title'), findsOneWidget);
 
-        // Verify bottom alignment is enforced
+        // Verify adaptive alignment: bottom-anchored on compact, centered on medium+
         final alignFinder = find.byType(Align);
         expect(alignFinder, findsWidgets);
         final Align align = tester.widget(alignFinder.first);
-        expect(align.alignment, equals(Alignment.bottomCenter));
+        expect(
+          align.alignment,
+          equals(width < 600 ? Alignment.bottomCenter : Alignment.center),
+        );
 
         // Verify width clamping to max 640 on medium/expanded
         final frameRender = tester.renderObject(find.byType(AdaptiveSheetFrame)) as RenderBox;

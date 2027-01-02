@@ -101,7 +101,7 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
         border-radius: var(--radius-pill);
         background-color: color-mix(
           in srgb,
-          var(--reader-surface, var(--surface-variant)) 65%,
+          var(--reader-bg, var(--surface-variant)) 65%,
           transparent
         );
         border: 1px solid
@@ -120,7 +120,7 @@ import { BibleVersionInfo, getVersionAttributionNotice } from '../models/bible.m
         .copyright-pill:hover {
           border-color: var(--accent);
           color: var(--reader-fg, var(--on-surface));
-          background-color: var(--reader-surface, var(--surface-variant));
+          background-color: var(--reader-bg, var(--surface-variant));
         }
       }
 

@@ -66,7 +66,7 @@ class BibleBackgroundSheet extends StatelessWidget {
           Center(
             child: Container(
               margin: const EdgeInsets.only(top: 12, bottom: 8),
-              width: 36,
+              width: 32,
               height: 4,
               decoration: BoxDecoration(
                 color: tokens.surfaceBorder,
@@ -109,6 +109,7 @@ class BibleBackgroundSheet extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Close',
                   icon: Icon(Icons.close, color: tokens.onSurfaceMuted),
                   onPressed: () => Navigator.of(context).pop(),
                 ),

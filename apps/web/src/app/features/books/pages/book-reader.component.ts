@@ -209,6 +209,7 @@ interface ImageSpread {
           type="button"
           class="tb-action-btn"
           title="Search inside book"
+          aria-label="Search inside book"
           (click)="showSearch.set(true)"
         >
           <span class="material-symbols-rounded">search</span>
@@ -351,6 +352,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn"
                   title="Search inside book"
+                  aria-label="Search inside book"
                   (click)="showSearch.set(true)"
                 >
                   <span class="material-symbols-rounded">search</span>
@@ -359,6 +361,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn aa-btn"
                   title="Display & Layout"
+                  aria-label="Display & Layout"
                   (click)="showAppearance.set(true)"
                 >
                   Aa
@@ -370,6 +373,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn"
                   title="Bookmark this chapter"
+                  aria-label="Bookmark this chapter"
                   (click)="toggleChapterBookmark()"
                 >
                   <span
@@ -384,6 +388,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn"
                   title="Notebook (Highlights & Bookmarks)"
+                  aria-label="Notebook"
                   (click)="showHighlights.set(true)"
                 >
                   <span class="material-symbols-rounded">border_color</span>
@@ -392,6 +397,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn"
                   title="Share book link"
+                  aria-label="Share book link"
                   (click)="shareLocation()"
                 >
                   <span class="material-symbols-rounded">share</span>
@@ -400,6 +406,7 @@ interface ImageSpread {
                   type="button"
                   class="icon-btn"
                   title="Focus mode (F)"
+                  aria-label="Focus mode"
                   (click)="immersive.set(true)"
                 >
                   <span class="material-symbols-rounded">fullscreen</span>
@@ -455,6 +462,7 @@ interface ImageSpread {
           type="button"
           class="exit-focus-btn"
           title="Exit focus mode (Esc / F)"
+          aria-label="Exit focus mode"
           (click)="immersive.set(false)"
         >
           <span class="material-symbols-rounded">fullscreen_exit</span>
@@ -1196,8 +1204,8 @@ interface ImageSpread {
         top: var(--shell-top-offset);
         z-index: var(--z-topbar);
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(var(--blur-md));
+        -webkit-backdrop-filter: blur(var(--blur-md));
         border-bottom: 1px solid var(--reader-border, var(--surface-border));
       }
 
@@ -1238,7 +1246,7 @@ interface ImageSpread {
         flex-shrink: 0;
         border: 1px solid var(--reader-border, var(--surface-border));
         border-radius: var(--radius-pill);
-        background-color: var(--reader-surface, var(--surface));
+        background-color: var(--reader-bg, var(--surface));
         overflow: hidden;
       }
 
@@ -1529,7 +1537,7 @@ interface ImageSpread {
       }
 
       .pin-btn.active {
-        color: var(--accent);
+        color: var(--accent-text);
         background-color: var(--accent-soft);
       }
 
@@ -1546,7 +1554,7 @@ interface ImageSpread {
         padding: 6px 4px;
         border-radius: var(--radius-sm);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         width: 34px;
       }
 
@@ -1807,7 +1815,7 @@ interface ImageSpread {
         padding: 4px 12px;
         border-radius: var(--radius-pill);
         border: 1px solid var(--reader-border, var(--surface-border));
-        background-color: var(--reader-surface, var(--surface-variant));
+        background-color: var(--reader-bg, var(--surface-variant));
         color: var(--reader-muted, var(--on-surface-muted));
         font-size: 12px;
         font-weight: 600;
@@ -1858,7 +1866,7 @@ interface ImageSpread {
       }
 
       .accent-icon {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .aa-btn {

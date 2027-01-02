@@ -529,7 +529,7 @@ const FEATURE_OPTIONS: ReadonlyArray<{
 
       .tab-chip.active {
         background-color: var(--accent-text);
-        border-color: var(--accent-text);
+        border-color: var(--accent);
         color: var(--on-accent);
       }
 

@@ -165,12 +165,14 @@ class _YouTubePlaylistWidgetState extends State<YouTubePlaylistWidget> {
 
                       // Previous Track
                       IconButton(
+                        tooltip: 'Previous video',
                         icon: const Icon(Icons.skip_previous, size: 22),
                         onPressed: widget.currentIndex > 0 ? widget.onPrevious : null,
                       ),
 
                       // Next Track
                       IconButton(
+                        tooltip: 'Next video',
                         icon: const Icon(Icons.skip_next, size: 22),
                         onPressed: (widget.currentIndex < total - 1 || widget.loopMode == PlaylistLoopMode.all)
                             ? widget.onNext

@@ -143,6 +143,24 @@ class ThemeService extends ChangeNotifier {
     }
   }
 
+  String? _resolvedFontFamily() {
+    switch (_fontFamily) {
+      case 'Outfit':
+        return GoogleFonts.outfit().fontFamily;
+      case 'Roboto':
+        return GoogleFonts.roboto().fontFamily;
+      case 'Poppins':
+        return GoogleFonts.poppins().fontFamily;
+      case 'Nunito':
+        return GoogleFonts.nunito().fontFamily;
+      case 'Playfair Display':
+        return GoogleFonts.playfairDisplay().fontFamily;
+      case 'Inter':
+      default:
+        return GoogleFonts.inter().fontFamily;
+    }
+  }
+
   ThemeData _buildTheme({
     required Brightness brightness,
     required Color primaryColor,
@@ -152,6 +170,7 @@ class ThemeService extends ChangeNotifier {
   }) {
     final accentText = tokens.accentText;
     final onAccent = AppTokens.foregroundOn(accentText);
+    final resolvedFont = _resolvedFontFamily();
     const pillShape = StadiumBorder();
     final dialogShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(24),
@@ -236,11 +255,88 @@ class ThemeService extends ChangeNotifier {
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: tokens.surface,
         elevation: 0,
+        constraints: const BoxConstraints(maxWidth: 640),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         dragHandleSize: const Size(32, 4),
         dragHandleColor: tokens.surfaceBorderStrong,
+      ),
+      dividerTheme: DividerThemeData(
+        color: tokens.surfaceBorder,
+        thickness: 1,
+        space: 1,
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: tokens.onSurfaceMuted,
+        textColor: tokens.onSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: accentText,
+        linearTrackColor: tokens.surfaceBorder,
+        circularTrackColor: tokens.surfaceBorder,
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: accentText,
+        inactiveTrackColor: tokens.surfaceBorder,
+        thumbColor: accentText,
+        overlayColor: tokens.accentSoft,
+        trackHeight: 4,
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: accentText,
+        unselectedLabelColor: tokens.onSurfaceMuted,
+        indicatorColor: accentText,
+        dividerColor: tokens.surfaceBorder,
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+          side: WidgetStatePropertyAll(
+            BorderSide(color: tokens.surfaceBorderStrong),
+          ),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return tokens.accentSoft;
+            return Colors.transparent;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return accentText;
+            return tokens.onSurface;
+          }),
+        ),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: tokens.surfaceElevated,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: tokens.surfaceBorder),
+        ),
+        textStyle: TextStyle(
+          fontFamily: resolvedFont,
+          color: tokens.onSurface,
+          fontSize: 12,
+        ),
+      ),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        iconColor: tokens.onSurfaceMuted,
+        collapsedIconColor: tokens.onSurfaceMuted,
+        textColor: tokens.onSurface,
+        collapsedTextColor: tokens.onSurface,
+        shape: const Border(),
+        collapsedShape: const Border(),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          foregroundColor: tokens.onSurface,
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: false,
@@ -291,7 +387,10 @@ class ThemeService extends ChangeNotifier {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: tokens.surfaceElevated,
-        contentTextStyle: TextStyle(color: tokens.onSurface),
+        contentTextStyle: TextStyle(
+          fontFamily: resolvedFont,
+          color: tokens.onSurface,
+        ),
         actionTextColor: accentText,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
@@ -313,6 +412,7 @@ class ThemeService extends ChangeNotifier {
         surfaceTintColor: Colors.transparent,
         iconTheme: IconThemeData(color: tokens.onSurface),
         titleTextStyle: TextStyle(
+          fontFamily: resolvedFont,
           color: tokens.onSurface,
           fontSize: 18,
           fontWeight: FontWeight.w600,
@@ -320,8 +420,9 @@ class ThemeService extends ChangeNotifier {
       ),
       navigationBarTheme: NavigationBarThemeData(
         height: 64,
-        backgroundColor: navBackground,
-        indicatorColor: Colors.transparent,
+        backgroundColor: tokens.surface,
+        indicatorColor: tokens.accentSoft,
+        indicatorShape: pillShape,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
           return IconThemeData(
@@ -332,6 +433,7 @@ class ThemeService extends ChangeNotifier {
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
           return TextStyle(
+            fontFamily: resolvedFont,
             fontSize: 11,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
             color: isSelected ? accentText : tokens.onSurfaceMuted,
@@ -339,16 +441,20 @@ class ThemeService extends ChangeNotifier {
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: navBackground,
+        backgroundColor: tokens.surface,
         minWidth: 76,
+        indicatorColor: tokens.accentSoft,
+        indicatorShape: pillShape,
         selectedIconTheme: IconThemeData(color: accentText),
         unselectedIconTheme: IconThemeData(color: tokens.onSurfaceMuted),
         selectedLabelTextStyle: TextStyle(
+          fontFamily: resolvedFont,
           color: accentText,
           fontSize: 11,
           fontWeight: FontWeight.bold,
         ),
         unselectedLabelTextStyle: TextStyle(
+          fontFamily: resolvedFont,
           color: tokens.onSurfaceMuted,
           fontSize: 11,
         ),
@@ -365,7 +471,12 @@ class ThemeService extends ChangeNotifier {
 
   ThemeData get lightTheme {
     final primaryColor = _accentFor(AppTokens.light);
-    final tokens = AppTokens.light.copyWith(accent: primaryColor);
+    final tokens = AppTokens.light.copyWith(
+      accent: primaryColor,
+      error: _colorTheme == AppColorTheme.red
+          ? const Color(0xFF991B1B)
+          : AppTokens.light.error,
+    );
     return _buildTheme(
       brightness: Brightness.light,
       primaryColor: primaryColor,

@@ -154,14 +154,16 @@ class ChannelFollowButton extends StatelessWidget {
     final tokens = context.tokens;
     return ElevatedButton(
       style: ElevatedButton.styleFrom(
-        backgroundColor: isFollowed ? context.accent : tokens.surfaceVariant,
-        foregroundColor: isFollowed ? tokens.onAccent : tokens.onSurface,
+        backgroundColor: isFollowed ? tokens.surfaceVariant : tokens.accentText,
+        foregroundColor: isFollowed
+            ? tokens.onSurface
+            : AppTokens.foregroundOn(tokens.accentText),
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        minimumSize: const Size(48, 36),
+        minimumSize: const Size(48, 40),
         tapTargetSize: MaterialTapTargetSize.padded,
         visualDensity: VisualDensity.standard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: const StadiumBorder(),
       ),
       onPressed: onPressed,
       child: Text(

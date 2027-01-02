@@ -217,7 +217,7 @@ class _GlossaryEntrySheetState extends State<GlossaryEntrySheet> {
           const SizedBox(height: 10),
           Center(
             child: Container(
-              width: 36,
+              width: 32,
               height: 4,
               decoration: BoxDecoration(
                 color: tokens.surfaceBorder,
@@ -257,6 +257,7 @@ class _GlossaryEntrySheetState extends State<GlossaryEntrySheet> {
                 ),
               ),
               IconButton(
+                tooltip: 'Close',
                 visualDensity: VisualDensity.compact,
                 splashRadius: 20,
                 icon: Icon(Icons.close_rounded, size: 20, color: tokens.onSurfaceMuted),

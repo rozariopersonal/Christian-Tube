@@ -94,11 +94,20 @@ class _PillSearchFieldState extends State<PillSearchField> {
       builder: (context, _) => Container(
         constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
         decoration: BoxDecoration(
-          color: tokens.surfaceVariant,
+          color: focus.hasFocus ? tokens.surface : tokens.surfaceVariant,
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: focus.hasFocus ? tokens.accent : tokens.surfaceBorder,
+            color: focus.hasFocus ? tokens.accentText : tokens.surfaceBorder,
           ),
+          boxShadow: focus.hasFocus
+              ? [
+                  BoxShadow(
+                    color: tokens.accentText,
+                    spreadRadius: 1,
+                    blurRadius: 0,
+                  ),
+                ]
+              : null,
         ),
         child: Padding(
           padding: const EdgeInsetsDirectional.only(start: 16),

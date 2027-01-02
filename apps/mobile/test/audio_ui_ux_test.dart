@@ -520,10 +520,11 @@ void main() {
     });
   });
 
-  group('MiniAudioPlayer Accent Contrast Theme', () {
-    testWidgets('uses full-contrast primary background and onPrimary controls',
+  group('MiniAudioPlayer Neutral Elevated Card Theme', () {
+    testWidgets('uses surfaceElevated card with border and accentText play control',
         (tester) async {
       const accent = Color(0xFFDC2626);
+      final tokens = AppTokens.dark.copyWith(accent: accent);
       final scheme = ColorScheme.fromSeed(
         seedColor: accent,
         brightness: Brightness.dark,
@@ -535,7 +536,7 @@ void main() {
           theme: ThemeData(
             useMaterial3: true,
             colorScheme: scheme,
-            extensions: const [AppTokens.dark],
+            extensions: [tokens],
           ),
           home: Scaffold(
             body: Align(
@@ -563,7 +564,9 @@ void main() {
             ),
           )
           .firstWhere((m) => m.shape is RoundedRectangleBorder);
-      expect(cardMaterial.color, scheme.primary);
+      expect(cardMaterial.color, tokens.surfaceElevated);
+      final shape = cardMaterial.shape! as RoundedRectangleBorder;
+      expect(shape.side.color, tokens.surfaceBorder);
 
       final playButtonFill = tester
           .widgetList<DecoratedBox>(
@@ -575,7 +578,15 @@ void main() {
           .map((box) => box.decoration)
           .whereType<ShapeDecoration>()
           .firstWhere((decoration) => decoration.shape is CircleBorder);
-      expect(playButtonFill.color, scheme.onPrimary);
+      expect(playButtonFill.color, tokens.accentText);
+
+      final pauseIcon = tester.widget<Icon>(
+        find.descendant(
+          of: find.byTooltip('Pause'),
+          matching: find.byIcon(Icons.pause_rounded),
+        ),
+      );
+      expect(pauseIcon.color, AppTokens.foregroundOn(tokens.accentText));
       expect(tester.takeException(), isNull);
     });
   });

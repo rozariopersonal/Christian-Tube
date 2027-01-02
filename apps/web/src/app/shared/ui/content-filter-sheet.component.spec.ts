@@ -227,4 +227,29 @@ describe('ContentFilterSheetComponent', () => {
     ).find((b) => b.textContent?.trim() === 'Reset');
     expect(resetBtnAfter).toBeUndefined();
   });
+
+  it('hides broken channel avatar images on load error', () => {
+    fixture.componentRef.setInput('channelOptions', [
+      {
+        id: 'ch-img',
+        title: 'Broken Avatar Channel',
+        description: '',
+        avatarUrl: 'https://example.invalid/missing.png',
+        bannerUrl: '',
+        subscriberCount: 10,
+        videoCount: 1,
+        isSubscribed: true,
+        hasShorts: false,
+        isActive: true,
+      },
+    ]);
+    fixture.detectChanges();
+
+    const img = (fixture.nativeElement as HTMLElement).querySelector<HTMLImageElement>(
+      '.channel-avatar',
+    )!;
+    expect(img).not.toBeNull();
+    img.dispatchEvent(new Event('error'));
+    expect(img.style.display).toBe('none');
+  });
 });

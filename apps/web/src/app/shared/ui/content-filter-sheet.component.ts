@@ -156,7 +156,7 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
                   (click)="toggleChannel(ch.id)"
                 >
                   @if (ch.avatarUrl) {
-                    <img class="channel-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                    <img class="channel-avatar" [src]="ch.avatarUrl" [alt]="ch.title" (error)="$any($event.target).style.display='none'" />
                   } @else {
                     <span class="channel-avatar fallback" aria-hidden="true">
                       {{ ch.title.slice(0, 1).toUpperCase() }}

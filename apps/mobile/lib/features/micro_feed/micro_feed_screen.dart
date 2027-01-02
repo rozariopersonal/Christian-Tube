@@ -388,8 +388,8 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
                   icon: const Icon(Icons.refresh),
                   label: const Text('Refresh'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: context.accent,
-                    foregroundColor: context.tokens.background,
+                    backgroundColor: context.tokens.accentText,
+                    foregroundColor: AppTokens.foregroundOn(context.tokens.accentText),
                   ),
                 ),
               ],
@@ -432,8 +432,8 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Reset to All Books'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: context.accent,
-                        foregroundColor: context.tokens.background,
+                        backgroundColor: context.tokens.accentText,
+                        foregroundColor: AppTokens.foregroundOn(context.tokens.accentText),
                       ),
                     ),
                   ],

@@ -65,8 +65,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         bottom: var(--shell-bottom-offset, 0px);
         z-index: calc(var(--z-topbar) + 2);
         background-color: color-mix(in srgb, var(--surface) 86%, transparent);
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(var(--blur-md));
+        -webkit-backdrop-filter: blur(var(--blur-md));
         border-top: 1px solid var(--surface-border);
       }
 

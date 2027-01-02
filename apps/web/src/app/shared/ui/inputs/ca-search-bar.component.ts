@@ -147,7 +147,7 @@ export interface CaSearchSuggestion {
 
       .search-box:focus-within {
         background-color: var(--surface);
-        border-color: var(--accent-text);
+        border-color: var(--accent);
         box-shadow: inset 0 0 0 1px var(--accent-text);
       }
 
